@@ -10,10 +10,12 @@ import {
   cueDraftKey,
   draftsToSave,
   keepDraft,
+  keptDrafts,
   resetCueSession,
   subscribeCueDrafts,
   unsavedCueTracks,
 } from './cueSession'
+import { markNewSteps, markOfStep } from './cueStepMarks'
 
 const READ: TrackCues = {
   contentId: '103',
@@ -114,6 +116,22 @@ describe('forgetting stale cue drafts', () => {
         ],
       },
     ])
+  })
+
+  // Its cues are the program's now, but its steps were taken when they were: told as new, ⌘Z
+  // would undo a cue before a Reviewed pressed after it.
+  it('keeps when each step was taken once the queued save under the draft lands', async () => {
+    const client = setup({}, 'f1', [{ id: '77', ms: 1000, kind: 0, color: null }])
+    const before = startDraft(Q1.wanted, 'mine')
+    const past = [{ ...before, grid: null }]
+    markNewSteps(past)
+    const taken = markOfStep(past[0])
+    keepDraft('103', cueDraftKey('103', 'f0', Q1), { ...before, past }, TARGET, Q1)
+    await forgetStaleDrafts(client)
+    const landed = keptDrafts()[0].draft.past
+    expect(landed[0].cues[0].id).toBe('77')
+    markNewSteps(landed)
+    expect(markOfStep(landed[0])).toBe(taken)
   })
 
   it('still forgets a draft built on a queued save when rekordbox ended up with other cues', async () => {

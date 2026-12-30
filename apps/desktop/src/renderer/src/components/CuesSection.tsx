@@ -92,6 +92,7 @@ import type {
 } from '../../../shared/types'
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from '../hooks/useCueAudition'
+import { useCueUndo } from '../hooks/useCueUndo'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { gridReviewsQuery, useGridReviews } from '../hooks/useGridReviews'
 import { useLatest } from '../hooks/useLatest'
@@ -116,7 +117,7 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
-import { nextStepAt, queueUndo, takeActionUndo } from '../lib/actionUndo'
+import { nextStepAt, queueUndo } from '../lib/actionUndo'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -187,8 +188,10 @@ import {
   useSavingAll,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
+import { markNewSteps, markStep } from '../lib/cueStepMarks'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
+import { type CueUndo, undoLastStep } from '../lib/cueUndo'
 import { signedWhole } from '../lib/duration'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import {
@@ -914,6 +917,7 @@ function Editing({
   onSaveTried,
   onRunHeard,
   beforeShown,
+  cueUndo,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -959,6 +963,7 @@ function Editing({
   onSaveRefused: (contentId: string) => void
   onSaveTried: () => void
   beforeShown: ReturnType<typeof gridBeforeShown>
+  cueUndo: CueUndo
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -1010,13 +1015,10 @@ function Editing({
     gridJump.current = null
     setJumpTarget(null)
   }, [])
-  // ⌘Z in here reaches the steps taken since the editor opened or since its last cue step,
-  // whichever is later: a cue step is the DJ's newest action, and nothing from before they
-  // opened the track may come back. Selecting or stepping back changes no cue.
-  const undoFloor = useRef(0)
-  useEffect(() => {
-    undoFloor.current = nextStepAt()
-  }, [])
+  useLayoutEffect(() => {
+    markNewSteps(state.past)
+    cueUndo.past = state.past
+  }, [cueUndo, state.past])
   const jumping = useRef(false)
   // Anything the DJ does besides the jump itself (a button, a key, undo, a cue) leaves the
   // grid where it is, so the animation never drags it back to the kick over their action.
@@ -1026,8 +1028,6 @@ function Editing({
       // the one that moves them all onto today's.
       if (otherAudio && action.type !== 'relocate') return
       if (!jumping.current) stopGridJump()
-      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type))
-        undoFloor.current = nextStepAt()
       stepDraft(action)
     },
     [stopGridJump, otherAudio],
@@ -2227,15 +2227,11 @@ function Editing({
     else if (key.type === 'hot') pad(key.kind)
     else if (key.type === 'remove' && selected) dispatch(removeOf(selected.key))
     else if (key.type === 'undo') {
-      // A step taken after the last cue one (Reviewed, pressed right here) is the DJ's last,
-      // so ⌘Z takes that back before stepping the draft.
-      const shortcut = takeActionUndo(undoFloor.current)
-      if (shortcut) queueUndo(shortcut)
-      else if (autoSaved) void undoAutoSave()
-      else dispatch({ type: 'undo' })
+      const pressedAt = nextStepAt()
+      queueUndo(() => undoLastStep(cueUndo, pressedAt))
     } else if (key.type === 'redo') {
-      if (autoUndone) void redoAutoSave()
-      else dispatch({ type: 'redo' })
+      const pressedAt = nextStepAt()
+      queueUndo(() => cueUndo.forward?.(pressedAt))
     } else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
       if (!nothingToSave && !saveHeld && !saving && !gridDragStart.current) void saveWith(saveThen)
@@ -3276,16 +3272,38 @@ function Editing({
     setSaveFailed(put === null || put.failed)
     setAutoNotBack(put !== null && put.skipped.length > 0)
   }
-  const redoAutoSave = async () => {
+  const redoAutoSave = async (at: number) => {
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
-    const put = await redoAutoSavedGrid(queryClient, twinSettings, puttable).catch(() => null)
+    const put = await redoAutoSavedGrid(queryClient, twinSettings, puttable, at).catch(() => null)
     savingRef.current = false
     setSaving(false)
     setSaveFailed(put === null || put.failed)
     setAutoNotBack(put !== null && put.skipped.length > 0)
   }
+  // Presses that waited run one after another, and each reads what the one before left: the draft
+  // has to be on screen before the next one looks.
+  useLayoutEffect(() => {
+    cueUndo.back = () => {
+      if (autoSaved) void undoAutoSave()
+      else flushSync(() => dispatch({ type: 'undo' }))
+    }
+    cueUndo.forward = (at) => {
+      if (autoUndone) {
+        void redoAutoSave(at)
+        return
+      }
+      const steps = cueUndo.past.length
+      flushSync(() => dispatch({ type: 'redo' }))
+      const back = cueUndo.past.at(-1)
+      if (back && cueUndo.past.length > steps) markStep(back, at)
+    }
+    return () => {
+      cueUndo.back = undefined
+      cueUndo.forward = undefined
+    }
+  })
   const [gridNotBack, setGridNotBack] = useState(false)
   const putReviewedGridBack = async () => {
     const entry = gridReview ?? otherAudioBack
@@ -5175,6 +5193,7 @@ export function CuesSection({
     head.set(ms)
     keepPlayhead(cue.contentId, ms)
   }
+  const cueUndo = useCueUndo(cue.contentId)
   const leadMs = useAuditionLead(cue.contentId)
   const audition = useCueAudition(cue.path, open, follow, leadMs)
   const pauseSound = audition.pause
@@ -5412,6 +5431,7 @@ export function CuesSection({
         }
         onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
         beforeShown={shownOf.shown}
+        cueUndo={cueUndo}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)

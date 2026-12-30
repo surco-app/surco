@@ -14,6 +14,7 @@ import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
+import { clearActionUndo, pushActionUndo } from '../lib/actionUndo'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import {
   autoMarkAnswered,
@@ -66,6 +67,7 @@ afterEach(() => {
   resetEditorSections()
   resetCueSession()
   forgetAutoSavedGrid()
+  clearActionUndo()
   vi.unstubAllGlobals()
 })
 
@@ -775,6 +777,38 @@ describe('Auto saving the grid it fitted', () => {
     fireEvent.click(screen.getByTestId('cues-step-back'))
     await new Promise((r) => setTimeout(r, 50))
     expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // The save empties the draft and the refusal brings it back with its steps, which are as old
+  // as they were: a Reviewed pressed while the program was deciding is still the DJ's last.
+  it('undoes a Reviewed pressed while the program decides before the step its refusal brought back', async () => {
+    const reviewed = vi.fn()
+    let waiting: QueuedCues | null = null
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      waiting = { wanted: req.wanted, fingerprint: req.fingerprint, grid: req.grid }
+      return { skipped: [] }
+    })
+    setup(LATE, READ, save)
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+    let refuse = () => {}
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      await new Promise<void>((resolve) => {
+        refuse = resolve
+      })
+      waiting = null
+    })
+    await fitted()
+    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    pushActionUndo({ undo: reviewed })
+    refuse()
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-step-back')).toBeEnabled()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    expect(reviewed).toHaveBeenCalledOnce()
+    expect(screen.getByTestId('cues-step-back')).toBeEnabled()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
   })
   // The tick says the grid is in the program. While the save Cuadrar started has not ended, the
   // slot keeps the look of work under way; once it is through and taken, it says «Cuadrada».
@@ -2752,6 +2786,47 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     expect(view.save.mock.calls[1][0][0].grid?.anchorMs).toBeCloseTo(0, 0)
     await waitFor(() => expect(view.written()).toBe(2))
     await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+  })
+
+  // The save Cuadrar makes by itself is a step of the DJ's like any other, in its own turn.
+  it('takes back the save of Cuadrar between a Reviewed from before it and one from after', async () => {
+    const earlier = vi.fn()
+    const later = vi.fn()
+    const view = savingLikeTheApp()
+    await ready()
+    pushActionUndo({ undo: earlier })
+    await squared(view)
+    pushActionUndo({ undo: later })
+    undoKey()
+    expect(later).toHaveBeenCalledOnce()
+    expect(view.save).toHaveBeenCalledTimes(1)
+    undoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+    expect(earlier).not.toHaveBeenCalled()
+    await waitFor(() => expect(view.written()).toBe(2))
+    await settled()
+    undoKey()
+    expect(earlier).toHaveBeenCalledOnce()
+  })
+
+  // Made again, that save is what the DJ did last.
+  it('takes back the save of Cuadrar redone after a Reviewed before that Reviewed', async () => {
+    const reviewed = vi.fn()
+    const view = savingLikeTheApp()
+    await squared(view)
+    undoKey()
+    await waitFor(() => expect(view.written()).toBe(2))
+    await settled()
+    pushActionUndo({ undo: reviewed })
+    press('z', { metaKey: true, shiftKey: true })
+    await waitFor(() => expect(view.written()).toBe(3))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await settled()
+    undoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(4))
+    expect(reviewed).not.toHaveBeenCalled()
+    await waitFor(() => expect(view.written()).toBe(4))
+    await settled()
   })
 
   // The steps are newer than Cuadrar's save: taking the save back first would write the old

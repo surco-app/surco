@@ -26,7 +26,7 @@ import '../i18n'
 import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { clearActionUndo, pushActionUndo, takeActionUndo } from '../lib/actionUndo'
+import { clearActionUndo, pushActionUndo } from '../lib/actionUndo'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   draftsToSave,
@@ -156,17 +156,20 @@ function setup(
       path: '/m/g.wav',
       label: 'Gowan',
     },
+    mounted = 0,
   ) => (
     <QueryClientProvider client={client}>
       <ToastProvider value={UNDO_REPORTER}>
         <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...current }}>
-          <CuesSection cue={cue} open onToggle={vi.fn()} onFlow={onFlow} {...props} />
+          <CuesSection key={mounted} cue={cue} open onToggle={vi.fn()} onFlow={onFlow} {...props} />
         </SettingsProvider>
       </ToastProvider>
     </QueryClientProvider>
   )
-  const { rerender } = render(tree(settings ?? null))
+  const { rerender, unmount } = render(tree(settings ?? null))
   return {
+    unmount,
+    mountAnew: () => rerender(tree(settings ?? null, undefined, 1)),
     changeSettings: (next: Partial<Settings>) => rerender(tree(next)),
     changeTrack: (cue: { contentId: string; path: string; label: string; programPath?: string }) =>
       rerender(tree(settings ?? null, cue)),
@@ -1343,28 +1346,218 @@ describe('CuesSection', () => {
     await waitFor(() => expect(older).toHaveBeenCalledOnce())
   })
 
-  // The pile remembers steps for as long as the app is open. In the editor ⌘Z must reach
-  // neither one taken before it opened nor one with a cue step after it, or a track the DJ
-  // removed long ago would come back while they place cues.
-  it('leaves alone with cmd Z the steps from before the editor opened or before the last cue', async () => {
+  const undoKey = () =>
+    fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
+  const redoKey = () =>
+    fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true, shiftKey: true })
+  // Each mark is one hot cue with this flow, so the cues on the wave count the steps left.
+  const setupOneByOne = () => setup(READ, null, { activeCueFlow: ONE_AT_32.id })
+  const hots = () => screen.queryAllByTestId(/^cue-wave-hot-/).length
+
+  // The pile remembers steps for as long as the app is open: a track the DJ removed long ago
+  // would come back while they place cues.
+  it('⌘Z in the editor never brings back what was done before it opened', async () => {
     const removedBefore = vi.fn()
-    const reviewed = vi.fn()
     pushActionUndo({ undo: removedBefore })
-    setup()
+    setupOneByOne()
     await ready()
-    const undoKey = () =>
-      fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
     undoKey()
+    markAt(bar(64))
+    undoKey()
+    undoKey()
+    expect(hots()).toBe(0)
     expect(removedBefore).not.toHaveBeenCalled()
+  })
+
+  it('a cue added after Reviewed is undone before it, and Reviewed right after', async () => {
+    const reviewed = vi.fn()
+    setupOneByOne()
+    await ready()
     pushActionUndo({ undo: reviewed })
     markAt(bar(64))
     undoKey()
-    await waitFor(() => expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull())
-    undoKey()
+    expect(hots()).toBe(0)
     expect(reviewed).not.toHaveBeenCalled()
-    expect(removedBefore).not.toHaveBeenCalled()
-    takeActionUndo()?.()
+    undoKey()
     expect(reviewed).toHaveBeenCalledOnce()
+  })
+
+  it('Reviewed pressed between two cues is undone between them', async () => {
+    const reviewed = vi.fn()
+    setupOneByOne()
+    await ready()
+    markAt(bar(64))
+    pushActionUndo({ undo: reviewed })
+    markAt(bar(120))
+    expect(hots()).toBe(2)
+    undoKey()
+    expect(hots()).toBe(1)
+    expect(reviewed).not.toHaveBeenCalled()
+    undoKey()
+    expect(reviewed).toHaveBeenCalledOnce()
+    expect(hots()).toBe(1)
+    undoKey()
+    expect(hots()).toBe(0)
+  })
+
+  // A redone cue is what the DJ did last, wherever it stood before it was undone.
+  it('a cue brought back with ⇧⌘Z after Reviewed is undone before it', async () => {
+    const reviewed = vi.fn()
+    setupOneByOne()
+    await ready()
+    markAt(bar(64))
+    undoKey()
+    pushActionUndo({ undo: reviewed })
+    redoKey()
+    expect(hots()).toBe(1)
+    undoKey()
+    expect(hots()).toBe(0)
+    expect(reviewed).not.toHaveBeenCalled()
+  })
+
+  // Full screen is drawn elsewhere on the page, so the whole section mounts anew there with the
+  // draft kept: the DJ is still on the same track and nothing of the order may change.
+  it('keeps the order of ⌘Z when the section mounts anew on full screen', async () => {
+    const before = vi.fn()
+    const reviewed = vi.fn()
+    pushActionUndo({ undo: before })
+    const { mountAnew } = setupOneByOne()
+    await ready()
+    markAt(bar(64))
+    pushActionUndo({ undo: reviewed })
+    await waitFor(() => expect(unsavedCueTracks().has('103')).toBe(true))
+    mountAnew()
+    await ready()
+    expect(hots()).toBe(1)
+    undoKey()
+    expect(reviewed).toHaveBeenCalledOnce()
+    expect(hots()).toBe(1)
+    undoKey()
+    expect(hots()).toBe(0)
+    undoKey()
+    expect(before).not.toHaveBeenCalled()
+  })
+
+  it('leaves alone what was done on another track, even once the DJ is back on the first', async () => {
+    const elsewhere = vi.fn()
+    const { changeTrack } = setupOneByOne()
+    await ready()
+    changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Hollow' })
+    await ready()
+    pushActionUndo({ undo: elsewhere })
+    changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
+    await ready()
+    undoKey()
+    expect(elsewhere).not.toHaveBeenCalled()
+  })
+
+  it('leaves alone what was done with the editor closed, once the same track opens again', async () => {
+    const meanwhile = vi.fn()
+    const { unmount } = setupOneByOne()
+    await ready()
+    unmount()
+    await act(async () => {})
+    pushActionUndo({ undo: meanwhile })
+    setupOneByOne()
+    await ready()
+    undoKey()
+    expect(meanwhile).not.toHaveBeenCalled()
+  })
+
+  // A save leaves the draft no step to go back and mounts the editor anew. What the DJ did in
+  // here before saving is still theirs to take back.
+  it('still reaches a Reviewed from before a save, and nothing from before the editor opened', async () => {
+    const before = vi.fn()
+    const reviewed = vi.fn()
+    pushActionUndo({ undo: before })
+    const { saveRekordboxCues } = setupOneByOne()
+    await ready()
+    pushActionUndo({ undo: reviewed })
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledOnce())
+    await waitFor(() => expect(unsavedCueTracks().size).toBe(0))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+    undoKey()
+    expect(reviewed).toHaveBeenCalledOnce()
+    expect(hots()).toBe(1)
+    undoKey()
+    expect(before).not.toHaveBeenCalled()
+  })
+
+  describe('⌘Z pressed while an undo is still writing', () => {
+    const slowUndo = () => {
+      let finish = (): void => {}
+      pushActionUndo({
+        undo: () =>
+          new Promise<void>((resolve) => {
+            finish = resolve
+          }),
+      })
+      return () => act(async () => finish())
+    }
+
+    it('takes one cue a press once its turn comes', async () => {
+      setupOneByOne()
+      await ready()
+      markAt(bar(64))
+      markAt(bar(120))
+      markAt(bar(160))
+      expect(hots()).toBe(3)
+      const finish = slowUndo()
+      undoKey()
+      undoKey()
+      undoKey()
+      expect(hots()).toBe(3)
+      await finish()
+      expect(hots()).toBe(1)
+    })
+
+    it('leaves alone a cue placed after the press', async () => {
+      setupOneByOne()
+      await ready()
+      markAt(bar(64))
+      const finish = slowUndo()
+      undoKey()
+      undoKey()
+      markAt(bar(120))
+      await finish()
+      expect(hots()).toBe(2)
+    })
+
+    it('goes before a ⇧⌘Z pressed after it, and the next ⌘Z takes back what that one brought', async () => {
+      setupOneByOne()
+      await ready()
+      markAt(bar(64))
+      const finish = slowUndo()
+      undoKey()
+      undoKey()
+      redoKey()
+      await finish()
+      expect(hots()).toBe(1)
+      const finishAgain = slowUndo()
+      undoKey()
+      undoKey()
+      redoKey()
+      undoKey()
+      await finishAgain()
+      expect(hots()).toBe(0)
+    })
+
+    it('changes no cue of the track the DJ moved to meanwhile', async () => {
+      const { changeTrack } = setupOneByOne()
+      await ready()
+      markAt(bar(64))
+      const finish = slowUndo()
+      undoKey()
+      undoKey()
+      changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Hollow' })
+      await ready()
+      markAt(bar(64))
+      expect(hots()).toBe(1)
+      await finish()
+      expect(hots()).toBe(1)
+    })
   })
 
   // Clearing every cue sat among the flows in the flow menu, where a pick meant to change
