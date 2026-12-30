@@ -222,7 +222,7 @@ describe('the cue editor at full window says what the toolbar it covers would', 
 
   // Nothing around it may move: the slot is as wide empty as full, and what it holds has no
   // width of its own.
-  it('without its heading moving when a message arrives', async () => {
+  it('without a message adding or changing any box of its heading', async () => {
     mount()
     await editor()
     const heading = screen.getByTestId('cues-header')
