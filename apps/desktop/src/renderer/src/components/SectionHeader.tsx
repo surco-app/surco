@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { type EditorSection, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { holdStripOnFold } from '../lib/sectionStrip'
-import { STATE_TEXT } from './SectionPill'
 import { SectionStrip, SectionStripContext } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 
@@ -88,6 +87,9 @@ const cutShort = (el: HTMLElement): boolean => {
 
 const cutIn = (el: HTMLElement | null | undefined): boolean =>
   [...(el?.querySelectorAll<HTMLElement>('[data-state-text]') ?? [])].some(cutShort)
+
+// Four letters of a digest say nothing, so with less room than this it is left out.
+const SUMMARY_TEXT = 'min-w-0 max-w-max grow basis-24 truncate'
 
 const STATUS_LINE = 'flex w-max items-center gap-x-4'
 // The fold button's type, which the status inherits beside the title. If the button's text
@@ -252,14 +254,14 @@ export function SectionHeader({
       } ${summaryMuted ? 'text-fg-faint' : 'text-fg-dim'}`}
     >
       <span aria-hidden="true" className="h-[1lh]" />
-      <span data-state-text className={STATE_TEXT}>
+      <span data-state-text className={SUMMARY_TEXT}>
         {summary}
       </span>
     </span>
   )
   return (
     <SectionStrip>
-      <div className={waitsForState ? '@container' : undefined}>
+      <div className={statusAction ? undefined : '@container'}>
         {/* With a state, everything is on one row for the state to shrink against. It stands
         before the actions, so its coming moves none of them. The narrowest editor closes the
         gaps, or the longest titles were cut beside a lone mark. */}
@@ -267,7 +269,7 @@ export function SectionHeader({
           className={
             waitsForState
               ? 'flex h-6 items-center gap-x-1.5 @[230px]:gap-x-3'
-              : 'flex items-start justify-between gap-x-3'
+              : `flex items-start justify-between ${statusAction ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'}`
           }
         >
           <div
@@ -397,7 +399,7 @@ export function SectionHeader({
             className={
               waitsForState
                 ? 'contents'
-                : `flex shrink-0 items-center gap-x-3 ${inStrip ? 'h-6' : 'min-h-6'}`
+                : `flex shrink-0 items-center ${statusAction ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'} ${inStrip ? 'h-6' : 'min-h-6'}`
             }
           >
             {helpDescription && (

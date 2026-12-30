@@ -114,9 +114,10 @@ describe('MatchingSection', () => {
     const { onPick } = setup([TAKE])
     const key = screen.getByTestId('matching-partner-key')
     expect(screen.getByTestId('matching-partner').lastElementChild).toBe(key)
-    expect(key).toHaveClass('col-start-3')
-    // Without a column of its own the grid placed the row's button after the remove one.
-    expect(screen.getByTestId('matching-partner')).toHaveClass('col-start-1', 'col-end-4')
+    // The remove button takes the key's place under the pointer: with a column of its own, empty
+    // the rest of the time, it cut every title short in a narrow editor.
+    expect(key).toHaveClass('col-start-2', 'group-hover:opacity-0')
+    expect(screen.getByTestId('matching-partner')).toHaveClass('col-start-1', 'col-end-3')
     expect(screen.getByTestId('matching-partner-remove')).toHaveClass('col-start-2')
     fireEvent.click(key)
     expect(onPick).toHaveBeenCalledWith(TAKE)

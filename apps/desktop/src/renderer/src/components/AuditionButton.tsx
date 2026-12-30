@@ -11,6 +11,10 @@ export function AuditionButton({
   waiting,
   disabled,
   ringed = false,
+  blocked,
+  labelTellsState = false,
+  tip = label,
+  ref,
   onClick,
 }: {
   testid: string
@@ -18,19 +22,28 @@ export function AuditionButton({
   playing: boolean
   // Play was asked for and nothing sounds yet, as with a file on a slow disk.
   waiting: boolean
-  disabled: boolean
+  disabled?: boolean
   ringed?: boolean
+  // Off for a moment and keeping the focus, which a native disabled would drop.
+  blocked?: boolean
+  // The label already says play or pause, so a pressed state would say it twice.
+  labelTellsState?: boolean
+  // What the tooltip says when it is more than the button's name.
+  tip?: string
+  ref?: React.Ref<HTMLButtonElement>
   onClick: () => void
 }): React.JSX.Element {
   return (
     <button
+      ref={ref}
       type="button"
       data-testid={testid}
       aria-label={label}
-      aria-pressed={playing}
+      aria-pressed={labelTellsState ? undefined : playing}
+      aria-disabled={blocked || undefined}
       disabled={disabled}
-      onClick={onClick}
-      className={`press relative flex shrink-0 items-center justify-center text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent ${
+      onClick={blocked ? undefined : onClick}
+      className={`press relative flex shrink-0 items-center justify-center text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
         ringed
           ? 'h-9 w-9 rounded-full border-[1.5px] border-[var(--color-accent)]'
           : 'h-7 w-7 rounded-md'
@@ -52,7 +65,7 @@ export function AuditionButton({
           aria-hidden="true"
         />
       )}
-      <Tooltip label={label} />
+      <Tooltip label={tip} />
     </button>
   )
 }

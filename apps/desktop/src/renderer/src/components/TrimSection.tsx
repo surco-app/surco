@@ -154,8 +154,9 @@ function clock(seconds: number, tenths: boolean, language: string): string {
 }
 
 const CUE_WARNING = 'col-start-1 row-start-1 inline-flex min-w-0 max-w-full items-center gap-1.5'
-const LINE_ROW = 'col-start-1 row-start-1 flex items-center gap-x-2'
-const LINE_ACTION = 'shrink-0 whitespace-nowrap rounded-md px-2 py-1'
+const LINE_ROW = 'col-start-1 row-start-1 flex flex-wrap items-center gap-x-4'
+// Pulled out by its padding, so its words start in line with the sentence when it goes under it.
+const LINE_ACTION = '-mx-2 shrink-0 whitespace-nowrap rounded-md px-2 py-1'
 const WIDEST: Amounts = { start: 888.8, end: 888.8, side: 'Both' }
 
 // What the conversion will take from each end, or the silence there is to take, with the one
@@ -457,6 +458,32 @@ function Lane({
     <div className={laneClass(fill)}>
       <div className={LANE_CAPTION} {...handoff}>
         <SectionSubhead>{tr(side === 'start' ? 'trim.laneStart' : 'trim.laneEnd')}</SectionSubhead>
+        {/* The one zoom control the whole app shares. Note the ORDER: less on the
+            left, more on the right — the same as everywhere else, even though a
+            tighter trim context makes the NUMBER smaller (±15 s → ±2 s). This lane
+            used to order its buttons by that number, which put "closer" on the
+            opposite side from the compare strip's. */}
+        <span className={LANE_ZOOM}>
+          <ZoomStepper
+            label={`±${contextSec < 1 ? contextSec : contextSec.toFixed(0)}s`}
+            onOut={() => onContextChange(contextIndex + 1)}
+            onIn={() => onContextChange(contextIndex - 1)}
+            onReset={() => onContextChange(DEFAULT_CONTEXT_INDEX)}
+            outDisabled={contextIndex >= contextCount - 1}
+            inDisabled={contextIndex <= 0}
+            resetDisabled={contextIndex === DEFAULT_CONTEXT_INDEX && !panned}
+            labels={{
+              out: tr('trim.contextWiden'),
+              in: tr('trim.contextNarrow'),
+              reset: tr('trim.contextReset'),
+            }}
+            testids={{
+              out: `trim-zoom-out-${side}`,
+              in: `trim-zoom-in-${side}`,
+              reset: `trim-context-${side}`,
+            }}
+          />
+        </span>
       </div>
       {/* The field sits on the box, not the canvas, and the skeleton draws it too: on arrival
           the wave and its handles fade in while the box itself stays put. */}
@@ -594,9 +621,8 @@ function Lane({
           )}
         </div>
       </div>
-      {/* Wrap, don't clip: at a narrow editor width they don't all fit across half the panel.
-          The nudge trio (arrows + time field) is boxed as one unit so it never splits
-          mid-cluster; audition/clear and the zoom stepper are already single units. Every unit
+      {/* Wrap, don't clip, in an editor too narrow for one line. The nudge trio (arrows + time field) is boxed as one unit so it never splits
+          mid-cluster; audition/clear is already a single unit. Every unit
           keeps its width in every state, so what wraps depends on the panel alone. */}
       <div
         data-testid={`trim-controls-${side}`}
@@ -608,14 +634,14 @@ function Lane({
             or step it a frame at a time with the arrows either side — the same nudge
             the field's arrow keys do, for the hand that stays on the mouse. Boxed so the
             arrows never wrap away from the field they nudge. */}
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className="flex shrink-0 items-center">
           <button
             type="button"
             data-testid={`trim-nudge-back-${side}`}
             aria-label={tr('trim.nudgeBack')}
             disabled={cutSec === undefined && suggestionSec === undefined}
             onClick={() => onKeyStep(-fineStepSec)}
-            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-l-md border border-[var(--color-input-border)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
           >
             <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <Tooltip label={tr('trim.nudgeBack')} />
@@ -654,7 +680,7 @@ function Lane({
                 onKeyStep(e.shiftKey ? -COARSE_STEP_SEC : -fineStepSec)
               }
             }}
-            className="h-7 w-[72px] shrink-0 rounded-md border border-[var(--color-input-border)] bg-transparent px-1.5 text-center text-label tabular-nums text-fg-muted outline-none focus:border-accent focus:text-fg"
+            className="relative -mx-px h-7 w-[72px] shrink-0 border border-[var(--color-input-border)] bg-transparent px-1.5 text-center text-label tabular-nums text-fg-muted outline-none focus:z-10 focus:border-accent focus:text-fg"
           />
           <button
             type="button"
@@ -662,7 +688,7 @@ function Lane({
             aria-label={tr('trim.nudgeForward')}
             disabled={cutSec === undefined && suggestionSec === undefined}
             onClick={() => onKeyStep(fineStepSec)}
-            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-r-md border border-[var(--color-input-border)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
           >
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             <Tooltip label={tr('trim.nudgeForward')} />
@@ -678,7 +704,7 @@ function Lane({
             aria-label={tr(side === 'start' ? 'trim.auditionStart' : 'trim.auditionEnd')}
             disabled={cutSec === undefined && suggestionSec === undefined}
             onClick={onAudition}
-            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:invisible"
           >
             {auditing ? (
               <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
@@ -693,37 +719,11 @@ function Lane({
             aria-label={tr('trim.clearSide')}
             disabled={cutSec === undefined}
             onClick={onClear}
-            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:invisible"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <Tooltip label={tr('trim.clearSide')} />
           </button>
-        </span>
-        {/* The one zoom control the whole app shares. Note the ORDER: less on the
-            left, more on the right — the same as everywhere else, even though a
-            tighter trim context makes the NUMBER smaller (±15 s → ±2 s). This lane
-            used to order its buttons by that number, which put "closer" on the
-            opposite side from the compare strip's. */}
-        <span className={LANE_ZOOM}>
-          <ZoomStepper
-            label={`±${contextSec < 1 ? contextSec : contextSec.toFixed(0)}s`}
-            onOut={() => onContextChange(contextIndex + 1)}
-            onIn={() => onContextChange(contextIndex - 1)}
-            onReset={() => onContextChange(DEFAULT_CONTEXT_INDEX)}
-            outDisabled={contextIndex >= contextCount - 1}
-            inDisabled={contextIndex <= 0}
-            resetDisabled={contextIndex === DEFAULT_CONTEXT_INDEX && !panned}
-            labels={{
-              out: tr('trim.contextWiden'),
-              in: tr('trim.contextNarrow'),
-              reset: tr('trim.contextReset'),
-            }}
-            testids={{
-              out: `trim-zoom-out-${side}`,
-              in: `trim-zoom-in-${side}`,
-              reset: `trim-context-${side}`,
-            }}
-          />
         </span>
       </div>
     </div>
@@ -1445,7 +1445,7 @@ export function TrimSection({
         summaryMuted={!value}
       />
       <SectionBody open={open}>
-        <div className="mt-4">
+        <div className="mt-4 @container">
           {(loading || wave) && (
             <>
               <div className="mb-1.5">{line}</div>

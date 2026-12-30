@@ -338,12 +338,12 @@ export function MatchingSection({
           {partners.length > 0 && (
             <ul className="mt-4 flex flex-col gap-px overflow-hidden rounded-lg bg-[var(--color-line)]">
               {partners.map((p) => (
-                // The remove button has a column of its own before the key's, over the row's
-                // button, which spans the three: every row ends at the edge and opens whole.
+                // The remove button takes the key's place under the pointer, over the row's
+                // button, which spans both columns: every row ends at the edge and opens whole.
                 <li
                   key={p.contentId}
                   data-matching-row
-                  className="group grid grid-cols-[minmax(0,1fr)_1.5rem_minmax(0.75rem,auto)] items-center bg-[var(--color-panel)] hover:bg-[var(--color-hover)]"
+                  className="group grid grid-cols-[minmax(0,1fr)_minmax(2.75rem,auto)] items-center bg-[var(--color-panel)] hover:bg-[var(--color-hover)]"
                 >
                   <button
                     type="button"
@@ -359,7 +359,7 @@ export function MatchingSection({
                       markLeaving(e.currentTarget)
                       onRemove(p)
                     }}
-                    className={`press col-start-1 col-end-4 row-start-1 grid grid-cols-subgrid items-center px-3 py-2 text-left ${INSET_RING}`}
+                    className={`press col-start-1 col-end-3 row-start-1 grid grid-cols-subgrid items-center px-3 py-2 text-left ${INSET_RING}`}
                   >
                     <span className="flex min-w-0 items-center gap-3 pr-1">
                       {p.queued ? (
@@ -382,7 +382,7 @@ export function MatchingSection({
                     {p.key && (
                       <span
                         data-testid="matching-partner-key"
-                        className={`col-start-3 ml-2 max-w-[5.5rem] truncate rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
+                        className={`col-start-2 ml-2 max-w-[5.5rem] justify-self-end truncate group-focus-within:opacity-0 group-hover:opacity-0 rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
                       >
                         {keyIn(p.key, keyNotation)}
                       </span>
@@ -397,7 +397,7 @@ export function MatchingSection({
                       markLeaving(e.currentTarget)
                       onRemove(p)
                     }}
-                    className="press relative col-start-2 row-start-1 flex h-6 w-6 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+                    className="press relative col-start-2 row-start-1 mr-3 flex h-6 w-6 justify-self-end items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
                     <Tooltip label={tr('editor.matchingRemove')} />

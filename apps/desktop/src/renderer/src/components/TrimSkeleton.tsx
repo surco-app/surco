@@ -16,16 +16,16 @@ export function laneClass(fill: boolean): string {
 export function laneBoxClass(fill: boolean): string {
   return `relative rounded-lg bg-[var(--color-field)] ${fill ? 'min-h-0 flex-1' : 'h-24'}`
 }
+// One lane over the other where half the editor is too narrow for a lane's controls on one line.
 export function lanesClass(fill: boolean): string {
-  return `flex gap-8 ${fill ? 'min-h-0 flex-1' : ''}`
+  return fill ? 'flex min-h-0 flex-1 gap-8' : 'flex flex-col gap-x-8 gap-y-4 @[24.5rem]:flex-row'
 }
 
 // Shared with the real lanes, so the controls wrap at the same width in both.
-export const LANE_CAPTION = 'mb-1 flex h-4 items-center'
+export const LANE_CAPTION = 'mb-1 flex h-7 items-center justify-between'
 export const LANE_CONTROLS = 'mt-1.5 flex flex-wrap items-center gap-1.5'
-// As wide as the stepper at its longest figure (±0.05s): sized by the figure, a zoom could
-// send it to another line and change the section's height.
-export const LANE_ZOOM = 'flex w-27 shrink-0'
+// As wide as the stepper at its longest figure (±0.05s).
+export const LANE_ZOOM = 'flex w-27 shrink-0 justify-end'
 
 // A greyed stand-in for one of the lane's h-7 controls, sized to the real button widths.
 function CtrlPill({ w }: { w: string }): React.JSX.Element {
@@ -39,23 +39,15 @@ function LaneSkeleton({ side, fill }: { side: 'start' | 'end'; fill: boolean }):
     <div className={laneClass(fill)}>
       <div className={LANE_CAPTION}>
         <span className="h-2.5 w-10 skeleton-sweep rounded bg-[var(--color-panel-2)]" />
+        <span className={LANE_ZOOM}>
+          <CtrlPill w="w-[102px]" />
+        </span>
       </div>
       <div className={laneBoxClass(fill)}>
         <WaveformSkeleton testid={`trim-loading-${side}`} />
       </div>
       <div data-testid={`trim-loading-controls-${side}`} className={LANE_CONTROLS}>
-        <span className="flex shrink-0 gap-1.5">
-          <CtrlPill w="w-5" />
-          <CtrlPill w="w-[72px]" />
-          <CtrlPill w="w-5" />
-        </span>
-        <span className="flex shrink-0 gap-1">
-          <CtrlPill w="w-7" />
-          <CtrlPill w="w-7" />
-        </span>
-        <span className={LANE_ZOOM}>
-          <CtrlPill w="w-[102px]" />
-        </span>
+        <CtrlPill w="w-[110px]" />
       </div>
     </div>
   )
