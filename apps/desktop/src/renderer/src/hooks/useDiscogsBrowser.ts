@@ -444,7 +444,7 @@ export function useDiscogsBrowser(
   // The release the probe or the sweep picked leads the list, open, wherever its source
   // ranked it and whenever it answered: it is the one the user came for.
   const suggestedKeyOf = suggested ? resultKey(suggested) : null
-  const pickPlace = useRef<'top' | 'trade' | 'stay' | null>(null)
+  const pickPlace = useRef<{ of: string; place: 'top' | 'trade' | 'stay' } | null>(null)
   const onScreenRun = useRef<string | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the open row and the run are read as they stand when the pick lands.
   const allResults = useMemo(() => {
@@ -457,24 +457,27 @@ export function useDiscogsBrowser(
       shown.find((r) => resultKey(r) === suggestedKeyOf) ??
       late.find((r) => resultKey(r) === suggestedKeyOf) ??
       suggested
-    // Settled as the pick lands, and kept for the run: rows merged later never change it. In a
+    // Settled once for each pick as it lands: rows merged later never change it. In a
     // list already on screen the pick trades places with the first row: moved up past the
     // others, it pushed each of them down a row. One of the two open by the user's hand, both
     // stay where they are. A list not shown yet has nothing to disturb, and a pick it does not
     // show can only be added, so there it goes on top of the ranked order.
     const visible = cappedPerProvider(shown, maxResults)
     const at = visible.findIndex((r) => resultKey(r) === suggestedKeyOf)
-    if (pickPlace.current === null) {
+    const of = `${runKey} ${suggestedKeyOf}`
+    if (pickPlace.current?.of !== of) {
       const openedByHand = userOpened.current && openResult ? resultKey(openResult) : null
-      pickPlace.current =
+      const place =
         onScreenRun.current !== runKey || at < 0
           ? 'top'
           : openedByHand === suggestedKeyOf || openedByHand === resultKey(visible[0])
             ? 'stay'
             : 'trade'
+      pickPlace.current = { of, place }
     }
-    if (pickPlace.current === 'stay') return shown
-    if (pickPlace.current === 'top' || at < 0)
+    const { place } = pickPlace.current
+    if (place === 'stay') return shown
+    if (place === 'top' || at < 0)
       return [pinned, ...shown.filter((r) => resultKey(r) !== suggestedKeyOf)]
     const past = shown.filter((r) => !visible.includes(r))
     visible[at] = visible[0]

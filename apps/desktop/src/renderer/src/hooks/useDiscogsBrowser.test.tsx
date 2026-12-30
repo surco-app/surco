@@ -1531,6 +1531,36 @@ describe('stable search', () => {
     expect(result.current.openKey).toBe('discogs:1')
   })
 
+  // Left in place for the row the user opened, the next pick is another one and is placed anew:
+  // a stored release the list does not hold would otherwise not show at all.
+  it('places a stored release that lands after a pick that moved nothing', async () => {
+    const rows = [1, 2, 3].map((id) => ({ ...searchResult, id, title: `Album ${id}` }))
+    let open: () => void = () => {}
+    const gate = new Promise<void>((done) => {
+      open = done
+    })
+    setApi({
+      search: vi.fn().mockResolvedValue(rows),
+      getRelease: vi.fn(async (id: number) => {
+        await gate
+        return id === 3 || id === 55 ? { ...release, id } : { ...release, id, tracklist: [] }
+      }),
+    })
+    const { result, rerender } = renderHook(
+      ({ discogsReleaseId }: { discogsReleaseId?: string }) =>
+        useDiscogsBrowser(item({ query: 'some album', title: 'Track One', discogsReleaseId }), tr),
+      { wrapper: wrapper(), initialProps: {} as { discogsReleaseId?: string } },
+    )
+    act(() => result.current.doSearch())
+    await waitFor(() => expect(result.current.results).toHaveLength(3))
+    act(() => result.current.previewRelease(result.current.results[0]))
+    await act(async () => open())
+    await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:3'))
+    rerender({ discogsReleaseId: '55' })
+    await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:55'))
+    expect(result.current.results.map((r) => r.id)).toEqual([55, 1, 2, 3])
+  })
+
   // Known before the list is drawn, there are no settled rows to keep: the ranked order goes
   // on under it, instead of the best of the others showing up where the pick was ranked.
   it('leads the ranked order with a stored release already known when the list first shows', async () => {
