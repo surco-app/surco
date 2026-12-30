@@ -6,12 +6,15 @@ import type { CueQuantize } from './cueQuantize'
 // this reach the beat lies too far back for 0 to look like that kick.
 export const CUT_KICK_MS = 20
 
+export function cutFirstBeat(first: number, second: number): boolean {
+  const before = first - (second - first)
+  return first > 0 && before <= 0 && before >= -CUT_KICK_MS
+}
+
 export function withCutFirstBeat(
   grid: { ms: number; beat: number }[],
 ): { ms: number; beat: number }[] {
-  if (grid.length < 2 || grid[0].ms <= 0) return grid
-  const before = grid[0].ms - (grid[1].ms - grid[0].ms)
-  if (before > 0 || before < -CUT_KICK_MS) return grid
+  if (grid.length < 2 || !cutFirstBeat(grid[0].ms, grid[1].ms)) return grid
   return [{ ms: 0, beat: grid[0].beat === 1 ? 4 : grid[0].beat - 1 }, ...grid]
 }
 

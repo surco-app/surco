@@ -1,3 +1,5 @@
+import { cutFirstBeat } from './cueBeats'
+
 export const CUE_GRID_TOLERANCE = [5, 10, 20] as const
 
 export type CueGridTolerance = (typeof CUE_GRID_TOLERANCE)[number]
@@ -29,7 +31,8 @@ function distanceToExtended(beyond: number, period: number): number {
 
 export function cueGridDrift(cues: number[], beats: number[]): number | null {
   if (beats.length < 2 || cues.length === 0) return null
-  return Math.max(...cues.map((ms) => distanceToBeat(ms, beats)))
+  const placed = cutFirstBeat(beats[0], beats[1]) ? [0, ...beats] : beats
+  return Math.max(...cues.map((ms) => distanceToBeat(ms, ms < 0 ? beats : placed)))
 }
 
 // The widest tolerance the DJ can pick: a cue within it of a beat is a cue meant for that beat.
