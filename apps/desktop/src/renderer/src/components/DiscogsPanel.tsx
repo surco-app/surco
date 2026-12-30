@@ -39,7 +39,6 @@ import { SearchInput } from './SearchInput'
 import {
   DiscogsWait,
   HeldResults,
-  MorePill,
   NoResults,
   noResultsText,
   ResultSummary,
@@ -75,8 +74,6 @@ interface Props {
   // duration), while the badge stays the matcher's own verdict.
   appliedTrack: ReleaseTrack | undefined
   fileDurationSec: number | undefined
-  // The open track, so the folded rest of the results opens again on the next one.
-  trackId?: string
   discogsTokenMissing: boolean
   isMulti: boolean
   selectedTracks: TrackItem[] | undefined
@@ -115,7 +112,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   matchTier,
   appliedTrack,
   fileDurationSec,
-  trackId,
   discogsTokenMissing,
   isMulti,
   selectedTracks,
@@ -199,19 +195,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   const pinned = results.some((r) => resultKeyOf(r) === lastAlbumKey) ? lastAlbum : null
   const pinnedKey = pinned ? lastAlbumKey : null
   const listed = pinned ? results.filter((r) => resultKeyOf(r) !== pinnedKey) : results
-  // Once a match is applied, the release it came from stays and the other results wait behind
-  // one button, so the choice the app already made is not offered again. Opened by the button
-  // or by the user's own search, and closed again on the next track. With no other result
-  // there is nothing to wait behind it, so no button.
-  const [openedFor, setOpenedFor] = useState<{ id: string | undefined } | null>(null)
-  const restOpen = openedFor !== null && openedFor.id === trackId
-  const foldRest =
-    !restOpen &&
-    !isMulti &&
-    !!appliedTrack &&
-    listed.length > 1 &&
-    listed.some((r) => resultKeyOf(r) === openKey)
-  const shown = foldRest ? listed.filter((r) => resultKeyOf(r) === openKey) : listed
   const applyTrack = (track: ReleaseTrack): void => {
     const open = [...(pinned ? [pinned] : []), ...results].find(
       (r) => resultKeyOf(r) === liveOpenKey,
@@ -276,9 +259,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   const formatsLabel = formatsKnown
     ? (formatsShown ?? tr('settings.discogsFormats'))
     : tr('editor.formatFilterOff')
-  // Late answers wait behind the folded rest's pill instead of a second identical one under
-  // it, so that pill lets both in and counts both.
-  const restLabel = tr('editor.showRest', { count: listed.length - shown.length + held.count })
   const noResultsLabel = noResultsText(tr, catalogsEnabled, browser.failedSources)
 
   // Keyboard navigation through the results, so picking a release is keyboard-only once
@@ -295,7 +275,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   // is a new list, not a late arrival: when none of its rows was on screen, nothing is marked.
   const shownKeys = useRef<ReadonlySet<string>>(new Set())
   const [mountedKeys] = useState(() => new Set(results.map(resultKeyOf)))
-  // Rows that Enter reveals (the rest button, the held button) answer a key, so they count as
+  // Rows that Enter reveals from the held button answer a key, so they count as
   // already on screen and skip the entrance and the slide. Cleared once the list has changed, so
   // the next search ramps in as usual; the rows it let in join mountedKeys then, or the entrance
   // would play on them at the next render.
@@ -311,20 +291,15 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   }, [results])
   const cardTops = useRef(new Map<string, number>())
   const slidFor = useRef(results)
-  const slidFolded = useRef(foldRest)
   const slidChoosing = useRef(choosingBest)
-  const foldedByKey = useKeyedChange(foldRest)
   useLayoutEffect(() => {
     const cards =
       resultsRef.current?.querySelectorAll<HTMLElement>('[data-testid="result-card"]') ?? []
-    const listChanged =
-      slidFor.current !== results ||
-      slidFolded.current !== foldRest ||
-      slidChoosing.current !== choosingBest
+    const listChanged = slidFor.current !== results || slidChoosing.current !== choosingBest
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     // Only a change the key itself made lands bare. The last input stays a key long after,
     // and a best match settling on its own seconds later still slides.
-    const movedByKey = revealedByKey.current || (slidFolded.current !== foldRest && foldedByKey)
+    const movedByKey = revealedByKey.current
     const tops = new Map<string, number>()
     const duration = panelDurationMs()
     const easing = standardEasing()
@@ -342,7 +317,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     }
     cardTops.current = tops
     slidFor.current = results
-    slidFolded.current = foldRest
     slidChoosing.current = choosingBest
     if (revealedByKey.current) for (const r of results) mountedKeys.add(resultKeyOf(r))
     if (listChanged) revealedByKey.current = false
@@ -376,7 +350,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     },
     [searchInputRef],
   )
-  // The rest and held buttons unmount when pressed, and their focus would fall to the body:
+  // The held button unmounts when pressed, and its focus would fall to the body:
   // it goes to the first row the press brought in, so a keyboard user reads on from there.
   const focusNewAfter = useRef<ReadonlySet<string> | null>(null)
   const cardsOnScreen = (): HTMLElement[] =>
@@ -615,10 +589,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 // cancel its candidate; none of them is meant for the box.
                 if (e.nativeEvent.isComposing) return
                 const bare = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
-                if (e.key === 'Enter') {
-                  setOpenedFor({ id: trackId })
-                  doSearch()
-                }
+                if (e.key === 'Enter') doSearch()
                 // ↓ from the search box dives into the results, so search → pick is one
                 // continuous keyboard motion.
                 else if (bare && e.key === 'ArrowDown') {
@@ -807,20 +778,8 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   <SkeletonRows testid="best-match-skeleton" count={1} />
                 </div>
               )}
-              {shown.map(renderCard)}
-              {foldRest && (
-                <MorePill
-                  testid="discogs-show-rest"
-                  label={restLabel}
-                  onClick={() => {
-                    revealedByKey.current = lastInputWasKeyboard()
-                    focusFirstNew()
-                    setOpenedFor({ id: trackId })
-                    if (held.count > 0) showHeld()
-                  }}
-                />
-              )}
-              {!foldRest && <HeldResults held={held} onShow={showHeld} />}
+              {listed.map(renderCard)}
+              <HeldResults held={held} onShow={showHeld} />
             </>
           )}
           <SearchNotices
