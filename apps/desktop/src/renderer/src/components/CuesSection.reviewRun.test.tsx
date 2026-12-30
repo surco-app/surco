@@ -19,7 +19,7 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import { rereadTrackFileQueries, trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from '../lib/actionUndo'
-import { keepDraft, keptPlayhead, resetCueSession } from '../lib/cueSession'
+import { keepDraft, keptDrafts, keptPlayhead, resetCueSession } from '../lib/cueSession'
 import type { TagUndo } from '../lib/cueUndo'
 import { editorFitOf, judgeAuto } from '../lib/gridAdjust'
 import { putGridsBack } from '../lib/putGridsBack'
@@ -629,6 +629,104 @@ describe('a track under a quick review', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved')
     expect(reviewRunNow()?.decided['101']).toBeUndefined()
+  })
+
+  it('keeps a save by hand undecided while the library queue could not write it', async () => {
+    const queue = queuedSave({
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      rest: 'write-failed',
+    })
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), { save: queue.save })
+    queue.wire()
+    await maximize()
+    key('m')
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    key('s', { metaKey: true })
+    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(queue.waiting()).not.toBeNull()
+    expect(reviewRunNow()?.decided).toEqual({})
+  })
+
+  // One save turned down leaves the queue with only a notice. With the file on a volume that is
+  // gone the track cannot be read either, and nothing else tells the save did not go in.
+  describe('when the program turns the save down and the track cannot be read after it', () => {
+    const answers = (told: RekordboxQueueApplied) => {
+      window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+        for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+          if (program === 'rekordbox') act(() => cb(told))
+      })
+    }
+    const NOTICE: RekordboxQueueApplied = {
+      tracks: 0,
+      changes: 0,
+      notices: [{ code: 'cues-changed', track: 'Track 101' }],
+      written: [],
+    }
+    const nothingWritten = () => async () => ({ skipped: [] })
+
+    it('keeps an Accept undecided and the track in To review, as its grid is not in the program', async () => {
+      arrive(item('101', { kind: 'split' }, PROPOSAL), {
+        more: [item('102', { kind: 'split' })],
+        save: nothingWritten,
+      })
+      answers(NOTICE)
+      await maximize()
+      await enabled('review-run-accept')
+      key('a')
+      await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(reviewRunNow()?.decided).toEqual({})
+      expect(window.api.gridReviews.remove).not.toHaveBeenCalled()
+    })
+
+    it('keeps a save by hand undecided and its cues unsaved, for the DJ to save again', async () => {
+      arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+        more: [item('102', { kind: 'split' })],
+        save: nothingWritten,
+      })
+      answers(NOTICE)
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+      key('s', { metaKey: true })
+      await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(reviewRunNow()?.decided).toEqual({})
+      expect(keptDrafts().map((d) => d.contentId)).toEqual(['101'])
+    })
+
+    // Nobody saw it refused: left undecided, the DJ would answer again a track that is saved.
+    it('counts a save by hand of which nothing is known', async () => {
+      arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+        more: [item('102', { kind: 'split' })],
+        save: nothingWritten,
+      })
+      window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+      key('s', { metaKey: true })
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
+    })
+
+    it('counts the Accept when the program says it wrote it', async () => {
+      arrive(item('101', { kind: 'split' }, PROPOSAL), {
+        more: [item('102', { kind: 'split' })],
+        save: nothingWritten,
+      })
+      answers({ tracks: 1, changes: 0, notices: [], written: [], cues: ['/m/101.wav'] })
+      await maximize()
+      await enabled('review-run-accept')
+      key('a')
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'accepted' }))
+    })
   })
 
   // The proposal laid unsaved is still the same proposal over the same program's grid, which

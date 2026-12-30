@@ -237,7 +237,7 @@ import {
   surcoSavesGrid,
 } from '../lib/gridReviewActions'
 import { markHandGrids } from '../lib/handGrid'
-import { hearQueueRefusal } from '../lib/hearQueueRefusal'
+import { hearQueueAnswer } from '../lib/hearQueueAnswer'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { fastDurationMs, prefersReducedMotion, standardEasing } from '../lib/motion'
@@ -2628,23 +2628,24 @@ function Editing({
       cues: draft.cues.map(({ ms, kind }) => ({ ms, kind })),
     }
     const underReview = reviewing && reviewDecided === undefined ? reviewing : null
-    const refusedNow = underReview ? hearQueueRefusal(cue.contentId, cue.path) : null
+    const hear = hearQueueAnswer(cue.contentId, cue.path)
     const saved = await saveDraft(draft)
     // rekordbox refuses some saves with a notice and no error, so the DJ's save counts only
-    // once the track reads as saved, or the save waits. Not one on Surco's own grid, whose cues
-    // rekordbox moves onto its beats once it analyses the track.
-    const taken =
-      saved &&
-      (onSurcoGrid ||
-        (await saveTaken(queryClient, savedOn, left, storedBy(cueProgramOf(savedOn))).catch(
-          () => null,
-        )) !== false)
+    // once the track reads as saved, or the save waits. Unread, it counts unless the program turned
+    // it down. Not one on Surco's own grid, whose cues rekordbox moves onto its beats once it
+    // analyses the track.
+    const seen =
+      saved && !onSurcoGrid
+        ? await saveTaken(queryClient, savedOn, left, storedBy(cueProgramOf(savedOn)))
+        : null
+    const answer = hear()
+    const taken = saved && (onSurcoGrid || (seen ?? answer !== 'turnedDown'))
     savingRef.current = false
     setSaving(false)
     if (saved && !taken) keepRefused(savedOn, draft)
     // Saved by hand under a quick review, the track is answered as its Leave or Accept would
     // answer it: To review lets go of it with this save. Squared when a grid went with it.
-    if (refusedNow?.() === false && taken && underReview) {
+    if (answer !== 'refused' && taken && underReview) {
       const { grid: was } = state
       const step: ReviewStep =
         left.grid && was
@@ -2960,7 +2961,7 @@ function Editing({
     // Until its entry in To review tells the grid saved here, the track does not read as that
     // entry says, and it must not be retired for it.
     const entryTold = surcoSavesGrid(fittedOn)
-    const refusedNow = hearQueueRefusal(cue.contentId, cue.path)
+    const hear = hearQueueAnswer(cue.contentId, cue.path)
     // What follows the write can fail too, and is then a save that failed: left to throw,
     // the editor stayed saving for good, with no Save and no undo.
     const saved = await saveDraft(shown, false, !accepted).catch((error) => {
@@ -2968,14 +2969,15 @@ function Editing({
       setSaveFailed(true)
       return false
     })
-    // Only a track seen without the grid is a refused save. One that could not be read may
-    // well hold it, and its way back is kept, as the batch keeps its entry.
-    const taken =
-      saved &&
-      (await saveTaken(queryClient, fittedOn, left, storedBy(cueProgramOf(fittedOn))).catch(
-        () => null,
-      )) !== false
-    const refused = refusedNow()
+    // Only a track seen without the grid is a refused save, or one not read whose save the program
+    // turned down. One that could not be read otherwise may well hold it, and its way back is kept,
+    // as the batch keeps its entry.
+    const seen = saved
+      ? await saveTaken(queryClient, fittedOn, left, storedBy(cueProgramOf(fittedOn)))
+      : null
+    const answer = hear()
+    const taken = saved && (seen ?? answer !== 'turnedDown')
+    const refused = answer === 'refused'
     // The DJ under a quick review saw the Accept refused and goes on: left in the queue it would
     // be written unseen once the collection can be written. Only the save it sent goes, as the
     // way back of a grid Surco saved takes one still waiting out; it is then a save not taken.

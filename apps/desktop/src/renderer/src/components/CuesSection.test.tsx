@@ -1101,6 +1101,39 @@ describe('CuesSection', () => {
     expect(onStepTrack).not.toHaveBeenCalled()
   })
 
+  // The program turns one save down with only a notice, and with the file on a volume that is gone
+  // nothing on the track tells it either.
+  it('says the save failed when the program turned it down and the track cannot be read, so the cues are not lost', async () => {
+    const onStepTrack = vi.fn()
+    const { saveRekordboxCues } = setup(
+      READ,
+      null,
+      undefined,
+      {},
+      { saveThen: 'next', onStepTrack },
+    )
+    await ready()
+    saveRekordboxCues.mockResolvedValue({ skipped: [] })
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+        if (program === 'rekordbox')
+          act(() =>
+            cb({
+              tracks: 0,
+              changes: 0,
+              notices: [{ code: 'cues-changed', track: 'Track 103' }],
+              written: [],
+            }),
+          )
+    })
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+    await waitFor(() => expect(keptDrafts().map((d) => d.contentId)).toEqual(['103']))
+    expect(onStepTrack).not.toHaveBeenCalled()
+  })
+
   // The DJ may move on by hand while the program writes. Stepping again from wherever the list
   // now sits would skip a track they never saw.
   it('does not move on when another track is open by the time the save lands', async () => {

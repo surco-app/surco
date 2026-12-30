@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
+import type {
+  QueuedCues,
+  RekordboxQueueApplied,
+  RekordboxQueueNotice,
+  TrackCues,
+} from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
@@ -787,17 +792,41 @@ describe('putting a grid back while the program does not answer', () => {
   // The open editor watches the track: read again after the write, its file may be on a volume
   // that hangs, and that read is awaited by whoever asked for it.
   describe('with the open editor reading the track', () => {
-    const NOTICE = { tracks: 1, changes: 1, notices: [], written: [] }
-    const watched = async (told?: RekordboxQueueApplied) => {
+    // As main tells them (rekordboxQueueIpc.ts), the same for every program: a save it took names
+    // the path in cues, and one it turned down only leaves a notice.
+    const TOOK: RekordboxQueueApplied = {
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      cues: ['/m/201.mp3'],
+    }
+    const turnedDown = (code: RekordboxQueueNotice['code']): RekordboxQueueApplied => ({
+      tracks: 0,
+      changes: 0,
+      notices: [{ code, track: '201' } as RekordboxQueueNotice],
+      written: [],
+    })
+    const watched = async (
+      told: RekordboxQueueApplied[],
+      {
+        waits = false,
+        undo = (client: QueryClient) => putGridsBack(client, settings, all, [itemOf('201')]),
+      } = {},
+    ) => {
       let hangs = false
-      const save = vi.fn<Api['cues']['save']>(async () => {
+      const late = held(leftRead('201'))
+      const queued: Record<string, QueuedCues> = {}
+      const save = vi.fn<Api['cues']['save']>(async ([req]) => {
         hangs = true
+        const { wanted, fingerprint, grid, gridFingerprint } = req
+        if (waits) queued['201'] = { wanted, fingerprint, grid, gridFingerprint }
         return { skipped: [] }
       })
-      const { client } = setup({ '201': leftRead('201') }, {}, save)
+      const { client } = setup({ '201': leftRead('201') }, queued, save)
       const read = window.api.cues.trackCues
       window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>((id) =>
-        hangs ? new Promise(() => {}) : read(id),
+        hangs ? late.promise : read(id),
       )
       const hear = new Set<(applied: RekordboxQueueApplied) => void>()
       window.api.dj.onCueQueueApplied = vi.fn((_program, cb) => {
@@ -805,39 +834,97 @@ describe('putting a grid back while the program does not answer', () => {
         return () => hear.delete(cb)
       })
       window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
-        if (told) for (const cb of hear) cb(told)
+        for (const applied of told) for (const cb of hear) cb(applied)
       })
       const stop = new QueryObserver(client, trackCuesQuery('201')).subscribe(() => {})
       await vi.advanceTimersByTimeAsync(0)
-      const put = putGridsBack(client, settings, all, [itemOf('201')])
+      const put = undo(client)
       await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
-      return { put, save, hear, stop }
+      stop()
+      return { client, put, save, hear, answers: late.answer }
     }
 
-    // The program ended with the save and refused nothing: told as failed, the DJ would look for
-    // a grid that did go back.
-    it('counts the grid as back when only reading it again hangs', async () => {
-      const { put, save, hear, stop } = await watched()
+    // The program says it wrote the cues of the track: told as failed, the DJ would look for a
+    // grid that did go back.
+    it('counts the grid as back when the program says it took it and only reading it again hangs', async () => {
+      const { put, save, hear } = await watched([TOOK])
       expect(await put).toEqual({ back: ['201'], skipped: [], failed: false })
       expect(save).toHaveBeenCalledOnce()
       expect(hear.size).toBe(0)
-      stop()
     })
 
-    it.each<[string, RekordboxQueueApplied]>([
-      ['refused the save', { refused: 'read-only' }],
-      ['wrote others and left this one waiting', { ...NOTICE, rest: 'write-failed', cues: [] }],
-    ])('says it failed when the program %s and the track cannot be read', async (_, told) => {
-      const { put, stop } = await watched(told)
+    it.each(['cues-changed', 'cues-invalid', 'cues-too-many'] as const)(
+      'says it failed when the program turns the save down with the notice %s, so a grid still there is not told as back',
+      async (code) => {
+        const { put } = await watched([turnedDown(code)])
+        expect(await put).toEqual(FAILED)
+      },
+    )
+
+    it.each<[string, RekordboxQueueApplied[]]>([
+      ['refused all it had', [{ refused: 'read-only' }]],
+      [
+        'wrote others and not this one',
+        [{ tracks: 1, changes: 0, notices: [], written: [], rest: 'write-failed' }],
+      ],
+      [
+        'turned it down after writing an older save of the track',
+        [TOOK, turnedDown('cues-changed')],
+      ],
+      ['said nothing', []],
+    ])('says it failed when the program %s and no save waits', async (_, told) => {
+      const { put } = await watched(told)
       expect(await put).toEqual(FAILED)
-      stop()
     })
 
-    it('counts it as back when the program says it wrote the cues of the track', async () => {
-      const { put, stop } = await watched({ ...NOTICE, rest: 'write-failed', cues: ['/m/201.mp3'] })
+    it('counts it as back when the program wrote it and refused the rest of the batch', async () => {
+      const { put } = await watched([{ ...TOOK, rest: 'write-failed' }])
       expect((await put).back).toEqual(['201'])
-      stop()
     })
+
+    // An open program says nothing of a save: it waits in the queue, and that is known without
+    // reading the track.
+    it.each<[string, RekordboxQueueApplied[]]>([
+      ['the program to close', []],
+      ['a collection that is read-only now', [{ refused: 'read-only' }]],
+    ])('counts it as back when the save waits for %s', async (_, told) => {
+      const { put } = await watched(told, { waits: true })
+      expect(await put).toEqual({ back: ['201'], skipped: [], failed: false })
+    })
+
+    it('keeps the way back of the grid Auto saved when the program turned its undo down, so ⌘Z can be pressed again', async () => {
+      keepAutoSavedGrid(itemOf('201'))
+      const { client, put, save, answers } = await watched([turnedDown('cues-changed')], {
+        undo: (c) => undoAutoSavedGrid(c, settings, all),
+      })
+      expect(await put).toEqual(FAILED)
+      answers()
+      await vi.advanceTimersByTimeAsync(0)
+      const again = undoAutoSavedGrid(client, settings, all)
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+      await again
+      expect(save).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // A read that fails is no more of a proof than one that hangs.
+  it('counts the grid as back when the track cannot be read but the program says it took it', async () => {
+    const { client, save } = setup({ '201': leftRead('201') })
+    save.mockImplementation(async () => {
+      window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      return { skipped: [] }
+    })
+    let tell = (_: RekordboxQueueApplied): void => {}
+    window.api.dj.onCueQueueApplied = vi.fn((_program, cb) => {
+      tell = cb
+      return () => {}
+    })
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () =>
+      tell({ tracks: 1, changes: 0, notices: [], written: [], cues: ['/m/201.mp3'] }),
+    )
+    const put = putGridsBack(client, settings, all, [itemOf('201')])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await put).toEqual({ back: ['201'], skipped: [], failed: false })
   })
 
   // Joined, that read would tell the grid from before the write, or nothing at all.

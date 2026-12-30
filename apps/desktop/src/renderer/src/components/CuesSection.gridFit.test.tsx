@@ -831,38 +831,41 @@ describe('Auto saving the grid it fitted', () => {
         await new Promise((r) => setTimeout(r, 50))
       },
     ],
-  ])('takes back the refused grid with a ⌘Z pressed while the program decides, never a Reviewed from before, when %s', async (_, told) => {
-    const reviewed = vi.fn()
-    let waiting: QueuedCues | null = null
-    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
-      waiting = { wanted: req.wanted, fingerprint: req.fingerprint, grid: req.grid }
-      return { skipped: [] }
-    })
-    const { client } = setup(LATE, READ, save)
-    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
-    let refuse = () => {}
-    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
-      await new Promise<void>((resolve) => {
-        refuse = resolve
+  ])(
+    'takes back the refused grid with a ⌘Z pressed while the program decides, never a Reviewed from before, when %s',
+    async (_, told) => {
+      const reviewed = vi.fn()
+      let waiting: QueuedCues | null = null
+      const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+        waiting = { wanted: req.wanted, fingerprint: req.fingerprint, grid: req.grid }
+        return { skipped: [] }
       })
-      waiting = null
-      await told(client)
-    })
-    await ready()
-    pushActionUndo({ undo: reviewed })
-    await fitted()
-    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
-    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
-    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
-    refuse()
-    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
-    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
-    expect(save).toHaveBeenCalledOnce()
-    expect(reviewed).not.toHaveBeenCalled()
-    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
-    expect(reviewed).toHaveBeenCalledOnce()
-  })
+      const { client } = setup(LATE, READ, save)
+      window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+      let refuse = () => {}
+      window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        await new Promise<void>((resolve) => {
+          refuse = resolve
+        })
+        waiting = null
+        await told(client)
+      })
+      await ready()
+      pushActionUndo({ undo: reviewed })
+      await fitted()
+      await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+      fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+      refuse()
+      expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+      expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+      expect(save).toHaveBeenCalledOnce()
+      expect(reviewed).not.toHaveBeenCalled()
+      fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+      expect(reviewed).toHaveBeenCalledOnce()
+    },
+  )
 
   // The tick says the grid is in the program. While the save Cuadrar started has not ended, the
   // slot keeps the look of work under way; once it is through and taken, it says «Cuadrada».
@@ -2989,19 +2992,22 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
   it.each([
     ['the undo key', undoKey],
     ['the undo button', () => fireEvent.click(screen.getByTestId('cues-step-back'))],
-  ])('writes the grid from before Cuadrar with %s only once the undo before it has ended', async (_, undo) => {
-    const view = savingLikeTheApp()
-    await squared(view)
-    const finish = slowUndo()
-    undoKey()
-    undo()
-    await settled()
-    expect(view.save).toHaveBeenCalledTimes(1)
-    await finish()
-    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(view.written()).toBe(2))
-    await settled()
-  })
+  ])(
+    'writes the grid from before Cuadrar with %s only once the undo before it has ended',
+    async (_, undo) => {
+      const view = savingLikeTheApp()
+      await squared(view)
+      const finish = slowUndo()
+      undoKey()
+      undo()
+      await settled()
+      expect(view.save).toHaveBeenCalledTimes(1)
+      await finish()
+      await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(view.written()).toBe(2))
+      await settled()
+    },
+  )
 
   // With the network down no read of the app starts, and every undo waits for the one before it.
   it('says the grid could not be taken back when the program does not answer, and lets the next undo go', async () => {
@@ -3039,13 +3045,24 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     const later = vi.fn()
     const view = savingLikeTheApp()
     await squared(view)
-    undoKey()
-    pushActionUndo({ undo: later })
-    undoKey()
-    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
-    window.api.cues.trackCues = vi.fn(() => new Promise<never>(() => {}))
+    const write = view.save.getMockImplementation() as Api['cues']['save']
+    view.save.mockImplementationOnce(async (reqs) => {
+      window.api.cues.trackCues = vi.fn(() => new Promise<never>(() => {}))
+      return write(reqs)
+    })
+    const settle = window.api.cues.settle
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async (id) => {
+      await settle(id)
+      for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+        if (program === 'rekordbox')
+          act(() => cb({ tracks: 1, changes: 0, notices: [], written: [], cues: ['/m/g.wav'] }))
+    })
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
+      undoKey()
+      pushActionUndo({ undo: later })
+      undoKey()
+      await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
       await act(() => vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS * 2))
       await waitFor(() => expect(later).toHaveBeenCalledOnce())
       expect(screen.queryByTestId('cues-save-failed')).toBeNull()
