@@ -148,6 +148,18 @@ describe('the tracks of a library whose file is gone', () => {
     await stuck
   })
 
+  // Nothing stops the search of a window closed early, and the next one is of another program.
+  it('takes turns with a long search still going', async () => {
+    slow.read = 0
+    const library = (folders: number) =>
+      Array.from({ length: folders }, (_, i) => track(String(i), `${SLOW_SHARE}/${i}/a.mp3`))
+    const long = lost(library(60)).files.list('traktor')
+    await new Promise((r) => setTimeout(r, 0))
+    await lost(library(2)).files.list('engine')
+    expect(slow.read).toBeLessThan(15)
+    await long
+  })
+
   it('marks the ones whose new file waits for the program to close', async () => {
     const gone = join(dir, 'gone.mp3')
     const { files } = lost([track('1', gone)], { waiting: () => new Set([gone]) })

@@ -71,15 +71,10 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
       { urgent: true },
     )
   }
-  const all = [...new Set(paths.map((p) => dirname(p)))]
   // The system disk answers at once and takes no turn in that queue, so it waits for no share.
-  await Promise.all([
-    eachOf(
-      all.filter((folder) => onSystemDisk(folder)),
-      list,
-    ),
-    ...all.filter((folder) => !onSystemDisk(folder)).map((f) => folders.run(() => list(f))),
-  ])
+  await eachOf([...new Set(paths.map((p) => dirname(p)))], (folder) =>
+    onSystemDisk(folder) ? list(folder) : folders.run(() => list(folder)),
+  )
   return (path) => {
     const names = held.get(dirname(path))
     if (!(names instanceof Set)) return names ?? 'away'
