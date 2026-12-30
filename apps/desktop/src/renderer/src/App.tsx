@@ -9802,6 +9802,7 @@ export default function App(): React.JSX.Element {
                                 }
                                 onOpenRename={onOpenRename}
                                 onSplitSide={onSplitSide}
+                                showTrim={filterSelection.attention === 'silence'}
                                 onRegenerateName={onRegenerateName}
                                 onTrimDetectedAll={onTrimDetectedAll}
                                 onBatchDone={reportActivity}

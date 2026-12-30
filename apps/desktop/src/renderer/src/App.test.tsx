@@ -24957,6 +24957,38 @@ describe('App metadata undo', () => {
     expect(end).toHaveAccessibleName(/9\.9.s of silence at the end/)
   })
 
+  // The onboarding hides Recorte from a DJ who does not repair vinyl, but the filter still
+  // offers them the silences: they opened the track and found nothing to cut them with.
+  it('shows the trim section while the silence filter is on even if Settings hide it, and hides it again after', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          editorSections: DEFAULT_EDITOR_SECTIONS.map((s) =>
+            s.id === 'trim' ? { ...s, hidden: true } : s,
+          ),
+        }),
+      ),
+      waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('normalize.title') }))
+    const trim = () => screen.queryByRole('button', { name: i18n.t('trim.title') })
+    fireEvent.click(await screen.findByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    const filter = await screen.findByTestId('quality-filter-silence')
+    await waitFor(() => expect(filter).not.toHaveAttribute('data-empty'))
+    expect(trim()).toBeNull()
+    fireEvent.click(filter)
+    await waitFor(() => expect(trim()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    fireEvent.click(screen.getByTestId('quality-filter-silence'))
+    await waitFor(() => expect(trim()).toBeNull())
+  })
+
   it('ends a trim over a selection that cut nothing with a line and no ✓, since nothing was done', async () => {
     const peaks = Array.from({ length: 200 }, () => 0.3)
     setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })

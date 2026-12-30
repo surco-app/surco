@@ -1020,7 +1020,9 @@ superficie no es silencio digital, y un escalón ahí hace clic
 
 **La cifra en la lista.** Con el filtro «Silencio por recortar» puesto, cada fila dice cuánto
 se cortaría y de qué extremo, con una flecha en el lado del inicio o del final
-(`lib/silenceNote.ts`). Con el corte ya puesto la pista sale del filtro.
+(`lib/silenceNote.ts`). Con el corte ya puesto la pista sale del filtro. Mientras el filtro está
+puesto, el editor enseña la sección Recorte aunque esté oculta en Ajustes, y al quitarlo la vuelve
+a ocultar (`showTrim`, `Editor.tsx`).
 
 **La línea sobre las ondas.** Dice cuánto silencio hay en cada lado («Hay 3,6 s de
 silencio al final.») y a su lado ofrece quitarlo («Recortar 3,6 s», «Recortar ambos»).
