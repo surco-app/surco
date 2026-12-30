@@ -818,6 +818,51 @@ describe('Auto saving the grid it fitted', () => {
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
     await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
   })
+
+  // Turned down, the grid is on screen with nothing saved, and it is still the DJ's last step.
+  it.each([
+    ['the queue tells along with the refusal', async () => {}],
+    // The editor is mounted by then on the track with no save waiting, and no step.
+    [
+      'the queue tells a while before the refusal',
+      async (client: QueryClient) => {
+        await client.fetchQuery({ ...queuedCuesQuery('103'), staleTime: 0 })
+        await new Promise((r) => setTimeout(r, 50))
+      },
+    ],
+  ])('takes back the refused grid with a ⌘Z pressed while the program decides, never a Reviewed from before, when %s', async (_, told) => {
+    const reviewed = vi.fn()
+    let waiting: QueuedCues | null = null
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      waiting = { wanted: req.wanted, fingerprint: req.fingerprint, grid: req.grid }
+      return { skipped: [] }
+    })
+    const { client } = setup(LATE, READ, save)
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+    let refuse = () => {}
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      await new Promise<void>((resolve) => {
+        refuse = resolve
+      })
+      waiting = null
+      await told(client)
+    })
+    await ready()
+    pushActionUndo({ undo: reviewed })
+    await fitted()
+    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    refuse()
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect(save).toHaveBeenCalledOnce()
+    expect(reviewed).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    expect(reviewed).toHaveBeenCalledOnce()
+  })
+
   // The tick says the grid is in the program. While the save Cuadrar started has not ended, the
   // slot keeps the look of work under way; once it is through and taken, it says «Cuadrada».
   it('keeps the slot at work while the save of the adjusted grid runs, and ticks once it is taken', async () => {
@@ -2815,6 +2860,68 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     await settled()
     undoKey()
     expect(earlier).toHaveBeenCalledOnce()
+  })
+
+  // The grid is on screen from the press on, and whether the program took it is known a while
+  // later: what the DJ does in between is newer than Cuadrar.
+  describe('while the program still has the save of Cuadrar to answer', () => {
+    // The click leaves the focus on the page.
+    const undoHere = () =>
+      fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    const answering = async () => {
+      let answers = false
+      const view = savingLikeTheApp(LATE, () => answers)
+      const earlier = vi.fn()
+      await ready()
+      pushActionUndo({ undo: earlier })
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+      return {
+        view,
+        earlier,
+        answer: async () => {
+          answers = true
+          await waitFor(() => expect(view.written()).toBe(1))
+          await settled()
+        },
+      }
+    }
+
+    it('takes back a Reviewed pressed meanwhile before the grid, once the program took it', async () => {
+      const later = vi.fn()
+      const { view, answer } = await answering()
+      pushActionUndo({ undo: later })
+      await answer()
+      undoHere()
+      await settled()
+      expect(later).toHaveBeenCalledOnce()
+      expect(view.save).toHaveBeenCalledTimes(1)
+    })
+
+    it('takes back a Reviewed pressed meanwhile at once, with no wait for the program', async () => {
+      const later = vi.fn()
+      const { answer } = await answering()
+      pushActionUndo({ undo: later })
+      undoHere()
+      expect(later).toHaveBeenCalledOnce()
+      await answer()
+    })
+
+    it('waits for the program and takes back the grid it took, never the Reviewed from before', async () => {
+      const { view, earlier, answer } = await answering()
+      undoHere()
+      await settled()
+      expect(earlier).not.toHaveBeenCalled()
+      await answer()
+      await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+      expect(view.save.mock.calls[1][0][0].grid?.anchorMs).toBeCloseTo(0, 0)
+      await waitFor(() => expect(view.written()).toBe(2))
+      await settled()
+      expect(earlier).not.toHaveBeenCalled()
+      undoHere()
+      expect(earlier).toHaveBeenCalledOnce()
+    })
   })
 
   // The tag edit was undone first, so it comes back last.

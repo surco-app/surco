@@ -122,7 +122,7 @@ import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
   forgetUndoneAutoSavedGrid,
-  keepAutoSavedGrid,
+  keepAutoSavedGridOnceTaken,
   redoAutoSavedGrid,
   savingOverAutoSavedGrid,
   undoAutoSavedGrid,
@@ -187,7 +187,7 @@ import {
   useSavingAll,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
-import { markNewSteps, markStep } from '../lib/cueStepMarks'
+import { markNewSteps, markOfStep, markStep } from '../lib/cueStepMarks'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import {
@@ -2904,8 +2904,14 @@ function Editing({
     // The DJ sees the split over the wave and saves it himself, or not.
     if (split) return
     if (!alone || verdict.beforeMs === null) return
-    const saved = await saveFitted(next, verdict, latest.current)
-    if (saved) keepAutoSavedGrid({ ...saved.before, review: adjustedBefore ?? undefined })
+    const laid = latest.current.past.at(-1)
+    await keepAutoSavedGridOnceTaken(
+      fittedOn,
+      laid ? markOfStep(laid) : nextStepAt(),
+      saveFitted(next, verdict, latest.current).then(
+        (saved) => saved && { ...saved.before, review: adjustedBefore ?? undefined },
+      ),
+    )
   }
   // The save of a fit judged adjusted, laid on screen by the caller: the grid and cues it
   // replaced come back for undo once the program took it, and null when it did not. One the
@@ -3299,10 +3305,8 @@ function Editing({
   // has to be on screen before the next one looks. Gone with the editor, so that a press still
   // waiting writes nothing on a track the DJ left.
   useLayoutEffect(() => {
-    cueUndo.back = () => {
-      if (autoSaved) return undoAutoSave()
-      flushSync(() => dispatch({ type: 'undo' }))
-    }
+    cueUndo.back = () => flushSync(() => dispatch({ type: 'undo' }))
+    cueUndo.unsave = undoAutoSave
     cueUndo.forward = (at) => {
       if (autoSaveIsNext(cueUndo)) return redoAutoSave(at)
       const steps = cueUndo.past.length
@@ -3312,6 +3316,7 @@ function Editing({
     }
     return () => {
       cueUndo.back = undefined
+      cueUndo.unsave = undefined
       cueUndo.forward = undefined
     }
   })
@@ -3732,7 +3737,7 @@ function Editing({
       onClick={() => {
         if (autoSaved)
           queueUndo(() => {
-            if (autoSaveIsLast(cueUndo)) return cueUndo.back?.()
+            if (autoSaveIsLast(cueUndo)) return cueUndo.unsave?.()
           })
         else dispatch({ type: 'undo' })
         if (maximized) focusEditor()

@@ -1,17 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type DraftSnapshot, startDraft } from '../../../shared/cueDraft'
 import { clearActionUndo, nextStepAt, pushActionUndo } from './actionUndo'
-import { markNewSteps } from './cueStepMarks'
+import { forgetAutoSavedGrid, keepAutoSavedGrid } from './autoSavedGrid'
+import { markNewSteps, markOfStep } from './cueStepMarks'
 import { openCueUndo, redoLastStep, type TagUndo, undoLastStep } from './cueUndo'
 
 afterEach(clearActionUndo)
+afterEach(() => forgetAutoSavedGrid())
 
 const cueStep = (): DraftSnapshot => {
   const step = { ...startDraft([], 'mine'), grid: null }
   markNewSteps([step])
   return step
 }
-const opened = () => Object.assign(openCueUndo('103'), { back: vi.fn(), forward: vi.fn() })
+const opened = () =>
+  Object.assign(openCueUndo('103'), { back: vi.fn(), forward: vi.fn(), unsave: vi.fn() })
 const tagsThat = (undo: TagUndo['undo'] = () => false) => ({
   undo: vi.fn(undo),
   redo: vi.fn<TagUndo['redo']>(() => false),
@@ -71,5 +74,30 @@ describe('⌘Z in the cue editor over the tags', () => {
     cues.future = [cueStep()]
     redoLastStep(cues, nextStepAt(), tagsThat())
     expect(cues.forward).toHaveBeenCalledOnce()
+  })
+})
+
+describe('⌘Z in the cue editor over the grid Auto saved', () => {
+  // The program took the grid before the editor was drawn on it: going back in the draft alone
+  // would leave the grid in the program.
+  it('takes back the save while the editor still draws the step it saved', () => {
+    const cues = opened()
+    const laid = cueStep()
+    cues.past = [laid]
+    keepAutoSavedGrid(
+      {
+        contentId: '103',
+        path: '/m/g.wav',
+        label: 'Gowan',
+        flowId: 'mine',
+        grid: { bpm: 120, anchorMs: 0 },
+        cues: [],
+        left: { grid: { bpm: 120, anchorMs: 0 }, cues: [] },
+      },
+      markOfStep(laid),
+    )
+    undoLastStep(cues, nextStepAt())
+    expect(cues.unsave).toHaveBeenCalledOnce()
+    expect(cues.back).not.toHaveBeenCalled()
   })
 })
