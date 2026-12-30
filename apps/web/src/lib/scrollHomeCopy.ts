@@ -129,7 +129,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     doneAlt: 'Surco con la pista etiquetada y convertida a AIFF',
   },
   en: {
-    fit: 0.86,
+    fit: 1,
     lede: 'The desktop app that tags, checks and converts your tracks, then drops them into rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.',
     appAlt: 'Surco finds a track on Discogs, fills in its tags and converts it to AIFF',
     quality: {
@@ -178,7 +178,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     doneAlt: 'Surco with the track tagged and converted to AIFF',
   },
   de: {
-    fit: 0.75,
+    fit: 1,
     lede: 'Die Desktop-App, die deine Tracks taggt, prüft und konvertiert und sie in rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ ablegt.',
     appAlt: 'Surco sucht einen Track auf Discogs, füllt seine Tags aus und konvertiert ihn in AIFF',
     quality: {
@@ -276,7 +276,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     doneAlt: 'Surco avec le morceau tagué et converti en AIFF',
   },
   it: {
-    fit: 0.97,
+    fit: 0.99,
     lede: 'L’app desktop che tagga, controlla e converte i tuoi brani, e li mette in rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco cerca un brano su Discogs, compila i suoi tag e lo converte in AIFF',
     quality: {
@@ -325,7 +325,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     doneAlt: 'Surco con il brano taggato e convertito in AIFF',
   },
   'pt-BR': {
-    fit: 0.76,
+    fit: 1,
     lede: 'O app de desktop que etiqueta, confere e converte suas faixas, e leva tudo para o rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.',
     appAlt: 'O Surco busca uma faixa no Discogs, preenche as tags e a converte para AIFF',
     quality: {
@@ -374,7 +374,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     doneAlt: 'O Surco com a faixa etiquetada e convertida para AIFF',
   },
   ca: {
-    fit: 0.91,
+    fit: 0.98,
     lede: 'L’app d’escriptori que etiqueta, comprova i converteix les teves pistes, i les deixa a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF',
     quality: {
@@ -424,7 +424,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   },
   ja: {
     // \u200b marks where a headline may break: Safari has no phrase breaking and would cut words.
-    fit: 0.76,
+    fit: 1,
     lede: 'タグ付け、音質の確認、変換までこなすデスクトップアプリ。仕上げたトラックはrekordbox、Engine DJ、Traktor、Serato、VirtualDJへ。',
     appAlt: 'SurcoがDiscogsでトラックを検索し、タグを入力してAIFFに変換する様子',
     quality: {
