@@ -1,6 +1,6 @@
 import { Check, Copy, X } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import {
@@ -50,11 +50,16 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
   const textRef = useRef<HTMLSpanElement>(null)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
-  // A button that goes away with the focus in it sends no blur.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is what may have taken the focused button away.
-  useEffect(() => {
-    setFocused(!!rootRef.current?.contains(document.activeElement))
-  }, [state])
+  const pointerAt = useRef<Element | null>(null)
+  // What goes away with the focus or the pointer in it says neither blur nor leave, so both are
+  // read again after anything in the line may have gone.
+  const readAgain = useCallback(() => {
+    const root = rootRef.current
+    setFocused(!!root?.contains(document.activeElement))
+    setHovered(!!root?.contains(pointerAt.current))
+  }, [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is what may have taken a button away.
+  useEffect(readAgain, [state])
 
   const words = message ? text(message.text) : ''
   // A warning says what was left out, so it waits to be closed like a failure.
@@ -86,15 +91,28 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
     <div
       ref={rootRef}
       data-testid="action-line"
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
+      onPointerOver={(e) => {
+        pointerAt.current = e.target as Element
+        setHovered(true)
+      }}
+      onPointerLeave={() => {
+        pointerAt.current = null
+        setHovered(false)
+      }}
       onFocus={() => setFocused(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
       }}
       className="relative flex min-w-0 items-center text-xs text-fg"
     >
-      {newest && <Failures store={store} failures={failures} shrunk={message !== null} />}
+      {newest && (
+        <Failures
+          store={store}
+          failures={failures}
+          shrunk={message !== null}
+          onToggled={readAgain}
+        />
+      )}
       {message ? (
         <div
           key={message.id}
@@ -180,10 +198,12 @@ function Failures({
   store,
   failures,
   shrunk,
+  onToggled,
 }: {
   store: ActionLineStore
   failures: LineFailure[]
   shrunk: boolean
+  onToggled: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const text = useLineText()
@@ -211,6 +231,9 @@ function Failures({
       document.removeEventListener('pointerdown', onPointer)
     }
   }, [open])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the line has to know when its menu went.
+  useEffect(onToggled, [open, onToggled])
 
   const count = failures.length
   const newest = failures[count - 1]

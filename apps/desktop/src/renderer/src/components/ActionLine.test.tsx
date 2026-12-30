@@ -240,6 +240,71 @@ describe('ActionLine', () => {
     expect(screen.queryByTestId('action-line-failures')).toBeNull()
   })
 
+  // The menu hangs inside the line. A browser says neither blur nor leave for what is taken away
+  // with the focus or the pointer in it, and the message would stay for good.
+  describe('the clock runs again once the failures menu goes with what was in use', () => {
+    const openOver = (): HTMLElement => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.fail({ key: 'f', text: 'it broke' })
+        store.fail({ key: 'g', text: 'it broke too' })
+        store.say({ text: 'short', tone: 'plain' })
+      })
+      return openMenu()
+    }
+    const expectToLeave = (): void => {
+      expect(store.getState().message).not.toBeNull()
+      pass(6000)
+      expect(store.getState().message).toBeNull()
+    }
+
+    it('after Copy and a press outside', () => {
+      const [copy] = within(openOver()).getAllByTestId('action-line-copy')
+      act(() => copy.focus())
+      fireEvent.click(copy)
+      pass(6000)
+      fireEvent.pointerDown(document.body)
+      expectToLeave()
+    })
+
+    it('after Escape with the focus in the menu', () => {
+      const [copy] = within(openOver()).getAllByTestId('action-line-copy')
+      act(() => copy.focus())
+      pass(6000)
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expectToLeave()
+    })
+
+    it('after Escape with the pointer over the menu', () => {
+      const [copy] = within(openOver()).getAllByTestId('action-line-copy')
+      fireEvent.pointerEnter(copy)
+      pass(6000)
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expectToLeave()
+    })
+
+    it('after closing a failure whose row was under the pointer', () => {
+      const [close] = within(openOver()).getAllByTestId('action-line-close')
+      fireEvent.pointerEnter(close)
+      pass(6000)
+      fireEvent.click(close)
+      expectToLeave()
+    })
+  })
+
+  it('the clock stays stopped when the menu closes under a pointer that is still on the mark', () => {
+    render(<ActionLine store={store} />)
+    act(() => {
+      store.fail({ key: 'f', text: 'it broke' })
+      store.say({ text: 'short', tone: 'plain' })
+    })
+    fireEvent.pointerEnter(screen.getByTestId('action-line-failure'))
+    openMenu()
+    fireEvent.click(screen.getByTestId('action-line-failure'))
+    pass(20000)
+    expect(store.getState().message).not.toBeNull()
+  })
+
   it('shows the whole text on hover only when the bar cuts it', () => {
     render(<ActionLine store={store} />)
     act(() => void store.say({ text: 'a long text', tone: 'done', action: undo() }))
