@@ -474,6 +474,7 @@ export interface Settings {
   mixInBarsMigrated?: boolean
   findReplaceKeyMigrated?: boolean
   bitDepthMigrated?: boolean
+  otherTagsLastMigrated?: boolean
   conversionCount: number
   firstConversionAt?: string
   // Lifetime activity tally behind the Stats tab, next to conversionCount. Bumped

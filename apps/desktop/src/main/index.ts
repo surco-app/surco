@@ -394,6 +394,7 @@ import {
   migrateFindReplaceKey,
   migrateImportFields,
   migrateMixInBars,
+  migrateOtherTagsLast,
   migrateProviderDefaults,
   recordConversion,
   recordDonationOpened,
@@ -3857,6 +3858,7 @@ app.whenReady().then(() => {
   migrateBackupLimits()
   migrateMixInBars()
   migrateImportFields()
+  migrateOtherTagsLast()
   migrateFindReplaceKey()
   // Deletes any .tmp-* conversions left behind by a crash or force-quit in the previous
   // run. Once the window is up and in the background: those temps sit in the user's own

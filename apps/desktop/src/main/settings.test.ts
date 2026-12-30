@@ -66,6 +66,7 @@ import {
   migrateFindReplaceKey,
   migrateImportFields,
   migrateMixInBars,
+  migrateOtherTagsLast,
   migrateProviderDefaults,
   recordConversion,
   recordDonationOpened,
@@ -1282,6 +1283,45 @@ describe('migrateBackupLimits', () => {
     const s = getSettings()
     expect(s.backupRetentionDays).toBe(30)
     expect(s.backupMaxGb).toBe(10)
+  })
+})
+
+describe('migrateOtherTagsLast', () => {
+  const file = (): string => join(app.getPath('userData'), 'settings.json')
+  const wipe = (): void => {
+    rmSync(file(), { force: true })
+    rmSync(join(app.getPath('userData'), 'config-dir.json'), { force: true })
+  }
+  beforeEach(wipe)
+  afterEach(wipe)
+  const stored = (ids: string[], rest: Record<string, unknown> = {}): void =>
+    writeFileSync(
+      file(),
+      JSON.stringify({
+        editorSections: ids.map((id) => ({ id, open: id === 'quality' })),
+        ...rest,
+      }),
+    )
+  const order = (): string[] => getSettings().editorSections.map((s) => s.id)
+
+  // Settings are saved whole, so every install that pressed Save holds the old order and the
+  // new default would never reach it.
+  it('moves Other Metadata from its old place under the form to the end, once', () => {
+    stored(['library', 'form', 'otherTags', 'quality', 'output'])
+    migrateOtherTagsLast()
+    expect(order()).toEqual(['library', 'form', 'quality', 'output', 'otherTags'])
+    expect(getSettings().editorSections.find((s) => s.id === 'quality')?.open).toBe(true)
+    expect(getSettings().otherTagsLastMigrated).toBe(true)
+  })
+
+  it('leaves it where the user put it, before and after the move', () => {
+    stored(['library', 'form', 'quality', 'otherTags', 'output'])
+    migrateOtherTagsLast()
+    expect(order()).toEqual(['library', 'form', 'quality', 'otherTags', 'output'])
+
+    stored(['library', 'form', 'otherTags', 'quality', 'output'], { otherTagsLastMigrated: true })
+    migrateOtherTagsLast()
+    expect(order()).toEqual(['library', 'form', 'otherTags', 'quality', 'output'])
   })
 })
 

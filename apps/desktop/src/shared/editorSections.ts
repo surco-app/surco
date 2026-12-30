@@ -5,7 +5,6 @@
 const EDITOR_SECTION_IDS = [
   'library',
   'form',
-  'otherTags',
   'properties',
   'quality',
   'cues',
@@ -14,6 +13,7 @@ const EDITOR_SECTION_IDS = [
   'trim',
   'declick',
   'normalize',
+  'otherTags',
 ] as const
 export type EditorSectionId = (typeof EDITOR_SECTION_IDS)[number]
 
@@ -27,8 +27,8 @@ export interface EditorSectionPref {
   hidden?: boolean
 }
 
-// The file name goes last: it names the output, so it reads best right above the
-// Convert button, with the audio sections grouped above it. The list reads as the
+// The file name closes the sections every track has: it names the output, so it reads best
+// near the Convert button, with the audio sections grouped above it. The list reads as the
 // track workflow: identify (the pinned form), inspect the file (properties' passive
 // figures, then quality's go/no-go verdict), then the audio surgery in the order the
 // conversion applies it — trim the silence first, repair clicks on what remains,
@@ -36,9 +36,6 @@ export interface EditorSectionPref {
 export const DEFAULT_EDITOR_SECTIONS: EditorSectionPref[] = [
   { id: 'library', open: true },
   { id: 'form', open: true },
-  // The third-party tags the app doesn't manage. Folded by default, and it renders
-  // nothing when the track carries none, so it stays out of the way until it applies.
-  { id: 'otherTags', open: false },
   // Reference figures, consulted when the quality verdict raises an eyebrow.
   { id: 'properties', open: false },
   { id: 'quality', open: true },
@@ -56,6 +53,10 @@ export const DEFAULT_EDITOR_SECTIONS: EditorSectionPref[] = [
   // still surfaces an active mode.
   { id: 'normalize', open: false },
   { id: 'output', open: true },
+  // The third-party tags the app doesn't manage. Folded by default, and it renders nothing
+  // when the track carries none. Last because they come with the file's full read, after the
+  // rest of the editor: with a section under it, that section moved as they landed.
+  { id: 'otherTags', open: false },
 ]
 
 // Repairs a stored value into a complete, valid list: unknown/duplicate entries are

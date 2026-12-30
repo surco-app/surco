@@ -133,7 +133,6 @@ describe('LayoutTab sections', () => {
     expect(rows.map((r) => r.dataset.testid)).toEqual([
       'settings-section-row-library',
       'settings-section-row-form',
-      'settings-section-row-otherTags',
       'settings-section-row-properties',
       'settings-section-row-quality',
       'settings-section-row-cues',
@@ -142,6 +141,7 @@ describe('LayoutTab sections', () => {
       'settings-section-row-declick',
       'settings-section-row-normalize',
       'settings-section-row-output',
+      'settings-section-row-otherTags',
     ])
   })
 
@@ -162,7 +162,6 @@ describe('LayoutTab sections', () => {
       [
         'library',
         'form',
-        'otherTags',
         'quality',
         'properties',
         'cues',
@@ -171,6 +170,7 @@ describe('LayoutTab sections', () => {
         'declick',
         'normalize',
         'output',
+        'otherTags',
       ].map((id) => DEFAULT_EDITOR_SECTIONS.find((s) => s.id === id)),
     )
   })
@@ -183,7 +183,6 @@ describe('LayoutTab sections', () => {
       [
         'library',
         'form',
-        'otherTags',
         'quality',
         'properties',
         'cues',
@@ -192,6 +191,7 @@ describe('LayoutTab sections', () => {
         'declick',
         'normalize',
         'output',
+        'otherTags',
       ].map((id) => DEFAULT_EDITOR_SECTIONS.find((s) => s.id === id)),
     )
   })
@@ -210,7 +210,6 @@ describe('LayoutTab sections', () => {
       [
         'library',
         'form',
-        'otherTags',
         'properties',
         'quality',
         'cues',
@@ -219,6 +218,7 @@ describe('LayoutTab sections', () => {
         'declick',
         'output',
         'normalize',
+        'otherTags',
       ].map((id) => DEFAULT_EDITOR_SECTIONS.find((s) => s.id === id)),
     )
   })
@@ -294,9 +294,9 @@ describe('LayoutTab sections', () => {
     renderTab()
     expect(screen.queryByTestId('settings-section-up-form')).not.toBeInTheDocument()
     expect(screen.queryByTestId('settings-section-down-form')).not.toBeInTheDocument()
-    // otherTags is the first reorderable section after the pinned form, so its up arrow
+    // Properties is the first reorderable section after the pinned form, so its up arrow
     // is disabled (nothing above it can be moved past the form).
-    expect(screen.getByTestId('settings-section-up-otherTags')).toBeDisabled()
+    expect(screen.getByTestId('settings-section-up-properties')).toBeDisabled()
   })
 
   it('pins the library row like the form, but lets it be hidden', () => {
@@ -309,7 +309,7 @@ describe('LayoutTab sections', () => {
 
   it('disables the last row’s down arrow', () => {
     renderTab()
-    expect(screen.getByTestId('settings-section-down-output')).toBeDisabled()
+    expect(screen.getByTestId('settings-section-down-otherTags')).toBeDisabled()
   })
 
   // This list is the same kind of table as Settings → Fields: a name, repeating state
