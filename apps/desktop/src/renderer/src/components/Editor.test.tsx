@@ -1284,6 +1284,23 @@ describe('Editor metadata header', () => {
     vi.unstubAllGlobals()
   })
 
+  // The observer answers after the first paint: on every track the words showed for a frame and
+  // then left, moving the buttons beside them.
+  it('knows it is narrow on the first paint, before any resize is reported', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    )
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(262)
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav')
+    expect(screen.getByTestId('derive-btn')).not.toHaveTextContent('Fill from filename')
+    width.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
   // Eight bare glyphs in a row told nobody which one empties every field: the two tag
   // actions are named in the header and the file and clipboard ones wait in one menu, so
   // the eraser is never a pixel away from "paste".
