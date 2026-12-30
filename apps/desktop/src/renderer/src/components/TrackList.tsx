@@ -1013,7 +1013,7 @@ const TrackRow = memo(function TrackRow({
       data-testid="track-format-slot"
       className={`flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center ${twoNotes ? '@max-[16.5rem]:hidden' : ''}`}
     >
-      {/* A side keeps the slot empty: the review spark is placed from the right edge past it. */}
+      {/* A side keeps the slot empty, so its key stays in line with the rows around it. */}
       {isSide ? null : quality !== 'unanalyzed' ? (
         <QualityPill verdict={quality} format={format} label={tr(qualityLabel[quality])} />
       ) : t.analyzing ? (
@@ -1250,7 +1250,13 @@ const TrackRow = memo(function TrackRow({
             <span className="sr-only">{autoMatchLabel}</span>
           </span>
         ) : (
-          reviewPending && !columns && <span className="w-3 shrink-0" />
+          reviewPending &&
+          !columns && (
+            <span
+              data-testid="track-spark-room"
+              className="h-4 w-3 shrink-0 [anchor-name:--review-spark]"
+            />
+          )
         )}
         {cleaned && (
           <span
@@ -1382,7 +1388,7 @@ const TrackRow = memo(function TrackRow({
       className={`group/dot press flex h-6 w-6 items-center justify-center text-warn ${
         columns
           ? 'pointer-events-auto -mr-1.5 justify-self-end'
-          : `absolute right-[58px] top-[23px] ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'}`
+          : 'absolute left-[anchor(center)] top-[anchor(center)] -translate-x-1/2 -translate-y-1/2 [position-anchor:--review-spark]'
       }`}
     >
       <Spark />
@@ -1638,7 +1644,7 @@ const TrackRow = memo(function TrackRow({
         // content-visibility would otherwise cut it at this row's edge. Not while the row is
         // swiped aside: the margin opens on every side, and the slid row would show over the
         // list's padding.
-        className={`group relative min-h-0 ${removing ? 'overflow-hidden' : ''} ${
+        className={`group relative min-h-0 [anchor-scope:--review-spark] ${removing ? 'overflow-hidden' : ''} ${
           deferPaint
             ? `[content-visibility:auto] ${swipe === 0 ? '[overflow-clip-margin:8px]' : ''}`
             : ''
@@ -2109,13 +2115,10 @@ const TrackRow = memo(function TrackRow({
         {/* A review-tier suggestion the user hasn't acted on yet: amber, distinct from the
             applied accent sparkle, and gone the moment the track is actually matched. A
             sibling of the row button, not a child, since a button inside the option button
-            is invalid and folds the action into the row's name. It is placed over the empty
-            slot the artist line keeps for it before the pill: that slot ends 64px from the
-            right edge (the 10px row padding, the 46px pill slot and its 8px gap), so its
-            centre is 70px in, and it sits 35px down from the top (the 8px padding, the 18px
-            title line, its 1px gap and half the 16px artist line). The button is a 24px
-            target (WCAG 2.5.8) centred there, at 58px and 23px, so the 12px glyph lands where
-            the slot would have drawn it. Hidden while the file is read or converted. */}
+            is invalid and folds the action into the row's name. It is anchored to the empty
+            slot the artist line keeps for it, so it follows that slot whatever the line shows
+            to its right, and each row scopes the anchor to itself. The button is a 24px target
+            (WCAG 2.5.8) centred on the 12px slot. Hidden while the file is read or converted. */}
         {!t.loadingMeta &&
           !converting &&
           reviewPending &&

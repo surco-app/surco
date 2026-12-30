@@ -3817,6 +3817,22 @@ describe('TrackList review spark', () => {
     expect(row).not.toContainElement(spark)
     expect(row.parentElement).toContainElement(spark)
   })
+
+  // Placed by an offset from the row's right edge it went stale as the line gained columns and
+  // sat over the key, where a click on the key accepted the match. Tied to the room the line
+  // keeps for it, it follows that room whatever stands to its right.
+  it('ties the spark to the room its own row keeps for it, not to the edge', () => {
+    renderList([track({ id: 'a', matchReview: true, matchConfidence: 0.7 })])
+    const row = screen.getByTestId('track-row')
+    const spark = screen.getByTestId('track-match-review')
+    expect(within(row).getByTestId('track-spark-room')).toHaveClass('[anchor-name:--review-spark]')
+    expect(spark).toHaveClass(
+      '[position-anchor:--review-spark]',
+      'left-[anchor(center)]',
+      'top-[anchor(center)]',
+    )
+    expect(screen.getByTestId('track-drag-a')).toHaveClass('[anchor-scope:--review-spark]')
+  })
 })
 
 describe('TrackList row controls out of the screen reader and the Tab order', () => {
@@ -5810,7 +5826,7 @@ describe('TrackList sides', () => {
     const side = within(row(0))
     expect(side.getByTestId('track-artist')).toHaveTextContent('2 tracks')
     expect(side.getByTestId('track-duration')).toHaveTextContent('14:21')
-    // Empty but there: the review spark is placed from the right edge, clear of this slot.
+    // Empty but there, so the columns before it stay in line with the other rows.
     expect(side.getByTestId('track-format-slot')).toBeEmptyDOMElement()
     expect(side.queryByTestId('track-quality-stripe')).toBeNull()
     expect(side.queryByTestId('track-status-badge')).toBeNull()
