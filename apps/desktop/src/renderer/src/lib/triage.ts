@@ -8,7 +8,6 @@ import {
   MINOR_NAMES,
 } from '../../../shared/keyNames'
 import { bpmText } from '../../../shared/metadata'
-import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
 import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem } from '../types'
@@ -387,9 +386,9 @@ function matchesTags(track: TrackItem, filter: TagsFilter, facts: FilterFacts): 
 // The DJ program still to analyse this row. rekordbox ships no wave file for a track it has
 // not analysed; Engine DJ says so in the row it reads. Traktor's rows carry neither.
 export function unanalysedIn(track: TrackItem): 'rekordbox' | 'engine' | undefined {
-  if (isFrom(track, 'rekordbox') && track.sourcePreview && !track.sourcePreview.analysisPath)
-    return 'rekordbox'
-  if (isFrom(track, 'engine') && track.sourcePreview?.unanalysed) return 'engine'
+  const { previewOf, sourcePreview } = track
+  if (previewOf === 'rekordbox' && sourcePreview && !sourcePreview.analysisPath) return 'rekordbox'
+  if (previewOf === 'engine' && sourcePreview?.unanalysed) return 'engine'
   return undefined
 }
 

@@ -9,6 +9,7 @@ import { coverSourceOf, keepCoverArg } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { buildReleaseMeta } from '../lib/release'
 import { hasStagedEdits } from '../lib/sessionEdits'
+import { unanalysedIn } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { resetEditorSections, useMaximizedSection } from './useEditorSections'
 import { useTrackLibrary } from './useTrackLibrary'
@@ -1194,6 +1195,33 @@ describe('an Engine DJ playlist over rows already loaded', () => {
       { ms: 5000, kind: 1, color: null },
     ])
   })
+
+  // Only rekordbox names an analysis file, so a row now showing another program's reading
+  // looked like a track rekordbox had never analysed.
+  it.each(['engine', 'traktor', 'serato', 'virtualdj'] as const)(
+    'does not call a rekordbox track unanalysed once a %s playlist lists it too',
+    async (program) => {
+      const { result } = setup({ readMeta: readA(), readMetaLight: readA() })
+      const cues = [{ ms: 1000, kind: 1, color: null }]
+      const analysed = entry(cues)
+      await act(async () => {
+        await result.current.openSourcePlaylist(
+          [
+            {
+              ...analysed,
+              contentId: '7',
+              preview: { ...analysed.preview, analysisPath: '/a/ANLZ.DAT' },
+            },
+          ],
+          'rekordbox',
+        )
+      })
+      await act(async () => {
+        await result.current.openSourcePlaylist([analysed], program)
+      })
+      expect(unanalysedIn(result.current.tracks[0])).toBeUndefined()
+    },
+  )
 
   it('fills no BPM or key of a loaded row from Engine DJ', async () => {
     const { result } = setup({ readMeta: readA() })

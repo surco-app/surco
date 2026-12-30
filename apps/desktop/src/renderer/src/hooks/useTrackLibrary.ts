@@ -1109,6 +1109,7 @@ export function useTrackLibrary({
       ...newTrack(track.inputPath),
       loadingMeta: true,
       sourcePreview: track.sourcePreview,
+      previewOf: track.previewOf,
       inFiles: track.inFiles,
     }
     onForgetRef.current(track.id, base.id)
@@ -1458,12 +1459,17 @@ export function useTrackLibrary({
         tracksRef.current
           .filter((t) => {
             const next = nextPreview(t)
-            return next !== undefined && JSON.stringify(next) !== JSON.stringify(t.sourcePreview)
+            return (
+              next !== undefined &&
+              (t.previewOf !== source || JSON.stringify(next) !== JSON.stringify(t.sourcePreview))
+            )
           })
           .map((t) => t.id),
       )
       if (stale.size > 0)
-        mapTracks((t) => (stale.has(t.id) ? { ...t, sourcePreview: nextPreview(t) } : t))
+        mapTracks((t) =>
+          stale.has(t.id) ? { ...t, sourcePreview: nextPreview(t), previewOf: source } : t,
+        )
     }
     if (source !== 'appleMusic' && SOURCE_PROGRAMS[source].marksOrigin) {
       const listed = new Set(entries.flatMap((e) => (e.path && !e.separator ? [same(e.path)] : [])))
@@ -1571,7 +1577,7 @@ export function useTrackLibrary({
       if (source !== 'appleMusic')
         pendingSeed.current.set(e.path, {
           programs: [source],
-          ...(e.preview && { sourcePreview: e.preview }),
+          ...(e.preview && { sourcePreview: e.preview, previewOf: source }),
         })
     }
     const freshPaths = [...new Map(fresh.map((e) => [same(e.path), e.path])).values()]
@@ -1841,8 +1847,8 @@ export function useTrackLibrary({
     // Merged against the row as an import makes it: whatever was done to it since stays.
     for (const t of back)
       if (t.loadingMeta) {
-        const { id, sourcePreview, programs } = t
-        void loadTrackMeta({ ...newTrack(t.inputPath), id, sourcePreview, programs })
+        const { id, sourcePreview, previewOf, programs } = t
+        void loadTrackMeta({ ...newTrack(t.inputPath), id, sourcePreview, previewOf, programs })
       }
   })
 

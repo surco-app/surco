@@ -1,3 +1,4 @@
+import type { DjProgram } from '../../shared/djProgram'
 import type { TrackOrigin } from '../../shared/trackOrigin'
 import type {
   AppliedRelease,
@@ -82,6 +83,8 @@ export interface TrackItem extends TrackOrigin {
   // compared with nothing and not saved until the file is read.
   lengthUnread?: true
   sourcePreview?: SourcePreview
+  // The program that reading is of: a track several programs list shows the last one opened.
+  previewOf?: DjProgram
   inFiles?: boolean
   coverUrl?: string
   coverPath?: string
