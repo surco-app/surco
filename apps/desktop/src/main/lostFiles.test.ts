@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CollectionTrack } from '../shared/types'
 import { createLostFiles, type LostFilesDeps } from './lostFiles'
+import { inDiskQueue } from './sourceStat'
 
 let dir: string
 beforeEach(() => {
@@ -74,6 +75,24 @@ describe('the tracks of a library whose file is gone', () => {
   it('counts the tracks of a drive that is not there apart', async () => {
     const { files } = lost([track('1', '/Volumes/surco-no-such-drive/a.mp3')])
     expect(await files.list('engine')).toEqual({ tracks: [], away: 1 })
+  })
+
+  // The DJ is in front of the window: behind the tags and the waves of a list still filling in,
+  // a library of 2,200 folders on a NAS took over a minute instead of twenty seconds.
+  it('looks for the files before what the app reads of the same drive in the background', async () => {
+    let read = 0
+    const background = Promise.all(
+      Array.from({ length: 30 }, () =>
+        inDiskQueue('/Volumes/surco-no-such-drive/a.mp3', async () => {
+          await new Promise((r) => setTimeout(r, 5))
+          read++
+        }),
+      ),
+    )
+    const { files } = lost([track('1', '/Volumes/surco-no-such-drive/a.mp3')])
+    await files.list('engine')
+    expect(read).toBeLessThan(10)
+    await background
   })
 
   it('marks the ones whose new file waits for the program to close', async () => {

@@ -51,15 +51,20 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
   await eachOf([...new Set(paths.map((p) => dirname(p)))], async (folder) => {
     // In the queue of the stats: four listings of a share that does not answer would take
     // every libuv thread and stop the rest of the app's file access.
-    await inDiskQueue(folder, async () => {
-      try {
-        const entries: Dirent[] = await readdir(folder, { withFileTypes: true })
-        folders.set(folder, new Set(entries.map((e) => spelled(e.name))))
-      } catch (err) {
-        const missing = await isMissing(folder, err as NodeJS.ErrnoException)
-        folders.set(folder, missing ? 'gone' : 'away')
-      }
-    })
+    // Ahead of the rest, since the DJ is waiting for this list.
+    await inDiskQueue(
+      folder,
+      async () => {
+        try {
+          const entries: Dirent[] = await readdir(folder, { withFileTypes: true })
+          folders.set(folder, new Set(entries.map((e) => spelled(e.name))))
+        } catch (err) {
+          const missing = await isMissing(folder, err as NodeJS.ErrnoException)
+          folders.set(folder, missing ? 'gone' : 'away')
+        }
+      },
+      { urgent: true },
+    )
   })
   return (path) => {
     const held = folders.get(dirname(path))
