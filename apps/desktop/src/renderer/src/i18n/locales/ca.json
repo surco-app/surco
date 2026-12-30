@@ -3564,6 +3564,8 @@
       "lastYear": "L'any passat",
       "years_one": "{{count}} any",
       "years_other": "{{count}} anys",
+      "days_one": "dia",
+      "days_other": "dies",
       "ops": {
         "is": "és",
         "isNot": "no és",
@@ -3577,7 +3579,11 @@
         "lt": "més petit que",
         "between": "entre",
         "keyIs": "és",
-        "keyIn": "és una de"
+        "keyIn": "és una de",
+        "inLast": "en els últims",
+        "notInLast": "fa més de",
+        "since": "des del",
+        "before": "abans del"
       }
     }
   },

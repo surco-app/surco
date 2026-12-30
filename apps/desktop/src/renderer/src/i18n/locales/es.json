@@ -3564,6 +3564,8 @@
       "lastYear": "El año pasado",
       "years_one": "{{count}} año",
       "years_other": "{{count}} años",
+      "days_one": "día",
+      "days_other": "días",
       "ops": {
         "is": "es",
         "isNot": "no es",
@@ -3577,7 +3579,11 @@
         "lt": "menor que",
         "between": "entre",
         "keyIs": "es",
-        "keyIn": "es una de"
+        "keyIn": "es una de",
+        "inLast": "en los últimos",
+        "notInLast": "hace más de",
+        "since": "desde",
+        "before": "antes de"
       }
     }
   },

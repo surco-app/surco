@@ -617,6 +617,20 @@ describe('readEngineCollection', () => {
     expect(rows.find((r) => r.title === 'Night Train')?.durationSec).toBe(256)
   })
 
+  it('tells when Engine DJ added each track, for the smart lists', async () => {
+    const dir = await library({
+      tracks: [
+        { id: 1, path: '../Music/a.mp3', title: 'A', dateAdded: 1_798_000_000 },
+        { id: 2, path: '../Music/b.mp3', title: 'B' },
+      ],
+      playlists: [],
+      entities: [],
+    })
+    const rows = readEngineCollection(opened(dir), dir)
+    expect(rows.find((r) => r.title === 'A')?.addedAt).toBe(1_798_000_000_000)
+    expect(rows.find((r) => r.title === 'B')).not.toHaveProperty('addedAt')
+  })
+
   it('leaves durationSec undefined when the length is missing or zero', async () => {
     const dir = await library({
       tracks: [

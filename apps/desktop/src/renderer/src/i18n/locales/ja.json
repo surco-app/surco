@@ -3564,6 +3564,8 @@
       "lastYear": "昨年",
       "years_one": "{{count}}年分",
       "years_other": "{{count}}年分",
+      "days_one": "日",
+      "days_other": "日",
       "ops": {
         "is": "が次と一致する",
         "isNot": "が次と一致しない",
@@ -3577,7 +3579,11 @@
         "lt": "が次より小さい",
         "between": "が次の範囲内",
         "keyIs": "が次と一致する",
-        "keyIn": "が次のいずれか"
+        "keyIn": "が次のいずれか",
+        "inLast": "が次の日数以内",
+        "notInLast": "が次の日数より前",
+        "since": "が次の日以降",
+        "before": "が次の日より前"
       }
     }
   },

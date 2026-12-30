@@ -147,6 +147,23 @@ describe('registerSmartListIpc', () => {
     expect(saved.rules).toEqual(rules)
   })
 
+  it.each([
+    ['inLast', '30', true],
+    ['since', '2026-12-01', true],
+    ['inLast', 'soon', false],
+    ['before', '2026-13-01', false],
+    ['gt', '30', false],
+  ])('takes a rule on the day added as %s %s: %s', async (op, value, taken) => {
+    const { store } = await setup()
+    const rules = [{ field: '@added', op, value }]
+    const saving = invoke('smartLists:save', { ...HOUSE, rules })
+    if (taken) expect(((await saving) as SmartList).rules).toEqual(rules)
+    else {
+      await expect(saving).rejects.toThrow()
+      expect(store.all()).toEqual([])
+    }
+  })
+
   it('saves no period on another field', async () => {
     await setup()
     const saved = (await invoke('smartLists:save', {
