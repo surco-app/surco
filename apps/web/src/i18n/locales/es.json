@@ -469,6 +469,11 @@
             "t": "Carátula dentro de un WAV",
             "s": "Mete carátula y metadatos en un WAV, que por sí solo no los admite.",
             "d": "Que por sí solo no admite ni carátula ni metadatos."
+          },
+          {
+            "t": "Pistas sin archivo",
+            "s": "Encuentra las pistas que tu programa DJ ha perdido y las vuelve a enlazar.",
+            "d": "En rekordbox, Engine DJ, Traktor, Serato y VirtualDJ. Ves cuáles se quedaron sin archivo, eliges una carpeta y Surco busca el mismo archivo por su nombre y su duración. Conserva los cues y las playlists, con copia antes de escribir. Si cambiaste el nombre o el formato del archivo, no lo empareja."
           }
         ]
       },

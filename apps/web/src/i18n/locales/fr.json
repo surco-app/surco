@@ -469,6 +469,11 @@
             "t": "Une pochette dans un WAV",
             "s": "Met pochette et métadonnées dans un WAV, qui à lui seul ne les garde pas.",
             "d": "Qui, à lui seul, ne garde ni pochette ni métadonnées."
+          },
+          {
+            "t": "Morceaux sans fichier",
+            "s": "Trouve les morceaux que ton logiciel DJ a perdus et les relie à nouveau.",
+            "d": "Dans rekordbox, Engine DJ, Traktor, Serato et VirtualDJ. Tu vois lesquels n’ont plus de fichier, tu choisis un dossier et Surco cherche le même fichier par son nom et sa durée. Les cues et les playlists sont conservés, avec une sauvegarde avant l’écriture. Si tu as renommé le fichier ou changé son format, il n’est pas associé."
           }
         ]
       },

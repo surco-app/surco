@@ -469,6 +469,11 @@
             "t": "Capa dentro de um WAV",
             "s": "Põe capa e metadados num WAV, que sozinho não os guarda.",
             "d": "Que sozinho não guarda nem capa nem metadados."
+          },
+          {
+            "t": "Faixas sem arquivo",
+            "s": "Encontra as faixas que o seu programa de DJ perdeu e religa cada uma.",
+            "d": "No rekordbox, Engine DJ, Traktor, Serato e VirtualDJ. Você vê quais ficaram sem arquivo, escolhe uma pasta e o Surco procura o mesmo arquivo pelo nome e pela duração. Mantém os cues e as playlists, com uma cópia antes de gravar. Se você mudou o nome ou o formato do arquivo, ele não é associado."
           }
         ]
       },

@@ -469,6 +469,11 @@
             "t": "Cover in einem WAV",
             "s": "Bringt Cover und Metadaten in ein WAV, das sie von sich aus nicht speichert.",
             "d": "Die von sich aus weder Cover noch Metadaten speichert."
+          },
+          {
+            "t": "Tracks ohne Datei",
+            "s": "Findet Tracks, die dein DJ-Programm verloren hat, und verknüpft sie neu.",
+            "d": "In rekordbox, Engine DJ, Traktor, Serato und VirtualDJ. Du siehst, welchen die Datei fehlt, wählst einen Ordner und Surco sucht dieselbe Datei nach Name und Länge. Cues und Playlists bleiben erhalten, mit einer Sicherung vor dem Schreiben. Hast du die Datei umbenannt oder ihr Format geändert, wird sie nicht zugeordnet."
           }
         ]
       },

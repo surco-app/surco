@@ -469,6 +469,11 @@
             "t": "Copertina dentro un WAV",
             "s": "Metti copertina e metadati in un WAV, che da solo non li supporta.",
             "d": "Che da solo non supporta né copertina né metadati."
+          },
+          {
+            "t": "Brani senza file",
+            "s": "Trova i brani che il tuo programma DJ ha perso e li ricollega.",
+            "d": "In rekordbox, Engine DJ, Traktor, Serato e VirtualDJ. Vedi quali sono rimasti senza file, scegli una cartella e Surco cerca lo stesso file per nome e durata. Conserva i cue e le playlist, con una copia prima di scrivere. Se hai cambiato il nome o il formato del file, non lo abbina."
           }
         ]
       },

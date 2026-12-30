@@ -469,6 +469,11 @@
             "t": "Caràtula dins d'un WAV",
             "s": "Posa caràtula i metadades en un WAV, que per si sol no les admet.",
             "d": "Que per si sol no admet ni caràtula ni metadades."
+          },
+          {
+            "t": "Pistes sense fitxer",
+            "s": "Troba les pistes que el teu programa DJ ha perdut i les torna a enllaçar.",
+            "d": "A rekordbox, Engine DJ, Traktor, Serato i VirtualDJ. Veus quines s'han quedat sense fitxer, tries una carpeta i Surco busca el mateix fitxer pel nom i la durada. Conserva els cues i les playlists, amb una còpia abans d'escriure. Si vas canviar el nom o el format del fitxer, no l'emparella."
           }
         ]
       },

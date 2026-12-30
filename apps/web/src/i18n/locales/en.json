@@ -469,6 +469,11 @@
             "t": "Artwork inside a WAV",
             "s": "Puts artwork and metadata in a WAV, which can't hold them on its own.",
             "d": "Which on its own holds neither artwork nor metadata."
+          },
+          {
+            "t": "Tracks with no file",
+            "s": "Finds the tracks your DJ program has lost and links them again.",
+            "d": "In rekordbox, Engine DJ, Traktor, Serato and VirtualDJ. You see which ones have no file, choose a folder and Surco looks for the same file by its name and length. Cues and playlists are kept, with a backup before writing. If you renamed the file or changed its format, it is not matched."
           }
         ]
       },
