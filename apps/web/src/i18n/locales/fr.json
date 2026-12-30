@@ -686,8 +686,14 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 ou ultérieur",
     "otherMac": "Ton Mac est <other>{{chip}}</other> ou sous <monterey>macOS 12</monterey> ?",
-    "smartscreen": "À l’ouverture de l’installateur, Windows affichera « Windows a protégé votre ordinateur » : clique sur « Informations complémentaires », puis sur « Exécuter quand même ». C’est SmartScreen qui ne reconnaît pas l’éditeur, pas un problème avec le fichier.",
-    "unsupported": "Il n’y a pas encore d’installateur pour ton système."
+    "smartscreen": "Pas encore signé sous Windows. Au téléchargement, on te dit où cliquer.",
+    "unsupported": "Il n’y a pas encore d’installateur pour ton système.",
+    "steps": {
+      "mac": "Une fois le téléchargement terminé, ouvre le fichier et glisse Surco dans Applications.",
+      "windows": "Une fois le téléchargement terminé, ouvre l’installateur. Windows affichera « Windows a protégé votre ordinateur », car il ne reconnaît pas encore l’éditeur. Clique sur « Informations complémentaires », puis sur « Exécuter quand même ».",
+      "linux": "Une fois le téléchargement terminé, rends l’AppImage exécutable et ouvre-la."
+    },
+    "firstSteps": "Premiers pas →"
   },
   "guide": {
     "metaTitle": "Comment utiliser Surco : guide pas à pas",

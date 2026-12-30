@@ -686,8 +686,14 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 o successivo",
     "otherMac": "Il tuo Mac è <other>{{chip}}</other> o ha <monterey>macOS 12</monterey>?",
-    "smartscreen": "Quando apri il programma di installazione, Windows mostrerà «Windows ha protetto il PC». Premi «Ulteriori informazioni» e poi «Esegui comunque». È SmartScreen che avvisa di non riconoscere l'editore, non che il file abbia qualcosa che non va.",
-    "unsupported": "Non c'è ancora un programma di installazione per il tuo sistema."
+    "smartscreen": "Non ancora firmato su Windows. Dopo il download ti diciamo cosa premere.",
+    "unsupported": "Non c'è ancora un programma di installazione per il tuo sistema.",
+    "steps": {
+      "mac": "Quando il download finisce, apri il file e trascina Surco in Applicazioni.",
+      "windows": "Quando il download finisce, apri il programma di installazione. Windows dirà «Windows ha protetto il PC» perché non riconosce ancora l'editore. Premi «Ulteriori informazioni» e poi «Esegui comunque».",
+      "linux": "Quando il download finisce, rendi eseguibile l'AppImage e aprila."
+    },
+    "firstSteps": "Primi passi →"
   },
   "guide": {
     "metaTitle": "Come usare Surco, guida passo passo",

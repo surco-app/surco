@@ -686,8 +686,14 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 ou posterior",
     "otherMac": "Seu Mac é <other>{{chip}}</other> ou tem <monterey>macOS 12</monterey>?",
-    "smartscreen": "Ao abrir o instalador, o Windows vai mostrar “O Windows protegeu o computador”. Clique em “Mais informações” e depois em “Executar assim mesmo”. É o SmartScreen avisando que não reconhece o editor, não que haja algo errado com o arquivo.",
-    "unsupported": "Ainda não há instalador para o seu sistema."
+    "smartscreen": "Ainda sem assinatura no Windows. Ao baixar, dizemos onde clicar.",
+    "unsupported": "Ainda não há instalador para o seu sistema.",
+    "steps": {
+      "mac": "Quando o download terminar, abra o arquivo e arraste o Surco para Aplicativos.",
+      "windows": "Quando o download terminar, abra o instalador. O Windows vai dizer “O Windows protegeu o computador” porque ainda não reconhece o editor. Clique em “Mais informações” e depois em “Executar assim mesmo”.",
+      "linux": "Quando o download terminar, dê permissão de execução ao AppImage e abra."
+    },
+    "firstSteps": "Primeiros passos →"
   },
   "guide": {
     "metaTitle": "Como usar o Surco: guia passo a passo",

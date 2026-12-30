@@ -686,8 +686,14 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 o posterior",
     "otherMac": "El teu Mac és <other>{{chip}}</other> o té <monterey>macOS 12</monterey>?",
-    "smartscreen": "En obrir l'instal·lador, Windows mostrarà «Windows ha protegit el PC». Prem «Més informació» i després «Executa igualment». És l'SmartScreen, que avisa que no reconeix l'editor, no que el fitxer tingui res de dolent.",
-    "unsupported": "Encara no hi ha instal·lador per al teu sistema."
+    "smartscreen": "Encara sense signatura a Windows. En baixar-lo et diem què prémer.",
+    "unsupported": "Encara no hi ha instal·lador per al teu sistema.",
+    "steps": {
+      "mac": "Quan acabi la baixada, obre el fitxer i arrossega Surco a Aplicacions.",
+      "windows": "Quan acabi la baixada, obre l'instal·lador. Windows dirà «Windows ha protegit el PC» perquè encara no reconeix l'editor. Prem «Més informació» i després «Executa igualment».",
+      "linux": "Quan acabi la baixada, dona permís d'execució a l'AppImage i obre'l."
+    },
+    "firstSteps": "Primers passos →"
   },
   "guide": {
     "metaTitle": "Com fer servir Surco: guia pas a pas",

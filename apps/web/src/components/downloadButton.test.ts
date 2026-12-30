@@ -35,10 +35,19 @@ async function render(userAgent: string): Promise<HTMLElement> {
 }
 
 describe('DownloadButton leading slot', () => {
-  it('keeps the spinner slot while the release is pending', async () => {
+  // It shipped switched off, so for the first second, and for good without JavaScript, the one
+  // thing the page asks for could not be pressed.
+  it('leads to the releases before knowing the system, without naming one', async () => {
     const container = await render('')
-    const pending = container.querySelector('[data-testid="download-cta-pending"]')
-    expect(pending?.querySelector('[data-testid="download-cta-lead"]')).not.toBeNull()
+    const waiting = container.querySelector('[data-testid="download-cta-pending"]')
+    expect(waiting?.getAttribute('href')).toBe(
+      'https://github.com/surco-app/surco-releases/releases/latest',
+    )
+    expect(waiting?.querySelector('[data-testid="download-cta-lead"]')).not.toBeNull()
+    const said = [...(waiting?.querySelectorAll('span') ?? [])]
+      .filter((el) => !el.children.length && el.getAttribute('aria-hidden') !== 'true')
+      .map((el) => el.textContent)
+    expect(said).toEqual(['Descargar'])
   })
 
   it('fills the slot with the download arrow Cuts puts on its button once the link has resolved, at the spinner size so the text does not move', async () => {
@@ -134,6 +143,83 @@ describe('DownloadButton other Mac builds', () => {
   })
 })
 
+// The installer weighs 169 MB and opens outside the site. Whoever pressed the button was left on
+// a page that did not change, and on Windows met an alarming panel nobody had explained.
+describe('after pressing download', () => {
+  const asset = (name: string) => ({
+    name,
+    size: 168_000_000,
+    browser_download_url: `https://github.com/surco-app/surco-releases/releases/download/v1.54.0/${name}`,
+  })
+  const release = {
+    tag_name: 'v1.54.0',
+    draft: false,
+    assets: [
+      asset('Surco-1.54.0-arm64.dmg'),
+      asset('Surco-1.54.0-x64.dmg'),
+      asset('Surco-1.54.0-Setup.exe'),
+      asset('Surco-1.54.0-x86_64.AppImage'),
+    ],
+  }
+  const press = async (userAgent: string, testid = 'download-cta') => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => [release] })),
+    )
+    const container = await render(userAgent)
+    const steps = () => container.querySelector('[data-testid="download-steps"]')
+    expect(steps()?.textContent).toBe('')
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20))
+    })
+    const link = container.querySelector<HTMLAnchorElement>(`[data-testid="${testid}"]`)
+    expect(link?.href).toContain('/releases/download/')
+    link?.addEventListener('click', (e) => e.preventDefault())
+    await act(async () => link?.click())
+    return steps()
+  }
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
+  const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+
+  it.each([
+    ['Mac', MAC, /Aplicaciones/],
+    ['Windows', WINDOWS, /Más información.*Ejecutar de todas formas/],
+    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', /AppImage/],
+  ])('says how to install it on %s and where to go next', async (_, userAgent, step) => {
+    const steps = await press(userAgent)
+    expect(steps?.textContent).toMatch(step)
+    expect(steps?.getAttribute('role')).toBe('status')
+    expect(steps?.querySelector('a')?.getAttribute('href')).toBe('/guia#importar')
+  })
+
+  it('says it for the other Mac installer too', async () => {
+    expect((await press(MAC, 'download-other-mac'))?.textContent).toMatch(/Aplicaciones/)
+  })
+
+  it('only warns Windows in a line before the click, and explains the panel after it', async () => {
+    const steps = await press(WINDOWS)
+    expect(steps?.textContent).toContain('Windows protegió tu PC')
+    const container = await render(WINDOWS)
+    expect(container.textContent).not.toContain('Windows protegió tu PC')
+    const line = container.querySelector('[data-testid="download-smartscreen"]')?.textContent ?? ''
+    expect(line.length).toBeGreaterThan(0)
+    expect(line.length).toBeLessThan(80)
+  })
+
+  it('says nothing when the button could only open the release page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => [] })),
+    )
+    const container = await render(MAC)
+    const link = container.querySelector<HTMLAnchorElement>('[data-testid="download-cta"]')
+    link?.addEventListener('click', (e) => e.preventDefault())
+    await act(async () => link?.click())
+    expect(container.querySelector('[data-testid="download-steps"]')?.textContent).toBe('')
+  })
+})
+
+// Last but the phones: its request never answers, and every later one in this file would join it.
 // The page arrives as HTML written without knowing the visitor's system. When the first render
 // in the browser already names it, React finds another tree than the one it was given, throws
 // the whole page away and builds it again: every Windows and phone visitor paid for that.

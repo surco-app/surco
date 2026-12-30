@@ -686,8 +686,14 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 or later",
     "otherMac": "Is your Mac <other>{{chip}}</other> or on <monterey>macOS 12</monterey>?",
-    "smartscreen": "When you open the installer, Windows will show “Windows protected your PC”: click “More info”, then “Run anyway”. That’s SmartScreen saying it doesn’t recognise the publisher, not that anything is wrong with the file.",
-    "unsupported": "There's no installer for your system yet."
+    "smartscreen": "Not signed on Windows yet. We tell you what to click once you download.",
+    "unsupported": "There's no installer for your system yet.",
+    "steps": {
+      "mac": "When the download finishes, open the file and drag Surco to Applications.",
+      "windows": "When the download finishes, open the installer. Windows will say “Windows protected your PC” because it doesn’t recognise the publisher yet. Click “More info”, then “Run anyway”.",
+      "linux": "When the download finishes, make the AppImage executable and open it."
+    },
+    "firstSteps": "First steps →"
   },
   "guide": {
     "metaTitle": "How to use Surco: step-by-step guide",

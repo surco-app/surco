@@ -686,8 +686,14 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 oder neuer",
     "otherMac": "Ist dein Mac ein <other>{{chip}}</other>-Mac oder auf <monterey>macOS 12</monterey>?",
-    "smartscreen": "Wenn du das Installationsprogramm öffnest, zeigt Windows „Der Computer wurde durch Windows geschützt“. Klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Das ist SmartScreen, das den Herausgeber nicht kennt. Mit der Datei ist alles in Ordnung.",
-    "unsupported": "Für dein System gibt es noch kein Installationsprogramm."
+    "smartscreen": "Unter Windows noch nicht signiert. Beim Download sagen wir dir, was du klickst.",
+    "unsupported": "Für dein System gibt es noch kein Installationsprogramm.",
+    "steps": {
+      "mac": "Öffne nach dem Download die Datei und zieh Surco in den Ordner Programme.",
+      "windows": "Öffne nach dem Download das Installationsprogramm. Windows meldet „Der Computer wurde durch Windows geschützt“, weil es den Herausgeber noch nicht kennt. Klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.",
+      "linux": "Mach das AppImage nach dem Download ausführbar und öffne es."
+    },
+    "firstSteps": "Erste Schritte →"
   },
   "guide": {
     "metaTitle": "So nutzt du Surco: Schritt-für-Schritt-Anleitung",
