@@ -259,12 +259,12 @@
           {
             "t": "Tes playlists rekordbox",
             "s": "Ouvre et organise tes playlists rekordbox sans quitter Surco.",
-            "d": "Ouvre-les dans Surco avec leurs dossiers et dans leur ordre, avec la forme d’onde et les cues de rekordbox sur chaque morceau. Et organise-les d’ici. Crée, renomme et supprime playlists et dossiers, déplace-les en les faisant glisser, ajoute, retire et réordonne les morceaux, et choisis dans l’éditeur dans quelles playlists est chaque morceau. Si rekordbox est ouvert, les changements attendent que tu le fermes. « Tous les morceaux » arrive en premier, avec toute ta collection, y compris ce qui n’est dans aucune playlist, et s’ouvre si tu ne choisis pas d’autre liste. Puis vient « Ajoutées récemment », avec ce que tu as ajouté à la collection ces 30 derniers jours. Si tu n’utilises pas rekordbox ou Apple Music, masque cette source. Et si tu as la tracklist d’un set, tu la colles sur une playlist avec « Coller une tracklist… » et Surco cherche chaque ligne dans ta collection, te montre ce qu’il a trouvé et ajoute les morceaux dans l’ordre du set. Dans Traktor, Serato et VirtualDJ aussi."
+            "d": "Ouvre-les dans Surco avec leurs dossiers et dans leur ordre, avec la forme d’onde et les cues de rekordbox sur chaque morceau. Et organise-les d’ici. Crée, renomme et supprime playlists et dossiers, déplace-les en les faisant glisser, ajoute, retire et réordonne les morceaux, amène-les à la position que tu tapes avec « Déplacer vers… », annule un déplacement avec ⌘Z, et choisis dans l’éditeur dans quelles playlists est chaque morceau. Si rekordbox est ouvert, les changements attendent que tu le fermes. « Tous les morceaux » arrive en premier, avec toute ta collection, y compris ce qui n’est dans aucune playlist, et s’ouvre si tu ne choisis pas d’autre liste. Puis vient « Ajoutées récemment », avec ce que tu as ajouté à la collection ces 30 derniers jours. Si tu n’utilises pas rekordbox ou Apple Music, masque cette source. Et si tu as la tracklist d’un set, tu la colles sur une playlist avec « Coller une tracklist… » et Surco cherche chaque ligne dans ta collection, te montre ce qu’il a trouvé et ajoute les morceaux dans l’ordre du set. Dans Traktor, Serato et VirtualDJ aussi."
           },
           {
             "t": "Les listes intelligentes de Surco",
             "s": "Une liste par règles sur tes tags, que ton logiciel DJ voit comme une playlist normale.",
-            "d": "Avec « Nouvelle liste intelligente », tu crées une liste à partir de règles sur les tags de tes fichiers, comme le regroupement, le genre, le BPM, la tonalité ou la note. Elle se tient à jour toute seule et apparaît comme une playlist normale dans chaque logiciel DJ que Surco met à jour, que ce soit rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Chaque logiciel ne reçoit que les morceaux qu’il a déjà dans sa collection. Les règles lisent les tags du fichier, pas ce que tu changes seulement dans le logiciel. Seule la règle « Lectures » vient de chaque logiciel, qui compte les siennes. Dans Engine DJ, tu peux demander celles d’une année. Si le logiciel est ouvert, elle attend que tu le fermes."
+            "d": "Avec « Nouvelle liste intelligente », tu crées une liste à partir de règles sur les tags de tes fichiers, comme le regroupement, le genre, le BPM, la tonalité ou la note. Elle se tient à jour toute seule et apparaît comme une playlist normale dans chaque logiciel DJ que Surco met à jour, que ce soit rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Chaque logiciel ne reçoit que les morceaux qu’il a déjà dans sa collection. Les règles lisent les tags du fichier, pas ce que tu changes seulement dans le logiciel. Les règles « Lectures », « Ajoutée » et « Durée » viennent de chaque logiciel. Dans Engine DJ, tu peux demander les lectures d’une ou de plusieurs années. Si le logiciel est ouvert, elle attend que tu le fermes."
           },
           {
             "t": "Liste de préparation",
@@ -473,7 +473,7 @@
           {
             "t": "Morceaux sans fichier",
             "s": "Trouve les morceaux que ton logiciel DJ a perdus et les relie à nouveau.",
-            "d": "Dans rekordbox, Engine DJ, Traktor, Serato et VirtualDJ. Tu vois lesquels n’ont plus de fichier, tu choisis un dossier et Surco cherche le même fichier par son nom et sa durée. Les cues et les playlists sont conservés, avec une sauvegarde avant l’écriture. Si tu as renommé le fichier ou changé son format, il n’est pas associé."
+            "d": "Dans rekordbox, Engine DJ, Traktor, Serato et VirtualDJ. Tu vois lesquels n’ont plus de fichier, dans toute la collection ou dans une playlist avec le filtre « Sans fichier ». Surco cherche le même fichier par son nom et sa durée, d’abord dans les dossiers où ils étaient, puis dans celui que tu choisis. Les cues et les playlists sont conservés, avec une sauvegarde avant l’écriture. Si tu as renommé le fichier ou changé son format, il n’est pas associé."
           }
         ]
       },
@@ -1165,7 +1165,7 @@
         ],
         "points": [
           "Elle se met à jour toute seule quand Surco enregistre des tags, au démarrage et quand tu fermes ton logiciel DJ.",
-          "Les règles lisent les tags du fichier, sauf « Lectures », qui vient de chaque logiciel. Une liste réunit des morceaux que le logiciel a déjà et n’en ajoute jamais d’autres.",
+          "Les règles lisent les tags du fichier, sauf « Lectures », « Ajoutée » et « Durée », qui viennent de chaque logiciel. Une liste réunit des morceaux que le logiciel a déjà et n’en ajoute jamais d’autres.",
           "Les règles commandent. Ce que tu ajoutes ou retires à la main dans cette playlist, dans le logiciel, revient à ce qu’elles disent.",
           "Dans le menu de la liste, tu as « Modifier les règles… », « Dupliquer » et « Supprimer », qui la retire de tous les logiciels."
         ],

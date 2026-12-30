@@ -259,12 +259,12 @@
           {
             "t": "Le tue playlist di rekordbox",
             "s": "Apri e organizza le tue playlist di rekordbox senza uscire da Surco.",
-            "d": "Le apri in Surco con le loro cartelle e nel loro ordine, con la forma d'onda e i cue di rekordbox su ogni brano. E le organizzi da qui. Crei, rinomini ed elimini playlist e cartelle, le sposti trascinandole, aggiungi, togli e riordini i brani, e nell'editor scegli in quali playlist sta ognuno. Se rekordbox è aperto, le modifiche aspettano che tu lo chiuda. «Tutti i brani» è in cima, con tutta la tua collezione, anche quello che non è in nessuna playlist, e si apre se non scegli un'altra lista. Poi c'è «Aggiunti di recente», con quello che hai messo nella collezione negli ultimi 30 giorni. Se non usi rekordbox o Apple Music, nascondi quella sorgente. E se hai la tracklist di un set, la incolli su una playlist con «Incolla tracklist…» e Surco cerca ogni riga nella tua collezione, ti mostra cosa ha trovato e mette i brani nell'ordine del set. Anche in Traktor, Serato e VirtualDJ."
+            "d": "Le apri in Surco con le loro cartelle e nel loro ordine, con la forma d'onda e i cue di rekordbox su ogni brano. E le organizzi da qui. Crei, rinomini ed elimini playlist e cartelle, le sposti trascinandole, aggiungi, togli e riordini i brani, con «Sposta in…» li porti nella posizione che scrivi e ⌘Z annulla lo spostamento, e nell'editor scegli in quali playlist sta ognuno. Se rekordbox è aperto, le modifiche aspettano che tu lo chiuda. «Tutti i brani» è in cima, con tutta la tua collezione, anche quello che non è in nessuna playlist, e si apre se non scegli un'altra lista. Poi c'è «Aggiunti di recente», con quello che hai messo nella collezione negli ultimi 30 giorni. Se non usi rekordbox o Apple Music, nascondi quella sorgente. E se hai la tracklist di un set, la incolli su una playlist con «Incolla tracklist…» e Surco cerca ogni riga nella tua collezione, ti mostra cosa ha trovato e mette i brani nell'ordine del set. Anche in Traktor, Serato e VirtualDJ."
           },
           {
             "t": "Le liste smart di Surco",
             "s": "Una lista da regole sui tuoi tag, che il tuo programma DJ vede come una playlist normale.",
-            "d": "Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare come una playlist normale in ogni programma DJ che Surco aggiorna, che sia rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Ogni programma riceve solo i brani che ha già nella sua collezione. Le regole leggono i tag del file, non ciò che cambi solo dentro il programma. Solo «Riproduzioni» viene da ogni programma, che conta le sue. In Engine DJ puoi chiedere quelle di un anno. Se il programma è aperto, aspetta che tu lo chiuda."
+            "d": "Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare come una playlist normale in ogni programma DJ che Surco aggiorna, che sia rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Ogni programma riceve solo i brani che ha già nella sua collezione. Le regole leggono i tag del file, non ciò che cambi solo dentro il programma. «Riproduzioni», «Aggiunto» e «Durata» vengono da ogni programma. In Engine DJ puoi chiedere le riproduzioni di uno o più anni. Se il programma è aperto, aspetta che tu lo chiuda."
           },
           {
             "t": "Lista di preparazione",
@@ -473,7 +473,7 @@
           {
             "t": "Brani senza file",
             "s": "Trova i brani che il tuo programma DJ ha perso e li ricollega.",
-            "d": "In rekordbox, Engine DJ, Traktor, Serato e VirtualDJ. Vedi quali sono rimasti senza file, scegli una cartella e Surco cerca lo stesso file per nome e durata. Conserva i cue e le playlist, con una copia prima di scrivere. Se hai cambiato il nome o il formato del file, non lo abbina."
+            "d": "In rekordbox, Engine DJ, Traktor, Serato e VirtualDJ. Vedi quali sono rimasti senza file, in tutta la collezione o in una playlist con il filtro «Senza file». Surco cerca lo stesso file per nome e durata, prima nelle cartelle dove erano e poi in quella che scegli. Conserva i cue e le playlist, con una copia prima di scrivere. Se hai cambiato il nome o il formato del file, non lo abbina."
           }
         ]
       },
@@ -1163,7 +1163,7 @@
         ],
         "points": [
           "Si aggiorna da sola quando Surco salva i tag, all'avvio e quando chiudi il tuo programma DJ.",
-          "Le regole leggono i tag del file, tranne «Riproduzioni», che viene da ogni programma. Una lista riunisce brani che il programma ha già e non ne aggiunge mai altri.",
+          "Le regole leggono i tag del file, tranne «Riproduzioni», «Aggiunto» e «Durata», che vengono da ogni programma. Una lista riunisce brani che il programma ha già e non ne aggiunge mai altri.",
           "Comandano le regole. Quello che aggiungi o togli a mano in quella playlist dentro il programma torna come dicono loro.",
           "Nel menu della lista trovi «Modifica regole…», «Duplica» ed «Elimina», che la toglie da tutti i programmi."
         ],

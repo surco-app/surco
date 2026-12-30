@@ -259,12 +259,12 @@
           {
             "t": "Les teves playlists de rekordbox",
             "s": "Obre i organitza les teves playlists de rekordbox sense sortir de Surco.",
-            "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Totes les pistes» va la primera, amb tota la col·lecció, també el que no és a cap playlist, i és la que s'obre si no en tries cap altra. Després va «Afegides recentment», amb el que has posat a la col·lecció els últims 30 dies. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
+            "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, amb «Mou a…» les portes a la posició que escriguis i ⌘Z desfà el moviment, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Totes les pistes» va la primera, amb tota la col·lecció, també el que no és a cap playlist, i és la que s'obre si no en tries cap altra. Després va «Afegides recentment», amb el que has posat a la col·lecció els últims 30 dies. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
           },
           {
             "t": "Llistes intel·ligents de Surco",
             "s": "Una llista per regles sobre les teves etiquetes, que el teu programa DJ veu com una playlist normal.",
-            "d": "Amb «Nova llista intel·ligent» crees una llista per regles sobre les etiquetes dels teus fitxers, com ara Agrupació, gènere, BPM, tonalitat o puntuació. Es manté al dia sola i apareix com una playlist normal a cada programa DJ que Surco actualitza, sigui rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa rep només les pistes que ja té a la seva col·lecció. Les regles llegeixen les etiquetes del fitxer, no el que canviïs només dins del programa. Només «Reproduccions» surt de cada programa, que compta les seves. A Engine DJ pots demanar les d’un any. Si el programa és obert, espera que el tanquis."
+            "d": "Amb «Nova llista intel·ligent» crees una llista per regles sobre les etiquetes dels teus fitxers, com ara Agrupació, gènere, BPM, tonalitat o puntuació. Es manté al dia sola i apareix com una playlist normal a cada programa DJ que Surco actualitza, sigui rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa rep només les pistes que ja té a la seva col·lecció. Les regles llegeixen les etiquetes del fitxer, no el que canviïs només dins del programa. «Reproduccions», «Afegida» i «Durada» surten de cada programa. A Engine DJ pots demanar les reproduccions d’un any o de diversos. Si el programa és obert, espera que el tanquis."
           },
           {
             "t": "Llista de preparació",
@@ -473,7 +473,7 @@
           {
             "t": "Pistes sense fitxer",
             "s": "Troba les pistes que el teu programa DJ ha perdut i les torna a enllaçar.",
-            "d": "A rekordbox, Engine DJ, Traktor, Serato i VirtualDJ. Veus quines s'han quedat sense fitxer, tries una carpeta i Surco busca el mateix fitxer pel nom i la durada. Conserva els cues i les playlists, amb una còpia abans d'escriure. Si vas canviar el nom o el format del fitxer, no l'emparella."
+            "d": "A rekordbox, Engine DJ, Traktor, Serato i VirtualDJ. Veus quines s'han quedat sense fitxer, a tota la col·lecció o en una playlist amb el filtre «Sense fitxer». Surco busca el mateix fitxer pel nom i la durada, primer a les carpetes on eren i després a la que triïs. Conserva els cues i les playlists, amb una còpia abans d'escriure. Si vas canviar el nom o el format del fitxer, no l'emparella."
           }
         ]
       },
@@ -1161,7 +1161,7 @@
         ],
         "points": [
           "Es posa al dia sola quan Surco desa etiquetes, en arrencar i quan tanques el teu programa de DJ.",
-          "Les regles llegeixen les etiquetes del fitxer, excepte «Reproduccions», que surt de cada programa. Una llista reuneix pistes que el programa ja té i mai en dona d'alta d'altres.",
+          "Les regles llegeixen les etiquetes del fitxer, excepte «Reproduccions», «Afegida» i «Durada», que surten de cada programa. Una llista reuneix pistes que el programa ja té i mai en dona d'alta d'altres.",
           "Les regles manen. El que afegeixis o treguis a mà en aquesta playlist dins del programa torna a quedar com diuen.",
           "Al menú de la llista tens «Editar les regles…», «Duplicar» i «Esborrar», que la treu de tots els programes."
         ],

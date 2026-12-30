@@ -259,12 +259,12 @@
           {
             "t": "Your rekordbox playlists",
             "s": "Open and organise your rekordbox playlists without leaving Surco.",
-            "d": "Open them in Surco with their folders and in their order, with rekordbox's waveform and cues on every track. And organise them from here. Create, rename and delete playlists and folders, drag them to move them, add, remove and reorder tracks, and pick in the editor which playlists each track is in. If rekordbox is open, the changes wait for you to close it. «All tracks» comes first, with your whole collection, including what is in no playlist, and it opens when you pick no other list. Then comes «Recently added», with what you added to the collection in the last 30 days. If you don't use rekordbox or Apple Music, hide that source. And if you have a set's tracklist, paste it onto a playlist with “Paste tracklist…” and Surco looks each line up in your collection, shows you what it found and adds the tracks in the set's order. In Traktor, Serato and VirtualDJ too."
+            "d": "Open them in Surco with their folders and in their order, with rekordbox's waveform and cues on every track. And organise them from here. Create, rename and delete playlists and folders, drag them to move them, add, remove and reorder tracks, take them to the position you type with “Move to…” and undo a move with ⌘Z, and pick in the editor which playlists each track is in. If rekordbox is open, the changes wait for you to close it. «All tracks» comes first, with your whole collection, including what is in no playlist, and it opens when you pick no other list. Then comes «Recently added», with what you added to the collection in the last 30 days. If you don't use rekordbox or Apple Music, hide that source. And if you have a set's tracklist, paste it onto a playlist with “Paste tracklist…” and Surco looks each line up in your collection, shows you what it found and adds the tracks in the set's order. In Traktor, Serato and VirtualDJ too."
           },
           {
             "t": "Surco smart lists",
             "s": "A list built from rules on your tags, which your DJ program sees as a normal playlist.",
-            "d": "“New smart list” builds a list from rules on your files' tags, such as grouping, genre, BPM, key or rating. It keeps itself up to date and shows up as a normal playlist in every DJ program Surco updates, be it rekordbox, Traktor, Engine DJ, Serato or VirtualDJ. Each program gets only the tracks it already has in its collection. The rules read the file's tags, not what you change only inside the program. Only “Plays” comes from each program, which counts its own. In Engine DJ you can ask for those of one year. If the program is open, it waits for you to close it."
+            "d": "“New smart list” builds a list from rules on your files' tags, such as grouping, genre, BPM, key or rating. It keeps itself up to date and shows up as a normal playlist in every DJ program Surco updates, be it rekordbox, Traktor, Engine DJ, Serato or VirtualDJ. Each program gets only the tracks it already has in its collection. The rules read the file's tags, not what you change only inside the program. “Plays”, “Added” and “Time” come from each program. In Engine DJ you can ask for the plays of one or several years. If the program is open, it waits for you to close it."
           },
           {
             "t": "Prepare list",
@@ -473,7 +473,7 @@
           {
             "t": "Tracks with no file",
             "s": "Finds the tracks your DJ program has lost and links them again.",
-            "d": "In rekordbox, Engine DJ, Traktor, Serato and VirtualDJ. You see which ones have no file, choose a folder and Surco looks for the same file by its name and length. Cues and playlists are kept, with a backup before writing. If you renamed the file or changed its format, it is not matched."
+            "d": "In rekordbox, Engine DJ, Traktor, Serato and VirtualDJ. You see which ones have no file, in the whole collection or in one playlist with the “No file” filter. Surco looks for the same file by its name and length, first in the folders where they were and then in the one you choose. Cues and playlists are kept, with a backup before writing. If you renamed the file or changed its format, it is not matched."
           }
         ]
       },
@@ -1161,7 +1161,7 @@
         ],
         "points": [
           "It keeps itself up to date when Surco saves tags, on launch and when you close your DJ program.",
-          "Rules read the file's tags, except “Plays”, counted per program. A list gathers tracks the program already has and never adds others.",
+          "Rules read the file's tags, except “Plays”, “Added” and “Time”, kept per program. A list never adds tracks the program doesn't have.",
           "The rules win. Whatever you add or remove by hand in that playlist inside the program goes back to what they say.",
           "The list's menu has “Edit rules…”, “Duplicate” and “Delete”, which removes it from every program."
         ],
