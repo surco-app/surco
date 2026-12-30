@@ -95,6 +95,23 @@ describe('the tracks of a library whose file is gone', () => {
     await background
   })
 
+  // Files dropped from the same NAS would otherwise wait for the whole library to be looked at.
+  it('leaves the rest of the app a turn while it looks', async () => {
+    const { files } = lost(
+      Array.from({ length: 300 }, (_, i) =>
+        track(String(i), `/Volumes/surco-no-such-drive/${i}/a.mp3`),
+      ),
+    )
+    let listed = false
+    const listing = files.list('engine').then(() => {
+      listed = true
+    })
+    await new Promise((r) => setTimeout(r, 0))
+    await inDiskQueue('/Volumes/surco-no-such-drive/dropped.mp3', async () => {})
+    expect(listed).toBe(false)
+    await listing
+  })
+
   it('marks the ones whose new file waits for the program to close', async () => {
     const gone = join(dir, 'gone.mp3')
     const { files } = lost([track('1', gone)], { waiting: () => new Set([gone]) })

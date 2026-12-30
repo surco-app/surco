@@ -31,15 +31,22 @@ const LENGTH_SLACK_SEC = 1
 
 const AT_ONCE = 4
 
+// One less than the disk queue takes, so what the DJ drops meanwhile still gets a turn.
+const FOLDERS_AT_ONCE = 2
+
 const spelled = (s: string): string => s.normalize('NFC').toLowerCase()
 const nameOf = (path: string): string => spelled(basename(path))
 
-async function eachOf<T>(items: T[], run: (item: T) => Promise<void>): Promise<void> {
+async function eachOf<T>(
+  items: T[],
+  run: (item: T) => Promise<void>,
+  atOnce = AT_ONCE,
+): Promise<void> {
   const left = [...items]
   const worker = async (): Promise<void> => {
     for (let next = left.shift(); next !== undefined; next = left.shift()) await run(next)
   }
-  await Promise.all(Array.from({ length: AT_ONCE }, worker))
+  await Promise.all(Array.from({ length: atOnce }, worker))
 }
 
 type Whereabouts = 'here' | 'gone' | 'away'
@@ -48,8 +55,8 @@ type Whereabouts = 'here' | 'gone' | 'away'
 // stats, over a minute for 20,000 tracks, and one listing answers for a whole folder.
 async function whereabouts(paths: string[]): Promise<(path: string) => Whereabouts> {
   const folders = new Map<string, Whereabouts | Set<string>>()
-  await eachOf([...new Set(paths.map((p) => dirname(p)))], async (folder) => {
-    // In the queue of the stats: four listings of a share that does not answer would take
+  const list = async (folder: string): Promise<void> => {
+    // In the queue of the stats: listings of a share that does not answer would take
     // every libuv thread and stop the rest of the app's file access.
     // Ahead of the rest, since the DJ is waiting for this list.
     await inDiskQueue(
@@ -65,7 +72,8 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
       },
       { urgent: true },
     )
-  })
+  }
+  await eachOf([...new Set(paths.map((p) => dirname(p)))], list, FOLDERS_AT_ONCE)
   return (path) => {
     const held = folders.get(dirname(path))
     if (!(held instanceof Set)) return held ?? 'away'
