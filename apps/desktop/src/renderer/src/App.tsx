@@ -76,6 +76,7 @@ import type {
   PlaylistSource,
   PlaylistTrackRef,
   QueuedCreate,
+  RekordboxEditResult,
   RekordboxPlaylistEdit,
   RekordboxQueueState,
   RekordboxQueueUnfiled,
@@ -180,7 +181,13 @@ import { useMatchingPathPairs } from './hooks/useMatchingPathPairs'
 import { useMatchingSuggestions } from './hooks/useMatchingSuggestions'
 import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
-import { type FileStep, type FilesUndone, useMetaUndo } from './hooks/useMetaUndo'
+import {
+  type FileStep,
+  type FilesUndone,
+  type OrderStep,
+  type OrderUndone,
+  useMetaUndo,
+} from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
@@ -318,6 +325,13 @@ import { blocksMoved, type MoveList, type MoveSpot } from './lib/moveTo'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { orderKeyOf } from './lib/orderKey'
 import { type Order, orderOnDecks } from './lib/orderOnDecks'
+import {
+  joinedChanges,
+  linksBefore,
+  type OrderChange,
+  orderChange,
+  reversedChange,
+} from './lib/orderUndo'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
 import {
   type CopiesOpening,
@@ -343,9 +357,12 @@ import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
 import {
   alreadyIn,
   moveBefore,
+  movedEntries,
   notIn,
   playlistIdsUnder,
+  refusalMessage,
   reopenedPlaylist,
+  reorderedEntries,
   stepBefore,
 } from './lib/playlistEdits'
 import {
@@ -735,6 +752,16 @@ const MENU_OVER_PANELS = new Set([
 // A move or a removal of playlist rows, as pressed: the rows on screen then (see shownRows),
 // the selection before it and the one it left, the tracks whose rows it renamed, the row
 // that had the focus at a removal, and whether the program took it.
+type OrderEdit = Extract<RekordboxPlaylistEdit, { kind: 'move' | 'reorder' }>
+
+interface OrderMade {
+  change: OrderChange
+  nudge: boolean
+  playlistId: string
+  step: OrderStep
+  written: Promise<RekordboxEditResult>
+}
+
 interface RowGesture {
   rows: string
   before: Selection
@@ -2564,6 +2591,65 @@ export default function App(): React.JSX.Element {
       recordTagSnapshot(ids, opts)
     },
   )
+
+  const lastOrder = useRef<OrderMade | null>(null)
+  // A move, dropped, typed or stepped, and a renumber are steps of ⌘Z like a tag edit. Recorded
+  // as they are asked for, since a ⌘Z pressed during the write means this and nothing older.
+  const editOrder = useStableCallback(
+    (edit: OrderEdit, name: string, nudge?: boolean): Promise<RekordboxEditResult> => {
+      const before = queryClient.getQueryData<SourcePlaylistEntry[]>([
+        'source-playlist',
+        editProgram,
+        edit.playlistId,
+      ])
+      const change = before
+        ? orderChange(
+            before,
+            edit.kind === 'move'
+              ? movedEntries(before, edit.linkIds, edit.beforeLinkId)
+              : reorderedEntries(before, edit.linkIds),
+          )
+        : null
+      const written = editRekordbox(edit, name)
+      if (!change) return written
+      takeShortcutUndo()
+      const last = lastOrder.current
+      // A held ⌥⌘↑ is one gesture: step by step it would take as many ⌘Z to come back, and
+      // push every older edit out of the history.
+      const goesOn =
+        nudge === true &&
+        last?.nudge === true &&
+        last.playlistId === edit.playlistId &&
+        metaUndo.isLastOrder(last.step)
+      const joined = goesOn ? joinedChanges(last.change, change) : null
+      let made: OrderMade
+      if (goesOn && joined) {
+        made = last
+        made.change = joined
+        made.written = written
+      } else {
+        const step: OrderStep = {
+          playlistId: edit.playlistId,
+          undo: () => putOrder(made, made.change, name),
+          redo: () => putOrder(made, reversedChange(made.change), name),
+        }
+        made = { change, nudge: nudge === true, playlistId: edit.playlistId, step, written }
+        metaUndo.recordOrder(step)
+      }
+      lastOrder.current = made
+      void written.then(
+        (result) => {
+          if (!result.applied && !('queued' in result)) metaUndo.dropOrder(made.step)
+        },
+        () => metaUndo.dropOrder(made.step),
+      )
+      return written
+    },
+  )
+  // An undo writes only in the program on screen.
+  const { dropOrders } = metaUndo
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the program is what it follows
+  useEffect(() => dropOrders, [sourceProgram, dropOrders])
 
   // The Discogs auto-match sweep: queue, visibility gating, pump and progress live in
   // the hook; App only wires enqueue/cancel into the import flow, toolbar and commands.
@@ -7670,7 +7756,11 @@ export default function App(): React.JSX.Element {
   const shownOrder = (): string[] =>
     orderKeysOf(visibleKeys, shownSeparators, playlistScope?.trailingSeparators)
   // `moved` is every line of the playlist as the edit leaves it, by key.
-  const sendNewOrder = (moved: string[] | null, edit: RekordboxPlaylistEdit): void => {
+  const sendNewOrder = (
+    moved: string[] | null,
+    edit: OrderEdit,
+    send: () => Promise<RekordboxEditResult> = () => editOrder(edit, browser.playlist?.name ?? ''),
+  ): Promise<RekordboxEditResult> | undefined => {
     if (!browser.playlist) return
     // Row keys count the copies on screen: a copy moved past the other takes its key, so the
     // selection is renamed with the rows, as the list is reordered before the write lands.
@@ -7681,6 +7771,7 @@ export default function App(): React.JSX.Element {
       setSelection(followed)
       focusRowFromList(followed.anchor)
     }
+    const sent = send()
     flyRowGesture(
       {
         rows: shownRows(),
@@ -7689,22 +7780,66 @@ export default function App(): React.JSX.Element {
         renamed: tracksRenamed(visibleKeys, left),
         applied: false,
       },
-      editRekordbox(edit, browser.playlist.name),
+      sent,
+    )
+    return sent
+  }
+  const moveRows = (keys: string[], beforeKey: string | null, nudge: boolean): void => {
+    if (!browser.playlist) return
+    const { id, name } = browser.playlist
+    const edit: OrderEdit = {
+      kind: 'move',
+      playlistId: id,
+      linkIds: keys.map(linkFor),
+      beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
+    }
+    void sendNewOrder(
+      moveBefore(shownOrder(), (key) => key, new Set(keys), beforeKey),
+      edit,
+      () => editOrder(edit, name, nudge),
     )
   }
-  const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
-    if (!browser.playlist) return
-    sendNewOrder(
-      moveBefore(shownOrder(), (key) => key, new Set(keys), beforeKey),
-      {
-        kind: 'move',
-        playlistId: browser.playlist.id,
-        linkIds: keys.map(linkFor),
-        beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
-      },
-    )
-  })
+  const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) =>
+    moveRows(keys, beforeKey, false),
+  )
   const revealMoved = useRef(false)
+  // Takes a playlist back to how it read before `change`, whichever one is open.
+  const putOrder = useStableCallback(
+    async (made: OrderMade, change: OrderChange, name: string): Promise<OrderUndone> => {
+      await made.written.catch(() => {})
+      const { playlistId } = made
+      const refuse = (reason: 'unreadable' | 'stale'): void => {
+        const message = refusalMessage(tr, { applied: false, reason }, sourceEdit?.messagePrefix)
+        if (message) notifyEdit(message.text, message.tone)
+      }
+      const now = await window.api.dj.playlist(editProgram, playlistId).catch(() => null)
+      if (!now) {
+        refuse('unreadable')
+        return 'kept'
+      }
+      const linkIds = linksBefore(change, now)
+      if (!linkIds) {
+        refuse('stale')
+        return 'gone'
+      }
+      const edit: OrderEdit = { kind: 'reorder', playlistId, linkIds }
+      const open = browser.playlist?.id === playlistId
+      const order = shownOrder()
+      const keyOf = new Map(order.map((key) => [linkFor(key), key]))
+      const moved = linkIds.flatMap((link) => keyOf.get(link) ?? [])
+      const drawn = open && reorderEnabled && moved.length === order.length
+      // The list follows the selection only when what moved is what is selected.
+      revealMoved.current =
+        drawn && selectedKey !== null && moved.indexOf(selectedKey) !== order.indexOf(selectedKey)
+      const result = await (drawn
+        ? sendNewOrder(moved, edit, () => editRekordbox(edit, name))
+        : editRekordbox(edit, name))
+      if (!result) return 'kept'
+      if (!result.applied && 'reason' in result) return result.reason === 'stale' ? 'gone' : 'kept'
+      if (!open) setNotice(tr('notices.orderBack', { name }))
+      return 'done'
+    },
+  )
   const moveToSpot = useStableCallback(
     (picked: string[], spot: MoveSpot, wholeBlocks: boolean): void => {
       if (!browser.playlist || !reorderEnabled) return
@@ -7731,7 +7866,7 @@ export default function App(): React.JSX.Element {
       if (linkIds.every((link, i) => link === links[i])) return
       revealMoved.current = true
       const keyOf = new Map(order.map((key) => [linkFor(key), key]))
-      sendNewOrder(
+      void sendNewOrder(
         linkIds.flatMap((link) => keyOf.get(link) ?? []),
         { kind: 'reorder', playlistId: browser.playlist.id, linkIds },
       )
@@ -7772,7 +7907,7 @@ export default function App(): React.JSX.Element {
   const renumberInRekordbox = useStableCallback(async () => {
     if (!browser.playlist) return
     const launched = { playlistId: browser.playlist.id, sortBy, inPlayer }
-    const result = await editRekordbox(
+    const result = await editOrder(
       {
         kind: 'reorder',
         playlistId: browser.playlist.id,
@@ -7940,7 +8075,7 @@ export default function App(): React.JSX.Element {
     )
     const moving = order.filter((k) => selectedKeySet.has(k))
     const before = stepBefore(order, new Set(moving), dir)
-    if (before !== undefined) moveInRekordbox(moving, before)
+    if (before !== undefined) moveRows(moving, before, true)
   })
   const tellReorderBlocked = useStableCallback((): void => {
     pushToast(store, {
@@ -8265,6 +8400,11 @@ export default function App(): React.JSX.Element {
   // silence would leave the user unsure whether anything was restored. A tag notice's Undo
   // runs this alone: its card names a tag edit, never another notice's action.
   const takeTagsBack = (tagsOnly: boolean): void => {
+    const putting = metaUndo.puttingBack()
+    if (putting) {
+      void putting.then(() => takeTagsBack(tagsOnly))
+      return
+    }
     const count = metaUndo.undo(tagsOnly)
     if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
   }
@@ -8276,7 +8416,12 @@ export default function App(): React.JSX.Element {
     if (shortcut) return shortcut()
     takeTagsBack(false)
   })
-  const redoMeta = useStableCallback(() => {
+  const redoMeta = useStableCallback((): void => {
+    const putting = metaUndo.puttingBack()
+    if (putting) {
+      void putting.then(redoMeta)
+      return
+    }
     const count = metaUndo.redo()
     if (count > 0) setNotice(tr('notices.redoneMeta', { count }))
   })
