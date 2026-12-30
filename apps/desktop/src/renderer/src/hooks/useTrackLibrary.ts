@@ -1019,6 +1019,7 @@ export function useTrackLibrary({
       listLabel: s.title || base.fileName,
       loadingMeta: false,
       metaPartial: read.partial,
+      artUnreadable: undefined,
       // The pure read IS the file's state: everything staged on top of this
       // snapshot exists nowhere on disk, which is what the session store persists.
       // Stamped before the restored overlay below, so restored edits keep counting

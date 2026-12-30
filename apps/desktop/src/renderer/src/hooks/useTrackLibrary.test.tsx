@@ -3934,7 +3934,6 @@ describe('useTrackLibrary edits made while the file is read', () => {
       window.api.readMeta = vi.fn<Api['readMeta']>().mockRejectedValue(new Error('gone'))
       await act(() => result.current.completeTrackMeta(row.id))
       expect(result.current.tracks[0]).toMatchObject({ metaPartial: true, artUnreadable: true })
-
       window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
         tags: emptyMetadata(),
         duration: 180,
@@ -3943,6 +3942,21 @@ describe('useTrackLibrary edits made while the file is read', () => {
       })
       await act(() => result.current.completeTrackMeta(row.id))
       expect(result.current.tracks[0].metaPartial).toBe(false)
+      expect(result.current.tracks[0].artUnreadable).toBeFalsy()
+    })
+
+    it('waits for the artwork again once a row whose read failed is read again', async () => {
+      const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
+      const row = await editThenLand(clicked)
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockRejectedValue(new Error('gone'))
+      await act(() => result.current.completeTrackMeta(row.id))
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+        tags: emptyMetadata(),
+        duration: 180,
+        cover: null,
+        foreignTags: [],
+      })
+      await act(async () => void (await result.current.rereadTrackMeta(row.id)))
       expect(result.current.tracks[0].artUnreadable).toBeFalsy()
     })
 
