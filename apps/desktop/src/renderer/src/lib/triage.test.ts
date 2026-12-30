@@ -939,6 +939,16 @@ describe('sortTracks', () => {
     over: Partial<Omit<TrackItem, 'meta'>> & { meta?: Partial<TrackMetadata> },
   ): TrackItem => ({ listLabel: '', meta: {}, status: 'idle', ...over }) as TrackItem
 
+  // The row shows a year of 0 as missing, so it goes last with the rest of the missing ones.
+  it('sorts a year of 0 with the tracks that have none', () => {
+    const list = [
+      mk({ id: 'zero', meta: { year: '0000' } }),
+      mk({ id: 'new', meta: { year: '2019' } }),
+      mk({ id: 'old', meta: { year: '1987' } }),
+    ]
+    expect(sortTracks(list, 'year').map((t) => t.id)).toEqual(['old', 'new', 'zero'])
+  })
+
   it('leaves the import order untouched for the default sort', () => {
     const list = [mk({ id: 'b' }), mk({ id: 'a' })]
     // Returns the same array reference so the drop order is preserved verbatim.

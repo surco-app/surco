@@ -606,7 +606,7 @@ export function bpmOf(track: TrackItem): number | null {
 
 const NUMERIC_SORTS: Partial<Record<TrackSort, (track: TrackItem) => number | null>> = {
   bpm: bpmOf,
-  year: (t) => numberOrNull(Number.parseInt(t.meta.year ?? '', 10)),
+  year: (t) => numberOrNull(Number.parseInt(t.meta.year ?? '', 10)) || null,
   key: (t) => keyRanks.get((t.meta.key ?? '').trim().toLowerCase()) ?? null,
   quality: (t) => QUALITY_SEVERITY[trackQuality(t)] ?? null,
   loudness: (t) => t.lufs ?? null,
