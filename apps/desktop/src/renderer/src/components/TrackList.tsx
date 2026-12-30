@@ -1007,7 +1007,7 @@ const TrackRow = memo(function TrackRow({
       data-testid="track-format-slot"
       className="flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center"
     >
-      {/* A side keeps the slot empty: the review spark is placed from the right edge past it. */}
+      {/* A side keeps the slot empty, so its line ends where the others do. */}
       {isSide ? null : quality !== 'unanalyzed' ? (
         <QualityPill verdict={quality} format={format} label={tr(qualityLabel[quality])} />
       ) : t.analyzing ? (
@@ -1210,7 +1210,7 @@ const TrackRow = memo(function TrackRow({
             <span className="sr-only">{backupLabel}</span>
           </span>
         )}
-        {t.autoMatched ? (
+        {t.autoMatched && (
           <span
             data-testid="track-automatched"
             data-mark-label={autoMatchLabel}
@@ -1221,8 +1221,6 @@ const TrackRow = memo(function TrackRow({
             <Tooltip label={autoMatchLabel} align="end" scope="dot" />
             <span className="sr-only">{autoMatchLabel}</span>
           </span>
-        ) : (
-          reviewPending && !columns && <span className="w-3 shrink-0" />
         )}
         {cleaned && (
           <span
@@ -1354,7 +1352,7 @@ const TrackRow = memo(function TrackRow({
       className={`group/dot press flex h-6 w-6 items-center justify-center text-warn ${
         columns
           ? 'pointer-events-auto -mr-1.5 justify-self-end'
-          : `absolute right-[58px] top-[23px] ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'}`
+          : 'absolute top-[anchor(center)] left-[anchor(center)] -translate-x-1/2 -translate-y-1/2 [position-anchor:--review-room]'
       }`}
     >
       <Spark />
@@ -1610,7 +1608,7 @@ const TrackRow = memo(function TrackRow({
         // content-visibility would otherwise cut it at this row's edge. Not while the row is
         // swiped aside: the margin opens on every side, and the slid row would show over the
         // list's padding.
-        className={`group relative min-h-0 ${removing ? 'overflow-hidden' : ''} ${
+        className={`group relative min-h-0 [anchor-scope:--review-room] ${removing ? 'overflow-hidden' : ''} ${
           deferPaint
             ? `[content-visibility:auto] ${swipe === 0 ? '[overflow-clip-margin:8px]' : ''}`
             : ''
@@ -1941,6 +1939,12 @@ const TrackRow = memo(function TrackRow({
                     {noteMark}
                     {gridMark}
                     {marks}
+                    {reviewPending && (
+                      <span
+                        data-testid="track-review-room"
+                        className="h-3 w-3 shrink-0 [anchor-name:--review-room]"
+                      />
+                    )}
                     {!isSide && (
                       <span
                         data-testid="track-key-slot"
@@ -2077,13 +2081,11 @@ const TrackRow = memo(function TrackRow({
         {/* A review-tier suggestion the user hasn't acted on yet: amber, distinct from the
             applied accent sparkle, and gone the moment the track is actually matched. A
             sibling of the row button, not a child, since a button inside the option button
-            is invalid and folds the action into the row's name. It is placed over the empty
-            slot the artist line keeps for it before the pill: that slot ends 64px from the
-            right edge (the 10px row padding, the 46px pill slot and its 8px gap), so its
-            centre is 70px in, and it sits 35px down from the top (the 8px padding, the 18px
-            title line, its 1px gap and half the 16px artist line). The button is a 24px
-            target (WCAG 2.5.8) centred there, at 58px and 23px, so the 12px glyph lands where
-            the slot would have drawn it. Hidden while the file is read or converted. */}
+            is invalid and folds the action into the row's name. It is anchored to the empty
+            room the artist line keeps for it before the key, whose width changes with the
+            notation, so no distance from the row's edge would hold. The button is a 24px
+            target (WCAG 2.5.8) centred there, so the 12px glyph lands where the room is.
+            Hidden while the file is read or converted. */}
         {!t.loadingMeta &&
           !converting &&
           reviewPending &&

@@ -3769,6 +3769,19 @@ describe('TrackList row state for screen readers', () => {
 })
 
 describe('TrackList review spark', () => {
+  // Measured from the row's right edge it landed on the key, whose pill came to stand there: it
+  // is tied to the room the line keeps for it, which no other mark can fold away.
+  it('ties the spark to a room of its own between the marks and the key', () => {
+    renderList([track({ id: 'a', matchReview: true, meta: { key: '11B' } })])
+    const room = screen.getByTestId('track-review-room')
+    expect(room).toHaveClass('[anchor-name:--review-room]')
+    expect(screen.getByTestId('track-match-review')).toHaveClass('[position-anchor:--review-room]')
+    expect(screen.getByTestId('track-marks')).not.toContainElement(room)
+    expect(room.compareDocumentPosition(screen.getByTestId('track-key-slot'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
   // A button inside the row's option button is invalid HTML: screen readers flatten the
   // inner control into the option's name and the accept action is lost. It must be a
   // sibling of the row, like play and remove.
@@ -5756,7 +5769,7 @@ describe('TrackList sides', () => {
     const side = within(row(0))
     expect(side.getByTestId('track-artist')).toHaveTextContent('2 tracks')
     expect(side.getByTestId('track-duration')).toHaveTextContent('14:21')
-    // Empty but there: the review spark is placed from the right edge, clear of this slot.
+    // Empty but there: the line ends where the other rows' do.
     expect(side.getByTestId('track-format-slot')).toBeEmptyDOMElement()
     expect(side.queryByTestId('track-quality-stripe')).toBeNull()
     expect(side.queryByTestId('track-status-badge')).toBeNull()
