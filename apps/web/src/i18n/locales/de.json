@@ -6,8 +6,8 @@
     "htmlLang": "de",
     "ogLocale": "de_DE",
     "inLanguage": "de",
-    "title": "Surco: Deine DJ-Tracks in Sekunden bereit",
-    "description": "Surco macht deine DJ-Tracks in Sekunden bereit. Konvertiere zwischen AIFF, WAV, FLAC, ALAC und MP3 in jede Richtung, bearbeite Tags und Metadaten aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music und bring die Tracks nach Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ. Dazu entlarvt Surco neu kodierte MP3s, die sich als verlustfrei ausgeben.",
+    "title": "Surco · DJ-Tracks taggen, konvertieren, falsche FLACs finden",
+    "description": "Kostenlose Open-Source-App für DJs. Tagge aus Discogs und Beatport, entlarve falsche Lossless-Dateien, konvertiere zu AIFF oder MP3 und bediene rekordbox.",
     "ogTitle": "Surco: Deine DJ-Tracks in Sekunden bereit",
     "ogDescription": "Weniger vorbereiten, mehr auflegen. Zwischen AIFF, WAV, FLAC, ALAC und MP3 in jede Richtung konvertieren, aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music taggen und in Sekunden ordnen. Und MP3s entlarven, die sich als verlustfrei ausgeben.",
     "jsonLdDescription": "Track-Organizer für DJs. Konvertiert zwischen AIFF, WAV, FLAC, ALAC und MP3 in jede Richtung, taggt aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music, bringt die Tracks nach Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ und analysiert das Spektrum, um neu kodierte MP3s zu erkennen."
@@ -564,7 +564,7 @@
       }
     },
     "metaTitle": "Alles, was Surco kann · Funktionen",
-    "metaDescription": "Konvertieren, aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz oder Apple Music taggen, Qualität analysieren, Knackser reparieren, Stille kürzen und nach rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ exportieren. Kostenlos."
+    "metaDescription": "Aus Discogs und Beatport taggen, Qualität prüfen, Knackser reparieren, Stille kürzen, konvertieren und nach rekordbox, Traktor oder Serato. Kostenlos."
   },
   "shortcuts": {
     "title": "Flieg durch, ohne die Maus anzufassen",
@@ -691,7 +691,7 @@
   },
   "guide": {
     "metaTitle": "So nutzt du Surco: Schritt-für-Schritt-Anleitung",
-    "metaDescription": "Surco Schritt für Schritt: Tracks importieren, mit Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music taggen, das Spektrum analysieren, konvertieren, Cues setzen und alles zu Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ bringen.",
+    "metaDescription": "Surco Schritt für Schritt. Tracks importieren, mit Discogs taggen, das Spektrum lesen, konvertieren, Cues setzen und alles in deine DJ-Software bringen.",
     "title": "So nutzt du Surco",
     "lede": "Vom Reinziehen deiner Tracks, bis sie bereit zum Auflegen sind, in dreiundzwanzig kurzen Schritten.",
     "tocLabel": "In dieser Anleitung",
@@ -1456,8 +1456,8 @@
     }
   },
   "convert": {
-    "metaTitle": "Audio zwischen AIFF, WAV, FLAC, ALAC und MP3 konvertieren, für DJs",
-    "metaDescription": "Konvertiere in jede Richtung zwischen AIFF, WAV, FLAC, ALAC und MP3, im Stapel und ohne Tags, Cover oder Traktor-Cues zu verlieren. Liest auch M4A, AAC, OGG und OPUS. Für Mac, Windows und Linux.",
+    "metaTitle": "AIFF, WAV, FLAC, ALAC und MP3 konvertieren, für DJs",
+    "metaDescription": "Konvertiere im Stapel zwischen AIFF, WAV, FLAC, ALAC und MP3, ohne Tags, Cover oder Traktor-Cues zu verlieren. Liest auch M4A, AAC, OGG und OPUS.",
     "h1a": "Konvertiere deine Musik",
     "h1b": "in das Format, das du brauchst.",
     "lede": "Von FLAC zu AIFF für den CDJ, von WAV zu MP3, damit es auf den USB-Stick passt, oder von MP3 in das, was deine Software verlangt. Surco konvertiert in jede Richtung und nimmt Tags, Cover und Traktor-Cues mit dem Audio mit.",
@@ -1573,8 +1573,8 @@
     }
   },
   "flacToAiff": {
-    "metaTitle": "FLAC in AIFF konvertieren auf Mac & Windows, mit Tags und Cues",
-    "metaDescription": "FLAC im Stapel verlustfrei in AIFF konvertieren, für rekordbox, Serato oder CDJs. Surco behält Tags, Cover und Traktor-Cue-Points und erkennt falsche FLACs, die in Wahrheit MP3s sind.",
+    "metaTitle": "FLAC in AIFF konvertieren, mit Tags und Cues",
+    "metaDescription": "FLAC im Stapel verlustfrei in AIFF konvertieren, für rekordbox, Serato oder CDJs. Surco behält Tags, Cover und Traktor-Cues und erkennt falsche FLACs.",
     "h1a": "FLAC in AIFF konvertieren,",
     "h1b": "ohne einen Tag zu verlieren.",
     "lede": "Zieh einen Ordner mit FLACs hinein und bekomm AIFFs, bereit für rekordbox, Serato oder ältere CDJs. Das Audio bleibt bit für bit verlustfrei, und Tags, Cover und Traktor-Cue-Points kommen mit.",
@@ -1685,8 +1685,8 @@
     }
   },
   "wavToAiff": {
-    "metaTitle": "WAV in AIFF konvertieren, ohne Tags, Cover oder Cues zu verlieren",
-    "metaDescription": "WAV im Stapel verlustfrei in AIFF konvertieren. Das Audio ist identisch, und Surco bringt Tags, Cover und Traktor-Cues ins AIFF, für rekordbox, Serato, Traktor und Apple Music.",
+    "metaTitle": "WAV in AIFF konvertieren, mit Tags, Cover und Cues",
+    "metaDescription": "WAV im Stapel verlustfrei in AIFF konvertieren. Das Audio ist identisch, und Tags, Cover und Traktor-Cues kommen mit ins AIFF.",
     "h1a": "WAV in AIFF konvertieren,",
     "h1b": "mit allen Tags an Bord.",
     "lede": "WAV und AIFF tragen dasselbe Audio, Sample für Sample. Der Unterschied liegt in den Tags, die jede DJ-Software in einem AIFF liest. Surco konvertiert den ganzen Ordner und nimmt Cover und Traktor-Cues mit.",
@@ -1797,7 +1797,7 @@
     }
   },
   "flacToMp3": {
-    "metaTitle": "FLAC in MP3 mit 320 kbps konvertieren, ohne Tags oder Cues zu verlieren",
+    "metaTitle": "FLAC in MP3 mit 320 kbps konvertieren, mit Tags und Cues",
     "metaDescription": "FLAC im Stapel in MP3 konvertieren, mit 320 kbps oder der Qualität deiner Wahl. Surco behält Tags, Cover und Traktor-Cues, mit ausgeglichenem MP3-Versatz.",
     "h1a": "FLAC in MP3 konvertieren,",
     "h1b": "damit es auf den USB-Stick passt.",
@@ -1904,7 +1904,7 @@
     }
   },
   "wavToMp3": {
-    "metaTitle": "WAV in MP3 mit 320 kbps konvertieren, ohne Tags oder Cues zu verlieren",
+    "metaTitle": "WAV in MP3 mit 320 kbps konvertieren, mit Tags und Cues",
     "metaDescription": "WAV im Stapel in MP3 konvertieren, mit 320 kbps oder der Qualität deiner Wahl, für viermal kleinere Dateien. Surco behält Tags, Cover und Traktor-Cues.",
     "h1a": "WAV in MP3 konvertieren,",
     "h1b": "viermal kleiner.",
@@ -2016,9 +2016,9 @@
     }
   },
   "useCases": {
-    "metaTitle": "Surco-Anwendungsfälle: So richtest du es für jede Aufgabe ein",
-    "metaDescription": "Schritt-für-Schritt-Rezepte für Surco. Welche Einstellungen du änderst und was du klickst, um einen ganzen Ordner zu taggen, Duplikate in Apple Music zu entfernen, die Lautheit anzugleichen oder deine Tracks nach rekordbox und Engine DJ zu bringen.",
-    "recipeMetaTitle": "{{title}} mit Surco",
+    "metaTitle": "Surco-Anwendungsfälle für jede Aufgabe",
+    "metaDescription": "Schritt für Schritt einen ganzen Ordner taggen, Duplikate in Apple Music entfernen, die Lautheit angleichen oder Tracks nach rekordbox und Engine DJ bringen.",
+    "recipeMetaTitle": "{{title}} · Surco",
     "kicker": "Anwendungsfälle",
     "title": "Surco für genau die Aufgabe, wegen der du hier bist",
     "lede": "Rezepte für die alltäglichen Aufgaben. Zuerst die Einstellungen, die du einmal änderst. Dann die Schritte, die du jedes Mal wiederholst.",

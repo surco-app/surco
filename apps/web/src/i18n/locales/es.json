@@ -6,8 +6,8 @@
     "htmlLang": "es",
     "ogLocale": "es_ES",
     "inLanguage": "es",
-    "title": "Surco: Prepara tus pistas de DJ en segundos",
-    "description": "Surco prepara tus pistas de DJ en segundos. Convierte entre AIFF, WAV, FLAC, ALAC y MP3 en cualquier dirección, edita etiquetas y metadatos desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music, y lleva las pistas a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ. Y detecta MP3 recomprimidos disfrazados de lossless.",
+    "title": "Surco · Etiqueta y convierte para DJ, y caza FLAC falsos",
+    "description": "App gratis y de código abierto para DJ. Etiqueta desde Discogs y Beatport, descubre lossless falsos, convierte a AIFF o MP3 y sincroniza rekordbox y Traktor.",
     "ogTitle": "Surco: Prepara tus pistas de DJ en segundos",
     "ogDescription": "Menos preparar, más pinchar. Convierte entre AIFF, WAV, FLAC, ALAC y MP3 en cualquier dirección, etiqueta desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music, y organiza en segundos. Y detecta MP3 disfrazados de lossless.",
     "jsonLdDescription": "Organizador de pistas de audio para DJ. Convierte entre AIFF, WAV, FLAC, ALAC y MP3 en cualquier dirección, etiqueta desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music, lleva las pistas a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ y analiza el espectro para detectar MP3 recomprimidos."
@@ -564,7 +564,7 @@
       }
     },
     "metaTitle": "Todo lo que hace Surco · Funciones",
-    "metaDescription": "Convertir, etiquetar desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music, analizar la calidad, reparar clics, recortar silencios y exportar a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ. Gratis."
+    "metaDescription": "Etiqueta desde Discogs y Beatport, comprueba la calidad, quita clics, recorta silencios, convierte y exporta a rekordbox, Engine DJ, Traktor o Serato. Gratis."
   },
   "shortcuts": {
     "title": "Vuela sin tocar el ratón",
@@ -691,7 +691,7 @@
   },
   "guide": {
     "metaTitle": "Cómo usar Surco: guía paso a paso",
-    "metaDescription": "Guía de Surco paso a paso: importar pistas, etiquetar desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music, analizar el espectro, convertir, marcar cues y llevarlo a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+    "metaDescription": "Guía de Surco paso a paso. Importa pistas, etiquétalas desde Discogs, mira el espectro, convierte, marca los cues y llévalo todo a tu programa de DJ.",
     "title": "Cómo usar Surco",
     "lede": "De soltar tus pistas a tenerlas listas para pinchar, en veintitrés pasos cortos.",
     "tocLabel": "En esta guía",
@@ -1455,7 +1455,7 @@
   },
   "convert": {
     "metaTitle": "Convertir audio entre AIFF, WAV, FLAC, ALAC y MP3 para DJ",
-    "metaDescription": "Convierte en cualquier dirección entre AIFF, WAV, FLAC, ALAC y MP3, por lotes y sin perder etiquetas, carátula ni cues de Traktor. Lee también M4A, AAC, OGG y OPUS. Para Mac, Windows y Linux.",
+    "metaDescription": "Convierte por lotes entre AIFF, WAV, FLAC, ALAC y MP3 sin perder etiquetas, carátula ni cues de Traktor. Lee también M4A, AAC, OGG y OPUS.",
     "h1a": "Convierte tu música",
     "h1b": "al formato que necesites.",
     "lede": "De FLAC a AIFF para el CDJ, de WAV a MP3 para que quepa en el USB o de MP3 a lo que pida tu programa. Surco convierte en cualquier dirección y lleva con el audio las etiquetas, la carátula y los cues de Traktor.",
@@ -1571,8 +1571,8 @@
     }
   },
   "flacToAiff": {
-    "metaTitle": "Convertir FLAC a AIFF en Mac y Windows, sin perder etiquetas ni cues",
-    "metaDescription": "Convierte FLAC a AIFF sin pérdida y por lotes para rekordbox, Serato o CDJ. Surco conserva etiquetas, carátula y cues de Traktor, y detecta los FLAC falsos que en realidad son MP3.",
+    "metaTitle": "Convertir FLAC a AIFF sin perder etiquetas ni cues",
+    "metaDescription": "Convierte FLAC a AIFF por lotes y sin pérdida para rekordbox, Serato o CDJ. Conserva etiquetas, carátula y cues de Traktor, y detecta los FLAC falsos.",
     "h1a": "Convierte FLAC a AIFF",
     "h1b": "sin perder una etiqueta.",
     "lede": "Suelta una carpeta de FLAC y sácala en AIFF lista para rekordbox, Serato o CDJ antiguos. El audio sigue siendo sin pérdida, bit a bit, y las etiquetas, la carátula y los cues de Traktor pasan con él.",
@@ -1684,7 +1684,7 @@
   },
   "wavToAiff": {
     "metaTitle": "Convertir WAV a AIFF sin perder etiquetas, carátula ni cues",
-    "metaDescription": "Convierte WAV a AIFF sin pérdida y por lotes. El audio es idéntico, y Surco lleva al AIFF las etiquetas, la carátula y los cues de Traktor para rekordbox, Serato, Traktor y Apple Music.",
+    "metaDescription": "Convierte WAV a AIFF por lotes y sin pérdida. El audio es idéntico y el AIFF lleva las etiquetas, la carátula y los cues de Traktor.",
     "h1a": "Convierte WAV a AIFF",
     "h1b": "con sus etiquetas puestas.",
     "lede": "El WAV y el AIFF llevan el mismo audio, muestra a muestra. La diferencia está en las etiquetas, que en un AIFF lee cualquier programa de DJ. Surco pasa la carpeta entera y lleva con ella la carátula y los cues de Traktor.",
@@ -1795,7 +1795,7 @@
     }
   },
   "flacToMp3": {
-    "metaTitle": "Convertir FLAC a MP3 de 320 kbps sin perder etiquetas ni cues",
+    "metaTitle": "Convertir FLAC a MP3 de 320 kbps con etiquetas y cues",
     "metaDescription": "Convierte FLAC a MP3 por lotes, a 320 kbps o la calidad que elijas. Surco conserva etiquetas, carátula y cues de Traktor, con el desfase del MP3 compensado.",
     "h1a": "Convierte FLAC a MP3",
     "h1b": "y que quepa en el USB.",
@@ -2015,8 +2015,8 @@
   },
   "useCases": {
     "metaTitle": "Casos de uso de Surco: cómo configurarlo para cada trabajo",
-    "metaDescription": "Recetas paso a paso para Surco. Qué ajustes tocar y qué pulsar para etiquetar una carpeta entera, quitar duplicados de Apple Music, igualar el volumen o llevar tus pistas a rekordbox y Engine DJ.",
-    "recipeMetaTitle": "{{title}} con Surco",
+    "metaDescription": "Recetas paso a paso para etiquetar una carpeta entera, quitar duplicados de Apple Music, igualar el volumen o llevar tus pistas a rekordbox y Engine DJ.",
+    "recipeMetaTitle": "{{title}} · Surco",
     "kicker": "Casos de uso",
     "title": "Surco para lo que vienes a hacer",
     "lede": "Recetas para los trabajos de siempre. Primero, los ajustes que se tocan una sola vez. Después, los pasos que repites cada vez.",

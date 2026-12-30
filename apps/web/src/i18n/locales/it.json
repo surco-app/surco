@@ -6,8 +6,8 @@
     "htmlLang": "it",
     "ogLocale": "it_IT",
     "inLanguage": "it",
-    "title": "Surco: prepara i tuoi brani da DJ in pochi secondi",
-    "description": "Surco prepara i tuoi brani da DJ in pochi secondi. Converti tra AIFF, WAV, FLAC, ALAC e MP3 in qualsiasi direzione, modifica tag e metadati da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, e porta i brani in Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ. E scova gli MP3 ricompressi travestiti da lossless.",
+    "title": "Surco · Tagga e converti per DJ, e scova i FLAC falsi",
+    "description": "App gratis e open source per DJ. Tagga da Discogs e Beatport, scova i lossless falsi, converti in AIFF o MP3 e sincronizza rekordbox e Traktor.",
     "ogTitle": "Surco: prepara i tuoi brani da DJ in pochi secondi",
     "ogDescription": "Meno preparazione, più tempo in console. Converti tra AIFF, WAV, FLAC, ALAC e MP3 in qualsiasi direzione, tagga da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, e metti tutto in ordine in pochi secondi. E scova gli MP3 travestiti da lossless.",
     "jsonLdDescription": "Organizzatore di brani audio per DJ. Converte tra AIFF, WAV, FLAC, ALAC e MP3 in qualsiasi direzione, tagga da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, porta i brani in Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ e analizza lo spettro per scovare gli MP3 ricompressi."
@@ -564,7 +564,7 @@
       }
     },
     "metaTitle": "Tutto quello che fa Surco · Funzioni",
-    "metaDescription": "Converti, tagga da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music, analizza la qualità, rimuovi i clic, taglia i silenzi ed esporta in rekordbox, Engine DJ, Traktor, Serato o VirtualDJ. Gratis."
+    "metaDescription": "Tagga da Discogs e Beatport, controlla la qualità, rimuovi i clic, taglia i silenzi, converti ed esporta in rekordbox, Traktor o Serato. Gratis."
   },
   "shortcuts": {
     "title": "Vola senza toccare il mouse",
@@ -691,7 +691,7 @@
   },
   "guide": {
     "metaTitle": "Come usare Surco, guida passo passo",
-    "metaDescription": "Guida a Surco passo passo. Importa i brani, aggiungi i tag da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, analizza lo spettro, converti, segna i cue e portali su Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+    "metaDescription": "Guida a Surco passo passo. Importa i brani, taggali da Discogs, guarda lo spettro, converti, segna i cue e porta tutto nel tuo programma DJ.",
     "title": "Come usare Surco",
     "lede": "Dal trascinare i brani ad averli pronti da suonare, in ventitré brevi passaggi.",
     "tocLabel": "In questa guida",
@@ -1430,7 +1430,7 @@
   },
   "changelog": {
     "metaTitle": "Novità di Surco, Registro delle modifiche",
-    "metaDescription": "Cosa c'è di nuovo in ogni versione di Surco. Abbinamento automatico con Discogs, esportazione su rekordbox e Traktor, analisi del loudness, modifica di più brani insieme e altro.",
+    "metaDescription": "Cosa c'è di nuovo in ogni versione di Surco, l'app gratis che tagga, controlla e converte i brani dei DJ.",
     "kicker": "Novità",
     "title": "Tutto quello che è cambiato in Surco",
     "lede": "Il succo di ogni versione, senza rumore. Le funzioni che cambiano come prepari la tua musica, versione dopo versione.",
@@ -1457,7 +1457,7 @@
   },
   "convert": {
     "metaTitle": "Convertire audio tra AIFF, WAV, FLAC, ALAC e MP3 per DJ",
-    "metaDescription": "Converti in qualsiasi direzione tra AIFF, WAV, FLAC, ALAC e MP3, in blocco e senza perdere tag, copertina né cue di Traktor. Legge anche M4A, AAC, OGG e OPUS. Per Mac, Windows e Linux.",
+    "metaDescription": "Converti in blocco tra AIFF, WAV, FLAC, ALAC e MP3 senza perdere tag, copertina né cue di Traktor. Legge anche M4A, AAC, OGG e OPUS.",
     "h1a": "Converti la tua musica",
     "h1b": "nel formato che ti serve.",
     "lede": "Da FLAC ad AIFF per il CDJ, da WAV a MP3 perché stia sulla USB o da MP3 a quello che chiede il tuo programma. Surco converte in qualsiasi direzione e porta con l'audio i tag, la copertina e i cue di Traktor.",
@@ -1573,8 +1573,8 @@
     }
   },
   "flacToAiff": {
-    "metaTitle": "Convertire FLAC in AIFF su Mac e Windows, senza perdere tag né cue",
-    "metaDescription": "Converti FLAC in AIFF lossless e in blocco per rekordbox, Serato o CDJ. Surco conserva tag, copertina e cue di Traktor, e scova i FLAC falsi che in realtà sono MP3.",
+    "metaTitle": "Convertire FLAC in AIFF senza perdere tag né cue",
+    "metaDescription": "Converti FLAC in AIFF lossless e in blocco per rekordbox, Serato o CDJ. Surco conserva tag, copertina e cue di Traktor, e scova i FLAC falsi.",
     "h1a": "Converti FLAC in AIFF",
     "h1b": "senza perdere un tag.",
     "lede": "Trascina una cartella di FLAC e tirala fuori in AIFF pronta per rekordbox, Serato o i CDJ più vecchi. L'audio resta lossless, bit per bit, e i tag, la copertina e i cue di Traktor passano con lui.",
@@ -1686,7 +1686,7 @@
   },
   "wavToAiff": {
     "metaTitle": "Convertire WAV in AIFF senza perdere tag, copertina né cue",
-    "metaDescription": "Converti WAV in AIFF lossless e in blocco. L'audio è identico, e Surco porta nell'AIFF i tag, la copertina e i cue di Traktor per rekordbox, Serato, Traktor e Apple Music.",
+    "metaDescription": "Converti WAV in AIFF lossless e in blocco. L'audio è identico, e l'AIFF porta con sé i tag, la copertina e i cue di Traktor.",
     "h1a": "Converti WAV in AIFF",
     "h1b": "con i tag al loro posto.",
     "lede": "WAV e AIFF contengono lo stesso audio, campione per campione. La differenza sta nei tag, che in un AIFF legge qualsiasi programma DJ. Surco converte l'intera cartella e porta con sé la copertina e i cue di Traktor.",
@@ -2017,8 +2017,8 @@
   },
   "useCases": {
     "metaTitle": "Casi d'uso di Surco, come configurarlo per ogni lavoro",
-    "metaDescription": "Ricette passo passo per Surco. Quali impostazioni cambiare e cosa premere per taggare un'intera cartella, togliere i duplicati da Apple Music, uniformare il volume o portare i tuoi brani in rekordbox ed Engine DJ.",
-    "recipeMetaTitle": "{{title}} con Surco",
+    "metaDescription": "Ricette passo passo per taggare una cartella intera, togliere i duplicati da Apple Music, uniformare il volume o portare i brani in rekordbox ed Engine DJ.",
+    "recipeMetaTitle": "{{title}} · Surco",
     "kicker": "Casi d'uso",
     "title": "Surco per quello che devi fare",
     "lede": "Ricette per i lavori di sempre. Prima le impostazioni da cambiare una volta sola. Poi i passaggi da ripetere ogni volta.",

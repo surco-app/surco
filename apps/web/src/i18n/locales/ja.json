@@ -6,8 +6,8 @@
     "htmlLang": "ja",
     "ogLocale": "ja_JP",
     "inLanguage": "ja",
-    "title": "Surco: DJトラックを数秒で準備",
-    "description": "SurcoがDJトラックの準備を数秒で済ませます。AIFF、WAV、FLAC、ALAC、MP3を相互に変換し、Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Musicの情報でタグとメタデータを編集。トラックをApple Music、rekordbox、Engine DJ、Traktor、Serato、VirtualDJへ送れます。ロスレスを装った、MP3からの再変換ファイルも検出します。",
+    "title": "Surco · DJ向けのタグ付け、変換、偽FLACの検出",
+    "description": "DJのための無料オープンソースアプリ。DiscogsやBeatportからタグ付けし、偽ロスレスを検出。AIFFやMP3に変換してrekordboxへ。",
     "ogTitle": "Surco: DJトラックを数秒で準備",
     "ogDescription": "準備の時間を減らして、プレイをもっと。AIFF、WAV、FLAC、ALAC、MP3を相互に変換し、Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Musicの情報でタグ付け。数秒で整理し、ロスレスを装ったMP3も検出します。",
     "jsonLdDescription": "DJ向け音源整理アプリ。AIFF、WAV、FLAC、ALAC、MP3の相互変換、Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Musicの情報によるタグ付け、Apple Music、rekordbox、Engine DJ、Traktor、Serato、VirtualDJへの取り込みに対応。スペクトラム解析で、MP3から再変換された音源も検出します。"
@@ -564,7 +564,7 @@
       }
     },
     "metaTitle": "Surco にできることすべて · 機能",
-    "metaDescription": "変換、Discogs・Bandcamp・Deezer・Beatport・MusicBrainz・Apple Music からのタグ付け、品質分析、クリック修復、無音トリミング、そして rekordbox・Engine DJ・Traktor・Serato・VirtualDJ へのエクスポート。無料。"
+    "metaDescription": "Discogs や Beatport からのタグ付け、品質チェック、クリック修復、無音トリミング、変換、rekordbox や Traktor へのエクスポート。無料。"
   },
   "shortcuts": {
     "title": "マウスなしで、すばやく操作",
@@ -691,7 +691,7 @@
   },
   "guide": {
     "metaTitle": "Surco の使い方：ステップバイステップガイド",
-    "metaDescription": "Surcoのステップガイド。トラックの読み込み、Discogs・Bandcamp・Deezer・Beatport・MusicBrainz・Apple Musicでのタグ付け、スペクトラム分析、変換、キューの設定、そしてApple Music・rekordbox・Engine DJ・Traktor・Serato・VirtualDJへの書き出しまで。",
+    "metaDescription": "Surcoのステップガイド。読み込み、Discogsでのタグ付け、スペクトラムの確認、変換、キューの設定、DJソフトへの書き出しまで。",
     "title": "Surco の使い方",
     "lede": "トラックの追加からプレイの準備が整うまで、23の短いステップで解説します。",
     "tocLabel": "このガイドでは",
@@ -1457,7 +1457,7 @@
   },
   "convert": {
     "metaTitle": "DJ のために AIFF、WAV、FLAC、ALAC、MP3 を相互変換",
-    "metaDescription": "AIFF、WAV、FLAC、ALAC、MP3 をどの方向にもバッチ変換。タグ、アートワーク、Traktor のキューを失いません。M4A、AAC、OGG、OPUS も読み取ります。Mac、Windows、Linux 対応。",
+    "metaDescription": "AIFF、WAV、FLAC、ALAC、MP3 を相互にバッチ変換。タグ、アートワーク、Traktor のキューはそのまま。M4A、AAC、OGG、OPUS も読み取れます。",
     "h1a": "音楽を変換",
     "h1b": "必要なフォーマットへ。",
     "lede": "CDJ のために FLAC を AIFF へ、USB に収まるよう WAV を MP3 へ、MP3 からはソフトが求める形式へ。Surco はどの方向にも変換し、タグ、アートワーク、Traktor のキューをオーディオと一緒に移します。",
@@ -1573,8 +1573,8 @@
     }
   },
   "flacToAiff": {
-    "metaTitle": "Mac と Windows で FLAC を AIFF に変換し、タグとキューを保持する",
-    "metaDescription": "rekordbox、Serato、CDJ 用に FLAC を AIFF にロスレスでバッチ変換。Surco はタグ、アートワーク、Traktor のキューポイントを保持し、実際には MP3 である偽 FLAC を検出します。",
+    "metaTitle": "FLAC を AIFF に変換、タグとキューもそのまま",
+    "metaDescription": "rekordbox、Serato、CDJ 用に FLAC を AIFF へロスレスでバッチ変換。タグ、アートワーク、Traktor のキューを保持し、偽 FLAC も検出。",
     "h1a": "FLAC を AIFF に変換する",
     "h1b": "タグを失わずに",
     "lede": "FLAC のフォルダーをドロップすると、rekordbox、Serato、または古い CDJ 用の AIFF が準備されます。オーディオはビット単位でロスレスで、タグ、アートワーク、Traktor のキューポイントもそのまま移行されます。",
@@ -1686,7 +1686,7 @@
   },
   "wavToAiff": {
     "metaTitle": "タグ、アートワーク、キューを失わずに WAV を AIFF に変換",
-    "metaDescription": "WAV を AIFF にロスレスでバッチ変換。オーディオは同一で、Surco はタグ、アートワーク、Traktor のキューを AIFF に移し、rekordbox、Serato、Traktor、Apple Music で使えるようにします。",
+    "metaDescription": "WAV を AIFF にロスレスでバッチ変換。オーディオは同一で、タグ、アートワーク、Traktor のキューも AIFF に引き継がれます。",
     "h1a": "WAV を AIFF に変換",
     "h1b": "タグを付けたまま。",
     "lede": "WAV と AIFF のオーディオはサンプル単位で同じです。違いはタグで、AIFF ならどの DJ ソフトでも読めます。Surco はフォルダー全体を変換し、アートワークと Traktor のキューも一緒に移します。",
@@ -2017,8 +2017,8 @@
   },
   "useCases": {
     "metaTitle": "Surco の使用例：作業ごとの設定方法",
-    "metaDescription": "Surco のステップバイステップのレシピ。フォルダー全体のタグ付け、Apple Music の重複の削除、音量の均一化、rekordbox や Engine DJ への持ち込みに、どの設定を変えて何をクリックするか。",
-    "recipeMetaTitle": "Surcoで{{title}}",
+    "metaDescription": "フォルダー全体のタグ付け、Apple Music の重複の削除、音量の均一化、rekordbox や Engine DJ への書き出しを手順ごとに解説。",
+    "recipeMetaTitle": "{{title}} · Surco",
     "kicker": "使用例",
     "title": "やりたいことから探すSurcoの使い方",
     "lede": "よくある作業を、最初に一度だけ行う設定と、毎回の操作手順に分けて紹介します。",
@@ -4003,7 +4003,7 @@
     },
     "discogsTagger": {
       "metaTitle": "DJ向けの無料Discogsタグ付けツール、自動マッチ対応 · Surco",
-      "metaDescription": "Discogs、Bandcamp、Beatportなどからトラックにタグ付け。Surcoはインポートしたトラックをまとめて自動でマッチさせ、タイトル、長さ、アーティストが一致したときだけ書き込みます。",
+      "metaDescription": "DiscogsやBeatportからトラックに一括でタグ付け。タイトル、長さ、アーティストが一致したときだけSurcoが自動で書き込みます。",
       "crumb": "Discogsタグ付け",
       "h1": "Discogsのタグを、入力せずに。",
       "lede": "SurcoはDiscogsとほかの5つのカタログで各トラックを検索し、アーティスト、アルバム、レーベル、カタログ番号、アートワークをワンクリックで、または自動で入力します。",

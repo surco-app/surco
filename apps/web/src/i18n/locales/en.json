@@ -564,7 +564,7 @@
       }
     },
     "metaTitle": "Everything Surco does · Features",
-    "metaDescription": "Convert, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz or Apple Music, analyse quality, repair clicks, trim silence and export to rekordbox, Engine DJ, Traktor, Serato or VirtualDJ. Free."
+    "metaDescription": "Tag from Discogs and Beatport, check quality, repair clicks, trim silence, convert and export to rekordbox, Engine DJ, Traktor or Serato. Free."
   },
   "shortcuts": {
     "title": "Fly without touching the mouse",
@@ -691,7 +691,7 @@
   },
   "guide": {
     "metaTitle": "How to use Surco: step-by-step guide",
-    "metaDescription": "Surco step by step: import tracks, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, analyze the spectrum, convert, mark cues and take it to Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
+    "metaDescription": "Surco step by step. Import tracks, tag them from Discogs, read the spectrum, convert, mark your cues and take it all to your DJ software.",
     "title": "How to use Surco",
     "lede": "From dropping your tracks to having them ready to play, in twenty-three short steps.",
     "tocLabel": "In this guide",
@@ -1455,7 +1455,7 @@
   },
   "convert": {
     "metaTitle": "Convert audio between AIFF, WAV, FLAC, ALAC and MP3 for DJs",
-    "metaDescription": "Convert in any direction between AIFF, WAV, FLAC, ALAC and MP3, in batches and without losing tags, artwork or Traktor cues. It also reads M4A, AAC, OGG and OPUS. For Mac, Windows and Linux.",
+    "metaDescription": "Batch-convert between AIFF, WAV, FLAC, ALAC and MP3 without losing tags, artwork or Traktor cues. It also reads M4A, AAC, OGG and OPUS.",
     "h1a": "Convert your music",
     "h1b": "to the format you need.",
     "lede": "FLAC to AIFF for the CDJ, WAV to MP3 so it fits on the USB stick, or MP3 to whatever your DJ app asks for. Surco converts in any direction and carries the tags, the artwork and the Traktor cues along with the audio.",
@@ -1572,7 +1572,7 @@
   },
   "flacToAiff": {
     "metaTitle": "Convert FLAC to AIFF on Mac & Windows, keeping tags and cues",
-    "metaDescription": "Batch-convert FLAC to AIFF losslessly for rekordbox, Serato or CDJs. Surco keeps tags, artwork and Traktor cue points, and flags fake FLACs that are really MP3s.",
+    "metaDescription": "Batch-convert FLAC to AIFF losslessly for rekordbox, Serato or CDJs. Surco keeps tags, artwork and Traktor cues, and flags fake FLACs.",
     "h1a": "Convert FLAC to AIFF",
     "h1b": "without losing a tag.",
     "lede": "Drop a folder of FLACs and get AIFFs ready for rekordbox, Serato or older CDJs. The audio stays bit-for-bit lossless, and the tags, artwork and Traktor cue points come across with it.",
@@ -1684,7 +1684,7 @@
   },
   "wavToAiff": {
     "metaTitle": "Convert WAV to AIFF without losing tags, artwork or cues",
-    "metaDescription": "Convert WAV to AIFF losslessly and in batches. The audio is identical, and Surco carries the tags, artwork and Traktor cues into the AIFF for rekordbox, Serato, Traktor and Apple Music.",
+    "metaDescription": "Batch-convert WAV to AIFF losslessly. The audio is identical, and the AIFF carries your tags, artwork and Traktor cues.",
     "h1a": "Convert WAV to AIFF",
     "h1b": "with its tags in place.",
     "lede": "WAV and AIFF carry the same audio, sample for sample. The difference is the tags, which any DJ app reads in an AIFF. Surco converts the whole folder and brings the artwork and Traktor cues along.",
@@ -2015,8 +2015,8 @@
   },
   "useCases": {
     "metaTitle": "Surco use cases: how to set it up for each job",
-    "metaDescription": "Step by step recipes for Surco. Which settings to change and what to click to tag a whole folder, remove Apple Music duplicates, even out loudness or take your tracks to rekordbox and Engine DJ.",
-    "recipeMetaTitle": "{{title}} with Surco",
+    "metaDescription": "Step by step recipes to tag a whole folder, remove Apple Music duplicates, even out loudness or take your tracks to rekordbox and Engine DJ.",
+    "recipeMetaTitle": "{{title}} · Surco",
     "kicker": "Use cases",
     "title": "Surco for the job you came to do",
     "lede": "Recipes for the everyday jobs. First, the settings you change once. Then, the steps you repeat each time.",

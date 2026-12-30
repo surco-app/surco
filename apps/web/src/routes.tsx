@@ -33,7 +33,7 @@ import {
 import { SCROLL_HOME } from './lib/scrollHomeCopy'
 import { alternates, productJsonLd, SOFTWARE_BASE, siteJsonLd } from './lib/seo'
 import { SITE } from './lib/sitemap'
-import { type RecipePage, recipePages } from './lib/useCases'
+import { type RecipePage, recipeDescription, recipePages } from './lib/useCases'
 
 const PATHS = HOME
 const FEATURE_PATHS = PAGES.features
@@ -189,19 +189,20 @@ function RecipeHead({ page }: { page: RecipePage }) {
   const c = cases.find((o) => o.id === page.id) as UseCase
   const url = SITE + page.path
   const title = t('useCases.recipeMetaTitle', { title: c.title })
+  const description = recipeDescription(c)
   return (
     <Head>
       <html lang={t('meta.htmlLang')} />
       <title>{title}</title>
-      <meta name="description" content={c.body[0]} />
+      <meta name="description" content={description} />
       <link rel="canonical" href={url} />
       {alternateLinks(page.alternates)}
       <meta property="og:locale" content={t('meta.ogLocale')} />
       <meta property="og:url" content={url} />
       <meta property="og:title" content={title} />
-      <meta property="og:description" content={c.body[0]} />
+      <meta property="og:description" content={description} />
       <meta name="twitter:title" content={title} />
-      <meta name="twitter:description" content={c.body[0]} />
+      <meta name="twitter:description" content={description} />
     </Head>
   )
 }
