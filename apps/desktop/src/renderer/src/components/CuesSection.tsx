@@ -3296,11 +3296,11 @@ function Editing({
     setAutoNotBack(put !== null && put.skipped.length > 0)
   }
   // Presses that waited run one after another, and each reads what the one before left: the draft
-  // has to be on screen before the next one looks, and Auto's save is asked for and not read off
-  // the last render.
+  // has to be on screen before the next one looks. Gone with the editor, so that a press still
+  // waiting writes nothing on a track the DJ left.
   useLayoutEffect(() => {
     cueUndo.back = () => {
-      if (autoSaveIsLast(cueUndo)) return undoAutoSave()
+      if (autoSaved) return undoAutoSave()
       flushSync(() => dispatch({ type: 'undo' }))
     }
     cueUndo.forward = (at) => {

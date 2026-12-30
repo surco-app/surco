@@ -2895,6 +2895,37 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     await settled()
   })
 
+  // The editor that would tell of a save the program refused is gone, and the DJ is looking at
+  // another track.
+  it('writes nothing on the track the DJ left before the press had its turn', async () => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    const finish = slowUndo()
+    undoKey()
+    undoKey()
+    view.show('104')
+    await ready()
+    await finish()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes no save again on the track the DJ left before the ⇧⌘Z had its turn', async () => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    undoKey()
+    await waitFor(() => expect(view.written()).toBe(2))
+    await settled()
+    const finish = slowUndo()
+    undoKey()
+    press('z', { metaKey: true, shiftKey: true })
+    view.show('104')
+    await ready()
+    await finish()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(2)
+  })
+
   it('starts the undo after it only once the grid from before Cuadrar is written', async () => {
     const earlier = vi.fn()
     const view = savingLikeTheApp()
