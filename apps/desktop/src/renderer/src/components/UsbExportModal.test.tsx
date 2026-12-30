@@ -108,6 +108,14 @@ describe('UsbExportModal choosing', () => {
     expect(screen.getByTestId('usb-none')).toHaveTextContent('Conecta un USB')
   })
 
+  // Outside rekordbox the sticks are only looked for as the window opens: until they are read
+  // it said there were none, with one plugged in.
+  it('does not say there is no USB before the sticks are read', async () => {
+    await show(null)
+    expect(screen.queryByTestId('usb-none')).toBeNull()
+    expect(screen.getByTestId('usb-reading')).toBeInTheDocument()
+  })
+
   // Two sticks both called "Vicent": each row is its own stick, picked by its identifier.
   it('lists each stick with its space, format and what it holds', async () => {
     await show({

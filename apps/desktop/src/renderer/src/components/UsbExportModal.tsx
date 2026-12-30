@@ -316,7 +316,14 @@ export function UsbExportModal({
               aria-label={tr('usbExport.choose.sticks')}
               className="flex flex-col gap-1.5"
             >
-              {(volumes?.volumes ?? []).length === 0 && (
+              {volumes === null && (
+                <div
+                  data-testid="usb-reading"
+                  aria-hidden="true"
+                  className="skeleton-sweep h-[54px] rounded-md bg-[var(--color-panel-2)]"
+                />
+              )}
+              {volumes?.volumes.length === 0 && (
                 <p
                   data-testid="usb-none"
                   className="rounded-md border border-dashed border-[var(--color-line-strong)] px-3 py-4 text-center text-sm text-fg-muted"
