@@ -39,6 +39,8 @@ function overlays(over: Partial<React.ComponentProps<typeof Overlays>>): React.J
         deriveTracksUndoable={vi.fn()}
         updateTrack={vi.fn()}
         revealSelection={vi.fn()}
+        getMoveList={() => ({ rows: [], order: [] })}
+        onMoveTo={vi.fn()}
         paletteTrees={[]}
         goToPlaylist={vi.fn()}
         {...over}

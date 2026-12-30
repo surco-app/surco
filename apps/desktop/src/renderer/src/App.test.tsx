@@ -11099,6 +11099,139 @@ describe('App source playlists', () => {
     )
   })
 
+  describe('Move to…', () => {
+    const typePlace = async (value: string) => {
+      const input = await screen.findByTestId('move-to-input')
+      fireEvent.change(input, { target: { value } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+    }
+    const openWith = async (over: Partial<ProgramReads> = {}) => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, ...over } }) })
+      return edit
+    }
+
+    // Behind Alpha and before the separator: the track asked for joins Alpha's block.
+    it('moves the right-clicked track to the position typed, keeping it selected', async () => {
+      const edit = await openWith()
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      await typePlace('2')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 's1' },
+          'Factory',
+        ),
+      )
+      await waitFor(() => expect(screen.queryByTestId('move-to')).not.toBeInTheDocument())
+    })
+
+    it('moves the selection from the palette', async () => {
+      const edit = await openWith()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.keyDown(window, { key: 'k', metaKey: true })
+      fireEvent.change(await screen.findByTestId('palette-input'), {
+        target: { value: 'move to…' },
+      })
+      fireEvent.keyDown(screen.getByTestId('palette-input'), { key: 'Enter' })
+      await typePlace('charlie')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'move', playlistId: 'f', linkIds: ['l1'], beforeLinkId: null },
+          'Factory',
+        ),
+      )
+    })
+
+    // The entry with no file is not on screen. Left out of the order written it would be sent
+    // to the end of the DJ's playlist without a word.
+    it('moves a whole block with its hidden entries, leaving the separator between the two', async () => {
+      const edit = await openWith({
+        playlist: vi
+          .fn<ProgramReads['playlist']>()
+          .mockResolvedValue([
+            FACTORY_ENTRIES[0],
+            { path: null, separator: false, meta: {}, linkId: 'lost' },
+            ...FACTORY_ENTRIES.slice(1),
+          ]),
+      })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      fireEvent.click(await screen.findByTestId('move-to-scope-block'))
+      await typePlace('charlie')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['l2', 'l3', 's1', 'l1', 'lost'] },
+          'Factory',
+        ),
+      )
+    })
+
+    // A block of files gone is not drawn, and its two separators read as one break. The list
+    // has to show what is written, or the DJ sees one order and rekordbox plays another.
+    it('shows the order it writes when a block between has none of its files', async () => {
+      const lost = { path: null, separator: false, meta: {}, linkId: 'lost' }
+      const edit = await openWith({
+        playlist: vi
+          .fn<ProgramReads['playlist']>()
+          .mockResolvedValue([
+            FACTORY_ENTRIES[0],
+            FACTORY_ENTRIES[1],
+            lost,
+            linked('/m/_.mp3', 's2', true),
+            ...FACTORY_ENTRIES.slice(2),
+          ]),
+      })
+      edit.mockReturnValue(new Promise(() => {}))
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      fireEvent.click(await screen.findByTestId('move-to-scope-block'))
+      await typePlace('charlie')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['lost', 's1', 'l2', 'l3', 's2', 'l1'] },
+          'Factory',
+        ),
+      )
+      const lines = () =>
+        [
+          ...document.querySelectorAll(
+            '[data-testid="track-row"], [data-testid^="track-separator-"]',
+          ),
+        ].map((el) => el.getAttribute('data-testid'))
+      await waitFor(() =>
+        expect(lines()).toEqual([
+          'track-separator-s1',
+          'track-row',
+          'track-row',
+          'track-separator-s2',
+          'track-row',
+        ]),
+      )
+    })
+
+    it('writes nothing when the track is already there', async () => {
+      const edit = await openWith()
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      await typePlace('3')
+      await act(async () => {})
+      expect(edit).not.toHaveBeenCalled()
+    })
+
+    // Under another sort the position asked for is not the one on screen, so it says how to
+    // get there instead of moving by a number the DJ cannot see.
+    it('is off under another sort, saying why', async () => {
+      await openWith()
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      const item = await screen.findByTestId('track-menu-move-to')
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(item).toHaveTextContent('sort by “Order”')
+    })
+  })
+
   // Windows has no ⌥⌘, and Ctrl+Alt is AltGr there. A row passes a separator one press at a
   // time, as it would by dragging it just below.
   it('moves the selected row one place down with Alt+Shift+Down on Windows', async () => {

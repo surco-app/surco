@@ -18,6 +18,7 @@ import type { ActiveModal } from '../hooks/useOverlays'
 import { cachedSpectrumOf } from '../hooks/useSpectrogram'
 import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
+import type { MoveList, MoveSpot } from '../lib/moveTo'
 import { withCachedQualityTag } from '../lib/qualityTag'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -63,6 +64,10 @@ const CommandPalette = lazyChunk(() =>
   import('./CommandPalette').then((m) => ({ default: m.CommandPalette })),
 )
 
+const MoveToModal = lazyChunk(() =>
+  import('./MoveToModal').then((m) => ({ default: m.MoveToModal })),
+)
+
 interface Props {
   activeModal: ActiveModal
   settings: Settings | null
@@ -93,6 +98,9 @@ interface Props {
   deriveTracksUndoable: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
   revealSelection: (id: string) => void
+  // Read only while the move is being asked, since it lists every row of the playlist.
+  getMoveList: () => MoveList
+  onMoveTo: (rows: string[], spot: MoveSpot, wholeBlocks: boolean) => void
   paletteTrees: PaletteTree[]
   goToPlaylist: (source: PlaylistSource, node: SourceNode, folders: string[]) => void
   playlistLibraries?: PlaylistLibrary[]
@@ -124,6 +132,8 @@ export function Overlays({
   deriveTracksUndoable,
   updateTrack,
   revealSelection,
+  getMoveList,
+  onMoveTo,
   paletteTrees,
   goToPlaylist,
   playlistLibraries,
@@ -295,6 +305,14 @@ export function Overlays({
           // export…). Closing the palette must not clobber that: only dismiss it when the
           // palette is still the active modal, so a command that navigated elsewhere wins.
           onClose={closeIfPalette}
+        />
+      )}
+      {activeModal?.type === 'moveTo' && (
+        <MoveToModal
+          list={getMoveList()}
+          picked={activeModal.rows}
+          onMove={(spot, wholeBlocks) => onMoveTo(activeModal.rows, spot, wholeBlocks)}
+          onClose={close}
         />
       )}
     </Suspense>

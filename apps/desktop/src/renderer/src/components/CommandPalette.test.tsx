@@ -36,6 +36,15 @@ describe('CommandPalette', () => {
     expect(screen.getByTestId('palette-backdrop')).toHaveAttribute('data-bare', 'true')
   })
 
+  // Return also accepts what a Japanese keyboard is composing: it is still the search being
+  // typed, not the answer.
+  it('runs nothing while the text is still being composed', () => {
+    const run = vi.fn()
+    render(<CommandPalette commands={[cmd({ id: 'a', title: 'Add', run })]} onClose={vi.fn()} />)
+    fireEvent.keyDown(screen.getByTestId('palette-input'), { key: 'Enter', isComposing: true })
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('exposes an accessible name on the dialog and search field', () => {
     render(<CommandPalette commands={[cmd({ id: 'a', title: 'Add' })]} onClose={vi.fn()} />)
     expect(screen.getByRole('dialog')).toHaveAccessibleName()

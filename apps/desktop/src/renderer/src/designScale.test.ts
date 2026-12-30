@@ -520,6 +520,7 @@ describe('a window opens with one title bar', () => {
     ['components/QuitConfirm.tsx', 'an alert: a question and its answers'],
     ['components/MusicReview.tsx', 'alerts on the ConfirmDialog panel: a question, or a result'],
     ['components/CommandPalette.tsx', 'the search field is its top edge'],
+    ['components/MoveToModal.tsx', 'a step of the palette, drawn like it'],
     ['components/CoverLightbox.tsx', 'the cover fills the window'],
     ['components/SettingsModal.tsx', 'the tab sidebar runs to the top edge'],
     ['components/DonateNudgeModal.tsx', 'the count is its heading, and no catalog has a title'],

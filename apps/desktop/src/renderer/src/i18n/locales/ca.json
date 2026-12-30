@@ -691,6 +691,8 @@
     "selectAll": "Seleccionar-ho tot",
     "moveUp": "Puja una posició",
     "moveDown": "Baixa una posició",
+    "moveTo": "Mou a…",
+    "moveToKeywords": "posició número lloc reordenar",
     "trackMenu": "Obrir el menú de la pista",
     "fillAll": "Omplir des del nom del fitxer, tota la llista",
     "deriveTags": "Omplir des del nom del fitxer, pistes seleccionades",
@@ -2870,6 +2872,18 @@
       "navigate": "Navegació",
       "app": "Aplicació"
     }
+  },
+  "moveTo": {
+    "title": "Mou «{{name}}»",
+    "titleMany_one": "Mou {{count}} pista",
+    "titleMany_other": "Mou {{count}} pistes",
+    "scope": "Què vols moure",
+    "track_one": "Pista",
+    "track_other": "Pistes",
+    "block": "Bloc",
+    "placeholder": "Posició o pista…",
+    "after": "darrere de {{name}}",
+    "start": "Inici de la playlist"
   },
   "onboarding": {
     "welcomeTitle": "Et donem la benvinguda a Surco",

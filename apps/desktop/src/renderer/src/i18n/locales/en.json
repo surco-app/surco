@@ -691,6 +691,8 @@
     "selectAll": "Select all",
     "moveUp": "Move Up",
     "moveDown": "Move Down",
+    "moveTo": "Move to…",
+    "moveToKeywords": "position number place reorder",
     "trackMenu": "Open the track menu",
     "fillAll": "Fill from file name, whole list",
     "deriveTags": "Fill from file name, selected tracks",
@@ -2870,6 +2872,18 @@
       "navigate": "Navigation",
       "app": "Application"
     }
+  },
+  "moveTo": {
+    "title": "Move “{{name}}”",
+    "titleMany_one": "Move {{count}} track",
+    "titleMany_other": "Move {{count}} tracks",
+    "scope": "What to move",
+    "track_one": "Track",
+    "track_other": "Tracks",
+    "block": "Block",
+    "placeholder": "Position or track…",
+    "after": "after {{name}}",
+    "start": "Start of the playlist"
   },
   "onboarding": {
     "welcomeTitle": "Welcome to Surco",

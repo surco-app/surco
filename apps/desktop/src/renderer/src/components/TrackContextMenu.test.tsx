@@ -102,7 +102,7 @@ describe('TrackContextMenu layer', () => {
 describe('TrackContextMenu order', () => {
   // What a DJ does most with a row, play it and convert it, comes first; then the tag work,
   // the file utilities, and the destructive actions last, each group behind its divider.
-  it('opens with play and the convert verb, then the work, the file and the removal groups', () => {
+  it('opens with play and the convert verb, then the searches, the work, the file and the removal groups', () => {
     renderMenu({ canPasteMeta: true })
     expect(shownIds()).toEqual([
       'track-menu-play',
@@ -119,7 +119,7 @@ describe('TrackContextMenu order', () => {
       'track-menu-remove',
       'track-menu-trash',
     ])
-    expect(screen.getAllByRole('separator')).toHaveLength(3)
+    expect(screen.getAllByRole('separator')).toHaveLength(4)
   })
 
   // Finding sound-alikes is a Matching-adjacent move, so it sits right under "Make a
@@ -281,7 +281,7 @@ describe('TrackContextMenu keyboard', () => {
   it('names the menu and exposes its dividers as separators', () => {
     renderMenu()
     expect(screen.getByRole('menu')).toHaveAccessibleName(i18n.t('common.trackActions'))
-    expect(screen.getAllByRole('separator')).toHaveLength(3)
+    expect(screen.getAllByRole('separator')).toHaveLength(4)
   })
 
   it('returns focus to the element that opened it when it closes', () => {
@@ -1004,6 +1004,14 @@ describe('TrackContextMenu with several tracks selected', () => {
     'track-menu-trash',
   ]
 
+  // Looking a track up and editing its tags are two jobs: run together, the three searches
+  // and the copy read as one list.
+  it('draws a line between the searches and the metadata items', () => {
+    renderMenu(everything)
+    expect(screen.getByTestId('track-menu-search-web').nextElementSibling?.tagName).toBe('HR')
+    expect(screen.getByTestId('track-menu-copy-meta').previousElementSibling?.tagName).toBe('HR')
+  })
+
   it('keeps every item for a single track', () => {
     renderMenu(everything)
     expect(shownIds()).toEqual(singleIds)
@@ -1120,7 +1128,7 @@ describe('TrackContextMenu dividers', () => {
                   expect(isDivider(el) && isDivider(children[i - 1]), `double ${label}`).toBe(false)
                 })
                 expect(screen.getAllByRole('separator'), `count ${label}`).toHaveLength(
-                  multi ? (canPasteMeta || Object.keys(matching).length > 0 || pl ? 2 : 1) : 3,
+                  multi ? (canPasteMeta || Object.keys(matching).length > 0 || pl ? 2 : 1) : 4,
                 )
                 combinations += 1
                 cleanup()
