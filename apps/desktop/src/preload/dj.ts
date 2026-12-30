@@ -46,6 +46,7 @@ export function createDjApi(ipc: DjIpc): DjApi {
     cueQueue: (p) => ipc.invoke('dj:cueQueue', p),
     applyCueQueue: (p) => ipc.invoke('dj:applyCueQueue', p),
     discardCueQueue: (p) => ipc.invoke('dj:discardCueQueue', p),
+    withdrawEdits: (p, opIds) => ipc.invoke('dj:withdrawEdits', p, opIds),
     cueQueueReady: (p) => ipc.invoke('dj:cueQueueReady', p),
     onCueQueueChanged: (p, cb) => subscribe(ipc, DJ_CUE_QUEUE_CHANGED, p, cb),
     onCueQueueApplied: (p, cb) => subscribe(ipc, DJ_CUE_QUEUE_APPLIED, p, cb),

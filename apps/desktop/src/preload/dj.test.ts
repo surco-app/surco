@@ -103,6 +103,7 @@ describe('createDjApi', () => {
     ['cueQueue', 'dj:cueQueue', []],
     ['applyCueQueue', 'dj:applyCueQueue', []],
     ['discardCueQueue', 'dj:discardCueQueue', []],
+    ['withdrawEdits', 'dj:withdrawEdits', [['op1']]],
     ['cueQueueReady', 'dj:cueQueueReady', []],
     ['exportCollection', 'dj:exportCollection', ['<xml/>']],
     ['pickLibraryPath', 'dj:pickLibraryPath', []],

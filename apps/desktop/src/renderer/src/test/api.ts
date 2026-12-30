@@ -196,6 +196,7 @@ export interface ProgramReads {
   cueQueue(): Promise<RekordboxQueueState>
   applyCueQueue(): Promise<RekordboxQueueApplied | null>
   discardCueQueue(): Promise<void>
+  withdrawEdits(opIds: string[]): Promise<boolean>
   cueQueueReady(): Promise<void>
   onCueQueueChanged(cb: (state: RekordboxQueueState) => void): () => void
   onCueQueueApplied(cb: (applied: RekordboxQueueApplied) => void): () => void
@@ -223,6 +224,7 @@ const EMPTY_READS: ProgramReads = {
   cueQueue: async () => ({ tracks: 0, changes: 0, items: [] }),
   applyCueQueue: async () => null,
   discardCueQueue: async () => {},
+  withdrawEdits: async () => false,
   cueQueueReady: async () => {},
   onCueQueueChanged: () => () => {},
   onCueQueueApplied: () => () => {},
@@ -263,6 +265,7 @@ export function djReads(...layers: (DjReads | DjApi | undefined)[]): DjApi {
     cueQueue: vi.fn((p) => of(p).cueQueue()),
     applyCueQueue: vi.fn((p) => of(p).applyCueQueue()),
     discardCueQueue: vi.fn((p) => of(p).discardCueQueue()),
+    withdrawEdits: vi.fn((p, opIds) => of(p).withdrawEdits(opIds)),
     cueQueueReady: vi.fn((p) => of(p).cueQueueReady()),
     onCueQueueChanged: vi.fn((p, cb) => of(p).onCueQueueChanged(cb)),
     onCueQueueApplied: vi.fn((p, cb) => of(p).onCueQueueApplied(cb)),

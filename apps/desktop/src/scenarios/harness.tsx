@@ -1020,6 +1020,7 @@ function wiredDj(): DjApi {
     cueQueue: async () => ({ tracks: 0, changes: 0, items: [] }),
     applyCueQueue: async () => null,
     discardCueQueue: async () => {},
+    withdrawEdits: async () => false,
     cueQueueReady: async () => {},
     onCueQueueChanged: () => () => {},
     onCueQueueApplied: () => () => {},

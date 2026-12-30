@@ -759,7 +759,10 @@ interface OrderMade {
   nudge: boolean
   playlistId: string
   step: OrderStep
-  written: Promise<RekordboxEditResult>
+  written: Promise<unknown>
+  writes: number
+  // Those of its writes that wait for the program to close.
+  waiting: string[]
 }
 
 interface RowGesture {
@@ -2621,28 +2624,43 @@ export default function App(): React.JSX.Element {
         last?.nudge === true &&
         last.playlistId === edit.playlistId &&
         metaUndo.isLastOrder(last.step)
-      const joined = goesOn ? joinedChanges(last.change, change) : null
+      const soFar = goesOn ? last.change : null
+      const joined = soFar && joinedChanges(soFar, change)
       let made: OrderMade
       if (goesOn && joined) {
         made = last
         made.change = joined
-        made.written = written
+        made.writes++
       } else {
         const step: OrderStep = {
           playlistId: edit.playlistId,
           undo: () => putOrder(made, made.change, name),
           redo: () => putOrder(made, reversedChange(made.change), name),
         }
-        made = { change, nudge: nudge === true, playlistId: edit.playlistId, step, written }
+        made = {
+          change,
+          nudge: nudge === true,
+          playlistId: edit.playlistId,
+          step,
+          written,
+          writes: 1,
+          waiting: [],
+        }
         metaUndo.recordOrder(step)
       }
       lastOrder.current = made
-      void written.then(
-        (result) => {
-          if (!result.applied && !('queued' in result)) metaUndo.dropOrder(made.step)
-        },
-        () => metaUndo.dropOrder(made.step),
-      )
+      const refused = (): void => {
+        // The steps of a held key before this one were written, and ⌘Z still takes them back.
+        if (joined) made.change = soFar
+        else metaUndo.dropOrder(made.step)
+      }
+      made.written = written.then((result) => {
+        if ('queued' in result) made.waiting.push(result.opId)
+        else if (!result.applied) {
+          made.writes--
+          refused()
+        }
+      }, refused)
       return written
     },
   )
@@ -7848,6 +7866,21 @@ export default function App(): React.JSX.Element {
     async (made: OrderMade, change: OrderChange, name: string): Promise<OrderUndone> => {
       await made.written.catch(() => {})
       const { playlistId } = made
+      const open = browser.playlist?.id === playlistId
+      const waiting = made.waiting
+      // Still waiting for the program to close, so it is taken out of the queue. Most programs
+      // show the playlist without what waits, and nothing would be there to put back.
+      if (
+        waiting.length > 0 &&
+        waiting.length === made.writes &&
+        (await window.api.dj.withdrawEdits(editProgram, waiting).catch(() => false))
+      ) {
+        made.writes = 0
+        made.waiting = []
+        await queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
+        if (!open) setNotice(tr('notices.orderBack', { name }))
+        return 'done'
+      }
       const refuse = (reason: 'unreadable' | 'stale'): void => {
         const message = refusalMessage(tr, { applied: false, reason }, sourceEdit?.messagePrefix)
         if (message) notifyEdit(message.text, message.tone)
@@ -7863,7 +7896,6 @@ export default function App(): React.JSX.Element {
         return 'gone'
       }
       const edit: OrderEdit = { kind: 'reorder', playlistId, linkIds }
-      const open = browser.playlist?.id === playlistId
       const order = shownOrder()
       const keyOf = new Map(order.map((key) => [linkFor(key), key]))
       const moved = linkIds.flatMap((link) => keyOf.get(link) ?? [])
@@ -7875,7 +7907,9 @@ export default function App(): React.JSX.Element {
         ? sendNewOrder(moved, edit, () => editRekordbox(edit, name))
         : editRekordbox(edit, name))
       if (!result) return 'kept'
-      if (!result.applied && 'reason' in result) return result.reason === 'stale' ? 'gone' : 'kept'
+      if ('reason' in result) return result.reason === 'stale' ? 'gone' : 'kept'
+      made.writes = 1
+      made.waiting = 'queued' in result ? [result.opId] : []
       if (!open) setNotice(tr('notices.orderBack', { name }))
       return 'done'
     },

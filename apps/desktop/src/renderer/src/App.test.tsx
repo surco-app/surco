@@ -11263,6 +11263,41 @@ describe('App source playlists', () => {
         expect(edit).toHaveBeenCalledTimes(4)
       })
 
+      // Traktor, Engine, Serato and VirtualDJ show the playlist without what waits, so there is
+      // no new order on it to put back: the move itself has to go.
+      it('takes a move still waiting for the program to close out of the queue', async () => {
+        const withdrawEdits = vi.fn<ProgramReads['withdrawEdits']>().mockResolvedValue(true)
+        const edit = vi
+          .fn<ProgramReads['editPlaylist']>()
+          .mockResolvedValue({ applied: false, queued: true, opId: 'op1' })
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({ rekordbox: { editPlaylist: edit, withdrawEdits } }),
+        })
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        undo()
+        await waitFor(() => expect(withdrawEdits).toHaveBeenCalledWith(['op1']))
+        undo(true)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['s1', 'l2', 'l3', 'l1'] },
+          'Factory',
+        )
+      })
+
+      it('still takes back the steps written before one of a held key is refused', async () => {
+        const { links, edit } = await openLive()
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(links()).toEqual(['l1', 's1', 'l3', 'l2']))
+        edit.mockResolvedValueOnce({ applied: false, reason: 'write-failed' })
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+      })
+
       it('writes nothing over a playlist changed in the program since', async () => {
         const { edit, change } = await openLive()
         await sendToEnd(0)

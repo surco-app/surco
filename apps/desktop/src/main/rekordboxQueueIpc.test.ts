@@ -25,6 +25,7 @@ function queue(result: QueueApply = APPLIED) {
     announce: vi.fn(),
     state: vi.fn(() => ({ tracks: 1, changes: 0, items: [] })),
     isEmpty: vi.fn(() => false),
+    dropMany: vi.fn(),
     discard: vi.fn(),
     discardCurrent: vi.fn(),
     drop: vi.fn(),
