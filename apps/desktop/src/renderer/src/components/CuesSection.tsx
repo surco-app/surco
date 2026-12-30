@@ -3236,7 +3236,10 @@ function Editing({
     const at = nextStepAt()
     const leave = async () => {
       try {
-        await reviewGrid(queryClient, entry, read.gridFingerprint)
+        if (!(await reviewGrid(queryClient, entry, read.gridFingerprint))) {
+          window.api.logError(`grid of ${contentId} left to review: no read of its audio`)
+          return
+        }
       } catch (error) {
         window.api.logError(String(error))
         return

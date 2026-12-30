@@ -1183,6 +1183,23 @@ describe('the screen of a quick review', () => {
       })
     })
 
+    // Which audio was reviewed cannot be told, so nothing is written: shown as decided, the track
+    // would be left behind while it stays in To review.
+    it('leaves the track undecided when the lengths of its audio cannot be read', async () => {
+      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
+      arrive(item('101', { kind: 'shiftedAudio' }), { more: [item('102', { kind: 'split' })] })
+      window.api.gridReviews.reviewAudio = reviewAudio
+      const logError = vi.spyOn(window.api, 'logError')
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+      key('d')
+      await settled()
+      expect(reviewAudio).not.toHaveBeenCalled()
+      expect(reviewRunNow()?.decided).toEqual({})
+      expect(logError).toHaveBeenCalled()
+      expect(screen.getByTestId('review-run-position')).toHaveTextContent('1 de 2')
+    })
+
     // The decision is told once To review has it, and ⌘Z right after D is for it already.
     describe('with a Leave still being written', () => {
       const leaving = async () => {

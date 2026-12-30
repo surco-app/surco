@@ -191,6 +191,18 @@ describe('ReviewedButton', () => {
     expect(gridReviews.add).not.toHaveBeenCalled()
   })
 
+  it('puts no grid entry back with Undo when the lengths of the audio were not known, as it never left', async () => {
+    const { reportUndo, restoreReplaced, gridReviews } = setup({
+      ...ASIDE,
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    })
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    reportUndo.mock.calls[0][1]()
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
+    expect(gridReviews.add).not.toHaveBeenCalled()
+  })
+
   // Two tracks closed one after the other are two steps: the second notice must not
   // replace the first, or the first track could no longer be put back.
   it('keeps one notice per Reviewed, so the first can still be undone after a second', async () => {

@@ -34,14 +34,10 @@ export function ReviewedButton({
   const { reportUndo } = useToast()
   // Taking a grid set aside as it is needs to know which grid: unread, it stays to review.
   const reviewAsRead = async (entry: GridReviewEntry): Promise<boolean> => {
-    if (isAdjusted(entry)) {
-      await reviewGrid(queryClient, entry, '')
-      return true
-    }
+    if (isAdjusted(entry)) return reviewGrid(queryClient, entry, '')
     const read = await queryClient.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null)
     if (!read) return false
-    await reviewGrid(queryClient, entry, read.gridFingerprint)
-    return true
+    return reviewGrid(queryClient, entry, read.gridFingerprint)
   }
   const onClick = async () => {
     onPress?.()

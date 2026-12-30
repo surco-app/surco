@@ -59,22 +59,25 @@ const changed = (client: QueryClient): void =>
 // accepted. One Surco adjusted already measures fine: its entry is closed and nothing else.
 // One set aside for sitting a few frames off its file is the DJ taking that audio as it is:
 // the file and analysis are kept, and the grid stays the batch's to work.
+// Says whether it could be taken: false leaves the track to review.
 export async function reviewGrid(
   client: QueryClient,
   entry: GridReviewEntry,
   gridFingerprint: string,
-): Promise<void> {
+): Promise<boolean> {
   if (entry.state.kind === 'aside' && entry.state.reason.kind === 'shiftedAudio') {
     const read = await client.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null)
     // Which audio was reviewed has to be known: unread, the track stays to review.
-    if (!read?.analysisMs || !read.fileMs) return
-    return reviewShiftedAudio(client, entry, read)
+    if (!read?.analysisMs || !read.fileMs) return false
+    await reviewShiftedAudio(client, entry, read)
+    return true
   }
   if (isAdjusted(entry)) await window.api.gridReviews.remove([refOf(entry)])
   else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
   // Nor is it waiting any longer among what the batch of this session left to look at.
   forgetGridAdjust(entry.contentId)
   changed(client)
+  return true
 }
 
 // Only the tracks that went back lose their entry: one that was skipped or failed keeps its
