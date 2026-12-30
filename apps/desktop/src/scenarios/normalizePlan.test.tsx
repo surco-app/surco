@@ -47,14 +47,14 @@ function figure(text: string, pattern: RegExp): number {
   return Number.parseFloat(match[1])
 }
 
-// What the section promises: the gain its sentence announces, and where the line under the
-// wave says the track will land.
+// What the section promises: the plan its sentence announces, and the gain and the levels the
+// figures by the wave say the track will land with.
 function readPlan(): Plan {
   const outcome = screen.getByTestId('normalize-outcome')
   const line = screen.getByTestId('waveform-figures').textContent ?? ''
   return {
     kind: outcome.getAttribute('data-plan'),
-    gain: figure(outcome.textContent ?? '', /([+-]?\d+\.\d) dB/),
+    gain: figure(screen.getByTestId('waveform-gain-delta').textContent ?? '', /([+-]?\d+\.\d)/),
     lufs: figure(line, /→ (-?\d+\.\d) LUFS/),
     peak: figure(line, /→ (-?\d+\.\d) dBTP/),
   }
