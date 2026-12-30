@@ -1229,6 +1229,13 @@ describe('DeclickSection layout', () => {
     still()
   })
 
+  // Hearing the repair is what the section is for, and a bare icon read as one more tool.
+  it('gives play the ring of the buttons that sound a wave', async () => {
+    render(section())
+    await screen.findByTestId('declick-playhead')
+    expect(screen.getByTestId('declick-play')).toHaveClass('rounded-full', 'h-9', 'w-9')
+  })
+
   // Two versions with words of different length share the switch: its place is that of the
   // longer one, so pressing it does not walk the controls beside it along.
   it('reserves the room of both versions in the switch', async () => {
