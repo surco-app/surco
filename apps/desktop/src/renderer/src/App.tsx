@@ -117,9 +117,9 @@ import {
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
+import { QueuePill } from './components/QueuePill'
 import { QuitConfirm } from './components/QuitConfirm'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
-import { RekordboxQueuePill } from './components/RekordboxQueuePill'
 import { ResizeHandle } from './components/ResizeHandle'
 import { ReviewRunStart } from './components/ReviewRun'
 import { SessionBand } from './components/SessionBand'
@@ -1938,23 +1938,20 @@ export default function App(): React.JSX.Element {
       },
     }
     return (
-      <>
-        {QUEUE_PILL_ORDER.map((program) => {
+      <QueuePill
+        queues={QUEUE_PILL_ORDER.flatMap((program) => {
           const queue = queues[program]
           const pill = PROGRAM_QUEUES[program]
-          if (!queue || !pill) return null
-          return (
-            <RekordboxQueuePill
-              key={program}
-              state={queue.state}
-              onApplyNow={() => void queue.applyNow()}
-              onDiscard={() => void queue.discard()}
-              words={pill.source.words}
-              testid={pill.testid}
-            />
-          )
+          if (!queue || !pill) return []
+          return {
+            testid: pill.testid,
+            words: pill.source.words,
+            state: queue.state,
+            onApplyNow: () => void queue.applyNow(),
+            onDiscard: () => void queue.discard(),
+          }
         })}
-      </>
+      />
     )
   }, [
     rekordboxQueue.state,

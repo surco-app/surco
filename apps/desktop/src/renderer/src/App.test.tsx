@@ -2484,7 +2484,7 @@ describe('App Engine DJ cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('engine-queue-pill')).toHaveTextContent(
+    expect(await screen.findByTestId('queue-pill')).toHaveAccessibleName(
       '1 track waits for you to close Engine DJ',
     )
   })
@@ -2500,19 +2500,17 @@ describe('App Engine DJ cues', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('serato-queue-pill')
-    await screen.findByTestId('traktor-queue-pill')
-    await screen.findByTestId('engine-queue-pill')
-    await screen.findByTestId('rekordbox-queue-pill')
+    await waitFor(() => expect(screen.getByTestId('queue-pill')).toHaveTextContent('4'))
+    fireEvent.click(screen.getByTestId('queue-pill'))
     expect(
       screen
-        .getAllByTestId(/^(rekordbox|engine|traktor|serato)-queue-pill$/)
-        .map((pill) => pill.dataset.testid),
+        .getAllByTestId(/^(rekordbox|engine|traktor|serato)-queue-part$/)
+        .map((part) => part.dataset.testid),
     ).toEqual([
-      'rekordbox-queue-pill',
-      'engine-queue-pill',
-      'traktor-queue-pill',
-      'serato-queue-pill',
+      'rekordbox-queue-part',
+      'engine-queue-part',
+      'traktor-queue-part',
+      'serato-queue-part',
     ])
   })
 
@@ -2531,13 +2529,14 @@ describe('App Engine DJ cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('virtualdj-queue-pill')).toHaveTextContent(
+    await waitFor(() => expect(screen.getByTestId('queue-pill')).toHaveTextContent('2'))
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.getByTestId('virtualdj-queue-part')).toHaveAccessibleName(
       '1 track waits for you to close VirtualDJ',
     )
-    await screen.findByTestId('serato-queue-pill')
     expect(
-      screen.getAllByTestId(/^(serato|virtualdj)-queue-pill$/).map((pill) => pill.dataset.testid),
-    ).toEqual(['serato-queue-pill', 'virtualdj-queue-pill'])
+      screen.getAllByTestId(/^(serato|virtualdj)-queue-part$/).map((part) => part.dataset.testid),
+    ).toEqual(['serato-queue-part', 'virtualdj-queue-part'])
     expect(virtualdjCueQueueReady).toHaveBeenCalled()
   })
 })
@@ -3294,7 +3293,7 @@ describe('App Traktor cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('traktor-queue-pill')).toHaveTextContent(
+    expect(await screen.findByTestId('queue-pill')).toHaveAccessibleName(
       '1 track waits for you to close Traktor',
     )
   })
@@ -4097,7 +4096,7 @@ describe('App Serato cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('serato-queue-pill')).toHaveTextContent(
+    expect(await screen.findByTestId('queue-pill')).toHaveAccessibleName(
       '1 track waits for you to close Serato',
     )
     expect(seratoCueQueueReady).toHaveBeenCalled()

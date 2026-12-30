@@ -214,6 +214,11 @@ export function pillText(
   return null
 }
 
+// The number its sentence counts, also on hold, where the sentence counts nothing.
+export function pillCount({ tracks, changes, elsewhere = 0 }: RekordboxQueueState): number {
+  return tracks || changes || elsewhere
+}
+
 export function partText(
   tr: TFunction,
   part: RekordboxQueuePart,
