@@ -820,6 +820,34 @@ function swipeAway(testid: string): void {
   }
 }
 
+const pushOlderStep = () => {
+  const undo = vi.fn()
+  act(() => void pushActionUndo({ undo }))
+  return undo
+}
+// Presses the Undo on screen, holds its write to the program, and presses ⌘Z meanwhile.
+async function expectOlderToWait(
+  older: ReturnType<typeof vi.fn>,
+  write: Mock<(...args: never[]) => Promise<RekordboxEditResult>>,
+): Promise<void> {
+  const button = await screen.findByRole('button', { name: i18n.t('notices.undo') })
+  const writes = write.mock.calls.length
+  let finish = (): void => {}
+  write.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ applied: true })
+      }),
+  )
+  fireEvent.click(button)
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(writes + 1))
+  fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(older).not.toHaveBeenCalled()
+  await act(async () => finish())
+  await waitFor(() => expect(older).toHaveBeenCalledOnce())
+}
+
 describe('App audio output', () => {
   afterEach(() => {
     window.localStorage.clear()
@@ -3485,6 +3513,35 @@ describe('App VirtualDJ tab', () => {
       parentId: 'Carpeta',
       ids: ['Carpeta/Techno', 'Carpeta/House'],
     })
+  })
+
+  it('⌘Z waits for the Undo of a sorted folder that is still writing', async () => {
+    const editPlaylist = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    openVirtualdj({
+      dj: djReads({
+        virtualdj: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            {
+              id: 'Carpeta',
+              name: 'Carpeta',
+              kind: 'folder',
+              count: 2,
+              children: [
+                { id: 'Carpeta/Techno', name: 'Techno', kind: 'playlist', count: 1 },
+                { id: 'Carpeta/House', name: 'House', kind: 'playlist', count: 1 },
+              ],
+            },
+          ]),
+          editPlaylist,
+        },
+      }),
+    })
+    await renderApp()
+    const older = pushOlderStep()
+    fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-Carpeta'))
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    await expectOlderToWait(older, editPlaylist)
   })
 
   it('keeps the open VirtualDJ list open under its new name once it is renamed', async () => {
@@ -9449,6 +9506,15 @@ describe('App source playlists', () => {
       )
     })
 
+    it('⌘Z waits for the Undo of an unpairing that is still writing', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      const older = pushOlderStep()
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await expectOlderToWait(older, match)
+    })
+
     it('offers to unpair two selected tracks that are already a pair instead of pairing them again', async () => {
       const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
       await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
@@ -9770,6 +9836,16 @@ describe('App source playlists', () => {
         fireEvent.click(await screen.findByTestId('app-notice-action'))
         await waitFor(() => expect(match).toHaveBeenCalledTimes(6))
         expect(match).toHaveBeenLastCalledWith('add', ['c-l3', 'x9'], expect.any(String))
+      })
+
+      it('⌘Z waits for the Undo of a shared partner that is still writing', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        const older = pushOlderStep()
+        selectAll()
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        await expectOlderToWait(older, match)
       })
 
       // The pairs already gone stay gone when a later one fails, so their Undo must still be there.
@@ -23669,6 +23745,77 @@ describe('App keyboard navigation', () => {
       await waitFor(() => expect(cleared()).toHaveLength(1))
     })
 
+    const slowUndo = () => {
+      let finish = (): void => {}
+      const undo = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve
+          }),
+      )
+      act(() => void pushActionUndo({ undo }))
+      return { undo, finish: () => act(async () => finish()) }
+    }
+
+    // A program is still writing when the DJ presses ⌘Z again: the older steps wait for it, in
+    // order, each reading what the one before left.
+    it('⌘Z pressed while an undo is still writing waits its turn, one step a press', async () => {
+      await open()
+      await clear('Alpha')
+      fireEvent.change(screen.getByTestId('field-title'), { target: { value: 'Other' } })
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      undoKey()
+      expect(slow.undo).toHaveBeenCalledOnce()
+      await act(async () => {})
+      expect(screen.getByTestId('field-title')).toHaveValue('Other')
+      await slow.finish()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha'))
+    })
+
+    it('⇧⌘Z pressed while an undo is still writing goes after the ⌘Z before it', async () => {
+      await open()
+      await clear('Alpha')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
+      await slow.finish()
+      await screen.findByText(i18n.t('notices.redoneMeta', { count: 1 }))
+      expect(screen.getByTestId('field-title')).toHaveValue('')
+    })
+
+    // The step comes back when its turn arrives, after the last press, which is still for it.
+    it('⌘Z pressed after a ⇧⌘Z that waits takes back what that one brought', async () => {
+      await open()
+      await clear('Alpha')
+      await clear('Bravo')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      const slow = slowUndo()
+      undoKey()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
+      undoKey()
+      await slow.finish()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      await pick('Alpha', '')
+    })
+
+    // The DJ goes on typing while the press waits: it was for what they had done by then.
+    it('⌘Z that waited leaves alone what was done after the press', async () => {
+      await open()
+      await clear('Alpha')
+      await pick('Bravo')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      await clear('Bravo')
+      await slow.finish()
+      expect(screen.getByTestId('field-title')).toHaveValue('')
+      await pick('Alpha')
+    })
+
     // Removed rows keep their place in the list as each step found it. A file that goes to the
     // Trash later leaves every removal that can still be undone, not only the newest.
     it('puts the rest of an older removal back once one of its files is gone', async () => {
@@ -35038,6 +35185,38 @@ describe('splitting a recorded side', () => {
       const { side: after } = await saved()
       expect(after?.cuts).toEqual(cuts)
       expect(after?.songs).toEqual(side.songs)
+    }, 15_000)
+
+    it('⌘Z pressed while the files are moving back takes the change before it, afterwards', async () => {
+      await reopenSide()
+      nudge(0)
+      await update()
+      resplitSide.mockResolvedValue({
+        paths: [file('A2 Two'), file('A3 Three')],
+        backups: [],
+        left: [],
+        undo: 'second',
+      })
+      await openCuts()
+      nudge(1)
+      await update()
+      let finish = (): void => {}
+      undoResplit.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ notRemoved: [], notRestored: [] })
+          }),
+      )
+      pressUndo()
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
+      pressUndo()
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(undoResplit).toHaveBeenCalledTimes(1)
+      await act(async () => finish())
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+      expect(undoResplit.mock.calls.map(([, token]) => token)).toEqual(['second', 'token'])
+      const { side: after } = await saved()
+      expect(after?.cuts).toEqual(cuts)
     }, 15_000)
 
     const splitFromMenu = async (): Promise<void> => {

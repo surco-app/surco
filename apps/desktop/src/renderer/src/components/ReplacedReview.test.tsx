@@ -110,6 +110,26 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
   })
 
+  // The next undo waits for this one, so it has to say when it is done writing.
+  it('ends its Undo only once the entry is back', async () => {
+    const { restoreReplaced, reportUndo } = setup()
+    let back = (): void => {}
+    restoreReplaced.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          back = resolve
+        }),
+    )
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    const ended = vi.fn()
+    void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalled())
+    expect(ended).not.toHaveBeenCalled()
+    back()
+    await waitFor(() => expect(ended).toHaveBeenCalled())
+  })
+
   // Reviewed means the same on either notice of the track: a grid Surco set aside is taken
   // as it is. Only closed, the next batch and the bad grid filter would flag it again.
   it('accepts the grid the track holds when the track also had a grid set aside', async () => {

@@ -1324,6 +1324,25 @@ describe('CuesSection', () => {
     expect(undoReviewed).toHaveBeenCalledOnce()
   })
 
+  it('starts what cmd Z takes back only once the undo before it has ended', async () => {
+    setup()
+    await ready()
+    let finish = (): void => {}
+    const older = vi.fn()
+    pushActionUndo({ undo: older })
+    pushActionUndo({
+      undo: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    })
+    fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
+    fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
+    expect(older).not.toHaveBeenCalled()
+    finish()
+    await waitFor(() => expect(older).toHaveBeenCalledOnce())
+  })
+
   // The pile remembers steps for as long as the app is open. In the editor ⌘Z must reach
   // neither one taken before it opened nor one with a cue step after it, or a track the DJ
   // removed long ago would come back while they place cues.

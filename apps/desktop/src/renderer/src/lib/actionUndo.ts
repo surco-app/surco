@@ -1,6 +1,7 @@
 // What ⌘Z can take back besides tags: tracks removed, playlists, Reviewed, trims, Backups.
 // Tag steps keep their own stack in useMetaUndo, which knows how to merge and redo them. The
-// two share the clock below, so ⌘Z can tell which one holds the DJ's last step.
+// two share the clock below, so ⌘Z can tell which one holds the DJ's last step, and the queue,
+// so that no undo starts while another is still writing.
 export const MAX_ACTION_UNDO = 20
 
 let clock = 0
@@ -28,6 +29,42 @@ interface Entry extends ActionStep {
 }
 
 let stack: Entry[] = []
+// Off the pile, with their undo still to run.
+let taken: Entry[] = []
+
+type Undo = () => void | Promise<void>
+
+let undoing = false
+let waiting: Undo[] = []
+// Changes when everything is cleared: an undo from before must not start one from after.
+let round = 0
+
+function begin(run: Undo): void {
+  const ours = round
+  undoing = true
+  const next = (): void => {
+    if (ours !== round) return
+    undoing = false
+    const following = waiting.shift()
+    if (following) begin(following)
+  }
+  let pending: void | Promise<void> | null = null
+  try {
+    pending = run()
+  } finally {
+    if (!pending) next()
+  }
+  if (pending) void pending.finally(next)
+}
+
+// Runs an undo, or a redo, once those pressed before it have ended, however they end. With
+// none pending it runs at once.
+export function queueUndo(run: Undo): void {
+  if (undoing) waiting.push(run)
+  else begin(run)
+}
+
+export const undoPending = (): boolean => undoing
 
 function remove(entry: Entry): boolean {
   if (!stack.includes(entry)) return false
@@ -35,18 +72,18 @@ function remove(entry: Entry): boolean {
   return true
 }
 
-function spend(entry: Entry): void {
-  let undoing: void | Promise<void> | null = null
+function spend(entry: Entry): void | Promise<void> {
+  let pending: void | Promise<void> | null = null
   try {
-    undoing = entry.undo()
+    pending = entry.undo()
   } finally {
-    if (!undoing) entry.onSettle?.()
+    if (!pending) entry.onSettle?.()
   }
-  if (undoing) void undoing.finally(() => entry.onSettle?.())
+  if (pending) return pending.finally(() => entry.onSettle?.())
 }
 
-function topAction(floor: number): Entry | undefined {
-  return stack.findLast(({ shortcut, at }) => shortcut !== false && at > floor)
+function topAction(floor: number, before: number): Entry | undefined {
+  return stack.findLast(({ shortcut, at }) => shortcut !== false && at > floor && at < before)
 }
 
 export function pushActionUndo(step: ActionStep): PushedStep {
@@ -58,28 +95,41 @@ export function pushActionUndo(step: ActionStep): PushedStep {
     oldest.onSettle?.()
   }
   return {
-    run: () => {
-      if (remove(entry)) spend(entry)
-    },
+    run: () =>
+      queueUndo(() => {
+        if (remove(entry)) return spend(entry)
+      }),
     drop: () => {
       if (remove(entry)) entry.onSettle?.()
     },
   }
 }
 
-export function topActionAt(floor = 0): number | undefined {
-  return topAction(floor)?.at
+// With a mark in `before` it looks at the steps taken by then: a press that had to wait is for
+// what the DJ had done when they pressed.
+export function topActionAt(floor = 0, before = Infinity): number | undefined {
+  return topAction(floor, before)?.at
 }
 
-export function takeActionUndo(floor = 0): (() => void) | null {
-  const entry = topAction(floor)
+// Hands over the undo without running it, for the caller to pass to queueUndo.
+export function takeActionUndo(floor = 0, before = Infinity): Undo | null {
+  const entry = topAction(floor, before)
   if (!entry) return null
   remove(entry)
-  return () => spend(entry)
+  taken.push(entry)
+  return () => {
+    if (!taken.includes(entry)) return
+    taken = taken.filter((other) => other !== entry)
+    return spend(entry)
+  }
 }
 
 export function clearActionUndo(): void {
-  const held = stack
+  round += 1
+  undoing = false
+  waiting = []
+  const held = [...stack, ...taken]
   stack = []
+  taken = []
   for (const entry of held) entry.onSettle?.()
 }

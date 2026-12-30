@@ -116,7 +116,7 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
-import { nextStepAt, takeActionUndo } from '../lib/actionUndo'
+import { nextStepAt, queueUndo, takeActionUndo } from '../lib/actionUndo'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -2230,7 +2230,7 @@ function Editing({
       // A step taken after the last cue one (Reviewed, pressed right here) is the DJ's last,
       // so ⌘Z takes that back before stepping the draft.
       const shortcut = takeActionUndo(undoFloor.current)
-      if (shortcut) shortcut()
+      if (shortcut) queueUndo(shortcut)
       else if (autoSaved) void undoAutoSave()
       else dispatch({ type: 'undo' })
     } else if (key.type === 'redo') {

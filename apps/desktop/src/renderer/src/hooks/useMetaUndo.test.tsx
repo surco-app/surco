@@ -104,6 +104,29 @@ describe('useMetaUndo', () => {
       expect(now()).toBe('First')
     })
 
+    // A press that had to wait its turn is for what the DJ had done when they pressed.
+    it('leaves alone the steps taken after the mark it is given', () => {
+      const { result, retitle, undo, now } = steps()
+      retitle('Second')
+      const pressedAt = nextStepAt()
+      act(() => {
+        result.current.record(result.current.tracks)
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'Later' } })),
+        )
+      })
+      expect(result.current.topAt(pressedAt)).toBeLessThan(pressedAt)
+      let count = 0
+      act(() => {
+        count = result.current.undo(undefined, pressedAt)
+      })
+      expect(count).toBe(1)
+      expect(now()).toBe('First')
+      expect(result.current.tracks[0].meta.artist).toBe('Later')
+      expect(undo()).toBe(1)
+      expect(result.current.tracks[0].meta.artist).toBe('')
+    })
+
     it('counts a redone step as taken now', () => {
       const { result, retitle, undo } = steps()
       retitle('Second')

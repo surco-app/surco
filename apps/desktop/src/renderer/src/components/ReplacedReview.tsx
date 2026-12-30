@@ -48,9 +48,8 @@ export function ReviewedButton({
     const before = await review(path)
     if (!before) return
     const answered = grid !== undefined && (await reviewAsRead(grid))
-    reportUndo(tr('notices.reviewed', { name }), () => {
-      void restore(before)
-      if (answered) void restoreGridReview(queryClient, grid)
+    reportUndo(tr('notices.reviewed', { name }), async () => {
+      await Promise.all([restore(before), answered && restoreGridReview(queryClient, grid)])
     })
   }
   return (

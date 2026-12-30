@@ -229,7 +229,10 @@ import { nextLocale } from './i18n/locale'
 import {
   type ActionStep,
   clearActionUndo,
+  nextStepAt,
   pushActionUndo,
+  queueUndo,
+  undoPending,
   takeActionUndo,
   topActionAt,
 } from './lib/actionUndo'
@@ -2599,7 +2602,7 @@ export default function App(): React.JSX.Element {
   // The notice of a tag edit is of that edit alone, and goes with its step.
   const raiseTagUndo = useStableCallback((message: string, step: TagStep | undefined): void => {
     if (!step) return
-    const id = raiseUndo(message, () => sayRestored(step.undo()))
+    const id = raiseUndo(message, () => queueUndo(() => sayRestored(step.undo())))
     step.onGone(() => dismissToast(store, id))
   })
   // Says how many rows came back: silence would leave the DJ unsure whether anything did.
@@ -4959,6 +4962,11 @@ export default function App(): React.JSX.Element {
     // Says the undo moved nothing, with a way to try it again.
     offerAgain: (message: string) => void
   }
+  const undoFilesOf = (files: FileStep): void =>
+    queueUndo(() => {
+      metaUndo.undoFiles(files)
+      return metaUndo.filesMoving()
+    })
   const applyRecut = useStableCallback((track: TrackItem, before: Side, recut: Recut): void => {
     const { result, plan, left, releaseChanged } = recut
     const { ranges, paths, cuts, release } = result
@@ -5014,7 +5022,7 @@ export default function App(): React.JSX.Element {
         action: {
           label: { key: 'notices.undo' },
           // The undo takes this notice down once it starts, and it does not while another one runs.
-          onAction: () => metaUndo.undoFiles(files),
+          onAction: () => undoFilesOf(files),
         },
         onDismiss: () => dropFileSteps(files.side),
       })
@@ -5092,7 +5100,7 @@ export default function App(): React.JSX.Element {
     const count = plan.filter((piece) => piece.kind !== 'gone').length
     const id = raiseUndo(
       tr('header.batchUpdated', { count }),
-      () => metaUndo.undoFiles(files),
+      () => undoFilesOf(files),
       'side-recut',
     )
     dismiss = () => dismissToast(store, id)
@@ -6325,7 +6333,7 @@ export default function App(): React.JSX.Element {
     void editMatching('remove', pair, label, paths, true).then((result) => {
       if (result.applied || 'queued' in result)
         toastReporter.reportUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
-          void editMatching('add', pair, label, paths)
+          return editMatching('add', pair, label, paths).then(() => {})
         })
     })
   })
@@ -7141,7 +7149,9 @@ export default function App(): React.JSX.Element {
     ).then(() => {
       if (removed.length > 0)
         toastReporter.reportUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
-          void runMatchingEdits(removed.map((step) => ({ ...step, action: 'add' })))
+          return runMatchingEdits(removed.map((step) => ({ ...step, action: 'add' }))).then(
+            () => {},
+          )
         })
     })
   })
@@ -7559,9 +7569,9 @@ export default function App(): React.JSX.Element {
     const result = await editRekordbox({ kind: 'sortNodes', parentId: node.id, ids }, node.name)
     if (!result.applied && !('queued' in result)) return
     toastReporter.reportUndo(tr('notices.folderSorted', { name: node.name }), () => {
-      void askToApply([program]).then(() =>
-        save({ kind: 'sortNodes', parentId: node.id, ids: was }, node.name),
-      )
+      return askToApply([program])
+        .then(() => save({ kind: 'sortNodes', parentId: node.id, ids: was }, node.name))
+        .then(() => {})
     })
   })
   const treeEdit = useMemo(
@@ -8212,19 +8222,25 @@ export default function App(): React.JSX.Element {
   // ⌘Z takes back the DJ's last step, whichever pile holds it. A tag step that changes nothing
   // is passed over, but only as far as the last action: that one is newer than the tags below.
   const undoMeta = useStableCallback(() => {
-    const actionAt = topActionAt()
-    const tagsAreNewer = () => (metaUndo.topAt() ?? -1) > (actionAt ?? -1)
-    if (tagsAreNewer()) {
-      const count = metaUndo.undo(actionAt)
-      sayRestored(count)
-      // Still newer when it moves files: that one goes on by itself.
-      if (count > 0 || tagsAreNewer()) return
-    }
-    takeActionUndo()?.()
+    const pressedAt = nextStepAt()
+    queueUndo(() => {
+      const actionAt = topActionAt(0, pressedAt)
+      if ((metaUndo.topAt(pressedAt) ?? -1) > (actionAt ?? -1)) {
+        const count = metaUndo.undo(actionAt, pressedAt)
+        sayRestored(count)
+        if (count > 0) return
+        const moving = metaUndo.filesMoving()
+        if (moving) return moving
+      }
+      return takeActionUndo(0, pressedAt)?.()
+    })
   })
   const redoMeta = useStableCallback(() => {
-    const count = metaUndo.redo()
-    if (count > 0) setNotice(tr('notices.redoneMeta', { count }))
+    const pressedAt = nextStepAt()
+    queueUndo(() => {
+      const count = metaUndo.redo(pressedAt)
+      if (count > 0) setNotice(tr('notices.redoneMeta', { count }))
+    })
   })
   // Accepts the selected track's pending 'review' suggestion straight from the list, applying
   // the stored release exactly like clicking it in the editor. A no-op when there's nothing to
@@ -8574,9 +8590,10 @@ export default function App(): React.JSX.Element {
       trimDetected: onTrimDetectedAll,
       titleFormatSet: !!settings?.titleFormat?.trim(),
       undoMeta,
-      canUndoMeta: () => topActionAt() !== undefined || metaUndo.canUndo(),
+      // While one is still writing, what the next press will find is not known yet.
+      canUndoMeta: () => undoPending() || topActionAt() !== undefined || metaUndo.canUndo(),
       redoMeta,
-      canRedoMeta: metaUndo.canRedo,
+      canRedoMeta: () => undoPending() || metaUndo.canRedo(),
       canReopenLastSession: lastSession.canReopen,
       reopenLastSession: lastSession.reopen,
       acceptReview,
