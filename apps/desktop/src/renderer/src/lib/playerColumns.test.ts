@@ -15,7 +15,7 @@ describe('player columns', () => {
   // shows it to anyone who never touched the menu, next to the columns the list always had.
   it('draws the preview and the usual columns for a user who never picked columns', () => {
     expect(gridTemplate(shownColumns(undefined), {})).toBe(
-      '2rem 1.75rem minmax(0,8rem) minmax(8rem,3fr) minmax(5rem,2fr) minmax(min(3.5rem,max(0rem,100% - 43rem)),1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem',
+      '2rem 1.75rem minmax(0,8rem) minmax(8rem,3fr) minmax(5rem,2fr) minmax(min(3.5rem,max(0rem,100% - 47rem)),1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem',
     )
   })
 
@@ -105,11 +105,11 @@ describe('player columns', () => {
     expect(grid).toContain('minmax(5rem,200px)')
   })
 
-  // At two letters a genre says nothing, so the preview makes room for it, and only the preview:
-  // with every column on it must not push Encaje off the row.
+  // At two letters a genre says nothing, so the preview makes room for it, down to half
+  // of its own width: a wave gone from the row would be a worse loss than the genre.
   it('keeps a genre readable out of the room of the preview', () => {
     expect(gridTemplate(['order', 'cover', 'preview', 'title', 'genre', 'time'], {})).toContain(
-      'minmax(min(3.5rem,max(0rem,100% - 17.75rem)),1.25fr)',
+      'minmax(min(3.5rem,max(0rem,100% - 21.75rem)),1.25fr)',
     )
   })
 

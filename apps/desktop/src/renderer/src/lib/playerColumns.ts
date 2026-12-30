@@ -146,16 +146,17 @@ const FLEX_WIDTH: Partial<Record<PlayerColumnId, string>> = {
 const FLOOR: Partial<Record<PlayerColumnId, string>> = { title: '8rem', artist: '5rem' }
 
 // The genre's floor, taken from the preview alone: two letters of a genre say nothing, but nor does
-// a cut star or date. It is only the room the other columns and the gaps leave (COLUMN_ROW's
-// gap-2), so it never pushes the last column off the row.
+// a cut star or date. It is only the room the other columns, half the preview and the gaps leave
+// (COLUMN_ROW's gap-2), so it never pushes the last column off the row.
 const GENRE_FLOOR_REM = 3.5
+const PREVIEW_KEPT_REM = 4
 const GAP_REM = 0.5
 
 function genreFloor(shown: readonly PlayerColumnId[], fitted?: number): string {
   const held = shown.reduce(
     (sum, id) =>
       id === 'preview'
-        ? sum
+        ? sum + PREVIEW_KEPT_REM
         : sum + Number.parseFloat(FIXED_WIDTH[id] ?? OPTIONAL_WIDTH[id] ?? FLOOR[id] ?? '0'),
     (shown.length - 1) * GAP_REM,
   )
