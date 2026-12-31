@@ -7388,7 +7388,7 @@ describe('Editor Apple Music library section', () => {
       })
       const row = screen.getByTestId('library-row')
       expect(row).toHaveTextContent(name)
-      const state = screen.getByTestId('library-verdict')
+      const state = screen.getByTestId('library-row-state')
       expect(state).toHaveAttribute('data-state', 'unread')
       expect(state).toHaveAccessibleName(
         `${i18n.t('editor.libraryStateUnreadable')}. ${i18n.t('editor.libraryCheckRetries')}`,
