@@ -8356,9 +8356,14 @@ export default function App(): React.JSX.Element {
   }
   // A new order is worked out over the lines drawn, which an undo or a redo under way is about to
   // change, so it is not made and the DJ is told.
+  const takeHeldBack = useRef<(() => void) | undefined>(undefined)
   const orderHeld = (): boolean => {
-    if (!undoPending()) return false
+    if (!undoPending()) {
+      takeHeldBack.current?.()
+      return false
+    }
     notifyEdit(tr('notices.orderNotMade', { name: browser.playlist?.name ?? '' }), 'warn')
+    takeHeldBack.current = takeEditBack.current
     return true
   }
   const moveRows = (keys: string[], beforeKey: string | null, nudge: boolean): void => {

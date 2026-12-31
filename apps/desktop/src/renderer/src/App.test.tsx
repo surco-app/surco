@@ -13910,6 +13910,8 @@ describe('App source playlists', () => {
         expect(edit).toHaveBeenCalledOnce()
         up()
         await waitFor(() => expect(links()).toBe('l1,l3,s1,l2'))
+        // It would deny the move that has just been made.
+        expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
       })
 
       // Both rows are the same track and their keys count copies: a move that was not made must
