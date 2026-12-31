@@ -7,9 +7,19 @@ export interface LineAction {
   run: () => void
 }
 
+// What a run left out or could not do, which leads to its rows.
+export interface LineCount {
+  count: number
+  text: LineText
+  grade: 'warn' | 'bad'
+  run: () => void
+  testid: string
+}
+
 export interface LineMessage {
   text: LineText
   tone: 'done' | 'plain' | 'warn'
+  counts?: LineCount[]
   action?: LineAction
   // It left, by its time, by another message in its place or taken back.
   onGone?: () => void
@@ -124,6 +134,12 @@ export function useActionLine(): ActionLineStore {
 }
 
 const LONG_TEXT = 60
+
+// All it says, for whoever hears it or reads it whole.
+export const wholeText = (
+  { text, counts = [] }: { text: LineText; counts?: LineCount[] },
+  read: (text: LineText) => string,
+): string => [text, ...counts.map((c) => c.text)].map(read).join(' · ')
 
 export function lineDuration(text: string): number {
   return text.length > LONG_TEXT ? 8000 : 6000

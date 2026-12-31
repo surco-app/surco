@@ -27,9 +27,6 @@ function renderBar(over: Partial<Props> = {}): Props {
     hintFor: () => '',
     trackCount: 3,
     importing: null,
-    batchSummary: null,
-    onShowFailed: vi.fn(),
-    onShowSkipped: vi.fn(),
     batching: false,
     analysis: null,
     analysisSlowed: false,
@@ -307,13 +304,11 @@ describe('Toolbar', () => {
   // analysis or match, so it leads the group and pushes nothing when it appears.
   it('leads the right group with the sweeps pill so it moves nothing when a sweep starts', () => {
     renderBar({
-      batchSummary: { converted: 3, skipped: 0, failed: 0 },
+      usbPill: <span data-testid="usb-slot" />,
       matching: { done: 1, total: 10 },
     })
     expect(
-      screen
-        .getByTestId('sweeps-pill')
-        .compareDocumentPosition(screen.getByTestId('batch-summary')) &
+      screen.getByTestId('sweeps-pill').compareDocumentPosition(screen.getByTestId('usb-slot')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })

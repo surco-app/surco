@@ -12,7 +12,6 @@ import {
 import type React from 'react'
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { BatchSummary } from '../lib/batch'
 import { type SweepTask, sweepTasks } from '../lib/progress'
 import { PlayerSwitch } from './PlayerSwitch'
 import { SweepsPill, sweepText } from './SweepsPill'
@@ -25,11 +24,6 @@ interface Props {
   hintFor: (id: string) => string
   trackCount: number
   importing: { done: number; total: number } | null
-  batchSummary: BatchSummary | null
-  // Filters the list down to the rows whose conversion failed, so the summary's failure
-  // count is a way into them instead of a number the user has to act on by eye.
-  onShowFailed: () => void
-  onShowSkipped: () => void
   batching: boolean
   batchProgress: { done: number; total: number }
   batchUpdating?: boolean
@@ -94,9 +88,6 @@ export const Toolbar = memo(function Toolbar({
   hintFor,
   trackCount,
   importing,
-  batchSummary,
-  onShowFailed,
-  onShowSkipped,
   batching,
   batchProgress,
   batchUpdating = false,
@@ -262,7 +253,7 @@ export const Toolbar = memo(function Toolbar({
       </div>
       {/* Takes only what the two groups leave and tells the bar it is 0 wide, so a message, as
           long as it may be, cannot squeeze a button. Empty, it goes on moving the window. */}
-      <div className="flex min-w-0 flex-1 justify-end contain-inline-size">
+      <div className="@container/line flex min-w-0 flex-1 justify-end">
         <div
           className="mx-2 flex min-w-0"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -287,49 +278,6 @@ export const Toolbar = memo(function Toolbar({
             similar: onCancelSimilar,
           }}
         />
-        {batchSummary && !batching && (
-          <span data-testid="batch-summary" role="status" className="text-sm text-fg-muted">
-            {[
-              // Leads the row so a cancelled run cannot be mistaken for one that finished
-              // on its own and skipped tracks for some other reason.
-              batchSummary.cancelled === true && tr('header.batchCancelled'),
-              tr(batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted', {
-                count: batchSummary.converted,
-              }),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-            {/* The skip and failure counts are the segments worth acting on, so they're
-                buttons rather than text: each filters the list down to the rows it counts.
-                The counts used to point nowhere, leaving the user to find them by eye. */}
-            {batchSummary.skipped > 0 && (
-              <>
-                {' · '}
-                <button
-                  type="button"
-                  data-testid="batch-skipped-count"
-                  onClick={onShowSkipped}
-                  className="press underline-offset-2 hover:underline"
-                >
-                  {tr('header.batchSkipped', { count: batchSummary.skipped })}
-                </button>
-              </>
-            )}
-            {batchSummary.failed > 0 && (
-              <>
-                {' · '}
-                <button
-                  type="button"
-                  data-testid="batch-failed-count"
-                  onClick={onShowFailed}
-                  className="press text-danger underline-offset-2 hover:underline"
-                >
-                  {tr('header.batchFailed', { count: batchSummary.failed })}
-                </button>
-              </>
-            )}
-          </span>
-        )}
         {usbPill}
         {awaitingPill}
         {queuePill}

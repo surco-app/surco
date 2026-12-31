@@ -232,6 +232,7 @@ import {
   ActionLineContext,
   type ActionLineStore,
   createActionLineStore,
+  type LineCount,
   type LineMessage,
 } from './lib/actionLine'
 import {
@@ -264,7 +265,7 @@ import {
   tracksToAutoMatch,
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
-import { canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
+import { type BatchSummary, canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
 import { railWidth } from './lib/columnLayout'
 import {
   buildCommands,
@@ -957,19 +958,19 @@ export default function App(): React.JSX.Element {
     (
       text: string,
       onUndo: () => void,
-      { testid = 'app-notice', onGone }: { testid?: string; onGone?: () => void } = {},
+      { testid = 'app-notice', ...over }: Partial<LineMessage> = {},
     ): (() => void) =>
       lineStore.say({
         text,
         tone: 'done',
+        ...over,
         testid,
         action: { label: { key: 'notices.undo' }, run: onUndo },
-        onGone,
       }),
     [lineStore],
   )
   const offerStep = useCallback(
-    (message: string, step: ActionStep, testid?: string): OfferedUndo => {
+    (message: string, step: ActionStep, over: Partial<LineMessage> = {}): OfferedUndo => {
       let joined = false
       let used = false
       let standing = true
@@ -992,7 +993,7 @@ export default function App(): React.JSX.Element {
           pushed.run()
         },
         {
-          testid,
+          ...over,
           onGone: () => {
             standing = false
             // The line is the only way to a step ⌘Z skips: without it the step would hold its
@@ -1038,7 +1039,7 @@ export default function App(): React.JSX.Element {
         ),
       reportNotice: (message, tone) => sayResult(message, tone, 'rekordbox-edit-notice'),
       reportUndo: (message, undo, { testid, ...opts } = {}) =>
-        offerStep(message, { ...opts, undo }, testid).drop,
+        offerStep(message, { ...opts, undo }, { testid }).drop,
     }),
     [store, offerStep, sayResult],
   )
@@ -2931,7 +2932,6 @@ export default function App(): React.JSX.Element {
       // playlist the DJ opened, and taking them off the screen would read as removing them.
       if (!settings?.clearListAfterConvert || browser.source !== null) return
       for (const id of ids) clearWhenChecked.current.add(id)
-      clearChecked()
     },
     onNormalizeSkipped: (name) =>
       tallyNotice('normalizeSkipped', name, (tracks) =>
@@ -3020,16 +3020,6 @@ export default function App(): React.JSX.Element {
     },
   })
 
-  // The toolbar summary clears itself and goes with the next run; the row is what keeps this one.
-  useEffect(() => {
-    if (!batchSummary) return
-    reportActivity({
-      kind: 'batch',
-      labelKey: batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
-      labelParams: { count: batchSummary.converted },
-    })
-  }, [batchSummary, reportActivity])
-
   useEffect(() => {
     if (batching) convertFailures.current = null
   }, [batching])
@@ -3109,12 +3099,20 @@ export default function App(): React.JSX.Element {
           pending.targets.map((t) => t.inputPath),
         )
       }
+      // The run that took them off is what the DJ knows about, and the line has one sentence.
+      const ofBatch =
+        automatic && batchSummary && lineStore.getState().message?.testid === 'batch-summary'
+          ? batchMessageOf(batchSummary)
+          : undefined
       // ⌘Z leaves a clear the DJ did not ask for alone and goes to their own last step.
       pending.offered = offerStep(
-        tr('notices.removedFromList', {
-          count: withoutRecordings(pending.targets, sides).length,
-        }),
+        ofBatch
+          ? (ofBatch.text as string)
+          : tr('notices.removedFromList', {
+              count: withoutRecordings(pending.targets, sides).length,
+            }),
         { undo, onSettle: release, shortcut: !automatic },
+        ofBatch,
       )
     },
   )
@@ -3149,6 +3147,55 @@ export default function App(): React.JSX.Element {
     const leaving = [...done, ...emptiedRecordings(done, sides, filesView)]
     removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
+  const batchMessageOf = (summary: BatchSummary): LineMessage => {
+    const { converted, skipped, failed, cancelled, updatedOnly } = summary
+    const counts: LineCount[] = [
+      {
+        count: skipped,
+        text: tr('header.batchSkipped', { count: skipped }),
+        grade: 'warn',
+        run: onShowSkipped,
+        testid: 'batch-skipped-count',
+      },
+      {
+        count: failed,
+        text: tr('header.batchFailed', { count: failed }),
+        grade: 'bad',
+        run: onShowFailed,
+        testid: 'batch-failed-count',
+      },
+    ]
+    const left = counts.filter(({ count }) => count > 0)
+    const done = tr(updatedOnly ? 'header.batchUpdated' : 'header.batchConverted', {
+      count: converted,
+    })
+    return {
+      // Leads the text so a cancelled run cannot be mistaken for one that finished on its own
+      // and skipped tracks for some other reason.
+      text: cancelled ? `${tr('header.batchCancelled')} · ${done}` : done,
+      tone: left.length > 0 || cancelled ? 'plain' : 'done',
+      counts: left.length > 0 ? left : undefined,
+      testid: 'batch-summary',
+    }
+  }
+  const batchSaid = useRef<(() => void) | undefined>(undefined)
+  const sayBatch = useStableCallback((summary: BatchSummary | null) => {
+    // Another run is on its way and would stand beside the count of the last one.
+    batchSaid.current?.()
+    batchSaid.current = summary ? lineStore.say(batchMessageOf(summary)) : undefined
+  })
+  // The line's message goes with the next one; the row in Activity is what keeps this run.
+  useEffect(() => {
+    sayBatch(batchSummary)
+    if (!batchSummary) return
+    // Only now, so what the run takes off the list is said together with it.
+    clearChecked()
+    reportActivity({
+      kind: 'batch',
+      labelKey: batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
+      labelParams: { count: batchSummary.converted },
+    })
+  }, [batchSummary, reportActivity, sayBatch, clearChecked])
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
@@ -9241,9 +9288,6 @@ export default function App(): React.JSX.Element {
                   hintFor={hintFor}
                   trackCount={listedCount}
                   importing={importProgress}
-                  batchSummary={batchSummary}
-                  onShowFailed={onShowFailed}
-                  onShowSkipped={onShowSkipped}
                   batching={batching}
                   batchProgress={batchProgress}
                   batchUpdating={batchUpdating.current}

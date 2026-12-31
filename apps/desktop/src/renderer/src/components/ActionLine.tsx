@@ -7,9 +7,11 @@ import { useMenuEscape } from '../hooks/useMenuEscape'
 import {
   type ActionLineStore,
   type LineAction,
+  type LineCount,
   type LineFailure,
   type LineText,
   lineDuration,
+  wholeText,
 } from '../lib/actionLine'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { MENU_SURFACE } from '../lib/floatSurface'
@@ -31,6 +33,12 @@ function useLineText(): (value: LineText) => string {
   const { t: tr } = useTranslation()
   return (value) => (typeof value === 'string' ? value : tr(value.key, value.values))
 }
+
+// Where the words of the counts do not fit only their marks and figures are drawn.
+const areFolded = (el: HTMLElement | null): boolean =>
+  [...(el?.querySelectorAll<HTMLElement>('[data-count-words]') ?? [])].some(
+    (words) => getComputedStyle(words).display === 'none',
+  )
 
 const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.clientWidth
 
@@ -145,7 +153,8 @@ function Line({
   const words = message ? text(message.text) : ''
   // A warning says what was left out, so it waits to be closed like a failure.
   const closable = message?.tone === 'warn' && !message.action
-  const passing = message && !message.action && !closable ? message : null
+  // The counts lead to the rows, so they are not taken from under the pointer either.
+  const passing = message && !message.action && !message.counts && !closable ? message : null
   const duration = lineDuration(words)
   // Behind an open window nobody can read it.
   const covered = useBehindModal(rootRef)
@@ -219,6 +228,13 @@ function Line({
           <span ref={textRef} className="min-w-0 truncate">
             {words}
           </span>
+          {message.counts?.map((count) => (
+            <CountButton
+              key={count.testid}
+              {...count}
+              alone={message.counts?.length === 1 && !message.action}
+            />
+          ))}
           {message.action && (
             <ActionButton
               action={message.action}
@@ -231,7 +247,10 @@ function Line({
           )}
           {closable && <CloseButton onClose={() => store.leave(message.id)} />}
           {/* On the whole message, so the keyboard reaches a cut text through its action. */}
-          <Tooltip label={words} showIf={() => isCut(textRef.current)} />
+          <Tooltip
+            label={wholeText(message, text)}
+            showIf={() => isCut(textRef.current) || areFolded(rootRef.current)}
+          />
         </div>
       ) : (
         newest && (
@@ -269,6 +288,47 @@ function ActionButton({
       className={`${SECONDARY_BUTTON_SMALL} shrink-0 whitespace-nowrap`}
     >
       {text(action.label)}
+    </button>
+  )
+}
+
+// Folded below the room the longest of the eight languages takes, and one count with no action
+// beside it needs less.
+function CountButton({
+  count,
+  text,
+  grade,
+  run,
+  testid,
+  alone,
+}: LineCount & { alone: boolean }): React.JSX.Element {
+  const read = useLineText()
+  const words = read(text)
+  return (
+    <button
+      type="button"
+      data-testid={testid}
+      aria-label={words}
+      onClick={run}
+      className="press ml-1 flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-1.5 whitespace-nowrap tabular-nums hover:bg-[var(--color-hover)]"
+    >
+      <span
+        className={`shrink-0 ${GRADE_MARK[grade].className}`}
+        data-shape={GRADE_MARK[grade].shape}
+        aria-hidden="true"
+      />
+      <span
+        data-count-words=""
+        className={alone ? '@max-[17rem]/line:hidden' : '@max-[26rem]/line:hidden'}
+      >
+        {words}
+      </span>
+      <span
+        aria-hidden="true"
+        className={alone ? 'hidden @max-[17rem]/line:inline' : 'hidden @max-[26rem]/line:inline'}
+      >
+        {count}
+      </span>
     </button>
   )
 }
@@ -449,7 +509,7 @@ export function ActionLineAnnouncer({ store }: { store: ActionLineStore }): Reac
     // data-above-modals keeps it heard while a window makes the rest of the app inert.
     <div data-testid="action-line-live" aria-live="polite" data-above-modals className="sr-only">
       {[...(message ? [message] : []), ...failures, ...announcements].map((said) => (
-        <p key={said.id}>{text(said.text)}</p>
+        <p key={said.id}>{wholeText(said, text)}</p>
       ))}
     </div>
   )

@@ -20002,20 +20002,13 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     runMenu('process-all')
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByTestId('app-notice')
-          .some((card) =>
-            card.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })),
-          ),
-      ).toBe(true),
-    )
+    // The run converted three and one is still there, so its Undo is what tells that two left.
+    expect(within(lineMessage('batch-summary')).getByTestId('action-line-action')).toBeEnabled()
   })
 
   // The DJ did not ask for this removal, so ⌘Z still undoes their last edit instead of
   // bringing back tracks they had just finished with. The notice keeps its Undo button.
-  it('leaves the automatic clear out of ⌘Z and keeps its Undo in the notice', async () => {
+  it('leaves the automatic clear out of ⌘Z and keeps its Undo in the line', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
@@ -20031,12 +20024,7 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     runMenu('process-all')
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    const removed = i18n.t('notices.removedFromList', { count: 2 })
-    const notice = await waitFor(() => {
-      const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(removed))
-      expect(card).toBeDefined()
-      return card as HTMLElement
-    })
+    const notice = lineMessage('batch-summary')
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await new Promise((r) => setTimeout(r, 50))
@@ -20116,13 +20104,7 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     runMenu('process-all')
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    const cleared = await waitFor(() => {
-      const card = screen
-        .getAllByTestId('app-notice')
-        .find((c) => c.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
-      expect(card).toBeDefined()
-      return card as HTMLElement
-    })
+    const cleared = lineMessage('batch-summary')
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
@@ -20196,7 +20178,7 @@ describe('App multi-select convert', () => {
     )
   })
 
-  // The toolbar summary clears itself after a few seconds; Actividad is what keeps the run.
+  // The line's message leaves after a few seconds; Actividad is what keeps the run.
   it('leaves one row in Actividad for a convert run, and none more when its summary clears', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
     setApi({
@@ -20328,6 +20310,78 @@ describe('App multi-select convert', () => {
     )
   })
 
+  it('undoing an automatic clear leaves ⌘Z on the last edit', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack: vi.fn().mockResolvedValue({ outputPath: '/out/x', inPlace: false }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('select-all')
+    runMenu('number-tracks')
+    await inLine('Numbered 2 tracks')
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    fireEvent.click(within(lineMessage('batch-summary')).getByTestId('action-line-action'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await inLine(i18n.t('notices.undoneMeta', { count: 2 }))
+    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+  })
+
+  // Beside the pill that counts the new run, the old one would read as its result.
+  it('takes the summary of a run away when the next one starts', async () => {
+    let finish: () => void = () => {}
+    const processTrack = vi.fn().mockRejectedValue(new Error('disk full'))
+    setApi({ readTags: ownTitles, processTrack })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('process-all')
+    await screen.findByTestId('batch-summary')
+    processTrack.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ outputPath: '/out/x', inPlace: false })
+        }),
+    )
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryByTestId('batch-summary')).toBeNull())
+    await act(async () => finish())
+  })
+
+  // A check that ends after the summary left has a removal of its own to tell.
+  it('says how many left the list when their check ends after the summary is gone', async () => {
+    let push: Parameters<Api['onVerifyUpdate']>[0] = () => {}
+    const processTrack = vi.fn().mockResolvedValue({
+      outputPath: '/out/x',
+      inPlace: false,
+      verification: { status: 'checking', checks: [], job: 'j1', seq: 0 },
+    })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack,
+      onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>((cb) => {
+        push = cb
+        return () => {}
+      }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    runMenu('process-all')
+    await screen.findByTestId('batch-summary')
+    act(() => void vi.advanceTimersByTime(7000))
+    expect(screen.queryByTestId('batch-summary')).toBeNull()
+    for (const [job] of processTrack.mock.calls)
+      act(() => push(job.id, { status: 'ok', checks: [], job: 'j1', seq: 1 }))
+    await inLine(i18n.t('notices.removedFromList', { count: 2 }))
+  })
+
   it('saves the clear-after-batch setting from the batch footer menu and shows it marked', async () => {
     const saveSettings = vi.fn().mockResolvedValue(undefined)
     setApi({
@@ -20352,7 +20406,7 @@ describe('App multi-select convert', () => {
 
   // With the setting on, the converted rows leave the list on their own and can be brought
   // back; the row that failed stays, so the failure is still there to look at.
-  it('clears the converted tracks when the batch ends and keeps the one that failed', async () => {
+  it('a batch that empties the list says the count, the failures and Undo in one line', async () => {
     const processTrack = vi
       .fn()
       .mockImplementation((job: { inputPath: string }) =>
@@ -20371,11 +20425,10 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     runMenu('process-all')
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    const removal = screen
-      .getAllByTestId('app-notice')
-      .find((card) => card.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
-    if (!removal) throw new Error('no removal toast')
-    fireEvent.click(within(removal).getByTestId('action-line-action'))
+    const said = lineMessage('batch-summary')
+    expect(said).toHaveTextContent(i18n.t('header.batchConverted', { count: 2 }))
+    expect(within(said).getByTestId('batch-failed-count')).toBeInTheDocument()
+    fireEvent.click(within(said).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
@@ -23661,7 +23714,8 @@ describe('App command palette list-wide actions', () => {
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
     await act(async () => finish({ outputPath: '/out/a.aiff', inPlace: false }))
 
-    fireEvent.click(await screen.findByTestId('action-line-action'))
+    await screen.findByTestId('batch-summary')
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
 
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     expect(within(screen.getByTestId('track-row')).queryByTestId('track-status-badge')).toBeNull()
@@ -34559,12 +34613,12 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 3]))
       runMenu('process-current')
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
-      await removedNotice(2)
+      expect(lineMessage('batch-summary')).toHaveTextContent('2')
       runMenu('process-all')
       await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-      const notice = await removedNotice(3)
-      fireEvent.click(within(notice).getByTestId('action-line-action'))
-      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      fireEvent.click(within(lineMessage('batch-summary')).getByTestId('action-line-action'))
+      // The first run's own went with its message.
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
       expect(convertedPaths(processTrack)).not.toContain('/music/Side A.wav')
     })
 

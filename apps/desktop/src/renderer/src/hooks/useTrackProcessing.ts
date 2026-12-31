@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { processesAudio } from '../../../shared/audioProcessing'
 import { effectiveMeta, strayTags } from '../../../shared/customFields'
@@ -370,22 +370,6 @@ export function useTrackProcessing({
   const ownTracksRef = useRef(tracks)
   ownTracksRef.current = tracks
   const tracksRef = liveTracksRef ?? ownTracksRef
-
-  // The batch summary is a transient confirmation, not a persistent banner — it clears
-  // itself a few seconds after a run so it never lingers over later work. A run that had
-  // failures or skips is the exception: its "N failed" and "N skipped" counts lead to those
-  // rows, so it stays until the next run replaces it rather than vanishing on the timer.
-  useEffect(() => {
-    if (
-      !batchSummary ||
-      batchSummary.failed > 0 ||
-      batchSummary.skipped > 0 ||
-      batchSummary.cancelled === true
-    )
-      return
-    const id = setTimeout(() => setBatchSummary(null), 6000)
-    return () => clearTimeout(id)
-  }, [batchSummary])
 
   const refuseHeld = (id: string): 'skipped' => {
     updateTrack(id, { skipReason: tr('errors.writtenByAnotherJob') })

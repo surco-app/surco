@@ -40,7 +40,7 @@ export function MaximizedBarSlot({
       data-testid="maximized-bar"
       className={`flex flex-1 items-center gap-2 ${up ? 'min-w-0' : 'min-w-72 justify-end'}`}
     >
-      <div className={`flex min-w-0 flex-1 contain-inline-size ${up ? '' : 'justify-end'}`}>
+      <div className={`@container/line flex min-w-0 flex-1 ${up ? '' : 'justify-end'}`}>
         {/* The toolbar it covers goes on moving the window under it, and would take its clicks. */}
         <div className="flex min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           <ActionLine store={store} up={up} home={home} />

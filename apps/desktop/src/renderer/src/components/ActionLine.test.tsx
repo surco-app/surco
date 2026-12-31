@@ -247,6 +247,58 @@ describe('ActionLine', () => {
     expect(screen.queryByTestId('action-line')).toBeNull()
   })
 
+  describe('with counts of what a run left out', () => {
+    const skipped = { count: 2, text: '2 skipped', grade: 'warn' as const, testid: 'skipped' }
+    const failed = { count: 1, text: '1 failed', grade: 'bad' as const, testid: 'failed' }
+
+    it('each leads to its rows and leaves the message where it was', () => {
+      const run = vi.fn()
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({ text: '12 converted', tone: 'plain', counts: [{ ...failed, run }] })
+      })
+      fireEvent.click(screen.getByTestId('failed'))
+      expect(run).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('failed')).toBeInTheDocument()
+    })
+
+    it('stays until something else is said, or the way to those rows would go', () => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({ text: '12 converted', tone: 'plain', counts: [{ ...skipped, run: vi.fn() }] })
+      })
+      pass(60_000)
+      expect(screen.getByTestId('skipped')).toBeInTheDocument()
+    })
+
+    it('are told apart by the shape of their mark and read whole when only that is drawn', () => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({
+          text: '12 converted',
+          tone: 'plain',
+          counts: [
+            { ...skipped, run: vi.fn() },
+            { ...failed, run: vi.fn() },
+          ],
+        })
+      })
+      const shape = (id: string) =>
+        screen.getByTestId(id).querySelector('[data-shape]')?.getAttribute('data-shape')
+      expect(shape('skipped')).toBe('triangle')
+      expect(shape('failed')).toBe('square')
+      expect(screen.getByTestId('failed')).toHaveAccessibleName('1 failed')
+    })
+
+    it('are read aloud with the message', () => {
+      render(<ActionLineAnnouncer store={store} />)
+      act(() => {
+        store.say({ text: '12 converted', tone: 'plain', counts: [{ ...failed, run: vi.fn() }] })
+      })
+      expect(screen.getByText('12 converted · 1 failed')).toBeInTheDocument()
+    })
+  })
+
   it('a warning without an action stays until it is closed, so what was left out is seen', () => {
     render(<ActionLine store={store} />)
     act(() => void store.say({ text: 'none added', tone: 'warn' }))

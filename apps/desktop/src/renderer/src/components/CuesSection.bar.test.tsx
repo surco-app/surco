@@ -249,7 +249,7 @@ describe('the cue editor at full window says what the toolbar it covers would', 
     undo()
     fail()
     expect([...heading.children].map((el) => [el, el.className])).toEqual(before)
-    expect(screen.getByTestId('action-line').closest('.contain-inline-size')).not.toBeNull()
+    expect(screen.getByTestId('action-line').closest('.\\@container\\/line')).not.toBeNull()
   })
 })
 
