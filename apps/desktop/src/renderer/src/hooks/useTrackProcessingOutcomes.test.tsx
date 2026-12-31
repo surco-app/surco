@@ -265,6 +265,30 @@ describe('what a conversion leaves to tell of its track', () => {
   })
 })
 
+// The row is back to idle, and only the DJ can take the mark off that name.
+describe('a cancelled run that left a name marked in Music', () => {
+  it.each([false, true])('is told with its reason, in a batch %o', async (batch) => {
+    const { row, result, processTrack, onOneLeftOut } = crate()
+    processTrack.mockRejectedValueOnce(
+      new Error(`SURCO_ERR:conversionCancelled${NAME_LEFT_MARKED}`),
+    )
+    await act(async () => {
+      await (batch ? result.current.processAll([row()]) : result.current.processOne('a'))
+    })
+    const summary = batch ? result.current.batchSummary : onOneLeftOut.mock.calls[0]?.[0]
+    expect(summary).toMatchObject({ converted: 0, skipped: 1, warned: 1 })
+    expect(summary?.leftOut).toEqual([
+      {
+        id: 'a',
+        outcome: 'warned',
+        name: 'a.wav',
+        reason: expect.stringContaining(i18n.t('outcomes.musicNameLeftMarked.what')),
+      },
+      expect.objectContaining({ id: 'a', outcome: 'skipped' }),
+    ])
+  })
+})
+
 // Its row is where it is read, and with no row the DJ would never know the original is still there
 // or that Music has to be mended by hand.
 describe('a track taken off the list while it converts', () => {

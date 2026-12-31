@@ -176,7 +176,8 @@ export interface BatchList {
   playlist: { id: string; name: string; folders: string[] }
 }
 
-// What a count of the run leads to. One with a warning is among the converted.
+// What a count of the run leads to. One with a warning is among the converted, or among the
+// skipped when a cancelled job left something to mend.
 export type LeftOutcome = 'skipped' | 'warned' | 'failed'
 
 // A track the run could not convert, left as it was or converted with a warning, with the

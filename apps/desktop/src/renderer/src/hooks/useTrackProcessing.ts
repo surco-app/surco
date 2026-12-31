@@ -929,20 +929,28 @@ export function useTrackProcessing({
       const name = rowOf.get(id)?.listLabel ?? end?.name
       const result = results[i]
       if (name === undefined || !result) return []
-      if (result === 'converted' && !flagsRow(end?.outcomes)) return []
-      const why = result === 'failed' ? end?.error : result === 'skipped' && end?.skipReason
+      const flagged = flagsRow(end?.outcomes)
+      const told = listedText(end?.outcomes, tr)
+      const gone = !listed.has(id) && { gone: true as const }
+      // A cancelled run can leave a name marked in Music, which only the DJ can mend.
+      const warned: BatchLeftOut[] =
+        flagged && result !== 'failed'
+          ? [{ id, outcome: 'warned', name, reason: told, ...gone }]
+          : []
+      if (result === 'converted') return warned
       const reason =
         result === 'skipped'
-          ? why || rowOf.get(id)?.skipReason
-          : [why, listedText(end?.outcomes, tr)].filter(Boolean).join(' · ')
+          ? (end?.skipReason ?? rowOf.get(id)?.skipReason)
+          : [end?.error, told].filter(Boolean).join(' · ')
       return [
+        ...warned,
         {
           id,
-          outcome: result === 'converted' ? 'warned' : result,
+          outcome: result,
           name,
           ...(reason && { reason }),
           // Nothing is owed of one the DJ took off before its turn.
-          ...(result !== 'skipped' && !listed.has(id) && { gone: true as const }),
+          ...(result === 'failed' && gone),
         },
       ]
     })
