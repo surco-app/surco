@@ -122,11 +122,20 @@ export function CopyComparison({
           <thead>
             <tr>
               <th />
-              <th className="px-1 py-2 @min-[22rem]:px-3 @min-[22rem]:whitespace-nowrap text-right text-xs font-normal text-fg-dim">
+              <th className="px-1 py-2 @min-[22rem]:px-3 whitespace-nowrap text-right text-xs font-normal text-fg-dim">
                 {tr('editor.copyThisFile')} · {hereLabel}
               </th>
               <th className="px-1 py-2 @min-[22rem]:px-3 text-right text-xs font-normal text-fg-dim">
-                {libraryName} · {libraryLabel}
+                {/* One line tall and clipped, as the format in the library row above: a figure
+                that does not fit wraps out of sight whole. The name comes first, so it stays. */}
+                <span className="flex h-4 flex-wrap justify-end overflow-hidden">
+                  {[libraryName, ...libraryLabel.split(' · ')].map((words, index) => (
+                    <span key={words} data-testid="copy-heading-figure" className="whitespace-pre">
+                      {index > 0 && ' · '}
+                      {words}
+                    </span>
+                  ))}
+                </span>
               </th>
             </tr>
           </thead>
@@ -142,7 +151,7 @@ export function CopyComparison({
                 >
                   <th
                     scope="row"
-                    className={`px-1 py-2 @max-[22rem]:absolute @max-[22rem]:left-1 @max-[22rem]:top-1 @max-[22rem]:p-0 @min-[22rem]:w-[30%] @min-[22rem]:px-3 text-left text-xs font-normal ${decides ? 'text-fg' : 'text-fg-dim'}`}
+                    className={`px-1 py-2 @max-[22rem]:absolute @max-[22rem]:left-1 @max-[22rem]:top-1 @max-[22rem]:p-0 @min-[22rem]:px-3 text-left text-xs font-normal ${decides ? 'text-fg' : 'text-fg-dim'}`}
                   >
                     {row.label}
                   </th>
