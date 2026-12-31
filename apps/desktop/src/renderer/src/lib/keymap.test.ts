@@ -4,6 +4,7 @@ import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { KeyLike } from '../../../shared/shortcuts'
 import {
   activeScope,
+  barKeyOf,
   caretAtEdge,
   columnOf,
   cycleRegion,
@@ -199,6 +200,23 @@ describe('ownsKeystroke', () => {
     const field = document.createElement('input')
     expect(ownsKeystroke(field, { metaKey: true, ctrlKey: false })).toBe(true)
     expect(ownsKeystroke(document.createElement('button'))).toBe(false)
+  })
+})
+
+describe('barKeyOf', () => {
+  const key = { key: 'a', metaKey: false, ctrlKey: false }
+
+  it('leaves what is being typed to its field, also with a menu open beside it', () => {
+    const field = document.createElement('input')
+    expect(barKeyOf(field, key, { menuOpen: true, typing: true })).toBeNull()
+    expect(barKeyOf(field, key, { menuOpen: true, typing: false })).toBe('swallow')
+  })
+
+  // Right after a decision every key goes on to the next track of a review.
+  it('leaves Tab to an open menu wherever the focus is, and to the section with none', () => {
+    const tab = { ...key, key: 'Tab' }
+    expect(barKeyOf(document.body, tab, { menuOpen: true, typing: false })).toBe('own')
+    expect(barKeyOf(document.body, tab, { menuOpen: false, typing: false })).toBeNull()
   })
 })
 

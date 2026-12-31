@@ -61,20 +61,26 @@ export function caretAtEdge(el: Element | null, side: 'start' | 'end'): boolean 
   return el.selectionStart === (side === 'start' ? 0 : el.value.length)
 }
 
-// Whose a key is with the focus on the line or the queue a section at full window carries for
-// the toolbar. The keys that press, leave and close a control are its 'own'. While one of their
-// menus is open the rest are nobody's, wherever in there the focus is, also on what opened it:
-// the editor behind would mark or delete a cue out of sight. Null leaves the key to the section,
-// ⌘ and Ctrl shortcuts included.
-const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab', 'Escape'])
+// Whether a menu of the line or the queue is open where a section at full window carries them for
+// the toolbar. Read from the page: the menus keep their own state, out of the section's reach.
+export function barMenuOpen(within: ParentNode): boolean {
+  return within.querySelector('[data-testid="maximized-bar"] [aria-expanded="true"]') !== null
+}
+
+// Whose a key is in a section that carries them. The keys that press, leave and close a control
+// are its 'own'. While one of their menus is open the rest are nobody's, wherever the focus is:
+// a click on the words of a menu leaves it on the editor behind, which would delete a cue. Only
+// what is being typed goes on. Null leaves the key to the section, ⌘ and Ctrl shortcuts included.
 export function barKeyOf(
   el: Element | null,
   e: { key: string; metaKey: boolean; ctrlKey: boolean },
+  { menuOpen, typing }: { menuOpen: boolean; typing: boolean },
 ): 'own' | 'swallow' | null {
-  const bar = el?.closest('[data-testid="maximized-bar"]')
-  if (!bar || e.metaKey || e.ctrlKey) return null
-  if (CONTROL_KEYS.has(e.key)) return 'own'
-  return bar.querySelector('[aria-expanded="true"]') ? 'swallow' : null
+  if (e.metaKey || e.ctrlKey) return null
+  const inBar = !!el?.closest('[data-testid="maximized-bar"]')
+  if (e.key === 'Tab' || e.key === 'Escape') return inBar || menuOpen ? 'own' : null
+  if (inBar && (e.key === 'Enter' || e.key === ' ')) return 'own'
+  return menuOpen && !typing ? 'swallow' : null
 }
 
 // Space is how the keyboard presses a button, so a button the user tabbed to keeps it.

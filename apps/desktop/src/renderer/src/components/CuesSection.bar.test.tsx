@@ -379,6 +379,74 @@ describe('the keys on the line and the queue inside the cue editor', () => {
     expect(cues()).toBe(marked)
   })
 
+  // The words in a menu take no focus: a click on them leaves it on the editor, the menu open.
+  it.each(['queue-pill', 'action-line-failure'])(
+    'keeps them still with a menu open and the focus on the editor itself (%s)',
+    async (id) => {
+      mount()
+      const el = await editor()
+      fail()
+      press(el, '2')
+      fireEvent.click(screen.getByTestId('cue-wave-hot-A'))
+      const marked = cues()
+      fireEvent.click(screen.getByTestId(id))
+      el.focus()
+      for (const key of ['Backspace', 'Delete', 'Enter', ' ', '3', 'm', 'ArrowRight'])
+        expect(press(el, key), key).toBe(false)
+      expect(press(el, 'ArrowRight', { altKey: true })).toBe(false)
+      expect(cues()).toBe(marked)
+      press(el, 'z', { metaKey: true })
+      expect(cues()).toBe(marked - 1)
+      escaped.mockReset()
+      press(el, 'Escape')
+      expect(screen.getByTestId(id)).toHaveAttribute('aria-expanded', 'false')
+      expect(escaped).not.toHaveBeenCalled()
+      press(el, '3')
+      expect(cues()).toBe(marked)
+    },
+  )
+
+  it.each([
+    ['on the editor', async () => READ],
+    ['on the page, the track still read', () => new Promise<TrackCues>(() => {})],
+  ])(
+    'does not decide a track of a review with a menu open and the focus %s',
+    async (_name, read) => {
+      review()
+      mount({ read })
+      await screen.findByTestId('review-run-bar')
+      await act(async () => {})
+      fail()
+      const at = screen.queryByTestId('cues-editor') ?? document.body
+      fireEvent.click(screen.getByTestId('action-line-failure'))
+      for (const key of ['d', 'a', 'ArrowRight', 'ArrowLeft']) {
+        expect(press(at, key), key).toBe(false)
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+        expect(reviewRunNow(), key).toMatchObject({ at: 0, decided: {} })
+      }
+      press(at, 'Escape')
+      expect(screen.queryByTestId('action-line-failures')).toBeNull()
+      press(at, 'ArrowRight')
+      expect(reviewRunNow()?.at).toBe(1)
+    },
+  )
+
+  it('goes on answering with a menu open in the toolbar or in the bar of another section', async () => {
+    mount()
+    const el = await editor()
+    render(
+      <>
+        <button type="button" aria-expanded="true" data-testid="queue-pill" />
+        <div data-testid="maximized-bar">
+          <button type="button" aria-expanded="true" />
+        </div>
+      </>,
+    )
+    const marked = cues()
+    press(el, '2')
+    expect(cues()).toBe(marked + 1)
+  })
+
   it('leaves its keys to the line of a review whose track is still read, and keeps the rest from it in a menu', async () => {
     review()
     mount({ read: () => new Promise(() => {}) })

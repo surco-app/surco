@@ -238,7 +238,7 @@ import {
 } from '../lib/gridReviewActions'
 import { markHandGrids } from '../lib/handGrid'
 import { hearQueueAnswer } from '../lib/hearQueueAnswer'
-import { barKeyOf, ownsKeystroke } from '../lib/keymap'
+import { barKeyOf, barMenuOpen, ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { fastDurationMs, prefersReducedMotion, standardEasing } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
@@ -2245,13 +2245,13 @@ function Editing({
   const onKey = (e: React.KeyboardEvent) => {
     if (maximized) {
       const target = e.target as HTMLElement
-      const barKey = barKeyOf(target, e)
-      if (barKey === 'swallow') e.preventDefault()
-      if (barKey) return
       const typing =
         ownsKeystroke(target, e) ||
         target.closest('[aria-haspopup="listbox"]') !== null ||
         target.closest('[role="menu"]') !== null
+      const barKey = barKeyOf(target, e, { menuOpen: barMenuOpen(e.currentTarget), typing })
+      if (barKey === 'swallow') e.preventDefault()
+      if (barKey) return
       if (runOn && reviewRun) {
         const runKey = runKeyOf(e, {
           typing,
@@ -2323,11 +2323,7 @@ function Editing({
     if (!dragArmed || menuOpen || colourOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (
-        document.querySelector(
-          '[aria-haspopup][aria-expanded="true"], [data-testid="maximized-bar"] [aria-expanded="true"]',
-        )
-      )
+      if (document.querySelector('[aria-haspopup][aria-expanded="true"]') || barMenuOpen(document))
         return
       e.stopPropagation()
       setDragArmed(false)
@@ -5298,16 +5294,17 @@ export function CuesSection({
     const onKey = (e: KeyboardEvent) => {
       const now = reviewRunNow()
       if (!now || e.defaultPrevented) return
-      const barKey = barKeyOf(document.activeElement, e)
+      const typing = ownsKeystroke(document.activeElement, e)
+      const barKey = barKeyOf(document.activeElement, e, {
+        menuOpen: barMenuOpen(document),
+        typing,
+      })
       if (barKey === 'swallow') {
         e.preventDefault()
         e.stopPropagation()
       }
       if (barKey) return
-      const key = runKeyOf(e, {
-        typing: ownsKeystroke(document.activeElement, e),
-        advancing: now.advancing,
-      })
+      const key = runKeyOf(e, { typing, advancing: now.advancing })
       if (!key) return
       e.preventDefault()
       e.stopPropagation()
