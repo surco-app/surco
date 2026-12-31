@@ -266,7 +266,8 @@
       "showDuplicates": "Duplikate anzeigen"
     },
     "cancelAutoMatch": "Automatischen Abgleich stoppen. Bereits abgeglichene Tracks behalten ihre Tags",
-    "cancelAnalyze": "Analyse stoppen. Bereits analysierte Tracks behalten ihr Ergebnis"
+    "cancelAnalyze": "Analyse stoppen. Bereits analysierte Tracks behalten ihr Ergebnis",
+    "sweepTrim": "Stille wird erkannt"
   },
   "sidebar": {
     "fitHint": "Doppelklick passt die Breite an die Tracknamen an",
@@ -541,8 +542,6 @@
     "regeneratedNames_zero": "Die Namen folgen schon dem Muster",
     "regeneratedNames_one": "{{count}} Dateiname neu erzeugt",
     "regeneratedNames_other": "{{count}} Dateinamen neu erzeugt",
-    "trimDetecting_one": "Stille in {{count}} Track wird erkannt…",
-    "trimDetecting_other": "Stille in {{count}} Tracks wird erkannt…",
     "trimApplied_zero": "Keine Stille zum Kürzen",
     "trimApplied_one": "{{count}} Track gekürzt",
     "trimApplied_other": "{{count}} Tracks gekürzt",

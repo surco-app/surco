@@ -5748,6 +5748,14 @@ export default function App(): React.JSX.Element {
       })
     }
   })
+  const [trimming, setTrimming] = useState<{ done: number; total: number } | null>(null)
+  // Counts the presses of Stop: a detection goes on only while it is the count it began with.
+  const trimStops = useRef(0)
+  const lastTrim = useRef<object | null>(null)
+  const stopTrim = useStableCallback(() => {
+    trimStops.current += 1
+    setTrimming(null)
+  })
   // Runs the trim section's silence detection over the whole selection and stages
   // each track's suggestion in one press — the same "detect, then the user
   // confirmed seconds are what converts" contract, just confirmed in bulk. Tracks
@@ -5760,7 +5768,15 @@ export default function App(): React.JSX.Element {
     const targets = scope.filter((t) => !t.trim)
     if (targets.length === 0) return
     const forIds = selectedIds.join('\n')
-    if (targets.length > 1) setNotice(tr('notices.trimDetecting', { count: targets.length }))
+    const stopsBefore = trimStops.current
+    const stopped = () => trimStops.current !== stopsBefore
+    const run = {}
+    if (targets.length > 1) lastTrim.current = run
+    const progress = (done: number) => {
+      if (targets.length > 1 && lastTrim.current === run && !stopped())
+        setTrimming(done < targets.length ? { done, total: targets.length } : null)
+    }
+    progress(0)
     // The ids this sweep actually cut, so its summary can offer one way back: detection
     // only suggests, and on a crate of vinyl rips (long surface-noise intros are exactly
     // what the -60 dB threshold exists for) a wrong batch would otherwise mean opening
@@ -5768,9 +5784,10 @@ export default function App(): React.JSX.Element {
     // clearing it — no snapshot needed.
     const cut: string[] = []
     const set = new Map<string, TrimRange>()
-    for (const t of targets) {
+    for (const [at, t] of targets.entries()) {
       try {
         const wave = await queryClient.fetchQuery(waveformOptions(t.inputPath))
+        if (stopped()) break
         const suggestion = wave ? detectTrim(wave) : undefined
         if (suggestion) {
           updateTrack(t.id, { trim: suggestion })
@@ -5781,7 +5798,11 @@ export default function App(): React.JSX.Element {
         // A failed decode counts as "nothing to trim" for this track; the summary
         // notice below still reports honestly how many were actually cut.
       }
+      if (stopped()) break
+      progress(at + 1)
     }
+    // Stopped with nothing cut, the rest was not looked at, so there is nothing to say.
+    if (stopped() && cut.length === 0) return
     // What an earlier press cut on this selection stays on the line with its Deshacer.
     // Asked now, not at the press: the DJ may have undone it while the waves were read.
     const last = bulkDoneNow.current.trim
@@ -9141,6 +9162,7 @@ export default function App(): React.JSX.Element {
     importing: importProgress,
     analysis,
     matching,
+    trimming,
     similar: similarSweepProgress,
   })
   const activityRunning = useRunningOutsidePill(activityStore, pillTasks)
@@ -9229,6 +9251,7 @@ export default function App(): React.JSX.Element {
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
                   matching={matching}
+                  trimming={trimming}
                   similar={similarSweepProgress}
                   canAutoMatch={!!settings && autoMatchAvailable(settings)}
                   needsToken={needsToken}
@@ -9238,6 +9261,7 @@ export default function App(): React.JSX.Element {
                   onCancelAnalyze={cancelAnalysis}
                   onAutoMatch={onAutoMatchAll}
                   onCancelAutoMatch={cancelAutoMatch}
+                  onStopTrim={stopTrim}
                   onCancelSimilar={stopSimilar}
                   onFixToken={onFixToken}
                   onCancelImport={cancelImport}

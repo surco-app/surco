@@ -266,7 +266,8 @@
       "showDuplicates": "Mostrar els duplicats"
     },
     "cancelAutoMatch": "Aturar la cerca. Les pistes ja trobades conserven les seves etiquetes",
-    "cancelAnalyze": "Aturar l'anàlisi. Les pistes ja analitzades conserven el seu veredicte"
+    "cancelAnalyze": "Aturar l'anàlisi. Les pistes ja analitzades conserven el seu veredicte",
+    "sweepTrim": "Detectant silenci"
   },
   "sidebar": {
     "fitHint": "Doble clic per ajustar l'amplada als noms de les pistes",
@@ -541,8 +542,6 @@
     "regeneratedNames_zero": "Els noms ja segueixen el patró",
     "regeneratedNames_one": "{{count}} nom de fitxer regenerat",
     "regeneratedNames_other": "{{count}} noms de fitxer regenerats",
-    "trimDetecting_one": "Detectant silenci en {{count}} pista…",
-    "trimDetecting_other": "Detectant silenci en {{count}} pistes…",
     "trimApplied_zero": "Sense silenci per retallar",
     "trimApplied_one": "{{count}} pista retallada",
     "trimApplied_other": "{{count}} pistes retallades",

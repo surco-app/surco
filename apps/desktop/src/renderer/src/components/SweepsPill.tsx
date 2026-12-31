@@ -1,5 +1,13 @@
 import type { TFunction } from 'i18next'
-import { AudioWaveform, FilePlus, Gauge, type LucideIcon, Snail, Sparkles } from 'lucide-react'
+import {
+  AudioWaveform,
+  FilePlus,
+  Gauge,
+  type LucideIcon,
+  Scissors,
+  Snail,
+  Sparkles,
+} from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,15 +30,17 @@ export function sweepText(
       ? tr('header.sweepImport')
       : task.kind === 'match'
         ? tr('header.sweepMatch')
-        : task.kind === 'similar'
-          ? task.stage === 'download'
-            ? tr('header.sweepSimilarDownload')
-            : tr('header.sweepSimilar')
-          : slowed
-            ? tr('header.sweepAnalyzeSlowed')
-            : task.stage === 'details'
-              ? tr('header.sweepAnalyzeDetails')
-              : tr('header.sweepAnalyze')
+        : task.kind === 'trim'
+          ? tr('header.sweepTrim')
+          : task.kind === 'similar'
+            ? task.stage === 'download'
+              ? tr('header.sweepSimilarDownload')
+              : tr('header.sweepSimilar')
+            : slowed
+              ? tr('header.sweepAnalyzeSlowed')
+              : task.stage === 'details'
+                ? tr('header.sweepAnalyzeDetails')
+                : tr('header.sweepAnalyze')
   const megabytes = downloadMegabytes(task)
   const count =
     task.kind === 'similar' && task.stage === 'download'
@@ -48,6 +58,7 @@ export function sweepText(
 function iconFor(task: SweepTask, slowed: boolean): LucideIcon {
   if (task.kind === 'import') return FilePlus
   if (task.kind === 'match') return Sparkles
+  if (task.kind === 'trim') return Scissors
   if (task.kind === 'similar') return AudioWaveform
   return slowed ? Snail : Gauge
 }

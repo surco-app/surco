@@ -266,7 +266,8 @@
       "showDuplicates": "Mostrar duplicados"
     },
     "cancelAutoMatch": "Detener la búsqueda. Las pistas ya encontradas conservan sus etiquetas",
-    "cancelAnalyze": "Detener el análisis. Las pistas ya analizadas conservan su veredicto"
+    "cancelAnalyze": "Detener el análisis. Las pistas ya analizadas conservan su veredicto",
+    "sweepTrim": "Detectando silencio"
   },
   "sidebar": {
     "fitHint": "Doble clic para ajustar el ancho a los nombres de las pistas",
@@ -541,8 +542,6 @@
     "regeneratedNames_zero": "Los nombres ya siguen el patrón",
     "regeneratedNames_one": "{{count}} nombre de archivo regenerado",
     "regeneratedNames_other": "{{count}} nombres de archivo regenerados",
-    "trimDetecting_one": "Detectando silencio en {{count}} pista…",
-    "trimDetecting_other": "Detectando silencio en {{count}} pistas…",
     "trimApplied_zero": "Sin silencio que recortar",
     "trimApplied_one": "{{count}} pista recortada",
     "trimApplied_other": "{{count}} pistas recortadas",

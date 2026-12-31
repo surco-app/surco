@@ -39,17 +39,20 @@ export type SweepTask =
   | { kind: 'import'; done: number; total: number }
   | { kind: 'analyze'; done: number; total: number; stage?: 'quality' | 'details' }
   | { kind: 'match'; done: number; total: number; waiting: number }
+  | { kind: 'trim'; done: number; total: number }
   | { kind: 'similar'; done: number; total: number; stage?: 'download' }
 
 export function sweepTasks({
   importing,
   analysis,
   matching,
+  trimming = null,
   similar = null,
 }: {
   importing: SweepProgress | null
   analysis: (SweepProgress & { stage?: 'quality' | 'details' }) | null
   matching: SweepProgress | null
+  trimming?: SweepProgress | null
   similar?: (SweepProgress & { stage?: 'download' }) | null
 }): SweepTask[] {
   const tasks: SweepTask[] = []
@@ -64,6 +67,7 @@ export function sweepTasks({
       waiting: matching.total - matching.done,
     })
   }
+  if (trimming && trimming.total > 0) tasks.push({ kind: 'trim', ...trimming })
   if (similar && similar.total > 0) tasks.push({ kind: 'similar', ...similar })
   return tasks
 }

@@ -20,7 +20,13 @@ describe('SweepsPill', () => {
         <SweepsPill
           tasks={[{ kind: 'analyze', done: 1, total: 4 }]}
           slowed={false}
-          onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar: vi.fn() }}
+          onStop={{
+            import: vi.fn(),
+            analyze: vi.fn(),
+            match: vi.fn(),
+            trim: vi.fn(),
+            similar: vi.fn(),
+          }}
         />
       </>,
     )
@@ -36,7 +42,7 @@ describe('SweepsPill', () => {
       <SweepsPill
         tasks={[{ kind: 'similar', done: 3, total: 10 }]}
         slowed={false}
-        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar }}
+        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), trim: vi.fn(), similar }}
       />,
     )
     expect(screen.getByTestId('sweep-icon-similar')).toBeInTheDocument()
@@ -44,6 +50,24 @@ describe('SweepsPill', () => {
     expect(screen.getByTestId('sweep-similar')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('sweep-similar-stop'))
     expect(similar).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('SweepsPill silence detection', () => {
+  it('has its own icon, row and Stop', () => {
+    const trim = vi.fn()
+    render(
+      <SweepsPill
+        tasks={[{ kind: 'trim', done: 3, total: 10 }]}
+        slowed={false}
+        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), trim, similar: vi.fn() }}
+      />,
+    )
+    expect(screen.getByTestId('sweep-icon-trim')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    expect(screen.getByTestId('sweep-trim')).toHaveTextContent(i18n.t('header.sweepTrim'))
+    fireEvent.click(screen.getByTestId('sweep-trim-stop'))
+    expect(trim).toHaveBeenCalledOnce()
   })
 })
 
@@ -55,7 +79,13 @@ describe('SweepsPill engine download', () => {
       <SweepsPill
         tasks={[{ kind: 'similar', done: 12_400_000, total: 30_942_269, stage: 'download' }]}
         slowed={false}
-        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar: vi.fn() }}
+        onStop={{
+          import: vi.fn(),
+          analyze: vi.fn(),
+          match: vi.fn(),
+          trim: vi.fn(),
+          similar: vi.fn(),
+        }}
       />,
     )
     expect(screen.getByTestId('sweeps-percent')).toHaveTextContent('40%')
@@ -71,7 +101,13 @@ describe('SweepsPill engine download', () => {
 // listening starts and the Stop arrives. Same box, or the bar jumps.
 describe('SweepsPill Stop placeholder', () => {
   it('draws the blank with the same box as the Stop it stands in for', () => {
-    const stop = { import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar: vi.fn() }
+    const stop = {
+      import: vi.fn(),
+      analyze: vi.fn(),
+      match: vi.fn(),
+      trim: vi.fn(),
+      similar: vi.fn(),
+    }
     const { unmount } = render(
       <SweepsPill tasks={[{ kind: 'similar', done: 3, total: 10 }]} slowed={false} onStop={stop} />,
     )
@@ -102,7 +138,13 @@ describe('SweepsPill entrance', () => {
       <SweepsPill
         tasks={[{ kind: 'analyze', done: 1, total: 4 }]}
         slowed={false}
-        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar: vi.fn() }}
+        onStop={{
+          import: vi.fn(),
+          analyze: vi.fn(),
+          match: vi.fn(),
+          trim: vi.fn(),
+          similar: vi.fn(),
+        }}
       />,
     )
   }

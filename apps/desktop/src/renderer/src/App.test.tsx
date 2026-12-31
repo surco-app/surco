@@ -538,7 +538,7 @@ const selectedRowIndexes = (): number[] =>
     .flatMap((row, i) => (row.getAttribute('aria-selected') === 'true' ? [i] : []))
 
 // For the tests that end in saidNothing: tags that read, or a card would say they did not.
-const ownTitles = async (path: string) => ({ ...emptyMetadata(), title: path, artist: path })
+const ownTitles = async (path: string) => ({ ...emptyMetadata(), title: path, artist: 'Ann' })
 const saidNothing = (): void => {
   expect(screen.queryByTestId('action-line')).toBeNull()
   const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
@@ -26014,6 +26014,77 @@ describe('App metadata undo', () => {
     fireEvent.click(screen.getByTestId('list-actions-more'))
     fireEvent.click(screen.getByTestId('fill-all'))
     await inLine(i18n.t('confirm.fillNone'))
+  })
+
+  // It was a toast that said how many it would look at and left long before the last one.
+  describe('looking for silence in a selection', () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    async function detect(tracks: number) {
+      const waits: (() => void)[] = []
+      setApi({
+        readTags: ownTitles,
+        waveform: vi.fn(async () => {
+          await new Promise<void>((done) => waits.push(done))
+          return { peaks, rms: peaks, durationSec: 100 }
+        }),
+      })
+      await renderApp()
+      const rows = await addTwoTracks()
+      if (tracks === 2) fireEvent.click(rows[1], { metaKey: true })
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+      fireEvent.click(document.getElementById('palette-option-trim-detected') as HTMLElement)
+      const answer = () => act(async () => waits.splice(0).forEach((done) => void done()))
+      return { answer }
+    }
+    const percent = (n: number) => new Intl.NumberFormat('en', { style: 'percent' }).format(n)
+
+    it('is counted in the pill of the jobs until the last track', async () => {
+      const { answer } = await detect(2)
+      expect(await screen.findByTestId('sweep-icon-trim')).toBeInTheDocument()
+      saidNothing()
+      await answer()
+      expect(screen.getByTestId('sweeps-percent')).toHaveTextContent(percent(0.5))
+      await answer()
+      expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+      expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+        i18n.t('notices.trimApplied', { count: 2 }),
+      )
+    })
+
+    it('ends with Stop, and what it had cut stays with its Undo', async () => {
+      const { answer } = await detect(2)
+      await screen.findByTestId('sweep-icon-trim')
+      await answer()
+      fireEvent.click(screen.getByTestId('sweeps-pill'))
+      fireEvent.click(screen.getByTestId('sweep-trim-stop'))
+      expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+      await answer()
+      expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+        i18n.t('notices.trimApplied', { count: 1 }),
+      )
+      expect(screen.getByTestId('trim-multi-done-undo')).toBeInTheDocument()
+    })
+
+    it('says nothing of the silence it was stopped before looking for', async () => {
+      const { answer } = await detect(2)
+      await screen.findByTestId('sweep-icon-trim')
+      fireEvent.click(screen.getByTestId('sweeps-pill'))
+      fireEvent.click(screen.getByTestId('sweep-trim-stop'))
+      await answer()
+      await answer()
+      expect(screen.queryByTestId('trim-multi-done')).toBeNull()
+      saidNothing()
+    })
+
+    it('is no job when it is one track, done before it could be read', async () => {
+      const { answer } = await detect(1)
+      expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+      await answer()
+      await waitFor(() =>
+        expect(lineMessage()).toHaveTextContent(i18n.t('notices.trimApplied', { count: 1 })),
+      )
+    })
   })
 
   it('ends a trim over a selection that cut nothing with a line and no ✓, since nothing was done', async () => {

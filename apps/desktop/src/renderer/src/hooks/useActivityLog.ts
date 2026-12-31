@@ -74,6 +74,7 @@ const COUNTED_BY: Record<SweepTask['kind'], ActivityRow['kind'][]> = {
   import: ['import'],
   analyze: ['analyze'],
   match: ['match', 'discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes', 'cover'],
+  trim: [],
   similar: ['analyze'],
 }
 

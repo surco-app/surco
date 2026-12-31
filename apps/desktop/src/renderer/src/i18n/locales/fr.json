@@ -266,7 +266,8 @@
       "showDuplicates": "Afficher les doublons"
     },
     "cancelAutoMatch": "Arrêter la recherche. Les morceaux déjà trouvés gardent leurs tags",
-    "cancelAnalyze": "Arrêter l’analyse. Les morceaux déjà analysés gardent leur verdict"
+    "cancelAnalyze": "Arrêter l’analyse. Les morceaux déjà analysés gardent leur verdict",
+    "sweepTrim": "Détection du silence"
   },
   "sidebar": {
     "fitHint": "Double-clique pour ajuster la largeur aux noms des morceaux",
@@ -541,8 +542,6 @@
     "regeneratedNames_zero": "Les noms suivent déjà le modèle",
     "regeneratedNames_one": "{{count}} nom de fichier régénéré",
     "regeneratedNames_other": "{{count}} noms de fichiers régénérés",
-    "trimDetecting_one": "Détection du silence sur {{count}} morceau…",
-    "trimDetecting_other": "Détection du silence sur {{count}} morceaux…",
     "trimApplied_zero": "Aucun silence à rogner",
     "trimApplied_one": "{{count}} morceau rogné",
     "trimApplied_other": "{{count}} morceaux rognés",

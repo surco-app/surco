@@ -36,6 +36,7 @@ function renderBar(over: Partial<Props> = {}): Props {
     allAnalyzed: false,
     batchProgress: { done: 0, total: 0 },
     matching: null,
+    trimming: null,
     similar: null,
     canAutoMatch: true,
     needsToken: false,
@@ -49,6 +50,7 @@ function renderBar(over: Partial<Props> = {}): Props {
     onCancelAnalyze: vi.fn(),
     onAutoMatch: vi.fn(),
     onCancelAutoMatch: vi.fn(),
+    onStopTrim: vi.fn(),
     onCancelSimilar: vi.fn(),
     onCancelImport: vi.fn(),
     onReview: vi.fn(),
@@ -376,6 +378,7 @@ describe('Toolbar', () => {
       batchProgress: { done: 3, total: 12 },
       importing: { done: 5, total: 9 },
       matching: { done: 1, total: 4 },
+      trimming: { done: 1, total: 2 },
       analysis: { done: 2, total: 10 },
     })
     expect([...region().children].map((r) => r.textContent)).toEqual([
@@ -383,6 +386,7 @@ describe('Toolbar', () => {
       said('header.sweepImport', 5, 9),
       said('header.sweepAnalyze', 2, 10),
       said('header.sweepMatch', 1, 8),
+      said('header.sweepTrim', 1, 2),
     ])
   })
 

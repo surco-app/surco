@@ -41,6 +41,8 @@ interface Props {
   // Progress of the auto-match sweep (null when idle), whether its sources can run (see
   // autoMatchAvailable), and how many tracks are still matchable (zero disables the button).
   matching: { done: number; total: number } | null
+  // The silence of a selection being looked for (null when idle).
+  trimming: { done: number; total: number } | null
   similar: { done: number; total: number; stage?: 'download' } | null
   canAutoMatch: boolean
   // Auto-match is on in Settings but the provider it needs can't run (no Discogs token) —
@@ -57,6 +59,7 @@ interface Props {
   onCancelAnalyze: () => void
   onAutoMatch: () => void
   onCancelAutoMatch: () => void
+  onStopTrim: () => void
   onCancelSimilar: () => void
   onFixToken: () => void
   onCancelImport: () => void
@@ -101,6 +104,7 @@ export const Toolbar = memo(function Toolbar({
   analysisSlowed,
   allAnalyzed,
   matching,
+  trimming,
   similar,
   canAutoMatch,
   needsToken,
@@ -113,6 +117,7 @@ export const Toolbar = memo(function Toolbar({
   onCancelAnalyze,
   onAutoMatch,
   onCancelAutoMatch,
+  onStopTrim,
   onCancelSimilar,
   onFixToken,
   onCancelImport,
@@ -133,7 +138,7 @@ export const Toolbar = memo(function Toolbar({
   playerOff,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const tasks = sweepTasks({ importing, analysis, matching, similar })
+  const tasks = sweepTasks({ importing, analysis, matching, trimming, similar })
   const spoken = (kind: SweepTask['kind']): string => {
     const task = tasks.find((t) => t.kind === kind)
     if (!task) return ''
@@ -166,6 +171,7 @@ export const Toolbar = memo(function Toolbar({
         <span>{spoken('import')}</span>
         <span>{analysisLabel}</span>
         <span>{spoken('match')}</span>
+        <span>{spoken('trim')}</span>
       </div>
       <div
         data-testid="toolbar-list-actions"
@@ -277,6 +283,7 @@ export const Toolbar = memo(function Toolbar({
             import: onCancelImport,
             analyze: onCancelAnalyze,
             match: onCancelAutoMatch,
+            trim: onStopTrim,
             similar: onCancelSimilar,
           }}
         />

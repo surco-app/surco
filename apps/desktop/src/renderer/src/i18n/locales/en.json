@@ -266,7 +266,8 @@
       "showDuplicates": "Show duplicates"
     },
     "cancelAutoMatch": "Stop auto-matching. Tracks already matched keep their tags",
-    "cancelAnalyze": "Stop analyzing. Tracks already analyzed keep their verdict"
+    "cancelAnalyze": "Stop analyzing. Tracks already analyzed keep their verdict",
+    "sweepTrim": "Detecting silence"
   },
   "sidebar": {
     "fitHint": "Double-click to fit the width to the track names",
@@ -541,8 +542,6 @@
     "regeneratedNames_zero": "Names already follow the pattern",
     "regeneratedNames_one": "Regenerated {{count}} file name",
     "regeneratedNames_other": "Regenerated {{count}} file names",
-    "trimDetecting_one": "Detecting silence in {{count}} track…",
-    "trimDetecting_other": "Detecting silence in {{count}} tracks…",
     "trimApplied_zero": "No silence to trim",
     "trimApplied_one": "{{count}} track trimmed",
     "trimApplied_other": "{{count}} tracks trimmed",

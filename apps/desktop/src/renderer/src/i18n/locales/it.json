@@ -266,7 +266,8 @@
       "showDuplicates": "Mostra duplicati"
     },
     "cancelAutoMatch": "Ferma la ricerca. I brani già trovati mantengono i loro tag",
-    "cancelAnalyze": "Ferma l'analisi. I brani già analizzati mantengono il loro verdetto"
+    "cancelAnalyze": "Ferma l'analisi. I brani già analizzati mantengono il loro verdetto",
+    "sweepTrim": "Rilevamento del silenzio"
   },
   "sidebar": {
     "fitHint": "Doppio clic per adattare la larghezza ai nomi dei brani",
@@ -541,8 +542,6 @@
     "regeneratedNames_zero": "I nomi seguono già lo schema",
     "regeneratedNames_one": "{{count}} nome del file rigenerato",
     "regeneratedNames_other": "{{count}} nomi dei file rigenerati",
-    "trimDetecting_one": "Rilevamento del silenzio in {{count}} brano…",
-    "trimDetecting_other": "Rilevamento del silenzio in {{count}} brani…",
     "trimApplied_zero": "Nessun silenzio da tagliare",
     "trimApplied_one": "{{count}} brano tagliato",
     "trimApplied_other": "{{count}} brani tagliati",

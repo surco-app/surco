@@ -266,7 +266,8 @@
       "showDuplicates": "重複を表示"
     },
     "cancelAutoMatch": "自動マッチを停止。既にマッチしたトラックはタグを保持します",
-    "cancelAnalyze": "分析を停止。既に分析したトラックは判定を保持します"
+    "cancelAnalyze": "分析を停止。既に分析したトラックは判定を保持します",
+    "sweepTrim": "無音を検出中"
   },
   "sidebar": {
     "fitHint": "トラック名に合わせて幅を自動調整するにはダブルクリック",
@@ -541,8 +542,6 @@
     "regeneratedNames_zero": "ファイル名はパターンに一致しています",
     "regeneratedNames_one": "{{count}} 件のファイル名を再生成しました",
     "regeneratedNames_other": "{{count}} 件のファイル名を再生成しました",
-    "trimDetecting_one": "{{count}} トラックの無音部分を検出しています…",
-    "trimDetecting_other": "{{count}} トラックの無音部分を検出しています…",
     "trimApplied_zero": "トリムする無音はありません",
     "trimApplied_one": "{{count}} トラックをトリム",
     "trimApplied_other": "{{count}} トラックをトリム",
