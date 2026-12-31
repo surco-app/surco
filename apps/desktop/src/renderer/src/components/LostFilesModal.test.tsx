@@ -27,6 +27,7 @@ function open(lists: LostFiles[], api: Partial<LostFilesApi> = {}, ids?: string[
     searchBefore: async () => ({ matches: {} }),
     search: async () => null,
     repair: async () => ({}),
+    remove: async () => [],
     ...api,
   }
   installApi({ lostFiles })

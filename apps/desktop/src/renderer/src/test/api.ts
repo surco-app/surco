@@ -357,6 +357,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       searchBefore: async () => ({ matches: {} }),
       search: async () => null,
       repair: async () => ({}),
+      remove: async () => [],
     },
     transfer: {
       plan: async () => ({ error: 'unavailable' }),

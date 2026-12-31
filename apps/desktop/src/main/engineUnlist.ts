@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import { loadSqlJs } from './engine'
-import { deletePlaylistEntity } from './engineDrop'
+import { deletePlaylistEntity, dropEngineTrack, dropEngineWaves } from './engineDrop'
 import { type EngineDuplicateOptions, writeEngineChange } from './engineDuplicates'
 import { assertEngineClosed, foldLeftJournal, writeEngineDatabase } from './engineLibrary'
 import { engineRowFinder } from './engineRows'
@@ -11,8 +11,8 @@ import { pathKey } from './libraryPathKey'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
 
 // A file the user throws away leaves every Engine DJ playlist, so no set points at a file
-// that is gone. Its Track row stays: Engine's other databases (history, sync) can name a
-// track id, and nothing measured shows that deleting it leaves them valid.
+// that is gone. Its Track row stays, out of every playlist, unless the DJ asked for the track to
+// leave the collection (`drop`): it then goes as Engine itself takes one out (engineDrop.ts).
 
 const SKIPPED = new Set(['engine-running', 'backup-failed'])
 
@@ -20,6 +20,7 @@ export interface EngineUnlistOptions extends EngineDuplicateOptions {
   // Asked before the library is read, because Engine's newest rows sit in a WAL the read does
   // not see and a close folds them in. It answers true at once when Engine is not running.
   ensureClosed?: () => Promise<boolean>
+  drop?: boolean
 }
 
 export function unlistEngineReports(
@@ -70,12 +71,17 @@ async function unlistUnique(
     const outcomes: LibraryRemoveReport[] = []
     // Two spellings can reach the same row, and a second delete of one entry would fail.
     const entityIds = new Set<number>()
+    const dropped = new Set<number>()
     const pending: number[] = []
     for (const [index, path] of paths.entries()) {
       const rows = rowsOf(path, key)
       if (rows.length > 1) outcomes.push({ outcome: 'failed', reason: 'ambiguous' })
       else if (rows.length === 0) outcomes.push({ outcome: 'none' })
-      else {
+      else if (options.drop) {
+        outcomes.push({ outcome: 'none' })
+        dropped.add(rows[0].id)
+        pending.push(index)
+      } else {
         outcomes.push({ outcome: 'unlisted' })
         const entities = (
           db.exec('SELECT id FROM PlaylistEntity WHERE trackId = ? AND databaseUuid = ?', [
@@ -99,12 +105,15 @@ async function unlistUnique(
     const reason = closed
       ? await writeEngineChange(db, dbPath, options, () => {
           for (const id of entityIds) deletePlaylistEntity(db, id)
+          const now = options.now?.() ?? new Date()
+          for (const id of dropped) dropEngineTrack(db, uuid, id, now)
         })
       : 'engine-running'
+    if (reason === null) await dropEngineWaves(libraryDir, uuid, [...dropped])
     for (const index of pending)
       outcomes[index] = reason
         ? { outcome: SKIPPED.has(reason) ? 'skipped' : 'failed', reason }
-        : { outcome: 'unlisted', wrote: true }
+        : { outcome: options.drop ? 'removed' : 'unlisted', wrote: true }
     return outcomes
   } finally {
     db.close()

@@ -146,7 +146,14 @@
     "different": "Stesso nome, altra canzone",
     "used": "Lo usa già un altro brano",
     "notFound": "Non è nella cartella",
-    "failed": "Impossibile riparare"
+    "failed": "Impossibile riparare",
+    "delete": "Elimina dalla libreria…",
+    "deleteTitle_one": "Eliminare {{count}} brano da {{program}}?",
+    "deleteTitle_other": "Eliminare {{count}} brani da {{program}}?",
+    "deleteMessage": "Si perdono anche i loro cue e i loro posti nelle playlist. Non si può annullare.",
+    "deleteConfirm": "Elimina",
+    "notDeleted_one": "Impossibile eliminare {{count}} brano",
+    "notDeleted_other": "Impossibile eliminare {{count}} brani"
   },
   "pasteTracklist": {
     "title": "Incolla tracklist in «{{name}}»",

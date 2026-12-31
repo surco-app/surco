@@ -3,9 +3,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
-import { LOST_FILES_LIST, LOST_FILES_REPAIR, LOST_FILES_SEARCH } from '../shared/lostFiles'
+import {
+  LOST_FILES_LIST,
+  LOST_FILES_REMOVE,
+  LOST_FILES_REPAIR,
+  LOST_FILES_SEARCH,
+} from '../shared/lostFiles'
 import type { LostFilesFinder } from './lostFiles'
 import { registerLostFilesIpc } from './lostFilesIpc'
+import type { RemovalStep } from './removeEverywhere'
 
 function handler(channel: string): (...args: unknown[]) => unknown {
   const call = [...vi.mocked(ipcMain.handle).mock.calls].reverse().find(([n]) => n === channel)
@@ -13,16 +19,19 @@ function handler(channel: string): (...args: unknown[]) => unknown {
   return call[1] as (...args: unknown[]) => unknown
 }
 
-function register(folder: string | null) {
+function register(folder: string | null, step: RemovalStep | undefined = undefined) {
   const files = {
     list: vi.fn(),
     search: vi.fn(),
     searchBefore: vi.fn(),
     folderNear: vi.fn(async () => '/near'),
     repair: vi.fn(),
+    remove: vi.fn(async () => ['1']),
   }
   const pick = vi.fn(async () => folder)
-  registerLostFilesIpc(files as unknown as LostFilesFinder, pick)
+  registerLostFilesIpc(files as unknown as LostFilesFinder, pick, async (_e, _program, run) =>
+    run(step),
+  )
   return { ...files, pick }
 }
 
@@ -44,5 +53,22 @@ describe('registerLostFilesIpc', () => {
     expect(files.repair).toHaveBeenCalledWith('engine', ['1'])
     handler(LOST_FILES_REPAIR)({}, 'engine', 'x')
     expect(files.repair).toHaveBeenLastCalledWith('engine', [])
+  })
+})
+
+describe('taking tracks out of a library', () => {
+  const step: RemovalStep = { ready: async () => true, run: async () => [] }
+
+  it('hands the step of the program over, with known ids only', async () => {
+    const files = register(null, step)
+    expect(await handler(LOST_FILES_REMOVE)({}, 'engine', ['1', 7])).toEqual(['1'])
+    expect(files.remove).toHaveBeenCalledWith('engine', ['1'], step)
+  })
+
+  // With its update switched off in Settings, Surco has no leave to write to that program.
+  it('takes out nothing where Surco may not write', async () => {
+    const files = register(null)
+    expect(await handler(LOST_FILES_REMOVE)({}, 'engine', ['1'])).toEqual([])
+    expect(files.remove).not.toHaveBeenCalled()
   })
 })

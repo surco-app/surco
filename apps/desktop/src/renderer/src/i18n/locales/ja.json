@@ -146,7 +146,14 @@
     "different": "同じ名前の別のトラックです",
     "used": "別のトラックが使用中です",
     "notFound": "フォルダーにありません",
-    "failed": "修復できませんでした"
+    "failed": "修復できませんでした",
+    "delete": "ライブラリから削除…",
+    "deleteTitle_one": "{{program}} から {{count}} 曲を削除しますか？",
+    "deleteTitle_other": "{{program}} から {{count}} 曲を削除しますか？",
+    "deleteMessage": "キューとプレイリスト内の位置も失われます。取り消しはできません。",
+    "deleteConfirm": "削除",
+    "notDeleted_one": "{{count}} 曲を削除できませんでした",
+    "notDeleted_other": "{{count}} 曲を削除できませんでした"
   },
   "pasteTracklist": {
     "title": "「{{name}}」にトラックリストを貼り付け",

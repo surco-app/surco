@@ -146,7 +146,14 @@
     "different": "Mesmo nome, outra música",
     "used": "Outra faixa já usa",
     "notFound": "Não está na pasta",
-    "failed": "Não foi possível reparar"
+    "failed": "Não foi possível reparar",
+    "delete": "Excluir da biblioteca…",
+    "deleteTitle_one": "Excluir {{count}} faixa do {{program}}?",
+    "deleteTitle_other": "Excluir {{count}} faixas do {{program}}?",
+    "deleteMessage": "Os cues e os lugares nas playlists também se perdem. Não dá para desfazer.",
+    "deleteConfirm": "Excluir",
+    "notDeleted_one": "Não foi possível excluir {{count}} faixa",
+    "notDeleted_other": "Não foi possível excluir {{count}} faixas"
   },
   "pasteTracklist": {
     "title": "Colar tracklist em “{{name}}”",

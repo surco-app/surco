@@ -146,7 +146,14 @@
     "different": "Gleicher Name, anderer Track",
     "used": "Ein anderer Track nutzt sie schon",
     "notFound": "Nicht im Ordner",
-    "failed": "Reparatur nicht möglich"
+    "failed": "Reparatur nicht möglich",
+    "delete": "Aus der Bibliothek löschen…",
+    "deleteTitle_one": "{{count}} Track aus {{program}} löschen?",
+    "deleteTitle_other": "{{count}} Tracks aus {{program}} löschen?",
+    "deleteMessage": "Auch ihre Cues und ihre Plätze in Playlists gehen verloren. Das lässt sich nicht rückgängig machen.",
+    "deleteConfirm": "Löschen",
+    "notDeleted_one": "{{count}} Track konnte nicht gelöscht werden",
+    "notDeleted_other": "{{count}} Tracks konnten nicht gelöscht werden"
   },
   "pasteTracklist": {
     "title": "Tracklist in „{{name}}“ einfügen",

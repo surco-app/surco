@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack } from '../shared/types'
 import { createLostFiles, type LostFilesDeps } from './lostFiles'
+import type { RemovalStep } from './removeEverywhere'
 import { inDiskQueue } from './sourceStat'
 
 const SLOW_SHARE = '/Volumes/surco-slow-share'
@@ -51,6 +52,7 @@ function lost(rows: CollectionTrack[], deps: Partial<LostFilesDeps> = {}) {
     waiting: () => new Set(),
     taken: () => [],
     canWrite: () => true,
+    canRemove: () => false,
     follow: () => {},
     durationOf: async () => 300.4,
     tagsOf: async () => ({ title: '', artist: '' }),
@@ -490,5 +492,52 @@ describe('looking first where the files were', () => {
     const { files } = lost([track('1', join(dir, 'a', 'b', 'c', 'one.mp3'))])
     mkdirSync(join(dir, 'a'))
     expect(await files.folderNear('engine', ['1'])).toBe(join(dir, 'a'))
+  })
+})
+
+describe('taking out of the library the tracks whose file is gone', () => {
+  const removal = (over: Partial<RemovalStep> = {}) => ({
+    ready: vi.fn<RemovalStep['ready']>(async () => true),
+    run: vi.fn<RemovalStep['run']>(async (paths) => paths.map(() => 'removed' as const)),
+    ...over,
+  })
+
+  // The list can be minutes old: a drive plugged in or a file put back since then is not lost,
+  // and its cues would go for nothing.
+  it('looks at the disk again and leaves the ones whose file came back', async () => {
+    const back = join(dir, 'music', 'back.mp3')
+    const gone = join(dir, 'music', 'gone.mp3')
+    const step = removal()
+    const { files } = lost([track('1', back), track('2', gone), track('3', put('music', 'on.mp3'))])
+    await files.list('engine')
+    put('music', 'back.mp3')
+    expect(await files.remove('engine', ['1', '2', '3'], step)).toEqual(['2'])
+    expect(step.run).toHaveBeenCalledWith([gone])
+  })
+
+  it('takes out nothing on a drive that is not there', async () => {
+    const step = removal()
+    const { files } = lost([track('1', '/Volumes/surco-no-such-drive/a.mp3')])
+    expect(await files.remove('engine', ['1'], step)).toEqual([])
+    expect(step.ready).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when the program was not closed', async () => {
+    const step = removal({ ready: vi.fn(async () => false) })
+    const { files } = lost([track('1', join(dir, 'gone.mp3'))])
+    expect(await files.remove('engine', ['1'], step)).toEqual([])
+    expect(step.run).not.toHaveBeenCalled()
+  })
+
+  it('says only the tracks the library let go of', async () => {
+    const step = removal({ run: vi.fn(async () => ['removed', 'failed'] as const as never) })
+    const { files } = lost([track('1', join(dir, 'a.mp3')), track('2', join(dir, 'b.mp3'))])
+    expect(await files.remove('engine', ['1', '2'], step)).toEqual(['1'])
+  })
+
+  it('offers it only where Surco can take a track out', async () => {
+    const { files } = lost([], { canRemove: (program) => program === 'engine' })
+    expect(await files.list('engine')).toMatchObject({ removable: true })
+    expect(await files.list('rekordbox')).not.toHaveProperty('removable')
   })
 })

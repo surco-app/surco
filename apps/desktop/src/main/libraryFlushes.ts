@@ -74,6 +74,7 @@ import { unlistRekordboxReports } from './rekordboxUnlist'
 import {
   quietWhenAbsent,
   REMOVAL_UNLISTED_KEY,
+  REMOVAL_WRITTEN_KEY,
   removalOutcomes,
   seratoRemovalStep,
   traktorRemovalStep,
@@ -198,6 +199,11 @@ const UPDATE_SETTING = {
   serato: 'syncSerato',
   virtualdj: 'syncVirtualdj',
 } as const satisfies Record<DjProgram, keyof ReturnType<typeof getSettings>>
+
+// rekordbox is left out: Surco can only take a track out of its playlists there, and it would
+// still be in the collection.
+export const canRemoveFrom = (program: DjProgram): boolean =>
+  program !== 'rekordbox' && getSettings()[UPDATE_SETTING[program]]
 
 const ADD_SETTING = {
   rekordbox: 'addToRekordbox',
@@ -1789,6 +1795,7 @@ export function removalLibraryDeps(
   host: LibraryHost,
   sessions: Sessions,
   rootLibraries: () => RootLibraries,
+  { dropsEngineRow = false }: { dropsEngineRow?: boolean } = {},
 ): Partial<Record<LibraryProgram, RemovalStep>> {
   const rekordbox = rekordboxFlushDeps(host)
   const engine = engineFlushDeps(host)
@@ -1842,10 +1849,11 @@ export function removalLibraryDeps(
               labelOf: (p) => p,
               repointTracks: run,
             },
-            { ...ENGINE_KEYS, ...keys },
+            { ...ENGINE_KEYS, ...keys, ...(dropsEngineRow && { written: REMOVAL_WRITTEN_KEY }) },
           ),
         (dir, list) =>
           unlistEngineReports(dir, list, {
+            drop: dropsEngineRow,
             ensureClosed,
             sessionBackup: (db) => sessions.engine.ensure(db),
           }),

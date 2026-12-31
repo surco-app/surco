@@ -5,6 +5,7 @@ export const LOST_FILES_LIST = 'lostFiles:list'
 export const LOST_FILES_SEARCH = 'lostFiles:search'
 export const LOST_FILES_SEARCH_BEFORE = 'lostFiles:searchBefore'
 export const LOST_FILES_REPAIR = 'lostFiles:repair'
+export const LOST_FILES_REMOVE = 'lostFiles:remove'
 
 export interface LostTrack
   extends Pick<CollectionTrack, 'contentId' | 'title' | 'artist' | 'durationSec'> {
@@ -20,6 +21,8 @@ export interface LostFiles {
   // Surco reads this library but has nowhere to write: a Traktor it found by itself, with no
   // collection chosen in Settings.
   readOnly?: true
+  // Surco can take a track out of this library and may write to it.
+  removable?: true
 }
 
 // several: more than one file could be the track's. different: the file with its name is
@@ -47,4 +50,6 @@ export interface LostFilesApi {
   // found for the others stays.
   search: (program: DjProgram, ids: string[]) => Promise<LostSearch | null>
   repair: (program: DjProgram, ids: string[]) => Promise<Record<string, LostRepair>>
+  // Takes them out of the library for good and answers with the ones that left.
+  remove: (program: DjProgram, ids: string[]) => Promise<string[]>
 }

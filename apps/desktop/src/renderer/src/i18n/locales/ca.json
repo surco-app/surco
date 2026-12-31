@@ -146,7 +146,14 @@
     "different": "Mateix nom, una altra cançó",
     "used": "Ja el fa servir una altra pista",
     "notFound": "No és a la carpeta",
-    "failed": "No s’ha pogut reparar"
+    "failed": "No s’ha pogut reparar",
+    "delete": "Elimina de la biblioteca…",
+    "deleteTitle_one": "Vols eliminar {{count}} pista de {{program}}?",
+    "deleteTitle_other": "Vols eliminar {{count}} pistes de {{program}}?",
+    "deleteMessage": "També se’n van els seus cues i els seus llocs a les playlists. No es pot desfer.",
+    "deleteConfirm": "Elimina",
+    "notDeleted_one": "No s’ha pogut eliminar {{count}} pista",
+    "notDeleted_other": "No s’han pogut eliminar {{count}} pistes"
   },
   "pasteTracklist": {
     "title": "Enganxar la tracklist a «{{name}}»",

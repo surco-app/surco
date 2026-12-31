@@ -5637,6 +5637,12 @@ buscador también las filtra. Su cifra es «–» hasta que se elige, porque con
 El clic derecho repara la pista o las seleccionadas y, en una playlist editable, las quita de ella. «Reparar…»,
 arriba, va con todas las que se ven.
 
+**Eliminar de la biblioteca desde «Sin archivo».** El clic derecho las borra de la colección de Engine DJ, Traktor, Serato
+o VirtualDJ, con sus cues y sus sitios en las playlists, tras confirmar, porque no tiene Deshacer
+(`lostFiles.remove`, `removalLibraryDeps`). Hace antes la copia de la biblioteca, pide cerrar el programa y vuelve
+a mirar el disco, así que deja las pistas cuyo archivo haya vuelto o cuyo disco no esté. No sale en rekordbox, donde
+Surco solo sabe quitarlas de las playlists, ni con «Actualizar» apagado para ese programa (`canRemoveFrom`).
+
 **Rejilla sin error.** Medir «Rejilla mal» sobre una pista cuyo archivo ya no está, también si
 desaparece mientras se descodifica o si su carpeta es ahora un fichero, no da error y la
 pista queda sin medir, como una ilegible (`isGone`, `auditPcm`, `main/ffmpeg.ts:4779-4797`).

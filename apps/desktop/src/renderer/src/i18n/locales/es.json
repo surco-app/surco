@@ -146,7 +146,14 @@
     "different": "Mismo nombre, otra canción",
     "used": "Ya lo usa otra pista",
     "notFound": "No está en la carpeta",
-    "failed": "No se ha podido reparar"
+    "failed": "No se ha podido reparar",
+    "delete": "Eliminar de la biblioteca…",
+    "deleteTitle_one": "¿Eliminar {{count}} pista de {{program}}?",
+    "deleteTitle_other": "¿Eliminar {{count}} pistas de {{program}}?",
+    "deleteMessage": "Se van también sus cues y sus sitios en las playlists. No se puede deshacer.",
+    "deleteConfirm": "Eliminar",
+    "notDeleted_one": "No se ha podido eliminar {{count}} pista",
+    "notDeleted_other": "No se han podido eliminar {{count}} pistas"
   },
   "pasteTracklist": {
     "title": "Pegar tracklist en «{{name}}»",

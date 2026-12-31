@@ -146,7 +146,14 @@
     "different": "Same name, another song",
     "used": "Another track already uses it",
     "notFound": "Not in the folder",
-    "failed": "Could not be repaired"
+    "failed": "Could not be repaired",
+    "delete": "Delete from the library…",
+    "deleteTitle_one": "Delete {{count}} track from {{program}}?",
+    "deleteTitle_other": "Delete {{count}} tracks from {{program}}?",
+    "deleteMessage": "Their cues and their places in playlists go too. This cannot be undone.",
+    "deleteConfirm": "Delete",
+    "notDeleted_one": "{{count}} track could not be deleted",
+    "notDeleted_other": "{{count}} tracks could not be deleted"
   },
   "pasteTracklist": {
     "title": "Paste tracklist into “{{name}}”",

@@ -131,6 +131,20 @@ describe('LostFilesList', () => {
     expect(onRemove).toHaveBeenCalledWith([tracks[0]])
   })
 
+  it('offers to delete them from the library only where Surco can', () => {
+    list()
+    fireEvent.contextMenu(screen.getByTestId('lost-row-1'))
+    expect(screen.queryByTestId('lost-menu-delete')).toBeNull()
+    cleanup()
+    const onDelete = vi.fn()
+    list({ onDelete })
+    fireEvent.click(screen.getByTestId('lost-row-1'))
+    fireEvent.click(screen.getByTestId('lost-row-2'), { metaKey: true })
+    fireEvent.contextMenu(screen.getByTestId('lost-row-2'))
+    fireEvent.click(screen.getByTestId('lost-menu-delete'))
+    expect(onDelete).toHaveBeenCalledWith([tracks[0], tracks[1]])
+  })
+
   it('tells a library still being read, or one it could not read, from one with nothing lost', () => {
     list({ tracks: undefined })
     expect(screen.getByTestId('lost-list-reading')).toBeInTheDocument()

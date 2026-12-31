@@ -211,6 +211,7 @@ import {
   type RootLibraries,
 } from './libraryFileUse'
 import {
+  canRemoveFrom,
   conversionPrograms,
   currentLibraryStatus,
   discardLeftBehind,
@@ -3195,6 +3196,7 @@ function registerIpc(): void {
           : ((await reads[program].collection?.()) ?? []),
       taken: pendingLibraryTargets,
       canWrite: (program) => program !== 'traktor' || traktorWritePath() !== '',
+      canRemove: canRemoveFrom,
       follow: (moves) => {
         let moved = false
         for (const { from, to } of moves) {
@@ -3246,6 +3248,21 @@ function registerIpc(): void {
         properties: ['openDirectory'],
       })
       return canceled ? null : (filePaths[0] ?? null)
+    },
+    async (e, program, run) => {
+      await libraryLooks.beforeLettingGo()
+      return serialLibraryFlush(() =>
+        run(
+          canRemoveFrom(program)
+            ? removalLibraryDeps(
+                hostFor(BrowserWindow.fromWebContents(e.sender), e.sender),
+                sessions,
+                rootLibraries,
+                { dropsEngineRow: true },
+              )[program]
+            : undefined,
+        ),
+      )
     },
   )
   const transfer = registerTransferIpc({

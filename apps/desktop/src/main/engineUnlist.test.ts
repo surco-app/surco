@@ -391,3 +391,24 @@ describe('unlistEngineReports', () => {
     ])
   })
 })
+
+describe('unlistEngineReports taking the tracks out of the collection', () => {
+  it('drops the row of a track in playlists and of one in none, and leaves the rest', async () => {
+    const lib = await library([[1, 2, 3]])
+    expect(
+      await unlistOutcomes(lib.dir, [lib.file('b'), lib.file('e'), '/nowhere/z.aiff'], {
+        drop: true,
+      }),
+    ).toEqual(['removed', 'removed', 'none'])
+    expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
+    expect(await rows(lib.dbPath, 'SELECT id FROM Track ORDER BY id')).toEqual([[1], [3], [4], [6]])
+    expect(await rows(lib.dbPath, 'SELECT count(*) FROM PerformanceData')).toEqual([[4]])
+  })
+
+  it('leaves the row alone while Engine DJ is open', async () => {
+    const lib = await library([[1, 2, 3]])
+    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')], { drop: true })).toEqual(['skipped'])
+    expect(await rows(lib.dbPath, 'SELECT count(*) FROM Track')).toEqual([[6]])
+  })
+})
