@@ -57,8 +57,8 @@ export interface ActionLineStore {
   // For a result that comes with nothing done in Surco. It never takes the line from a message
   // that is the only way back: it is read aloud, and a warning waits for the line.
   arrive(message: LineMessage): () => void
-  // Its rows are gone: pressing it would lead nowhere.
-  dropCount(testid: string): void
+  // Some of its rows are no longer so. With none left the count goes, as it would lead nowhere.
+  recount(testid: string, count: number, text: LineText): void
   // Its time is up, it was closed or its action was used.
   leave(id: number): void
   fail(failure: LineFailure): void
@@ -137,10 +137,13 @@ export function createActionLineStore(): ActionLineStore {
       set({ waiting: [...state.waiting, { ...message, id }] })
       return () => leave(id)
     },
-    dropCount: (testid) => {
+    recount: (testid, count, text) => {
       const { message } = state
-      const counts = message?.counts?.filter((count) => count.testid !== testid)
-      if (!message || counts?.length === message.counts?.length) return
+      const was = message?.counts?.find((c) => c.testid === testid)
+      if (!message || !was || was.count === count) return
+      const counts = message.counts
+        ?.map((c) => (c === was ? { ...c, count, text } : c))
+        .filter((c) => c.count > 0)
       set({ message: { ...message, counts: counts?.length ? counts : undefined } })
     },
     leave,
@@ -162,7 +165,7 @@ const FALLBACK: ActionLineStore = {
   subscribe: () => () => {},
   say: () => () => {},
   arrive: () => () => {},
-  dropCount: () => {},
+  recount: () => {},
   leave: () => {},
   fail: ({ text, detail }) => console.error(typeof text === 'string' ? text : text.key, detail),
   settle: () => {},

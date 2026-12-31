@@ -160,7 +160,7 @@ describe('actionLine', () => {
       })
       store.arrive({ text: 'left out', tone: 'warn', counts: [count('one'), count('two')] })
       takeBack()
-      store.dropCount('one')
+      store.recount('one', 0, '')
       store.say({ text: 'removed 1', tone: 'plain' })()
       expect(shown(store)).toBe('left out')
       expect(store.getState().message?.counts?.map((c) => c.testid)).toEqual(['two'])
@@ -211,7 +211,7 @@ describe('actionLine', () => {
   })
 
   // Its rows may be gone while the message stays for its Undo.
-  it('drops one count of the message and leaves the message where it is', () => {
+  it('changes one count of the message, drops it with none left and leaves the message where it is', () => {
     const store = createActionLineStore()
     const onGone = vi.fn()
     const count = (testid: string): LineCount => ({
@@ -228,10 +228,12 @@ describe('actionLine', () => {
       onGone,
     })
     const id = store.getState().message?.id
-    store.dropCount('failed')
+    store.recount('skipped', 3, '3 skipped')
+    expect(store.getState().message?.counts?.[0]).toMatchObject({ count: 3, text: '3 skipped' })
+    store.recount('failed', 0, '')
     expect(store.getState().message?.counts?.map((c) => c.testid)).toEqual(['skipped'])
     // With none left it is a message like any other, which leaves in its time.
-    store.dropCount('skipped')
+    store.recount('skipped', 0, '')
     expect(store.getState().message?.counts).toBeUndefined()
     expect(store.getState().message?.id).toBe(id)
     expect(onGone).not.toHaveBeenCalled()

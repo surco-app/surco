@@ -21029,13 +21029,18 @@ describe('App conversion failure notice', () => {
       dj: djReads({
         virtualdj: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-          tree: vi
-            .fn<ProgramReads['tree']>()
-            .mockResolvedValue([{ id: 'p', name: 'Techno', kind: 'playlist', count: 2 }]),
-          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
-            { path: '/m/a.wav', separator: false, meta: {}, contentId: 'virtualdj:/m/a.wav' },
-            { path: '/m/b.wav', separator: false, meta: {}, contentId: 'virtualdj:/m/b.wav' },
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'p', name: 'Techno', kind: 'playlist', count: 2 },
+            { id: 'q', name: 'House', kind: 'playlist', count: 1 },
           ]),
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+            (id === 'q' ? ['/m/z.wav'] : ['/m/a.wav', '/m/b.wav']).map((path) => ({
+              path,
+              separator: false,
+              meta: {},
+              contentId: `virtualdj:${path}`,
+            })),
+          ),
         },
       }),
     }
@@ -21058,12 +21063,174 @@ describe('App conversion failure notice', () => {
       expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
     })
 
-    it('stays in the library when the run was of its playlist', async () => {
-      await oneFailed(inPlaylist)
+    const convertPlaylist = async () => {
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
       fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+    }
+    const goTo = async (tab: string) => {
+      fireEvent.click(screen.getByTestId(`source-rail-${tab}`))
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-rail-${tab}`)).toHaveAttribute('aria-pressed', 'true'),
+      )
+      await act(async () => {})
+    }
+    const failedCount = () => screen.getByTestId('batch-failed-count')
+    const leadsToItsFile = async () => {
+      fireEvent.click(failedCount())
+      await waitFor(() => {
+        const rows = screen.getAllByTestId('track-row')
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).toHaveTextContent('/m/b.wav')
+      })
+      expect(screen.getByTestId('source-rail-virtualdj')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('source-node-p')).toHaveAttribute('aria-current', 'true')
+    }
+
+    it('stays while the DJ looks at another list, since its playlist is only out of sight', async () => {
+      await oneFailed(inPlaylist)
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      await goTo('tracks')
+      expect(failedCount()).toHaveTextContent('1')
+      await goTo('virtualdj')
+      expect(failedCount()).toHaveTextContent('1')
+      await leadsToItsFile()
+    })
+
+    it('is there for a run that ended with the DJ in another list', async () => {
+      const processTrack = await oneFailed(inPlaylist)
+      const ends: (() => void)[] = []
+      processTrack.mockImplementation(
+        ({ inputPath }) =>
+          new Promise((resolve, reject) => {
+            ends.push(() =>
+              inputPath.endsWith('b.wav')
+                ? reject(new Error('disk full'))
+                : resolve({ outputPath: '/out/x.aiff', inPlace: false }),
+            )
+          }),
+      )
+      await convertPlaylist()
+      await waitFor(() => expect(ends).toHaveLength(2))
+      await goTo('tracks')
+      await act(async () => {
+        for (const end of ends) end()
+      })
+      await screen.findByTestId('batch-failed-count')
+      await leadsToItsFile()
+    })
+
+    it('leads to the failure of its own run and not to an older one in Tracks', async () => {
+      await oneFailed(inPlaylist)
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      await convertPlaylist()
+      await waitFor(() => expect(window.api.processTrack).toHaveBeenCalledTimes(4))
+      await waitFor(() => expect(failedCount()).toBeInTheDocument())
+      await goTo('tracks')
+      await leadsToItsFile()
+    })
+
+    it('opens its playlist also with another one open', async () => {
+      await oneFailed(inPlaylist)
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      fireEvent.click(screen.getByTestId('source-node-q'))
+      await waitFor(() => expect(screen.getByTestId('track-row')).toHaveTextContent('/m/z.wav'))
+      await leadsToItsFile()
+    })
+
+    it('goes when the file of its row is no longer on disk', async () => {
+      const onChanged: Parameters<Api['onFilesChanged']>[0][] = []
+      const gone = (path: string) =>
+        act(() => {
+          for (const cb of onChanged) cb({ changed: [], gone: [path] })
+        })
+      await oneFailed({
+        ...inPlaylist,
+        onFilesChanged: vi.fn<Api['onFilesChanged']>((cb) => {
+          onChanged.push(cb)
+          return () => {}
+        }),
+      })
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      gone('/m/a.wav')
+      expect(failedCount()).toBeInTheDocument()
+      gone('/m/b.wav')
+      await waitFor(() => expect(screen.queryByTestId('batch-failed-count')).toBeNull())
+    })
+
+    it('stays when its row is tried again on its own and fails again', async () => {
+      const processTrack = await oneFailed()
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      let fail: () => void = () => {}
+      processTrack.mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error('disk full'))
+          }),
+      )
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+      expect(failedCount()).toBeInTheDocument()
+      await act(async () => fail())
+      expect(failedCount()).toBeInTheDocument()
+    })
+
+    it('goes down with each of its rows that came out well', async () => {
+      const processTrack = await oneFailed()
+      processTrack.mockRejectedValue(new Error('disk full'))
+      runMenu('process-all')
+      expect(await screen.findByTestId('batch-failed-count')).toHaveTextContent(
+        i18n.t('header.batchFailed', { count: 2 }),
+      )
+      processTrack.mockResolvedValue({ outputPath: '/out/x.aiff', inPlace: false })
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() =>
+        expect(failedCount()).toHaveTextContent(i18n.t('header.batchFailed', { count: 1 })),
+      )
+    })
+
+    it('says that its playlist is gone and leaves no filter behind when it no longer exists', async () => {
+      const onFocus: ((focused: boolean) => void)[] = []
+      const list = (id: string, name: string): SourceNode => ({
+        id,
+        name,
+        kind: 'playlist',
+        count: 2,
+      })
+      const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([list('p', 'Techno')])
+      await oneFailed({
+        ...inPlaylist,
+        dj: djReads(inPlaylist.dj, { virtualdj: { tree } }),
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          onFocus.push(cb)
+          return () => {}
+        },
+      })
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      await goTo('tracks')
+      tree.mockResolvedValue([list('q', 'House')])
+      act(() => {
+        for (const cb of onFocus) cb(true)
+      })
+      fireEvent.click(failedCount())
+      await inLine(i18n.t('sources.gone.virtualdj', { name: 'Techno' }))
+      expect(screen.queryByTestId('batch-failed-count')).toBeNull()
+      fireEvent.click(screen.getByTestId('source-node-q'))
+      await waitFor(() => expect(screen.getByTestId('track-row')).toHaveTextContent('/m/z.wav'))
+    })
+
+    it('stays in the library when the run was of its playlist', async () => {
+      await oneFailed(inPlaylist)
+      await convertPlaylist()
       fireEvent.click(await screen.findByTestId('batch-failed-count'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav')

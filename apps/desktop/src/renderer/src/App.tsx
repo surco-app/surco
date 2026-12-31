@@ -265,7 +265,14 @@ import {
   tracksToAutoMatch,
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
-import { type BatchSummary, canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
+import {
+  type BatchList,
+  type BatchSummary,
+  canProcessTrack,
+  convertGate,
+  leavesListAfterBatch,
+  stillCounted,
+} from './lib/batch'
 import { railWidth } from './lib/columnLayout'
 import {
   buildCommands,
@@ -838,9 +845,7 @@ function Reporters({
 
 const UNDO_LABEL = { key: 'notices.undo' }
 
-// How many rows the list would show under one of the counts of a run.
-const countOf = (rows: TrackItem[], conversion: 'failed' | 'skipped'): number =>
-  rows.filter((t) => matchesFilter(t, { ...EMPTY_FILTER, conversion })).length
+const COUNT_TEXT = { skipped: 'header.batchSkipped', failed: 'header.batchFailed' } as const
 
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -1544,12 +1549,18 @@ export default function App(): React.JSX.Element {
       settings.virtualdjLibraryDir,
       settings.traktorNmlPath,
     ],
-    onPlaylistGone: (name, source) =>
+    onPlaylistGone: (name, source) => {
+      // A count of the last run set a filter for its rows, which went with the playlist. What is
+      // said next takes the place of the counts.
+      const ranIn = batchSummary?.list
+      if (ranIn?.source === source && ranIn.playlist.id === browser.playlist?.id)
+        setFilterSelection(EMPTY_FILTER)
       lineStore.arrive({
         text: tr(`sources.gone.${source}`, { name }),
         tone: 'plain',
         testid: 'app-notice',
-      }),
+      })
+    },
   })
 
   const reportNoAudioFound = (): void =>
@@ -2982,6 +2993,10 @@ export default function App(): React.JSX.Element {
       maybeShowDonateNudge()
       void refreshTrash()
     },
+    openList: () =>
+      browser.source && browser.playlist
+        ? { source: browser.source, playlist: browser.playlist }
+        : null,
     onBatchConverted: (ids) => {
       // The setting is about the working list. In a library tab the rows are the
       // playlist the DJ opened, and taking them off the screen would read as removing them.
@@ -3203,20 +3218,20 @@ export default function App(): React.JSX.Element {
     removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
   const batchMessageOf = (summary: BatchSummary): LineMessage => {
-    const { converted, skipped, failed, cancelled, updatedOnly } = summary
+    const { converted, skipped, failed, cancelled, updatedOnly, list } = summary
     const counts: LineCount[] = [
       {
         count: skipped,
-        text: tr('header.batchSkipped', { count: skipped }),
+        text: tr(COUNT_TEXT.skipped, { count: skipped }),
         grade: 'warn',
-        run: () => showConversion('skipped'),
+        run: () => showConversion('skipped', list),
         testid: 'batch-skipped-count',
       },
       {
         count: failed,
-        text: tr('header.batchFailed', { count: failed }),
+        text: tr(COUNT_TEXT.failed, { count: failed }),
         grade: 'bad',
-        run: () => showConversion('failed'),
+        run: () => showConversion('failed', list),
         testid: 'batch-failed-count',
       },
     ]
@@ -5592,18 +5607,23 @@ export default function App(): React.JSX.Element {
   // EMPTY_FILTER rather than the live selection so the failures can't come back empty
   // behind a quality or format filter the user left on from earlier work — the click has
   // to show what it promises. Search is cleared for the same reason.
-  // The run was of Tracks or of the playlist on screen, and the list with more of them is the one.
-  const showConversion = useStableCallback((conversion: 'failed' | 'skipped') => {
-    if (countOf(filesView, conversion) >= countOf(scopeTracks, conversion)) selectSource(null)
+  // It opens the list the run began in, as the rows are in no other.
+  const showConversion = (conversion: 'failed' | 'skipped', list: BatchList | null): void => {
+    if (list) {
+      const { id, name, folders } = list.playlist
+      goToPlaylist(list.source, { id, name, kind: 'playlist', count: 0 }, folders)
+    } else selectSource(null)
     setFilterSelection({ ...EMPTY_FILTER, conversion })
     setSearch('')
-  })
-  // A row converted again on its own no longer counts, and pressing would lead to an empty list.
+  }
+  // A row converted again on its own no longer counts. One whose list is not open still does.
   useEffect(() => {
-    for (const conversion of ['failed', 'skipped'] as const)
-      if (countOf(filesView, conversion) + countOf(scopeTracks, conversion) === 0)
-        lineStore.dropCount(`batch-${conversion}-count`)
-  }, [filesView, scopeTracks, lineStore])
+    if (!batchSummary) return
+    for (const conversion of ['skipped', 'failed'] as const) {
+      const count = stillCounted(batchSummary, conversion, tracks)
+      lineStore.recount(`batch-${conversion}-count`, count, tr(COUNT_TEXT[conversion], { count }))
+    }
+  }, [batchSummary, tracks, lineStore, tr])
 
   // Stable like the other editor props so a search keystroke doesn't re-render the
   // memoized Editor: records which tracks' field has focus for the sweep's edit guard.

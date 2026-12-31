@@ -27,6 +27,7 @@ import { removeAnalysisQueries } from '../lib/analysisQueries'
 import { askToApply } from '../lib/appliesLater'
 import { baseName } from '../lib/baseName'
 import {
+  type BatchList,
   type BatchOutcome,
   type BatchSummary,
   eligibleForBatch,
@@ -162,6 +163,8 @@ interface Params {
   // user is told a conversion failed and left to guess which of thirty rows it was.
   onProcessError?: (message: string, name: string, detail: string) => void
   onBatchConverted?: (ids: string[]) => void
+  // The playlist on screen, null in Tracks. Read when a run begins, as the DJ may leave it.
+  openList?: () => BatchList | null
   // How many conversions overlap in a bulk run. Defaults to CONVERT_CONCURRENCY (all cores
   // but one); only overridden in tests, which pin it to make the concurrency deterministic.
   concurrency?: number
@@ -264,6 +267,7 @@ export function useTrackProcessing({
   completeTrackMeta,
   onConversion,
   onBatchConverted,
+  openList,
   onProcessError,
   concurrency = CONVERT_CONCURRENCY,
   releaseFile,
@@ -1114,6 +1118,7 @@ export function useTrackProcessing({
       lossyReplaceConfirmed?: boolean,
     ): Promise<void> => {
       if (batchingRef.current) return
+      const list = openList?.() ?? null
       // Same completeness gate as the count/button: incomplete tracks aren't attempted (and
       // so aren't marked failed) — they stay flagged in the list for the user to finish.
       const ids = eligibleForBatch(
@@ -1222,9 +1227,13 @@ export function useTrackProcessing({
         setBatchProgress({ done: 0, total: 0 })
         // cancelBatchRef is still true here when the user stopped the run — the next
         // batch resets it — so the summary can say which kind of end this was.
-        const written = ids.filter((_, i) => results[i] === 'converted')
+        const endedAs = (outcome: BatchOutcome) => ids.filter((_, i) => results[i] === outcome)
+        const written = endedAs('converted')
         setBatchSummary({
           ...summarizeBatch(results),
+          skippedIds: endedAs('skipped'),
+          failedIds: endedAs('failed'),
+          list,
           cancelled: cancelBatchRef.current,
           ...(written.length > 0 &&
             written.every((id) => tagsOnlyRuns.current.has(id)) && { updatedOnly: true }),

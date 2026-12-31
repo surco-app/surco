@@ -1388,9 +1388,40 @@ describe('useTrackProcessing', () => {
         converted: 2,
         skipped: 0,
         failed: 0,
+        skippedIds: [],
+        failedIds: [],
+        list: null,
         cancelled: false,
       }),
     )
+  })
+
+  // The DJ may open another list meanwhile, and its counts lead back to the one it began in.
+  it('names the failed rows and the list that was open when the run began', async () => {
+    const list = {
+      source: 'virtualdj' as const,
+      playlist: { id: 'p', name: 'Techno', folders: [] },
+    }
+    let open: typeof list | null = list
+    const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+      open = null
+      if (inputPath.includes('b')) throw new Error('disk full')
+      return { outputPath: '/out/a.aiff' }
+    })
+    setApi({ processTrack })
+    const tracks = [
+      track({ id: 'a', inputPath: '/x/1.wav' }),
+      track({ id: 'c', inputPath: '/x/b.wav' }),
+    ]
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn(), openList: () => open }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processAll(tracks)
+    })
+    expect(result.current.batchSummary).toMatchObject({ failedIds: ['c'], skippedIds: [], list })
   })
 
   // The whole point of the bulk run: several conversions must be in flight at once,
@@ -2280,6 +2311,9 @@ describe('useTrackProcessing', () => {
       converted: 1,
       skipped: 1,
       failed: 0,
+      skippedIds: ['b'],
+      failedIds: [],
+      list: null,
       cancelled: true,
     })
   })
@@ -2323,6 +2357,9 @@ describe('useTrackProcessing', () => {
       converted: 1,
       skipped: 1,
       failed: 0,
+      skippedIds: ['b'],
+      failedIds: [],
+      list: null,
       cancelled: false,
     })
   })

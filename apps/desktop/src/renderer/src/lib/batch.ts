@@ -8,7 +8,13 @@ import {
 } from '../../../shared/format'
 import { OUTPUT_FORMATS } from '../../../shared/outputFormats'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
-import type { CustomField, FormatSetting, OutputFormat, TrackMetadata } from '../../../shared/types'
+import type {
+  CustomField,
+  FormatSetting,
+  OutputFormat,
+  PlaylistSource,
+  TrackMetadata,
+} from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { AppleMusicIndex } from './appleMusicLibrary'
 import {
@@ -161,10 +167,21 @@ export function leftOutNote(
 // counted on their own rather than folded into the failure tally.
 export type BatchOutcome = 'converted' | 'skipped' | 'failed'
 
+// The playlist a run began in.
+export interface BatchList {
+  source: PlaylistSource
+  playlist: { id: string; name: string; folders: string[] }
+}
+
 export interface BatchSummary {
   converted: number
   skipped: number
   failed: number
+  // The rows behind the two counts, which follow them wherever the DJ goes.
+  skippedIds: string[]
+  failedIds: string[]
+  // null for a run of Tracks.
+  list: BatchList | null
   // True when the user cancelled the run. 'skipped' alone cannot say so: it also covers
   // a track removed mid-run, one already converting, a format with no equivalent output,
   // and a declined file conflict — five causes collapsed into one number, which made a
@@ -177,12 +194,31 @@ export interface BatchSummary {
 
 // Reduces a batch run (one outcome per track) to per-bucket counts, so the UI can
 // report the result at a glance without lumping skips in with genuine failures.
-export function summarizeBatch(results: BatchOutcome[]): BatchSummary {
+export function summarizeBatch(
+  results: BatchOutcome[],
+): Pick<BatchSummary, 'converted' | 'skipped' | 'failed'> {
   return {
     converted: results.filter((r) => r === 'converted').length,
     skipped: results.filter((r) => r === 'skipped').length,
     failed: results.filter((r) => r === 'failed').length,
   }
+}
+
+// How many rows of a count are still as the run left them. One being tried again counts until
+// that ends, and one that left the list the run began in does not.
+export function stillCounted(
+  { skippedIds, failedIds, list }: BatchSummary,
+  conversion: 'skipped' | 'failed',
+  tracks: TrackItem[],
+): number {
+  const ids = new Set(conversion === 'failed' ? failedIds : skippedIds)
+  return tracks.filter(
+    (t) =>
+      ids.has(t.id) &&
+      (list !== null || t.inFiles) &&
+      (t.status === 'processing' ||
+        (conversion === 'failed' ? t.status === 'error' : t.skipReason !== undefined)),
+  ).length
 }
 
 // What the editor's batch footer holds: the format shown, whether it was picked by hand or
