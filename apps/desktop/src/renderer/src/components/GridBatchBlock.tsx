@@ -178,7 +178,10 @@ export function GridBatchBlock({
           }))
         if (!taken) kept++
       }
-      if (kept > 0) notReviewed.say(tr('editor.cues.gridBatch.notReviewed', { count: kept }))
+      if (kept > 0)
+        notReviewed.say(tr('editor.cues.gridBatch.notReviewed', { count: kept }), {
+          short: tr('editor.cues.reviewRun.notReviewed', { count: kept }),
+        })
       return { failed: false }
     })
   }
@@ -381,10 +384,12 @@ export function GridBatchBlock({
               {tr('editor.cues.gridBatch.done', { count: reviewable.length })}
             </button>
           )}
+        </div>
+      )}
+      {inReview && selected.length > 0 && (
+        <div data-testid="grid-batch-note-line" className="mt-1 h-4 text-xs">
           {notReviewed.failure && (
-            <span className="min-w-0 text-xs">
-              <FailureNote testid="grid-batch-not-reviewed" text={notReviewed.failure} />
-            </span>
+            <FailureNote testid="grid-batch-not-reviewed" text={notReviewed.failure} />
           )}
         </div>
       )}

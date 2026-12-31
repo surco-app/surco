@@ -1200,7 +1200,8 @@ describe('Grid over several tracks selected in To review', () => {
   })
 
   // Pressed, the button lit up again and nothing said why some of them were still there.
-  it('says beside the answers how many could not be reviewed, until the next one', async () => {
+  // In the narrow panel the whole sentence was cut before what it says, so it is only read aloud.
+  it('says under the answers how many could not be reviewed, until the next one', async () => {
     fingerprints.set('201', 'g-201')
     fingerprints.set('202', 'g-202')
     setup(IN_REVIEW)
@@ -1209,20 +1210,20 @@ describe('Grid over several tracks selected in To review', () => {
     })
     fireEvent.click(await screen.findByTestId('grid-batch-done'))
     const said = await screen.findByTestId('grid-batch-not-reviewed')
-    expect(said).toHaveTextContent('No se han podido dar por revisadas 2')
-    expect(screen.getByTestId('grid-batch-done').parentElement).toContainElement(said)
+    expect(said).toHaveTextContent(/^2 sin repasar$/)
+    expect(screen.getByTestId('grid-batch-note-line')).toContainElement(said)
     expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
 
     reviewGrid.mockImplementation(async (_client, entry) => entry.contentId === '201')
     fireEvent.click(screen.getByTestId('grid-batch-done'))
     await waitFor(() =>
-      expect(screen.getByTestId('grid-batch-not-reviewed')).toHaveTextContent(
-        'No se ha podido dar por revisada 1',
-      ),
+      expect(screen.getByTestId('grid-batch-not-reviewed')).toHaveTextContent('1 sin repasar'),
     )
     reviewGrid.mockImplementation(async () => true)
     fireEvent.click(screen.getByTestId('grid-batch-done'))
     await waitFor(() => expect(screen.queryByTestId('grid-batch-not-reviewed')).toBeNull())
+    // Its line stays without it, or what is below would jump with each try.
+    expect(screen.getByTestId('grid-batch-note-line')).toBeInTheDocument()
   })
 
   // 2,424 tracks selected and «Adjust 121»: the run walked all of them, twenty times longer,
