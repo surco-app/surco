@@ -1200,12 +1200,15 @@ export default function App(): React.JSX.Element {
     () => latestBackupByPath(trashEntries.filter(({ id }) => !recutBackups.current.has(id))),
     [trashEntries],
   )
-  const refreshTrash = useStableCallback(async (): Promise<void> => {
+  const refreshTrash = useStableCallback(async (): Promise<TrashEntry[] | null> => {
     try {
-      setTrashEntries(await window.api.trashList())
+      const entries = await window.api.trashList()
+      setTrashEntries(entries)
+      return entries
     } catch {
       // A missing preload method (an older main during an update) leaves the badge at
       // zero rather than failing the render.
+      return null
     }
   })
   useEffect(() => {
@@ -3489,6 +3492,37 @@ export default function App(): React.JSX.Element {
     covers: (string | undefined)[]
     offered?: OfferedUndo
   } | null>(null)
+  const failureOf = (e: unknown): string =>
+    mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' }))
+  // What an undo could not bring back stays in Copies, so it is said until each file is dealt with
+  // there. One failure per undo: ten files of an unplugged disk are one thing to tell.
+  const notPutBack = useRef(new Map<string, { backupId: string; name: string; reason: string }[]>())
+  const sayNotPutBack = useStableCallback(
+    (key: string, files: { backupId: string; name: string; reason: string }[]) => {
+      if (files.length === 0) {
+        notPutBack.current.delete(key)
+        lineStore.settle(key)
+        return
+      }
+      notPutBack.current.set(key, files)
+      const [{ name, reason }] = files
+      lineStore.fail({
+        key,
+        text:
+          files.length === 1
+            ? tr('trash.restoreFailed', { name, reason })
+            : tr('trash.restoreFailedMany', { name, count: files.length - 1, reason }),
+        testid: 'trash-undo-failed',
+        onClose: () => notPutBack.current.delete(key),
+      })
+    },
+  )
+  const dealtWithBackups = useStableCallback((gone: (backupId: string) => boolean) => {
+    for (const [key, files] of [...notPutBack.current]) {
+      const left = files.filter(({ backupId }) => !gone(backupId))
+      if (left.length < files.length) sayNotPutBack(key, left)
+    }
+  })
   const offerTrashUndo = useStableCallback((kept: { track: TrackItem; backupId: string }[]) => {
     const last = trashKept.current
     const joins = last && goesOn(last.offered)
@@ -3515,29 +3549,22 @@ export default function App(): React.JSX.Element {
       return Promise.all(
         pending.kept.map(({ track, backupId }) =>
           window.api.trashRestore(backupId, 'undo').then(
-            () => ({ track }),
-            (error: unknown) => ({ track, error }),
+            () => ({ track, backupId }),
+            (error: unknown) => ({ track, backupId, error }),
           ),
         ),
       ).then((settled) => {
         const failed = settled.filter((s) => 'error' in s)
         const back = settled.filter((s) => !('error' in s)).map(({ track }) => track)
-        if (failed.length > 0) {
-          const name = failed[0].track.fileName
-          const reason = mainErrorMessage(
-            failed[0].error,
-            tr,
-            tr('errors.unexpected', { detail: '' }),
+        if (failed.length > 0)
+          sayNotPutBack(
+            `trash-undo:${failed[0].backupId}`,
+            failed.map(({ track, backupId, error }) => ({
+              backupId,
+              name: track.fileName,
+              reason: failureOf(error),
+            })),
           )
-          lineStore.fail({
-            key: 'trash-undo',
-            text:
-              failed.length === 1
-                ? tr('trash.restoreFailed', { name, reason })
-                : tr('trash.restoreFailedMany', { name, count: failed.length - 1, reason }),
-            testid: 'trash-undo-failed',
-          })
-        } else lineStore.settle('trash-undo')
         unforgetAnalysisTracks(back.map((t) => t.id))
         restoreTracks(back)
         void seedCachedAnalyses(
@@ -5182,8 +5209,6 @@ export default function App(): React.JSX.Element {
     openCopies(true, baseName(track.inputPath)),
   )
   // These three answer why they failed, for Copies to say it where it was pressed.
-  const failureOf = (e: unknown): string =>
-    mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' }))
   const onRestoreFromTrash = useStableCallback(async (entry: TrashEntry) => {
     let failed: string | null = null
     try {
@@ -5191,6 +5216,7 @@ export default function App(): React.JSX.Element {
       // one is what tells a trim placed on other audio.
       const row = tracksRef.current.find((tr) => tr.inputPath === entry.originalPath)
       const { restoredTo } = await window.api.trashRestore(entry.id)
+      dealtWithBackups((id) => id === entry.id)
       // A row that still points at the restored path describes the file again.
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)
@@ -5222,6 +5248,7 @@ export default function App(): React.JSX.Element {
     let failed: string | null = null
     try {
       await window.api.trashRemove(entry.id)
+      dealtWithBackups((id) => id === entry.id)
     } catch (e) {
       failed = failureOf(e)
     }
@@ -5235,7 +5262,9 @@ export default function App(): React.JSX.Element {
     } catch (e) {
       failed = failureOf(e)
     }
-    await refreshTrash()
+    // Told by the list: one that failed half way did delete some.
+    const left = await refreshTrash()
+    if (left) dealtWithBackups((id) => !left.some((entry) => entry.id === id))
     return failed
   })
   // Applying a release rewrites title/artist/track number across every matched row at
