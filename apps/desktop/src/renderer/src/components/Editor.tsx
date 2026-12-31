@@ -3225,9 +3225,11 @@ export const Editor = memo(function Editor({
                             mixed={
                               isMulti &&
                               configsDiffer(
-                                (selectedTracks ?? []).map((t) =>
-                                  normalizeFor(t, normalizeCfg, normalize),
-                                ),
+                                (selectedTracks ?? []).map((t) => {
+                                  const config = normalizeFor(t, normalizeCfg, normalize)
+                                  // Off, the targets it keeps do nothing to the file.
+                                  return config?.mode === 'none' ? { mode: config.mode } : config
+                                }),
                               )
                             }
                             open={normalizeOpen}

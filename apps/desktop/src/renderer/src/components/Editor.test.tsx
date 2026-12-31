@@ -3513,6 +3513,18 @@ describe('Editor multi-select', () => {
       )
     })
 
+    // Switched off, each keeps the target it had: nothing of it reaches the file.
+    it('does not call the loudness mixed when no track changes its volume', () => {
+      renderMulti({
+        normalizeA: { ...club, mode: 'none', targetLufs: -9 },
+        normalizeB: { ...club, mode: 'none' },
+        settings: folded('normalize'),
+      })
+      expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent(
+        i18n.t('normalize.row.none'),
+      )
+    })
+
     it('says the tracks carry different click repair settings instead of one of them', () => {
       renderMulti({
         declickA: { mode: 'soft', noise: 'off' },
