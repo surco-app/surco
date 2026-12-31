@@ -308,6 +308,47 @@ describe('ActionLine', () => {
     expect(screen.queryByTestId('action-line')).toBeNull()
   })
 
+  // Behind a message that never leaves on its own it would wait for ever.
+  describe('with a warning waiting for the only way back to leave', () => {
+    const waiting = () => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({ text: 'converted 2', tone: 'done', action: undo(), onlyWayBack: true })
+        store.arrive({ text: 'two were left out', tone: 'warn' })
+      })
+    }
+    const line = () => screen.getByTestId('action-line')
+
+    it('takes the line when the button of that message is used', () => {
+      waiting()
+      fireEvent.click(screen.getByTestId('action-line-action'))
+      expect(line()).toHaveTextContent('two were left out')
+    })
+
+    it('leaves that message all the time it needs', () => {
+      waiting()
+      pass(3_600_000)
+      expect(line()).toHaveTextContent('converted 2')
+    })
+
+    it.each([
+      ['an action', { action: undo() }],
+      [
+        'counts',
+        { counts: [{ count: 1, text: 'x', grade: 'bad' as const, run: vi.fn(), testid: 'x' }] },
+      ],
+    ])('gives what the DJ did next, with %s, only its own time', (_, over) => {
+      waiting()
+      act(() => void store.say({ text: 'removed 1', tone: 'done', ...over }))
+      pass(5999)
+      expect(line()).toHaveTextContent('removed 1')
+      pass(1)
+      expect(line()).toHaveTextContent('two were left out')
+      fireEvent.click(screen.getByTestId('action-line-close'))
+      expect(screen.queryByTestId('action-line')).toBeNull()
+    })
+  })
+
   it('a failure shrinks to its mark and leaves the action pressable', () => {
     const run = vi.fn()
     render(<ActionLine store={store} />)

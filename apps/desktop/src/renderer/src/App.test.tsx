@@ -8978,6 +8978,29 @@ describe('App source playlists', () => {
       expect(emptied()).toBeUndefined()
     })
 
+    // It says what was left out, and stays until the DJ closes it.
+    it('leaves its warning in the line when ⌘Z undoes something else', async () => {
+      const report = { added: 1, already: 0, notInCollection: 0, ambiguous: 1 }
+      await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      runMenu('select-all')
+      runMenu('number-tracks')
+      await inLine('Numbered 3 tracks')
+      saveAs('Viernes')
+      const warned = await screen.findByTestId('rekordbox-edit-notice')
+      const said = warned.textContent as string
+      expect(within(warned).getByTestId('action-line-close')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() =>
+        expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+          i18n.t('notices.undoneMeta', { count: 3 }),
+        ),
+      )
+      expect(lineMessage('rekordbox-edit-notice')).toHaveTextContent(said)
+    })
+
     it('empties it when the only tracks not added were already in the playlist', async () => {
       const report = { added: 1, already: 1, notInCollection: 0, ambiguous: 0 }
       const { store } = await openList(

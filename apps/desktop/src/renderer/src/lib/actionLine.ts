@@ -43,6 +43,8 @@ type Identified<T> = T & { id: number }
 
 interface ActionLineState {
   message: Identified<LineMessage> | null
+  // Warnings that take the line when it is free.
+  waiting: Identified<LineMessage>[]
   failures: Identified<LineFailure>[]
   announcements: { id: number; text: LineText }[]
 }
@@ -65,7 +67,7 @@ export interface ActionLineStore {
   announce(text: LineText): void
 }
 
-const EMPTY: ActionLineState = { message: null, failures: [], announcements: [] }
+const EMPTY: ActionLineState = { message: null, waiting: [], failures: [], announcements: [] }
 
 // What is announced has no place of its own to leave from, so only the last ones are kept:
 // more than one, because a batch announces several before the next render.
@@ -79,17 +81,16 @@ export function createActionLineStore(): ActionLineStore {
     state = { ...state, ...patch }
     for (const listener of listeners) listener()
   }
-  let waiting: Identified<LineMessage>[] = []
   // On the line after waiting for it. What is said over one only covers it. By its id, as a
   // message that loses one of its counts is still the same one.
   let waited: number | null = null
   const show = (message: Identified<LineMessage> | null): void => {
     const was = state.message
     const covered = message !== null && was !== null && was.id === waited
-    if (covered) waiting = [was, ...waiting]
-    const next = message ?? waiting.shift() ?? null
+    const waiting = covered ? [was, ...state.waiting] : state.waiting
+    const next = message ?? waiting[0] ?? null
     waited = message ? null : (next?.id ?? null)
-    set({ message: next })
+    set({ message: next, waiting: message ? waiting : waiting.slice(1) })
     if (!covered) was?.onGone?.()
   }
   const leave = (id: number): void => {
@@ -97,9 +98,10 @@ export function createActionLineStore(): ActionLineStore {
       show(null)
       return
     }
-    const held = waiting.find((message) => message.id === id)
-    waiting = waiting.filter((message) => message !== held)
-    held?.onGone?.()
+    const held = state.waiting.find((message) => message.id === id)
+    if (!held) return
+    set({ waiting: state.waiting.filter((message) => message !== held) })
+    held.onGone?.()
   }
   const say = (message: LineMessage): (() => void) => {
     const id = ++lastId
@@ -132,7 +134,7 @@ export function createActionLineStore(): ActionLineStore {
         return () => {}
       }
       const id = ++lastId
-      waiting = [...waiting, { ...message, id }]
+      set({ waiting: [...state.waiting, { ...message, id }] })
       return () => leave(id)
     },
     dropCount: (testid) => {

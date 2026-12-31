@@ -92,7 +92,7 @@ function Line({
   held: ReturnType<typeof useFocusHandBack>
 }): React.JSX.Element {
   const text = useLineText()
-  const { message, failures } = state
+  const { message, waiting, failures } = state
   const newest = failures.at(-1)
   const rootRef = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
@@ -154,7 +154,11 @@ function Line({
   // A warning says what was left out, so it waits to be closed like a failure.
   const closable = message?.tone === 'warn' && !message.action
   // The counts lead to the rows, so they are not taken from under the pointer either.
-  const passing = message && !message.action && !message.counts && !closable ? message : null
+  const lasting = !!message?.action || !!message?.counts
+  // With a warning waiting it has its own time and no more, or the warning would never be seen.
+  // ⌘Z still reaches what an action undoes, except the one with no other way back.
+  const givesWay = waiting.length > 0 && !message?.onlyWayBack
+  const passing = message && !closable && (!lasting || givesWay) ? message : null
   const duration = lineDuration(words)
   // Behind an open window nobody can read it.
   const covered = useBehindModal(rootRef)

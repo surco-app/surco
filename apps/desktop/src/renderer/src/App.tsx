@@ -976,10 +976,12 @@ export default function App(): React.JSX.Element {
     [lineStore],
   )
   // What came back may be far from where the DJ is looking. Something done meanwhile keeps its
-  // Undo in the line, and this is only read aloud.
+  // Undo in the line, and a warning stays until it is closed, so this is only read aloud.
   const sayBack = useCallback(
     (text: string, testid?: string) => {
-      if (lineStore.getState().message?.action?.label === UNDO_LABEL) lineStore.announce(text)
+      const { message } = lineStore.getState()
+      if (message?.action?.label === UNDO_LABEL || message?.tone === 'warn')
+        lineStore.announce(text)
       else sayResult(text, 'plain', testid)
     },
     [lineStore, sayResult],
