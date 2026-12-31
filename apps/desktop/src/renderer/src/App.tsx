@@ -1207,6 +1207,8 @@ export default function App(): React.JSX.Element {
     showStackedWaves,
     toReviewShown,
   } = viewPrefsOf(settings)
+  // Hidden from the rail, Music still counts while conversions land in it.
+  const musicInSetup = !!settings?.addToAppleMusic || !hiddenSources.includes('appleMusic')
   // Refs so the prefetch callback can stay stable (memoized rows depend on it)
   // while still reading the latest spectrum/token settings on each hover.
   const showSpectrumRef = useRef(true)
@@ -8787,9 +8789,7 @@ export default function App(): React.JSX.Element {
           : undefined,
       // Music hidden from the rail still counts while conversions land in it.
       openMusicReview:
-        isMacOS() && (settings?.addToAppleMusic || !hiddenSources.includes('appleMusic'))
-          ? (filter) => setReview({ source: 'music', filter })
-          : undefined,
+        isMacOS() && musicInSetup ? (filter) => setReview({ source: 'music', filter }) : undefined,
       openListReview: onReviewAll,
       openLostFiles: sourceProgram ? openLostFiles : undefined,
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
@@ -9269,7 +9269,9 @@ export default function App(): React.JSX.Element {
       rows: reviewPaths
         ? () => tracksViewRef.current.filter((t) => reviewPaths.has(t.inputPath))
         : listReviewRows,
-      mac: isMacOS(),
+      // A Music hidden from the rail that conversions do not land in is not read to open a
+      // review, even while it runs. Sending a copy to the trash still asks it on its own.
+      mac: isMacOS() && musicInSetup,
       genreSeparator: reviewGenreSeparator,
       launchMusic: () =>
         !!settingsRef.current?.addToAppleMusic ||
@@ -9286,6 +9288,7 @@ export default function App(): React.JSX.Element {
     tracksRef,
     reviewGenreSeparator,
     listReviewRows,
+    musicInSetup,
   ])
   // A conversion writes the same files and library databases the review would, so the
   // review holds its writes until it ends.

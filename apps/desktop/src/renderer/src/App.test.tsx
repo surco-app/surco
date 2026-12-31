@@ -27998,6 +27998,34 @@ describe('App list review', () => {
     expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
   })
 
+  // Opening a review used to ask a running Music about every grouped file, even for a DJ
+  // who took Music out of Surco.
+  it.each([
+    { addToAppleMusic: false, asked: false },
+    { addToAppleMusic: true, asked: true },
+  ])(
+    'reads a hidden Music for the list review: $asked when adding to it is $addToAppleMusic',
+    async ({ addToAppleMusic, asked }) => {
+      const appleMusicFileEntries = vi.fn().mockResolvedValue({ consulted: false, entries: {} })
+      listApi({
+        platform: 'darwin',
+        getSettings: vi
+          .fn()
+          .mockResolvedValue(settings({ hiddenSources: ['appleMusic'], addToAppleMusic })),
+        cancelMusicFileEntries: vi.fn().mockResolvedValue(undefined),
+        appleMusicFileEntries,
+      })
+      await renderApp()
+      await addThree()
+      runMenu('list-review')
+      await screen.findByTestId('music-review-stage')
+      await waitFor(() =>
+        expect(screen.queryByTestId('list-review-music-pending')).not.toBeInTheDocument(),
+      )
+      expect(appleMusicFileEntries.mock.calls.length > 0).toBe(asked)
+    },
+  )
+
   it('saves what is ignored in the list apart from Music', async () => {
     listApi()
     await renderApp()
