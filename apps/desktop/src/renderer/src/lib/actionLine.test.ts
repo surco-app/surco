@@ -177,6 +177,22 @@ describe('actionLine', () => {
       expect(store.getState().message).toBeNull()
     })
 
+    // The one that waits came first, and what the DJ did is still being read.
+    it('makes a warning wait behind those that wait, whatever stands on the line', () => {
+      const store = createActionLineStore()
+      store.arrive({ text: 'first', tone: 'warn' })
+      store.arrive({ text: 'second', tone: 'warn' })
+      const onGone = vi.fn()
+      store.say({ text: 'removed 1', tone: 'plain', onGone })
+      store.arrive({ text: 'third', tone: 'warn' })
+      expect(onGone).not.toHaveBeenCalled()
+      for (const text of ['removed 1', 'second', 'third']) {
+        expect(shown(store)).toBe(text)
+        store.leave(store.getState().message?.id ?? 0)
+      }
+      expect(store.getState().message).toBeNull()
+    })
+
     // What its onGone lets go of is still needed when it comes back.
     it('tells the warning it is gone once, when it leaves for good and not when it is covered', () => {
       const { store, takeBack } = withOnlyWayBack()
