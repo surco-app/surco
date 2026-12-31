@@ -14013,6 +14013,35 @@ describe('App source playlists', () => {
         await waitFor(() => expect(order()).toBe(next))
       })
 
+      // The name the first copy has until then is the one of the second in the program.
+      it.each(['traktor', 'virtualdj'] as const)(
+        'takes out no other copy in %s before the playlist is read again, and says so',
+        async (program) => {
+          const { edit, order } = await openByPlace(program, 'aab')
+          up()
+          await waitFor(() => expect(order()).toBe('baa'))
+          await frames()
+          const arrive = await writtenNotReread(edit)
+          expect(order()).toBe('aab')
+          const takeFirst = () => {
+            fireEvent.click(screen.getAllByTestId('track-row')[0])
+            press({ key: 'Backspace', metaKey: true })
+          }
+          takeFirst()
+          expect(orderNotice()).toHaveTextContent(/changed in (Traktor|VirtualDJ)/)
+          await arrive()
+          await frames()
+          expect(edit.mock.calls.filter(([e]) => e.kind === 'remove')).toHaveLength(0)
+          takeFirst()
+          await waitFor(() =>
+            expect(edit.mock.calls.at(-1)?.[0]).toMatchObject({
+              kind: 'remove',
+              linkIds: ['0:/m/a.wav'],
+            }),
+          )
+        },
+      )
+
       it.each(['traktor', 'serato', 'virtualdj'] as const)(
         'takes back two moves in %s with two quick presses, and makes one again',
         async (program) => {

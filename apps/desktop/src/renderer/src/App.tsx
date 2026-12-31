@@ -2841,6 +2841,10 @@ export default function App(): React.JSX.Element {
         !awaited(offered.at))
 
   const lastOrder = useRef<OrderMade | null>(null)
+  const tellRefused = (reason: 'unreadable' | 'stale'): void => {
+    const message = refusalMessage(tr, { applied: false, reason }, sourceEdit?.messagePrefix)
+    if (message) notifyEdit(message.text, message.tone)
+  }
   // A move, dropped, typed or stepped, and a renumber are steps of ⌘Z like a tag edit. Recorded
   // as they are asked for, since a ⌘Z pressed during the write means this and nothing older.
   const editOrder = useStableCallback(
@@ -7880,6 +7884,7 @@ export default function App(): React.JSX.Element {
   )
   const addToRekordbox = useStableCallback(
     (node: SourceNode, targets: TrackItem[], beforeLinkId?: string) => {
+      if (beforeLinkId !== undefined && rowsRenamed()) return
       const tracks = targets.map(trackRef)
       void addByHand(node, tracks, (sent, repeats) =>
         editRekordbox(
@@ -8407,18 +8412,14 @@ export default function App(): React.JSX.Element {
         if (!seesOrder(playlistId)) sayBack(tr(`notices.${said}`, { name }))
         return 'done'
       }
-      const refuse = (reason: 'unreadable' | 'stale'): void => {
-        const message = refusalMessage(tr, { applied: false, reason }, sourceEdit?.messagePrefix)
-        if (message) notifyEdit(message.text, message.tone)
-      }
       const now = await window.api.dj.playlist(editProgram, playlistId).catch(() => null)
       if (!now) {
-        refuse('unreadable')
+        tellRefused('unreadable')
         return 'kept'
       }
       const linkIds = linksBefore(change, now)
       if (!linkIds) {
-        refuse('stale')
+        tellRefused('stale')
         return 'gone'
       }
       const edit: OrderEdit = { kind: 'reorder', playlistId, linkIds }
@@ -8548,9 +8549,16 @@ export default function App(): React.JSX.Element {
   const removing = useRef(new Set<string>())
   const askedOut = (linkId: string): boolean =>
     removing.current.has(`${browser.playlist?.id}\n${linkId}`)
+  // Where a row is named by its place, an undo or a redo of the order under way leaves its name to
+  // another row, which may be the same track, until the playlist is read again.
+  const rowsRenamed = (): boolean => {
+    if (!SOURCE_PROGRAMS[editProgram].linksByPlace || !undoPending()) return false
+    tellRefused('stale')
+    return true
+  }
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
     const playlist = browser.playlist
-    if (!playlist) return undefined
+    if (!playlist || rowsRenamed()) return undefined
     const asked = (linkId: string): string => `${playlist.id}\n${linkId}`
     const fresh = linkIds.filter((linkId) => !askedOut(linkId))
     if (fresh.length === 0) return undefined
@@ -8656,7 +8664,7 @@ export default function App(): React.JSX.Element {
   )
   const insertSeparatorAt = useStableCallback((key: string) => {
     const beforeLinkId = playlistScope?.rowLinkOf.get(key)
-    if (!browser.playlist || !beforeLinkId) return
+    if (!browser.playlist || !beforeLinkId || rowsRenamed()) return
     void editRekordbox(
       { kind: 'insertSeparator', playlistId: browser.playlist.id, beforeLinkId },
       browser.playlist.name,
