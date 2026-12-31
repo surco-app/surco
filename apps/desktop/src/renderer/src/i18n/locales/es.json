@@ -153,7 +153,10 @@
     "deleteMessage": "Se van también sus cues y sus sitios en las playlists. No se puede deshacer.",
     "deleteConfirm": "Eliminar",
     "notDeleted_one": "No se ha podido eliminar {{count}} pista",
-    "notDeleted_other": "No se han podido eliminar {{count}} pistas"
+    "notDeleted_other": "No se han podido eliminar {{count}} pistas",
+    "choose": "Elegir archivo…",
+    "otherLength": "Dura {{length}}, antes {{was}}",
+    "fileUnread": "Archivo ilegible"
   },
   "pasteTracklist": {
     "title": "Pegar tracklist en «{{name}}»",

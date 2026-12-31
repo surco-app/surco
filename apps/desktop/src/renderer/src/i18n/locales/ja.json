@@ -153,7 +153,10 @@
     "deleteMessage": "キューとプレイリスト内の位置も失われます。取り消しはできません。",
     "deleteConfirm": "削除",
     "notDeleted_one": "{{count}} 曲を削除できませんでした",
-    "notDeleted_other": "{{count}} 曲を削除できませんでした"
+    "notDeleted_other": "{{count}} 曲を削除できませんでした",
+    "choose": "ファイルを選択…",
+    "otherLength": "長さ {{length}}、以前は {{was}}",
+    "fileUnread": "読み取れないファイルです"
   },
   "pasteTracklist": {
     "title": "「{{name}}」にトラックリストを貼り付け",

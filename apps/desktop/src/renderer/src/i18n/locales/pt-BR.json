@@ -153,7 +153,10 @@
     "deleteMessage": "Os cues e os lugares nas playlists também se perdem. Não dá para desfazer.",
     "deleteConfirm": "Excluir",
     "notDeleted_one": "Não foi possível excluir {{count}} faixa",
-    "notDeleted_other": "Não foi possível excluir {{count}} faixas"
+    "notDeleted_other": "Não foi possível excluir {{count}} faixas",
+    "choose": "Escolher arquivo…",
+    "otherLength": "Dura {{length}}, antes {{was}}",
+    "fileUnread": "Arquivo ilegível"
   },
   "pasteTracklist": {
     "title": "Colar tracklist em “{{name}}”",

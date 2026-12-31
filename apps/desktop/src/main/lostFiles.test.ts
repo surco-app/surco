@@ -585,3 +585,48 @@ describe('counting them while the DJ is away', () => {
     expect(matches).toHaveProperty('1')
   })
 })
+
+// A renamed file is never found by its name: the DJ says which one it is.
+describe('giving a track the file the DJ picked', () => {
+  it('repairs it with a file of another name', async () => {
+    const picked = put('new', 'renamed.mp3')
+    const { files, library } = lost([track('1', join(dir, 'old', 'song.mp3'))])
+    expect(await files.choose('engine', '1', picked)).toEqual({ state: 'found', path: picked })
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'repaired' })
+    expect(library.rows[0].path).toBe(picked)
+  })
+
+  // Its cues sit at the times of the old audio: the DJ decides, knowing it.
+  it('says how long the file is when the lengths do not match, and still takes it', async () => {
+    const picked = put('new', 'renamed.mp3')
+    const { files } = lost([track('1', join(dir, 'old', 'song.mp3'))], {
+      durationOf: async () => 242,
+    })
+    expect(await files.choose('engine', '1', picked)).toEqual({
+      state: 'found',
+      path: picked,
+      otherLengthSec: 242,
+    })
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'repaired' })
+  })
+
+  it('refuses a file another track plays and one that is no audio', async () => {
+    const used = put('new', 'used.mp3')
+    const broken = put('new', 'broken.mp3')
+    const { files } = lost([track('1', join(dir, 'old', 'song.mp3')), track('2', used)], {
+      durationOf: async (path) => (path === broken ? null : 300),
+    })
+    expect(await files.choose('engine', '1', used)).toEqual({ state: 'used' })
+    expect(await files.choose('engine', '1', broken)).toEqual({ state: 'unread' })
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+  })
+
+  it('takes back the file picked before when the new one will not do', async () => {
+    const good = put('new', 'renamed.mp3')
+    const used = put('new', 'used.mp3')
+    const { files } = lost([track('1', join(dir, 'old', 'song.mp3')), track('2', used)])
+    await files.choose('engine', '1', good)
+    await files.choose('engine', '1', used)
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+  })
+})

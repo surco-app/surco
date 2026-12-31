@@ -153,7 +153,10 @@
     "deleteMessage": "Leurs cues et leurs places dans les playlists partent aussi. Cette action est irréversible.",
     "deleteConfirm": "Supprimer",
     "notDeleted_one": "{{count}} morceau n’a pas pu être supprimé",
-    "notDeleted_other": "{{count}} morceaux n’ont pas pu être supprimés"
+    "notDeleted_other": "{{count}} morceaux n’ont pas pu être supprimés",
+    "choose": "Choisir un fichier…",
+    "otherLength": "Dure {{length}}, avant {{was}}",
+    "fileUnread": "Fichier illisible"
   },
   "pasteTracklist": {
     "title": "Coller la tracklist dans « {{name}} »",

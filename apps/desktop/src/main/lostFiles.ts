@@ -310,6 +310,35 @@ export function createLostFiles(deps: LostFilesDeps) {
       }
     },
 
+    // The DJ knows which file it is, so its name and tags are not asked. A length that does not
+    // match is told and not refused: the cues would sit at the times of the old audio.
+    async choose(program: DjProgram, id: string, file: string): Promise<LostMatch> {
+      const turn = takeTurn(program)
+      const moves = new Map(found.get(program))
+      moves.delete(id)
+      found.set(program, moves)
+      const { rows, lost } = await lostOf(program, seen.get(program))
+      const track = lost.find((t) => t.contentId === id)
+      if (!track) return { state: 'none' }
+      const lostIds = new Set(lost.map((t) => t.contentId))
+      const played = [
+        ...rows.filter((r) => !lostIds.has(r.contentId)).map((r) => r.path),
+        ...[...moves.values()].map((m) => m.to),
+        ...deps.taken(),
+      ].map(spelled)
+      if (played.includes(spelled(file))) return { state: 'used' }
+      const length = await deps.durationOf(file).catch(() => null)
+      if (length === null) return { state: 'unread' }
+      if (lastSearch.get(program) === turn)
+        found.set(program, new Map(moves).set(id, { from: track.path, to: file }))
+      const was = track.durationSec
+      return {
+        state: 'found',
+        path: file,
+        ...(was && Math.abs(length - was) > LENGTH_SLACK_SEC && { otherLengthSec: length }),
+      }
+    },
+
     async folderNear(program: DjProgram, ids: string[]): Promise<string | undefined> {
       const asked = new Set(ids)
       const { lost } = await lostOf(program, seen.get(program))

@@ -357,6 +357,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       listIdle: () => new Promise(() => {}),
       searchBefore: async () => ({ matches: {} }),
       search: async () => null,
+      choose: async () => null,
       repair: async () => ({}),
       remove: async () => [],
     },

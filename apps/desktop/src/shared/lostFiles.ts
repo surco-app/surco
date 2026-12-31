@@ -5,6 +5,7 @@ export const LOST_FILES_LIST = 'lostFiles:list'
 export const LOST_FILES_LIST_IDLE = 'lostFiles:listIdle'
 export const LOST_FILES_SEARCH = 'lostFiles:search'
 export const LOST_FILES_SEARCH_BEFORE = 'lostFiles:searchBefore'
+export const LOST_FILES_CHOOSE = 'lostFiles:choose'
 export const LOST_FILES_REPAIR = 'lostFiles:repair'
 export const LOST_FILES_REMOVE = 'lostFiles:remove'
 
@@ -28,10 +29,11 @@ export interface LostFiles {
 
 // several: more than one file could be the track's. different: the file with its name is
 // another recording, or nothing says it is the same one. used: another track of the library
-// already plays that file.
+// already plays that file. unread: the file the DJ picked is no audio Surco can read.
 export type LostMatch =
-  | { state: 'found'; path: string }
-  | { state: 'several' | 'different' | 'used' | 'none' }
+  // otherLengthSec: how long a picked file is, when it is not as long as the track.
+  | { state: 'found'; path: string; otherLengthSec?: number }
+  | { state: 'several' | 'different' | 'used' | 'none' | 'unread' }
 
 export interface LostSearch {
   folder: string
@@ -52,6 +54,8 @@ export interface LostFilesApi {
   // Asks for a folder and looks in it for those tracks; null when none was picked. What was
   // found for the others stays.
   search: (program: DjProgram, ids: string[]) => Promise<LostSearch | null>
+  // Asks for the file of one track, whatever its name; null when none was picked.
+  choose: (program: DjProgram, id: string) => Promise<LostMatch | null>
   repair: (program: DjProgram, ids: string[]) => Promise<Record<string, LostRepair>>
   // Takes them out of the library for good and answers with the ones that left.
   remove: (program: DjProgram, ids: string[]) => Promise<string[]>

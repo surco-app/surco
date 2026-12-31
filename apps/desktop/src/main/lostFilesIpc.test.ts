@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
 import {
+  LOST_FILES_CHOOSE,
   LOST_FILES_LIST,
   LOST_FILES_LIST_IDLE,
   LOST_FILES_REMOVE,
@@ -26,15 +27,20 @@ function register(folder: string | null, step: RemovalStep | undefined = undefin
     listIdle: vi.fn(),
     search: vi.fn(),
     searchBefore: vi.fn(),
+    choose: vi.fn(),
     folderNear: vi.fn(async () => '/near'),
     repair: vi.fn(),
     remove: vi.fn(async () => ['1']),
   }
   const pick = vi.fn(async () => folder)
-  registerLostFilesIpc(files as unknown as LostFilesFinder, pick, async (_e, _program, run) =>
-    run(step),
+  const pickFile = vi.fn(async () => folder)
+  registerLostFilesIpc(
+    files as unknown as LostFilesFinder,
+    pick,
+    async (_e, _program, run) => run(step),
+    pickFile,
   )
-  return { ...files, pick }
+  return { ...files, pick, pickFile }
 }
 
 describe('registerLostFilesIpc', () => {
@@ -46,6 +52,16 @@ describe('registerLostFilesIpc', () => {
     const none = register(null)
     expect(await handler(LOST_FILES_SEARCH)({}, 'engine', ['1'])).toBeNull()
     expect(none.search).not.toHaveBeenCalled()
+  })
+
+  it('gives the track the file picked, and nothing when none was', async () => {
+    const picked = register('/new/a.mp3')
+    await handler(LOST_FILES_CHOOSE)({}, 'engine', '1')
+    expect(picked.pickFile).toHaveBeenCalledWith('/near')
+    expect(picked.choose).toHaveBeenCalledWith('engine', '1', '/new/a.mp3')
+    const none = register(null)
+    expect(await handler(LOST_FILES_CHOOSE)({}, 'engine', '1')).toBeNull()
+    expect(none.choose).not.toHaveBeenCalled()
   })
 
   it('takes only known programs and track ids', () => {

@@ -5621,7 +5621,9 @@ carpeta…» busca solo lo que falta, se abre en la carpeta de antes o en la má
 encontrado. La ventana se puede cerrar mientras busca, no mientras repara. La búsqueda solo da por bueno
 un archivo con el mismo nombre y extensión y la misma duración, con un segundo de margen, si es el
 único, si no lo usa otra pista y si sus etiquetas no dicen otro título y otro artista a la vez. Las
-demás dicen por qué se quedan. «Reparar» cambia la ruta por la cola del programa (`programQueues`), que hace la
+demás dicen por qué se quedan. Con una sola pista, «Elegir archivo…» le da el que se indique aunque se llame de otra
+forma (`choose`): dice las dos duraciones si no coinciden, porque los cues quedarían en los tiempos del audio de antes, y no
+acepta uno que ya use otra pista ni uno ilegible. «Reparar» cambia la ruta por la cola del programa (`programQueues`), que hace la
 copia de seguridad antes, espera si el programa está abierto y conserva cues, rejilla y playlists. Una
 pista solo se da por reparada tras releer la biblioteca. «Lista de preparación» y Matching
 siguen a la pista reparada. Si no se pudo leer parte de la carpeta, no empareja nada y dice cuál. Con un
