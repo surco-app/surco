@@ -69,11 +69,12 @@ export async function reviewGrid(
     const read = await client.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null)
     // Which audio was reviewed has to be known: unread, the track stays to review.
     if (!read?.analysisMs || !read.fileMs) return false
-    await reviewShiftedAudio(client, entry, read)
-    return true
+    return reviewShiftedAudio(client, entry, read)
   }
-  if (isAdjusted(entry)) await window.api.gridReviews.remove([refOf(entry)])
-  else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
+  const written = isAdjusted(entry)
+    ? await window.api.gridReviews.remove([refOf(entry)])
+    : await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
+  if (!written) return false
   // Nor is it waiting any longer among what the batch of this session left to look at.
   forgetGridAdjust(entry.contentId)
   changed(client)

@@ -3244,7 +3244,7 @@ function Editing({
     const leave = async () => {
       try {
         if (!(await reviewGrid(queryClient, entry, read.gridFingerprint))) {
-          window.api.logError(`grid of ${contentId} left to review: no read of its audio`)
+          window.api.logError(`grid of ${contentId} left to review`)
           onNotReviewed()
           return
         }
@@ -3391,6 +3391,17 @@ function Editing({
           : relocatable && programGrid
             ? 'measured'
             : 'unsure'
+  const toldIfNot = (reviewed: Promise<boolean>) => {
+    onReviewTried()
+    reviewed
+      .catch((error) => {
+        window.api.logError(String(error))
+        return false
+      })
+      .then((taken) => {
+        if (!taken) onNotReviewed()
+      })
+  }
   const shiftNotice = shiftState && (
     <AnalysisShiftNotice
       state={shiftState}
@@ -3408,11 +3419,7 @@ function Editing({
       }}
       onReviewed={() => {
         focusEditor()
-        onReviewTried()
-        reviewShiftedAudio(queryClient, gridRefIn(settings, cue.contentId), read).catch((error) => {
-          window.api.logError(String(error))
-          onNotReviewed()
-        })
+        toldIfNot(reviewShiftedAudio(queryClient, gridRefIn(settings, cue.contentId), read))
       }}
     />
   )
@@ -3444,15 +3451,7 @@ function Editing({
             },
             onDone: () => {
               focusEditor()
-              onReviewTried()
-              reviewGrid(queryClient, gridReview, read.gridFingerprint)
-                .catch((error) => {
-                  window.api.logError(String(error))
-                  return false
-                })
-                .then((taken) => {
-                  if (!taken) onNotReviewed()
-                })
+              toldIfNot(reviewGrid(queryClient, gridReview, read.gridFingerprint))
               // The DJ has looked at the track, so what Surco had to say of its conversion is
               // answered with it, as the Reviewed of that notice answers this one.
               if (replaced)

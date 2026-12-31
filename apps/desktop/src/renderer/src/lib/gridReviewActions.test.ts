@@ -213,6 +213,30 @@ describe('reviewGrid', () => {
     expect(reviews.entries.map((e) => e.contentId)).toEqual(['7'])
   })
 
+  // A full disk or a store nobody can read answers that nothing was written: taken as reviewed,
+  // the track was told as done and was still in To review.
+  it('says a review the store did not write was not taken, and keeps the track waiting', async () => {
+    const shifted: GridReviewEntry = {
+      ...aside('9'),
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    }
+    const read: TrackCues = {
+      ...readOn('9', OLD, OLD_CUES),
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    }
+    const { client } = setup([aside('7'), adjusted('8'), shifted], { '9': read })
+    vi.mocked(window.api.gridReviews.accept).mockResolvedValue(false)
+    vi.mocked(window.api.gridReviews.remove).mockResolvedValue(false)
+    vi.mocked(window.api.gridReviews.reviewAudio).mockResolvedValue(false)
+    for (const entry of [aside('7'), adjusted('8'), shifted]) {
+      keepGridAdjust(entry.contentId, { kind: 'review', reason: { kind: 'cueJump', ms: 40 } })
+      expect(await reviewGrid(client, entry, 'g')).toBe(false)
+      expect(gridAdjusts().has(entry.contentId)).toBe(true)
+    }
+  })
+
   // Revisada on a track whose analysis sits a few frames off its file says the DJ heard it there
   // and it does not matter: kept for that file and that analysis, and no grid taken as it is,
   // so the batch goes on working the grid.

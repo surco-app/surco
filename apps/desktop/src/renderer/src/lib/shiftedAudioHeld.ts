@@ -35,14 +35,20 @@ export function heldOnShiftedAudio(
 
 // The DJ took a track a few frames off its file as it is, on this file and this analysis, from
 // its entry in To review or from the editor's notice, whether the track had an entry or not.
+// Says whether it was written: false leaves the track to review.
 export async function reviewShiftedAudio(
   client: QueryClient,
   { collection, contentId }: GridRef,
   read: AudioLengths,
-): Promise<void> {
-  await window.api.gridReviews.reviewAudio({ collection, contentId }, reviewedAudioOf(read))
+): Promise<boolean> {
+  const written = await window.api.gridReviews.reviewAudio(
+    { collection, contentId },
+    reviewedAudioOf(read),
+  )
+  if (!written) return false
   forgetGridAdjust(contentId)
   await client.invalidateQueries({ queryKey: gridReviewsQuery.queryKey })
+  return true
 }
 
 // A save of a draft relocated onto today's audio, which the program took, answers the track on
