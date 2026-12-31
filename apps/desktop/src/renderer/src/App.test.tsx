@@ -101,7 +101,7 @@ import {
   setDraggedDeckTrack,
   TREE_NODE_TYPE,
 } from './lib/reorderDrag'
-import { reviewRunNow } from './lib/reviewRun'
+import { endReviewRun, reviewQueueOf, reviewRunNow, startReviewRun } from './lib/reviewRun'
 import { claimKeys } from './lib/spaceClaim'
 import { formatCount, matchStatKey } from './lib/stats'
 import { transferStore } from './lib/transferStore'
@@ -21097,6 +21097,10 @@ describe('App conversion failure notice', () => {
   })
 
   describe('the count of a run, which leads to its rows', () => {
+    afterEach(() => {
+      endReviewRun()
+      resetCueSession()
+    })
     const oneFailed = async (over: ApiOverrides = {}) => {
       const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
         if (inputPath.endsWith('b.wav')) throw new Error('disk full')
@@ -21158,6 +21162,29 @@ describe('App conversion failure notice', () => {
         expect(screen.getByTestId(`source-rail-${tab}`)).toHaveAttribute('aria-pressed', 'true'),
       )
       await act(async () => {})
+    }
+    const playlistNode = (id: string, name: string): SourceNode => ({
+      id,
+      name,
+      kind: 'playlist',
+      count: 2,
+    })
+    // The window getting the focus back is when a program's playlists are read again.
+    const refocusing = () => {
+      const onFocus: ((focused: boolean) => void)[] = []
+      return {
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          onFocus.push(cb)
+          return () => {}
+        },
+        focus: () =>
+          act(() => {
+            for (const cb of onFocus) cb(true)
+          }),
+        tree: vi
+          .fn<ProgramReads['tree']>()
+          .mockResolvedValue([playlistNode('p', 'Techno'), playlistNode('q', 'House')]),
+      }
     }
     const failedCount = () => screen.getByTestId('batch-failed-count')
     const leadsToItsFile = async () => {
@@ -21323,33 +21350,142 @@ describe('App conversion failure notice', () => {
     })
 
     it('opens Activity when its playlist no longer exists, and stays where the DJ is', async () => {
-      const onFocus: ((focused: boolean) => void)[] = []
-      const list = (id: string, name: string): SourceNode => ({
-        id,
-        name,
-        kind: 'playlist',
-        count: 2,
-      })
-      const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([list('p', 'Techno')])
+      const { onWindowFocus, focus, tree } = refocusing()
       await oneFailed({
         ...inPlaylist,
         dj: djReads(inPlaylist.dj, { virtualdj: { tree } }),
-        onWindowFocus: (cb: (focused: boolean) => void) => {
-          onFocus.push(cb)
-          return () => {}
-        },
+        onWindowFocus,
       })
       await convertPlaylist()
       await screen.findByTestId('batch-failed-count')
       await goTo('tracks')
-      tree.mockResolvedValue([list('q', 'House')])
-      act(() => {
-        for (const cb of onFocus) cb(true)
-      })
+      tree.mockResolvedValue([playlistNode('q', 'House')])
+      focus()
       fireEvent.click(failedCount())
       expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('/m/b.wav')
       expect(failedCount()).toBeInTheDocument()
       expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    // The review keeps the list as it was before it, to give it back when it is left.
+    describe('pressed in the review of grids one by one', () => {
+      const review = async (path: string) => {
+        const [item] = reviewQueueOf(
+          [
+            {
+              collection: '',
+              contentId: `virtualdj:${path}`,
+              path,
+              label: path,
+              at: 1,
+              state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 } },
+            },
+          ],
+          [`virtualdj:${path}`],
+        )
+        act(() => startReviewRun([item]))
+        await screen.findByTestId('section-maximized-overlay')
+      }
+      const searchFor = async (value: string, rows: number) => {
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value } })
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(rows))
+      }
+      const isOver = async () => {
+        await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+        await act(async () => {})
+        expect(reviewRunNow()).toBeNull()
+      }
+
+      it('ends it at the rows, and not at what was searched before it', async () => {
+        await oneFailed(inPlaylist)
+        await convertPlaylist()
+        await screen.findByTestId('batch-failed-count')
+        await searchFor('/m/a', 1)
+        await review('/m/a.wav')
+        fireEvent.click(failedCount())
+        await isOver()
+        expect(screen.getByTestId('track-search')).toHaveValue('')
+        expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav')
+      })
+
+      it('ends it in the list the run began in', async () => {
+        await oneFailed(inPlaylist)
+        runMenu('process-all')
+        await screen.findByTestId('batch-failed-count')
+        await openPlaylist()
+        await review('/m/a.wav')
+        fireEvent.click(failedCount())
+        await isOver()
+        expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
+      })
+
+      // Activity shows no list, so the one left for the review comes back under it.
+      it('ends it with Activity open and the list as it was when its rows are nowhere', async () => {
+        const { onWindowFocus, focus, tree } = refocusing()
+        await oneFailed({
+          ...inPlaylist,
+          dj: djReads(inPlaylist.dj, { virtualdj: { tree } }),
+          onWindowFocus,
+        })
+        await convertPlaylist()
+        await screen.findByTestId('batch-failed-count')
+        fireEvent.click(screen.getByTestId('source-node-q'))
+        await waitFor(() => expect(screen.getByTestId('track-row')).toHaveTextContent('/m/z.wav'))
+        tree.mockResolvedValue([playlistNode('q', 'House')])
+        focus()
+        await searchFor('/m/z', 1)
+        await review('/m/z.wav')
+        fireEvent.click(failedCount())
+        expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('/m/b.wav')
+        await isOver()
+        expect(screen.getByTestId('activity-panel')).toBeInTheDocument()
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/m/z.wav')
+      })
+
+      // Leaving the cue editor asks nothing: the cues stay unsaved on their track, and quitting
+      // is what asks.
+      it('keeps the cues left unsaved in it', async () => {
+        const reportUnsavedCues = vi.fn<Api['reportUnsavedCues']>()
+        await oneFailed({
+          ...inPlaylist,
+          reportUnsavedCues,
+          onCueProfileChanged: () => () => {},
+          cues: {
+            trackCues: vi.fn<Api['cues']['trackCues']>(async (contentId) => ({
+              contentId,
+              analysed: true,
+              grid: Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
+              strong: [],
+              phrases: [],
+              cues: [],
+              wave: null,
+              durationMs: 400000,
+              fingerprint: 'f0',
+              gridFingerprint: '',
+            })),
+            queued: vi.fn<Api['cues']['queued']>(async () => null),
+          },
+        })
+        await convertPlaylist()
+        await screen.findByTestId('batch-failed-count')
+        await review('/m/a.wav')
+        await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'm' })
+        await waitFor(() =>
+          expect(reportUnsavedCues).toHaveBeenLastCalledWith(['virtualdj:/m/a.wav']),
+        )
+        fireEvent.click(failedCount())
+        await isOver()
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav')
+        expect(reportUnsavedCues).toHaveBeenLastCalledWith(['virtualdj:/m/a.wav'])
+        fireEvent.click(screen.getByTestId('clear-filters'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        expect(await screen.findByTestId('cues-unsaved')).toBeInTheDocument()
+      })
     })
 
     it('stays in the library when the run was of its playlist', async () => {

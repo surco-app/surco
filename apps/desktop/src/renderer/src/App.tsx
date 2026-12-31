@@ -5672,6 +5672,8 @@ export default function App(): React.JSX.Element {
         setVisitedActivity((was) => ({ id, count: (was?.count ?? 0) + 1 }))
         return
       }
+      // Before its section closes, or it would give back the list it began over in place of this.
+      endReviewRun()
       setCopiesOpen(null)
       closeReviewForPick()
       clearMaximizedSection()
