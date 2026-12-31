@@ -510,6 +510,24 @@ describe('the keys on the line and the queue inside the cue editor', () => {
     },
   )
 
+  it('closes with Escape only the last menu opened', async () => {
+    mount()
+    await editor()
+    fail()
+    for (const [first, second] of [
+      ['action-line-failure', 'queue-pill'],
+      ['queue-pill', 'action-line-failure'],
+    ]) {
+      fireEvent.click(screen.getByTestId(first))
+      fireEvent.click(screen.getByTestId(second))
+      press(screen.getByTestId(second), 'Escape')
+      expect(screen.getByTestId(first)).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByTestId(second)).toHaveAttribute('aria-expanded', 'false')
+      press(screen.getByTestId(first), 'Escape')
+      expect(screen.getByTestId(first)).toHaveAttribute('aria-expanded', 'false')
+    }
+  })
+
   it.each([
     ['action-line-failure', 'action-line-failures'],
     ['queue-pill', 'queue-menu'],

@@ -4,6 +4,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { useMenuEscape } from '../hooks/useMenuEscape'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
@@ -65,22 +66,14 @@ export function SweepsPill({
   const keyed = useKeyedChange(open)
   const rootRef = useRef<HTMLDivElement>(null)
 
+  useMenuEscape(open, () => setOpen(false))
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      setOpen(false)
-    }
     const onPointer = (e: PointerEvent): void => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
-    document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPointer)
-    }
+    return () => document.removeEventListener('pointerdown', onPointer)
   }, [open])
 
   const lead = tasks[0]

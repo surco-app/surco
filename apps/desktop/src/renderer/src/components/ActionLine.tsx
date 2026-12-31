@@ -3,6 +3,7 @@ import type React from 'react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { useMenuEscape } from '../hooks/useMenuEscape'
 import {
   type ActionLineStore,
   type LineAction,
@@ -314,23 +315,15 @@ function Failures({
   const menuRef = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
 
+  useMenuEscape(open, () => setOpen(false))
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      setOpen(false)
-    }
     const onPointer = (e: PointerEvent): void => {
       const at = e.target as Node
       if (!markRef.current?.contains(at) && !menuRef.current?.contains(at)) setOpen(false)
     }
-    document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPointer)
-    }
+    return () => document.removeEventListener('pointerdown', onPointer)
   }, [open, markRef])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the line has to know when its menu went.

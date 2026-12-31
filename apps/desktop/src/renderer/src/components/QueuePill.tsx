@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
+import { useMenuEscape } from '../hooks/useMenuEscape'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { partText, pillCount, pillText, type QueueWords } from '../lib/rekordboxQueueText'
 import { GRADE_MARK } from './LoudnessReadout'
@@ -44,22 +45,14 @@ export function QueuePill({
       returnFocusTo(home.current)
   }, [open, home])
 
+  useMenuEscape(open, () => setOpen(false))
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      setOpen(false)
-    }
     const onPointer = (e: PointerEvent): void => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
-    document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPointer)
-    }
+    return () => document.removeEventListener('pointerdown', onPointer)
   }, [open])
 
   const waiting = queues.flatMap((queue) => {
@@ -77,12 +70,7 @@ export function QueuePill({
   const writing = waiting.some(({ queue }) => queue.state.writing)
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only remembers which of its buttons has the focus.
-    <div
-      ref={rootRef}
-      onFocus={onFocus}
-      onBlur={onBlur}
-      className="relative"
-    >
+    <div ref={rootRef} onFocus={onFocus} onBlur={onBlur} className="relative">
       <button
         ref={pillRef}
         type="button"
