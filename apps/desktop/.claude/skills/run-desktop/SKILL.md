@@ -268,6 +268,15 @@ yes, as in a real session. The refocus step of the responsiveness gate fires the
 blur and focus events instead of taking the focus. `SURCO_TEST_FOREGROUND=1` launches the app
 as before.
 
+**Its home is never yours.** Electron on macOS ignores `HOME`: `app.getPath('home')` is the home
+of whoever runs the script, and Surco listed their Serato library from it. `quietLaunch` makes an
+empty home under `$TMPDIR/surco-home-*`, gone when the script ends, and `background-entry.mjs`
+sets the home and every folder of the user in it before Surco loads, also with
+`SURCO_TEST_FOREGROUND=1`. If one still points elsewhere the app stops with
+`[quiet launch] … still points at …`. Do not set `HOME` after `...quiet.env`; what a scene needs
+in the home goes in `quiet.env.HOME`. Two things stay outside it: the profile, which is what
+`--user-data-dir` says, and `/Volumes`, where Surco looks for libraries on each mounted disk.
+
 ## Responsiveness gate
 
 `responsiveness.mjs` times this tree against the last tag (`--baseline <tag>` to pick another),
