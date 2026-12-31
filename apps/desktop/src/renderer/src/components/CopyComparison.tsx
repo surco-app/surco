@@ -151,7 +151,7 @@ export function CopyComparison({
                 >
                   <th
                     scope="row"
-                    className={`px-1 py-2 @max-[22rem]:absolute @max-[22rem]:left-1 @max-[22rem]:top-1 @max-[22rem]:p-0 @min-[22rem]:px-3 text-left text-xs font-normal ${decides ? 'text-fg' : 'text-fg-dim'}`}
+                    className={`px-1 py-2 @max-[22rem]:absolute @max-[22rem]:left-1 @max-[22rem]:top-1 @max-[22rem]:p-0 @min-[22rem]:px-3 whitespace-nowrap text-left text-xs font-normal ${decides ? 'text-fg' : 'text-fg-dim'}`}
                   >
                     {row.label}
                   </th>

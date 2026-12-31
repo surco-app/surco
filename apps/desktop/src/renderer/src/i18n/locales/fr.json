@@ -1315,7 +1315,7 @@
     "loudnessAfterHeader": "avant → après conversion",
     "copyThisFile": "La nouvelle",
     "copyRowCutoff": "Coupure",
-    "copyRowPeakCount": "Échantillons au plafond",
+    "copyRowPeakCount": "Pics au plafond",
     "copyLimited": "La copie de {{loser}} est {{db}} dB plus forte, avec {{count}} échantillons collés à son plafond, la marque d’un limiteur.",
     "copyLimitedNotLouder": "La copie de {{loser}} a {{count}} échantillons collés à son plafond, la marque d’un limiteur.",
     "copyLimitedHere": "La nouvelle est {{db}} dB plus forte, avec {{count}} échantillons collés à son plafond, la marque d’un limiteur.",

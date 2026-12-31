@@ -1315,7 +1315,7 @@
     "loudnessAfterHeader": "jetzt → nach dem Konvertieren",
     "copyThisFile": "Die neue",
     "copyRowCutoff": "Cutoff",
-    "copyRowPeakCount": "Samples an der Obergrenze",
+    "copyRowPeakCount": "Samples am Limit",
     "copyLimited": "Die {{loser}}-Kopie ist {{db}} dB lauter, mit {{count}} Samples an ihrer Obergrenze, die Spur eines Limiters.",
     "copyLimitedNotLouder": "Die {{loser}}-Kopie hat {{count}} Samples an ihrer Obergrenze, die Spur eines Limiters.",
     "copyLimitedHere": "Die neue ist {{db}} dB lauter, mit {{count}} Samples an ihrer Obergrenze, die Spur eines Limiters.",
