@@ -14,7 +14,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { quietLaunch } from './quiet-launch.mjs'
@@ -54,15 +54,16 @@ async function launch(lang) {
   const ud = join(tmpdir(), `surco-use-case-shots-${lang}`)
   rmSync(ud, { recursive: true, force: true })
   mkdirSync(ud, { recursive: true })
+  const quiet = quietLaunch(mainEntry, electronPath)
+  const home = quiet.env.HOME
   testProfile(ud, {
     theme: 'dark',
     language: lang,
-    outputDir: join(homedir(), 'Music/Surco'),
+    outputDir: join(home, 'Music/Surco'),
     discogsToken: 'token',
-    rekordboxDbPath: join(homedir(), 'Library/Pioneer/no-rekordbox/master.db'),
-    traktorNmlPath: join(homedir(), 'Documents/Native Instruments/Traktor 4.0.1/collection.nml'),
+    rekordboxDbPath: join(home, 'Library/Pioneer/no-rekordbox/master.db'),
+    traktorNmlPath: join(home, 'Documents/Native Instruments/Traktor 4.0.1/collection.nml'),
   })
-  const quiet = quietLaunch(mainEntry, electronPath)
   const app = await electron.launch({
     executablePath: quiet.executablePath,
     args: [quiet.entry, '--force-device-scale-factor=2', `--user-data-dir=${ud}`],
@@ -75,7 +76,7 @@ async function launch(lang) {
     w.setContentSize(1440, 1600)
   })
   await page.waitForTimeout(1500)
-  return { app, page }
+  return { app, page, home }
 }
 
 // Tabs that sit behind another tab's sidebar row, with the row that holds them.
@@ -87,7 +88,7 @@ const ROW_OF = {
   stats: 'shortcuts',
 }
 
-async function capture(page, lang, c, group, index) {
+async function capture(page, home, lang, c, group, index) {
   const { tabs, entries } = appLocale(lang).settings
   const tabId = [...Object.entries(tabs), ...Object.entries(entries)].find(([, v]) => v === group.tab)[0]
   await page.click('[data-testid="open-settings"]')
@@ -215,7 +216,7 @@ async function capture(page, lang, c, group, index) {
       m.appendChild(n)
       document.body.appendChild(m)
     }
-  }, homedir())
+  }, home)
   const name = `${c.id}-${index + 1}-${lang}`
   const file = join(outDir, name)
   const box = await page.locator('[role="dialog"]').boundingBox()
@@ -235,11 +236,11 @@ const only = args
 mkdirSync(outDir, { recursive: true })
 const sizes = json(sizesFile)
 for (const lang of langs) {
-  const { app, page } = await launch(lang)
+  const { app, page, home } = await launch(lang)
   for (const c of recipeSettings(lang)) {
     if (only.length && !only.includes(c.id)) continue
     const groups = groupByTab(c.settings)
-    for (const [i, g] of groups.entries()) await capture(page, lang, c, g, i)
+    for (const [i, g] of groups.entries()) await capture(page, home, lang, c, g, i)
     console.log(`${c.id} ${lang}: ${groups.length}`)
   }
   await app.close()
