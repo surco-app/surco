@@ -159,6 +159,46 @@ describe('useMetaUndo with playlist orders', () => {
     expect(move.redo).toHaveBeenCalledOnce()
   })
 
+  describe('with something else done while it is being redone', () => {
+    const redoing = async () => {
+      const hook = setup([track('a', { title: 'One' })])
+      const { result } = hook
+      let done: (answer: OrderUndone) => void = () => {}
+      const move = {
+        ...orderStep(),
+        redo: vi.fn(() => new Promise<OrderUndone>((resolve) => (done = resolve))),
+      }
+      act(() => result.current.recordOrder(move))
+      await press(() => result.current.undo())
+      await press(() => result.current.redo())
+      return { result, move, answer: (a: OrderUndone) => act(async () => done(a)) }
+    }
+
+    it('keeps its step under that edit, for ⌘Z to reach after it', async () => {
+      const { result, move, answer } = await redoing()
+      retitled(result, 'Two')
+      await answer('done')
+      await press(() => result.current.undo())
+      expect(result.current.tracks[0].meta.title).toBe('One')
+      expect(move.undo).toHaveBeenCalledOnce()
+      await press(() => result.current.undo())
+      expect(move.undo).toHaveBeenCalledTimes(2)
+    })
+
+    it('forgets it when the write was refused, or the DJ left the program', async () => {
+      const refused = await redoing()
+      retitled(refused.result, 'Two')
+      await refused.answer('kept')
+      await press(() => refused.result.current.undo())
+      expect(refused.result.current.canUndo()).toBe(false)
+
+      const left = await redoing()
+      act(() => left.result.current.dropOrders())
+      await left.answer('done')
+      expect(left.result.current.canUndo()).toBe(false)
+    })
+  })
+
   // A held ⌥⌘↑ is one step. After a removal it is another, or one ⌘Z would undo across it.
   it('is no longer the last one once something else was done', () => {
     const { result } = setup([])

@@ -229,6 +229,8 @@ export function useMetaUndo(
   const stamps = useRef(new WeakMap<MetaSnapshot[], number>())
   const whenGone = useRef(new Map<MetaSnapshot[], () => void>())
   const moving = useRef<Promise<void> | undefined>(undefined)
+  // The order step being undone or redone, until something forgets it.
+  const putting = useRef<MetaSnapshot[] | null>(null)
   // The step whose undo moved nothing, out of the history while it can be tried again.
   const failed = useRef<{ entry: MetaSnapshot[]; files: FileStep } | null>(null)
   const stacked = useCallback(
@@ -320,6 +322,7 @@ export function useMetaUndo(
     }
     stack.current = stack.current.filter(stays)
     redoStack.current = redoStack.current.filter(stays)
+    if (putting.current && !stays(putting.current)) putting.current = null
   }, [])
   const dropOrder = useCallback(
     (step: OrderStep) => dropOrdersOf((order) => order === step),
@@ -439,17 +442,24 @@ export function useMetaUndo(
       const write = async (): Promise<void> => {
         const undone = await (from === stack ? order.undo() : order.redo())
         if (undone === 'gone') dropOrdersOf((other) => other.playlistId === order.playlistId)
-        // Gone already if the DJ left the program meanwhile.
-        if (undone !== 'done' || !from.current.includes(entry)) return
+        // Forgotten if the DJ left the program meanwhile. Not by an edit made since, which empties
+        // the redo: the order is written, and ⌘Z has to reach it under that edit.
+        if (undone !== 'done' || putting.current !== entry) return
         from.current = from.current.filter((other) => other !== entry)
-        to.current.push(entry)
-        stamps.current.set(entry, at ?? nextStepAt())
+        const taken = at ?? nextStepAt()
+        stamps.current.set(entry, taken)
+        const under = to.current.findLastIndex((other) => (stamps.current.get(other) ?? 0) < taken)
+        to.current.splice(under + 1, 0, entry)
+        if (to === stack) trim()
       }
-      moving.current ??= write().finally(() => {
+      if (moving.current) return
+      putting.current = entry
+      moving.current = write().finally(() => {
+        putting.current = null
         moving.current = undefined
       })
     },
-    [dropOrdersOf],
+    [dropOrdersOf, trim],
   )
 
   // Takes a step out from under newer ones. A field one of those wrote again is theirs to give
