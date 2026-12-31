@@ -1698,7 +1698,7 @@ export function useMixDecks(
                 )
               }
           }
-          const giveUp = setTimeout(() => {
+          const waited = setTimeout(() => {
             if (live(deck)) stopMeasuring()
           }, MEASURE_WAIT_MS)
           // The deck plays meanwhile, and keeps this grid until it is loaded again: a grid that
@@ -1719,7 +1719,7 @@ export function useMixDecks(
                   exact: true,
                   refetchType: 'none',
                 })
-              clearTimeout(giveUp)
+              clearTimeout(waited)
               if (!live(deck)) return
               try {
                 if (!surco?.grid.length) return
