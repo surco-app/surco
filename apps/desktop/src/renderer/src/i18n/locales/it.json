@@ -546,6 +546,7 @@
     "trimUndo": "Annulla",
     "undo": "Annulla",
     "reviewed": "Rivisto · {{name}}",
+    "conversionReviewed": "Conversione rivista · {{name}}",
     "matchingRemoved": "Matching rimosso · {{name}}",
     "suggestionDismissed": "Suggerimento ignorato",
     "toReviewHidden": "Da rivedere nascosta",

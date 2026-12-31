@@ -546,6 +546,7 @@
     "trimUndo": "Undo",
     "undo": "Undo",
     "reviewed": "Reviewed · {{name}}",
+    "conversionReviewed": "Conversion reviewed · {{name}}",
     "matchingRemoved": "Matching pair removed · {{name}}",
     "suggestionDismissed": "Suggestion dismissed",
     "toReviewHidden": "To review hidden",

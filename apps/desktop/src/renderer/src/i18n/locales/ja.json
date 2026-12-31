@@ -546,6 +546,7 @@
     "trimUndo": "元に戻す",
     "undo": "元に戻す",
     "reviewed": "確認済み · {{name}}",
+    "conversionReviewed": "変換を確認済み · {{name}}",
     "matchingRemoved": "Matchingを解除 · {{name}}",
     "suggestionDismissed": "候補を無視",
     "toReviewHidden": "要確認を非表示",

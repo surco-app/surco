@@ -52,10 +52,15 @@ export function ReviewedButton({
         window.api.logError(String(error))
         return false
       }))
-    if (grid && !answered) onGridKept?.()
-    reportUndo(tr('notices.reviewed', { name }), async () => {
-      await Promise.all([restore(before), answered && restoreGridReview(queryClient, grid)])
-    })
+    const gridKept = grid !== undefined && !answered
+    reportUndo(
+      tr(gridKept ? 'notices.conversionReviewed' : 'notices.reviewed', { name }),
+      async () => {
+        await Promise.all([restore(before), answered && restoreGridReview(queryClient, grid)])
+      },
+    )
+    // After the Undo: it may be told in the bar's line too, where the one said last is read.
+    if (gridKept) onGridKept?.()
   }
   return (
     <button

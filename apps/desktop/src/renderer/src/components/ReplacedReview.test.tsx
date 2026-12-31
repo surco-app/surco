@@ -9,6 +9,8 @@ import type { ReplacedEntry } from '../../../shared/toReview'
 import type { TrackCues } from '../../../shared/types'
 import { REPLACED_QUERY } from '../hooks/useReplacedTracks'
 import '../i18n'
+import { useFailureHere } from '../hooks/useFailureHere'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { takeActionUndo, topActionAt } from '../lib/actionUndo'
 import { ToastProvider } from '../lib/toastContext'
 import { installApi } from '../test/api'
@@ -61,18 +63,20 @@ const READ: TrackCues = {
   gridFingerprint: 'g-now',
 }
 
+const gridStore = (grid?: GridReviewEntry) => ({
+  list: async () => ({ entries: grid ? [grid] : [], accepted: {} }),
+  add: vi.fn<Api['gridReviews']['add']>(async () => true),
+  remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
+  accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
+  replace: async () => true,
+  reviewAudio: async () => true,
+  onChanged: () => () => {},
+})
+
 function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
   const reviewReplaced = vi.fn(async () => ENTRY)
   const restoreReplaced = vi.fn(async () => {})
-  const gridReviews = {
-    list: async () => ({ entries: grid ? [grid] : [], accepted: {} }),
-    add: vi.fn<Api['gridReviews']['add']>(async () => true),
-    remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
-    accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
-    replace: async () => true,
-    reviewAudio: async () => true,
-    onChanged: () => () => {},
-  }
+  const gridReviews = gridStore(grid)
   installApi({
     reviewReplaced,
     restoreReplaced,
@@ -242,5 +246,65 @@ describe('ReviewedButton', () => {
     expect(restoreReplaced).toHaveBeenLastCalledWith(other)
     await takeActionUndo()?.()
     expect(restoreReplaced).toHaveBeenLastCalledWith(ENTRY)
+  })
+
+  // Its grid is still to review, so «Reviewed · Name» was false. The conversion did go through, and
+  // its Undo stays with words of that half alone.
+  it('speaks only of the conversion when the grid could not be taken', async () => {
+    const { reportUndo, gridReviews } = setup(ASIDE)
+    gridReviews.accept.mockResolvedValue(false)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(reportUndo.mock.calls[0][0]).toBe('Conversion reviewed · Name')
+  })
+
+  // With the DJ on another track the warning goes to the bar, where the Undo of the same press
+  // covered it before it was drawn.
+  it('leaves the warning in the bar when the DJ had gone to another track', async () => {
+    let answer = (_taken: boolean): void => {}
+    const gridReviews = gridStore(ASIDE)
+    gridReviews.accept.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve
+        }),
+    )
+    installApi({
+      reviewReplaced: async () => ENTRY,
+      gridReviews,
+      cues: { trackCues: async () => READ },
+    })
+    const line = createActionLineStore()
+    const reporter = {
+      ...UNDO_REPORTER,
+      reportUndo: (text: string) => line.say({ text, tone: 'done' }),
+    }
+    function Section(): React.JSX.Element {
+      const failure = useFailureHere('103')
+      return (
+        <ReviewedButton
+          path="/m/new.flac"
+          name="Name"
+          grid={ASIDE}
+          onGridKept={() => failure.say('Not marked · Name')}
+        />
+      )
+    }
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ActionLineContext.Provider value={line}>
+          <ToastProvider value={reporter}>
+            <Section />
+          </ToastProvider>
+        </ActionLineContext.Provider>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
+    view.unmount()
+    answer(false)
+    await waitFor(() =>
+      expect(line.getState().message).toMatchObject({ text: 'Not marked · Name', tone: 'warn' }),
+    )
   })
 })

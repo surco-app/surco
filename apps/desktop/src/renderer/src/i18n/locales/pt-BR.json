@@ -546,6 +546,7 @@
     "trimUndo": "Desfazer",
     "undo": "Desfazer",
     "reviewed": "Revisada · {{name}}",
+    "conversionReviewed": "Conversão revisada · {{name}}",
     "matchingRemoved": "Matching removido · {{name}}",
     "suggestionDismissed": "Sugestão descartada",
     "toReviewHidden": "Para revisar oculta",

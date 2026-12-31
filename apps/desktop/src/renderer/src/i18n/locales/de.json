@@ -546,6 +546,7 @@
     "trimUndo": "Rückgängig",
     "undo": "Rückgängig",
     "reviewed": "Geprüft · {{name}}",
+    "conversionReviewed": "Konvertierung geprüft · {{name}}",
     "matchingRemoved": "Matching entfernt · {{name}}",
     "suggestionDismissed": "Vorschlag verworfen",
     "toReviewHidden": "Zu prüfen ausgeblendet",

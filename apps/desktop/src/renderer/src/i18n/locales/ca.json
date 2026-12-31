@@ -546,6 +546,7 @@
     "trimUndo": "Desfer",
     "undo": "Desfer",
     "reviewed": "Revisada · {{name}}",
+    "conversionReviewed": "Conversió revisada · {{name}}",
     "matchingRemoved": "Matching tret · {{name}}",
     "suggestionDismissed": "Suggeriment descartat",
     "toReviewHidden": "Per revisar amagada",
