@@ -133,11 +133,12 @@ export function useCopyPlaylistEdits(
   )
 
   const offerUndo = useCallback(
-    (text: string, undo: () => Promise<void>) =>
+    (text: string, undo: () => Promise<boolean>) =>
       reportUndo(text, () =>
         undo().catch((error) => {
           window.api.logError(String(error))
           reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.unreadable`))
+          return false
         }),
       ),
     [reportUndo, reportError, sourceEdit, tr],
@@ -155,7 +156,8 @@ export function useCopyPlaylistEdits(
     async (paths: string[], playlistId: string, name: string, before: ReadonlySet<string>) => {
       const entries = await rowsNow(playlistId)
       const linkIds = linkIdsOf(entries, paths).filter((id) => !before.has(id))
-      if (linkIds.length > 0) await sendQuietly({ kind: 'remove', playlistId, linkIds }, name)
+      if (linkIds.length === 0) return true
+      return (await sendQuietly({ kind: 'remove', playlistId, linkIds }, name)).applied
     },
     [rowsNow, sendQuietly],
   )
@@ -190,7 +192,7 @@ export function useCopyPlaylistEdits(
     async (places: Place[], playlistId: string, name: string) => {
       const tracks = places.map(({ path }) => ({ paths: [path] }))
       const result = await sendQuietly({ kind: 'add', playlistId, tracks }, name)
-      if (!result.applied || !canMove) return
+      if (!result.applied || !canMove) return result.applied
       const order = () => putInPlace(places, playlistId, name)
       const unread = (error: unknown) => {
         window.api.logError(String(error))
@@ -200,6 +202,7 @@ export function useCopyPlaylistEdits(
         unread(error)
         pushActionUndo({ undo: () => order().catch(unread) })
       })
+      return true
     },
     [putInPlace, sendQuietly, canMove, reportError, sourceEdit, tr],
   )
@@ -274,9 +277,11 @@ export function useCopyPlaylistEdits(
       if (change.kind === 'create') {
         const createdId = result.createdId
         if (createdId)
-          offerUndo(text, async () => {
-            await sendQuietly({ kind: 'delete', playlistId: createdId }, name)
-          })
+          offerUndo(
+            text,
+            async () =>
+              (await sendQuietly({ kind: 'delete', playlistId: createdId }, name)).applied,
+          )
         else reportNotice(text, 'done')
       } else if (change.kind === 'add') {
         const { playlistId } = change

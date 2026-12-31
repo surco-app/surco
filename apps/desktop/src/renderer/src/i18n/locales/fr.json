@@ -582,7 +582,8 @@
     "unpreparedMany_other": "{{count}} hors de Préparation",
     "prepareFailed": "Impossible d'enregistrer Préparation",
     "prepareEmptied": "Préparation vidée",
-    "prepareSaved": "Enregistrée dans « {{name}} »"
+    "prepareSaved": "Enregistrée dans « {{name}} »",
+    "undone": "Annulé · {{what}}"
   },
   "newTracks": {
     "prompt_one": "{{count}} nouveau morceau dans « {{folder}} »",

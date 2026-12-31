@@ -12,7 +12,8 @@ export function nextStepAt(): number {
 }
 
 export interface ActionStep {
-  undo: () => void | Promise<void>
+  // A promise of false when it could not go back and that has been said already.
+  undo: () => unknown
   // Lets go of what the step holds. Runs once, however the step ends.
   onSettle?: () => void
   // false for something the DJ did not do: only its button undoes it.
@@ -81,13 +82,13 @@ function remove(entry: Entry): boolean {
 }
 
 function spend(entry: Entry): void | Promise<void> {
-  let pending: void | Promise<void> | null = null
+  let pending: unknown = null
   try {
     pending = entry.undo()
   } finally {
-    if (!pending) entry.onSettle?.()
+    if (!(pending instanceof Promise)) entry.onSettle?.()
   }
-  if (pending) return pending.finally(() => entry.onSettle?.())
+  if (pending instanceof Promise) return pending.finally(() => entry.onSettle?.())
 }
 
 function topAction(floor: number, before: number): Entry | undefined {

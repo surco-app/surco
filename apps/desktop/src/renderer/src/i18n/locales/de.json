@@ -582,7 +582,8 @@
     "unpreparedMany_other": "{{count}} nicht mehr in Vorbereitung",
     "prepareFailed": "Vorbereitung konnte nicht gespeichert werden",
     "prepareEmptied": "Vorbereitung geleert",
-    "prepareSaved": "In „{{name}}“ gespeichert"
+    "prepareSaved": "In „{{name}}“ gespeichert",
+    "undone": "Rückgängig · {{what}}"
   },
   "newTracks": {
     "prompt_one": "{{count}} neuer Track in „{{folder}}“",

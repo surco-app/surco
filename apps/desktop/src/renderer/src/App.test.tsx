@@ -8157,6 +8157,53 @@ describe('App source playlists', () => {
       )
     })
 
+    it('an undo the program refused says so and the next ⌘Z takes the step before', async () => {
+      await open({ ...fakePrepare(), remove: async () => null })
+      runMenu('select-all')
+      runMenu('number-tracks')
+      const numbered = lineMessage().textContent
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+      expect(screen.queryByTestId('undone-notice')).toBeNull()
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      const count = Number(numbered?.match(/\d+/)?.[0])
+      await inLine(i18n.t('notices.undoneMeta', { count }))
+    })
+
+    // Its Undo would go, and what came back is behind what the DJ is doing by then.
+    it('leaves the Undo of something done meanwhile when a slow undo ends', async () => {
+      let answer: () => void = () => {}
+      const store = fakePrepare()
+      await open({
+        ...store,
+        remove: async (...args: Parameters<typeof store.remove>) => {
+          await new Promise<void>((resolve) => {
+            answer = resolve
+          })
+          return store.remove(...args)
+        },
+      })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      runMenu('select-all')
+      runMenu('number-tracks')
+      const said = lineMessage().textContent
+
+      await act(async () => answer())
+      const undone = i18n.t('notices.undone', { what: preparedOne('Alpha') })
+      await waitFor(() => expect(screen.getByTestId('action-line-live')).toHaveTextContent(undone))
+      expect(lineMessage()).toHaveTextContent(said ?? '')
+    })
+
     const openPalette = async () => {
       fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
       await screen.findByTestId('palette-input')
@@ -23916,6 +23963,23 @@ describe('App keyboard navigation', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(left))
     }
 
+    // The rows may be far from where the DJ is looking.
+    it.each(['⌘Z', 'the button'])('says what came back after %s', async (way) => {
+      await open()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[1])
+      fireEvent.click(rows[3], { metaKey: true })
+      await removeSelected(3)
+      const removed = i18n.t('notices.removedFromList', { count: 2 })
+      await inLine(removed)
+
+      if (way === '⌘Z') fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      else fireEvent.click(within(lineMessage()).getByTestId('action-line-action'))
+
+      await inLine(i18n.t('notices.undone', { what: removed }), 'undone-notice')
+      expect(screen.queryByTestId('action-line-action')).toBeNull()
+    })
+
     it('puts a multi-selection back with ⌘Z', async () => {
       const before = await open()
       const rows = screen.getAllByTestId('track-row')
@@ -25933,6 +25997,10 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('trim-detect-all'))
     await screen.findByTestId('trim-multi-done')
     expect(screen.queryByTestId('action-line')).toBeNull()
+    // Nor what its Undo leaves in plain sight there.
+    fireEvent.click(screen.getByTestId('trim-multi-done-undo'))
+    await waitFor(() => expect(screen.queryByTestId('trim-multi-done')).toBeNull())
+    expect(screen.queryByTestId('action-line')).toBeNull()
   })
 
   // Back on the selection the section says it again, so the bar lets go of it.
@@ -26006,6 +26074,11 @@ describe('App metadata undo', () => {
     await act(async () => answer())
     expect(await screen.findByTestId('action-line-action')).toHaveTextContent(
       i18n.t('notices.trimUndo'),
+    )
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    await inLine(
+      i18n.t('notices.undone', { what: i18n.t('notices.trimApplied', { count: 2 }) }),
+      'undone-notice',
     )
   })
 

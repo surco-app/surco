@@ -51,7 +51,7 @@ function setup({
   playlist.mockResolvedValue([])
   const dj = djReads({ [library as DjProgram]: { editPlaylist, playlist } })
   installApi({ dj })
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
+  const reportUndo = vi.fn((_message: string, _onUndo: () => unknown) => () => {})
   const reportNotice = vi.fn()
   const reportError = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -116,6 +116,18 @@ describe('useCopyPlaylistEdits', () => {
       { kind: 'remove', playlistId: 'p1', linkIds: ['L5'] },
       'Verano',
     )
+  })
+
+  // Taken as gone back, it would be said to be undone under its own refusal.
+  it('answers that an Undo did not go back when the program turns it down', async () => {
+    const { hook, reportUndo } = setup({
+      edits: [ADDED_ONE, { applied: false, reason: 'write-failed' }],
+      playlists: [[], [row(COPY, 'L5')]],
+    })
+    await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
+    await act(async () => {
+      expect(await reportUndo.mock.calls[0][1]()).toBe(false)
+    })
   })
 
   it('says in red when Undo cannot read the playlist, so the DJ knows the copy is still there', async () => {

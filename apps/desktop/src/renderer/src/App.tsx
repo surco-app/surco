@@ -969,8 +969,22 @@ export default function App(): React.JSX.Element {
       }),
     [lineStore],
   )
+  // What came back may be far from where the DJ is looking. Something done meanwhile keeps its
+  // Undo in the line, and this is only read aloud.
+  const sayUndone = useCallback(
+    (what: string) => {
+      const text = tr('notices.undone', { what })
+      if (lineStore.getState().message?.action) lineStore.announce(text)
+      else sayResult(text, 'plain', 'undone-notice')
+    },
+    [lineStore, sayResult, tr],
+  )
   const offerStep = useCallback(
-    (message: string, step: ActionStep, over: Partial<LineMessage> = {}): OfferedUndo => {
+    (
+      message: string,
+      step: ActionStep,
+      { undone = message, ...over }: Partial<LineMessage> & { undone?: string } = {},
+    ): OfferedUndo => {
       let joined = false
       let used = false
       let standing = true
@@ -978,7 +992,14 @@ export default function App(): React.JSX.Element {
         ...step,
         undo: () => {
           takeBack()
-          return step.undo()
+          const back = step.undo()
+          if (!(back instanceof Promise)) {
+            sayUndone(undone)
+            return
+          }
+          return back.then((went) => {
+            if (went !== false) sayUndone(undone)
+          })
         },
         onSettle: () => {
           if (joined) return
@@ -1013,7 +1034,7 @@ export default function App(): React.JSX.Element {
         drop: pushed.drop,
       }
     },
-    [raiseUndo],
+    [raiseUndo, sayUndone],
   )
   useEffect(() => clearActionUndo, [])
   // The route out for a failure raised deep in the tree — the quality report, the stats
@@ -3105,14 +3126,13 @@ export default function App(): React.JSX.Element {
           ? batchMessageOf(batchSummary)
           : undefined
       // ⌘Z leaves a clear the DJ did not ask for alone and goes to their own last step.
+      const removed = tr('notices.removedFromList', {
+        count: withoutRecordings(pending.targets, sides).length,
+      })
       pending.offered = offerStep(
-        ofBatch
-          ? (ofBatch.text as string)
-          : tr('notices.removedFromList', {
-              count: withoutRecordings(pending.targets, sides).length,
-            }),
+        ofBatch ? (ofBatch.text as string) : removed,
         { undo, onSettle: release, shortcut: !automatic },
-        ofBatch,
+        { ...ofBatch, undone: removed },
       )
     },
   )
@@ -3311,6 +3331,7 @@ export default function App(): React.JSX.Element {
           queryClient,
           back.map((t) => t.inputPath),
         )
+        return failed.length === 0
       })
     }
     pending.offered = offerStep(tr('notices.movedToBackups', { count: pending.kept.length }), {
@@ -5871,6 +5892,7 @@ export default function App(): React.JSX.Element {
     let takeBack: (() => void) | undefined
     const step = pushActionUndo({
       undo: () => {
+        takeBack?.()
         // A cut the DJ has set by hand since then is theirs, and stays.
         const ours = [...trims].filter(([id, trim]) => trimIntact(id, trim, tracksRef.current))
         patchTracks(
@@ -5878,6 +5900,8 @@ export default function App(): React.JSX.Element {
           { trim: undefined },
         )
         setBulkDone((now) => (now.trim?.trims === trims ? { ...now, trim: undefined } : now))
+        if (selectionNow.current !== forIds || !bulkSectionShown('trim-multi'))
+          sayUndone(tr('notices.trimApplied', { count: trims.size }))
       },
       // Gone without being undone, the count still stands but there is nothing to press.
       onSettle: () => {
@@ -6420,9 +6444,14 @@ export default function App(): React.JSX.Element {
         total === 1 ? tr(one, { title: title() }) : tr(many, { count: total }),
         {
           undo: async () => {
+            let went = true
             // Newest first: a removed track's place was counted with the earlier ones gone.
             for (const step of run.steps.toReversed())
-              if (!(await step.takeBack())) toastReporter.reportError(tr('notices.prepareFailed'))
+              if (!(await step.takeBack())) {
+                went = false
+                toastReporter.reportError(tr('notices.prepareFailed'))
+              }
+            return went
           },
         },
       )
@@ -6492,8 +6521,9 @@ export default function App(): React.JSX.Element {
           : tr('notices.prepareSaved', { name: savedIn }),
         {
           undo: async () => {
-            if (!(await window.api.prepare.restore(program, removed)))
-              toastReporter.reportError(tr('notices.prepareFailed'))
+            const went = await window.api.prepare.restore(program, removed)
+            if (!went) toastReporter.reportError(tr('notices.prepareFailed'))
+            return went
           },
         },
       )
@@ -6519,7 +6549,7 @@ export default function App(): React.JSX.Element {
     void editMatching('remove', pair, label, paths, true).then((result) => {
       if (result.applied || 'queued' in result)
         toastReporter.reportUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
-          return editMatching('add', pair, label, paths).then(() => {})
+          return editMatching('add', pair, label, paths).then(({ applied }) => applied)
         })
     })
   })
@@ -7336,7 +7366,7 @@ export default function App(): React.JSX.Element {
       if (removed.length > 0)
         toastReporter.reportUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
           return runMatchingEdits(removed.map((step) => ({ ...step, action: 'add' }))).then(
-            () => {},
+            ({ applied }) => applied,
           )
         })
     })
@@ -7757,7 +7787,7 @@ export default function App(): React.JSX.Element {
             waitsForReread: false,
           }),
         )
-        .then(() => {})
+        .then(({ applied }) => applied)
     })
   })
   const treeEdit = useMemo(
