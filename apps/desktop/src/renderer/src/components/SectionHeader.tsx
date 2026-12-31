@@ -83,6 +83,12 @@ export const MAXIMIZED_TITLE_ID = 'maximized-section-title'
 // status when they share a line. If those classes change, this changes with them.
 const STATUS_OFFSET_PX = 14
 
+// The ⓘ's w-5, and the gap that sets it off the title (gap-x-1, or gap-x-2 to clear the dot over
+// the title's corner), in px. If those classes change, these change with them.
+const HELP_PX = 20
+const HELP_GAP_PX = 4
+const HELP_GAP_MARKED_PX = 8
+
 const cutShort = (el: HTMLElement): boolean => {
   const line = el.parentElement ?? el
   return (
@@ -186,6 +192,7 @@ export function SectionHeader({
     setSummaryCut(cutIn(summaryRef.current))
   }
   const waitsForState = state !== undefined
+  const helpRoom = help ? HELP_PX + (titleMark ? HELP_GAP_MARKED_PX : HELP_GAP_PX) : 0
   const [statusEl, setStatusEl] = useState<HTMLSpanElement | null>(null)
   const [statusBelow, setStatusBelow] = useState(false)
   useLayoutEffect(() => {
@@ -214,7 +221,8 @@ export function SectionHeader({
         Math.max(titleBox.width, titleEl.scrollWidth) -
         leadBox.left +
         STATUS_OFFSET_PX +
-        statusWidth
+        statusWidth +
+        helpRoom
       setStatusBelow(room > 0 && needed > room)
     }
     measure()
@@ -223,7 +231,7 @@ export function SectionHeader({
     ro.observe(leadRef.current)
     ro.observe(statusEl)
     return () => ro.disconnect()
-  }, [statusEl])
+  }, [statusEl, helpRoom])
   const describedBy =
     [status && statusId, state && stateId, !open && summary && summaryId, help && helpId]
       .filter(Boolean)

@@ -296,6 +296,24 @@ describe('SectionHeader status placement', () => {
     )
   })
 
+  // The help shares the title's line. Left out of the sum, a status that fitted only without it
+  // stayed there and pushed the help over the maximize button.
+  it('counts the help beside the title in the room the status needs', () => {
+    mockWidths(400, 70, 300)
+    render(
+      <SectionHeader
+        title="Cues"
+        open
+        onToggle={() => {}}
+        status={<span>Surco grid · 140.04 BPM</span>}
+        statusAction={<button type="button">Auto-mark</button>}
+        titleMark={<i />}
+        help="What it is for"
+      />,
+    )
+    expect(screen.getByTestId('section-status')).toHaveAttribute('data-under', 'controls')
+  })
+
   // With controls of its own on rows between the title and the status, lining up with the title
   // read as a stray indent: every row above it starts at the header's edge.
   it('starts the status at the header edge under a header with controls, and under the title without', () => {
