@@ -35450,6 +35450,46 @@ describe('splitting a recorded side', () => {
       fireEvent.click(screen.getByTestId('side-fold'))
       await waitFor(() => expect(rowKinds()).toEqual([null, null]))
     }
+
+    // A filter judges a recording by its songs, so its own failure has no row left to lead to.
+    describe('the count of a run in which the recording had failed', () => {
+      const splitAfterFailing = (over: Record<string, unknown> = {}) =>
+        sideAndTrack(
+          {
+            processTrack: vi.fn(async ({ inputPath }: { inputPath: string }) => {
+              if (inputPath === '/music/Side A.wav') throw new Error('disk full')
+              return { outputPath: '/out/x.aiff', inPlace: false }
+            }),
+            ...over,
+          },
+          async () => {
+            runMenu('process-all')
+            await screen.findByTestId('batch-failed-count')
+          },
+        )
+      const opensActivity = async () => {
+        fireEvent.click(screen.getByTestId('batch-failed-count'))
+        expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('disk full')
+      }
+
+      it('opens Activity and leaves the list as it is', async () => {
+        await splitAfterFailing()
+        await opensActivity()
+        expect(rowKinds()).toEqual([null, 'song', 'song', null])
+      })
+
+      it('opens Activity from a library too', async () => {
+        await splitAfterFailing({
+          dj: djReads({
+            traktor: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+          }),
+        })
+        fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+        await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+        await opensActivity()
+        expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
+      })
+    })
     const searchFor = (value: string): void => {
       fireEvent.change(screen.getByTestId('track-search'), { target: { value } })
     }

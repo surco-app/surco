@@ -5651,9 +5651,10 @@ export default function App(): React.JSX.Element {
       const at = [viewOwner.current, playlistPicks.current]
       const place = await countPlace({
         left: (t: TrackItem) => ids.has(t.id) && matchesFilter(t, filter),
-        here: scopeTracks,
+        // A recording that was split has no row under a filter: its songs do.
+        here: countedTracks,
         began: async () => {
-          if (!list) return tracksRef.current.filter(inFiles)
+          if (!list) return withoutRecordings(tracksRef.current.filter(inFiles), sides)
           const reading = browser.readList(list.source, list.playlist.id)
           return playlistView(tracksRef.current, await withinAnswerLimit(reading)).tracks
         },
