@@ -38,6 +38,17 @@ export function seratoCueRows(cues: SeratoCue[], leadMs: number): TrackCueRow[] 
     }))
 }
 
+// A tag there but unread, a cue past the pads, or what only the older block holds, which Serato
+// shows over the newer one.
+function marksLeftOut(
+  { markers, markersUnread, oldBlock }: NonNullable<ReturnType<typeof readSeratoTrack>>,
+  shown: number,
+): boolean {
+  if (markersUnread || oldBlock === 'unreadable') return true
+  if ((markers?.cues.length ?? 0) > shown) return true
+  return !!oldBlock && (oldBlock.cues.length > shown || (oldBlock.loops && !markers?.loops.length))
+}
+
 export async function seratoTrackCuesOf(
   contentId: string,
   track: NonNullable<ReturnType<typeof readSeratoTrack>>,
@@ -60,10 +71,7 @@ export async function seratoTrackCuesOf(
       endMs: l.endMs - lead,
       ...(l.name && { name: l.name }),
     })),
-    // A cue past the pads, or a tag there but unread.
-    ...((track.markers
-      ? track.markers.cues.length > cues.length
-      : track.payload !== null || track.oldBlock !== null) && { marksLeftOut: true as const }),
+    ...(marksLeftOut(track, cues.length) && { marksLeftOut: true as const }),
     wave: null,
     durationMs: track.durationMs,
     fingerprint: cueFingerprint(cues),

@@ -187,6 +187,7 @@ describe('seratoExportMarks', () => {
   it('moves Serato cues, loops and grid onto rekordbox clock through Surco clock', async () => {
     vi.mocked(readSeratoTrack).mockReturnValue({
       payload: null,
+      markersUnread: false,
       oldBlockDisagrees: false,
       oldBlock: null,
       durationMs: 10000,
@@ -213,6 +214,7 @@ describe('seratoExportMarks', () => {
   it('exports a cue Serato keeps inside the MP3 lead where Serato plays it, not pushed late by the clamp the editor needs, as it already does for a loop there', async () => {
     vi.mocked(readSeratoTrack).mockReturnValue({
       payload: null,
+      markersUnread: false,
       oldBlockDisagrees: false,
       oldBlock: null,
       durationMs: 10000,
@@ -236,6 +238,7 @@ describe('seratoExportMarks', () => {
   it('leaves out the cues and grid of a file whose rekordbox shift is unknown, and counts it, since a guessed shift puts cues off the beat on a CDJ', async () => {
     vi.mocked(readSeratoTrack).mockReturnValue({
       payload: null,
+      markersUnread: false,
       oldBlockDisagrees: false,
       oldBlock: null,
       durationMs: 10000,
@@ -260,6 +263,7 @@ describe('seratoExportMarks', () => {
   it('does not count a file with no cues or grid as left out, whatever its shift', async () => {
     vi.mocked(readSeratoTrack).mockReturnValue({
       payload: null,
+      markersUnread: false,
       oldBlockDisagrees: false,
       oldBlock: null,
       durationMs: 10000,
