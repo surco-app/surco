@@ -1806,17 +1806,24 @@ export default function App(): React.JSX.Element {
       importLine.say('duplicates-skipped', tr('notices.duplicatesSkipped', { count })),
     onNoAudioFound: reportNoAudioFound,
     // Each row carries its own mark, so the line stays free and only a screen reader is told.
-    onMetaReadFailed: (count) =>
-      importLine.unread(count, (total, replaces) => {
-        lineStore.announce(tr('notices.metaReadFailed', { count: total }))
+    onMetaReadFailed: (rows) => {
+      const tell = (names: string[], replaces?: string): string => {
+        lineStore.announce(tr('notices.metaReadFailed', { count: names.length }))
         return reportActivity({
           kind: 'batch',
           labelKey: 'notices.metaReadFailed',
-          labelParams: { count: total },
+          labelParams: { count: names.length },
           status: 'warn',
+          leftOut: names.map((label) => ({ label, status: 'warn' })),
           replaces,
         })
-      }),
+      }
+      const namesOf = (some: TrackItem[]): string[] => some.map((t) => t.fileName)
+      const imported = rows.filter(inFiles)
+      const ofPlaylist = rows.filter((t) => !inFiles(t))
+      if (imported.length > 0) importLine.unread(namesOf(imported), tell)
+      if (ofPlaylist.length > 0) tell(namesOf(ofPlaylist))
+    },
     // Music may have moved them, in a folder a read took as unmoved from one file: the open
     // playlist is then read again at their new files, and that read says what is still missing.
     // The snapshot painted while Music is read is left alone, so Music is not asked twice.

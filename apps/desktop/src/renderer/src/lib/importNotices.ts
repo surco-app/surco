@@ -7,8 +7,8 @@ export interface ImportLine {
   start: () => void
   say: (part: ImportPart, text: string, action?: LineAction) => void
   // Files whose tags could not be read. A folder walk closes one count per folder, so they are
-  // told added up, in place of the Activity row told before, whose id `tell` gives.
-  unread: (count: number, tell: (total: number, replaces?: string) => string) => void
+  // told together, in place of the Activity row told before, whose id `tell` gives.
+  unread: (names: string[], tell: (names: string[], replaces?: string) => string) => void
 }
 
 // The line holds one message and one import may have several things to say, so they share it. A
@@ -18,7 +18,7 @@ export function createImportLine(line: ActionLineStore): ImportLine {
   let parts = new Map<ImportPart, string>()
   let action: LineAction | undefined
   let standing = false
-  let unread: { total: number; row?: string } = { total: 0 }
+  let unread: { names: string[]; row?: string } = { names: [] }
   const clear = (): void => {
     parts = new Map()
     action = undefined
@@ -26,11 +26,11 @@ export function createImportLine(line: ActionLineStore): ImportLine {
   return {
     start: () => {
       clear()
-      unread = { total: 0 }
+      unread = { names: [] }
     },
-    unread: (count, tell) => {
-      const total = unread.total + count
-      unread = { total, row: tell(total, unread.row) }
+    unread: (more, tell) => {
+      const names = [...unread.names, ...more]
+      unread = { names, row: tell(names, unread.row) }
     },
     say: (part, text, next) => {
       if (!standing) clear()

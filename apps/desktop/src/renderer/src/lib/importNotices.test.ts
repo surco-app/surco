@@ -50,30 +50,30 @@ describe('the files of an import whose tags could not be read', () => {
   it('adds up the folders of one import in one row', () => {
     const { said } = setup()
     const tell = vi.fn().mockReturnValueOnce('row-1').mockReturnValueOnce('row-2')
-    said.unread(1, tell)
-    said.unread(3, tell)
+    said.unread(['a'], tell)
+    said.unread(['b', 'c'], tell)
     expect(tell.mock.calls).toEqual([
-      [1, undefined],
-      [4, 'row-1'],
+      [['a'], undefined],
+      [['a', 'b', 'c'], 'row-1'],
     ])
   })
 
   it('counts a later import on its own, and leaves the row of the one before', () => {
     const { said } = setup()
     const tell = vi.fn().mockReturnValue('row')
-    said.unread(2, tell)
+    said.unread(['a', 'b'], tell)
     said.start()
-    said.unread(1, tell)
-    expect(tell).toHaveBeenLastCalledWith(1, undefined)
+    said.unread(['c'], tell)
+    expect(tell).toHaveBeenLastCalledWith(['c'], undefined)
   })
 
   // Other counts of the same import begin the line again, and have nothing to do with these.
   it('keeps adding up when the line says something else of the import', () => {
     const { said } = setup()
     const tell = vi.fn().mockReturnValue('row')
-    said.unread(2, tell)
+    said.unread(['a', 'b'], tell)
     said.say('duplicates-skipped', '2 already in the list')
-    said.unread(1, tell)
-    expect(tell).toHaveBeenLastCalledWith(3, 'row')
+    said.unread(['c'], tell)
+    expect(tell).toHaveBeenLastCalledWith(['a', 'b', 'c'], 'row')
   })
 })

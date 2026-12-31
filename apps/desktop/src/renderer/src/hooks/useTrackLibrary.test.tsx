@@ -2033,7 +2033,7 @@ describe('useTrackLibrary meta read failures', () => {
     expect(broken?.metaReadFailed).toBe(true)
     expect(broken?.loadingMeta).toBe(false)
     expect(fine?.metaReadFailed).toBeUndefined()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([broken])
   })
 
   // The same flag, reached the other way. readMeta does NOT reject when the probe fails:
@@ -2082,7 +2082,7 @@ describe('useTrackLibrary meta read failures', () => {
     expect(empty?.metaReadFailed).toBe(true)
     expect(empty?.loadingMeta, 'the row must not be left spinning').toBe(false)
     expect(fine?.metaReadFailed).toBeUndefined()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
   })
 
   // A Tracks row restored from last session whose file was deleted or moved since fails
@@ -2122,7 +2122,7 @@ describe('useTrackLibrary meta read failures', () => {
     const bad = result.current.tracks.find((t) => t.fileName.includes('bad'))
     expect(gone?.metaFileMissing).toBe(true)
     expect(bad?.metaFileMissing).toBeUndefined()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
   })
 
   // A clean import must stay quiet — the aggregate notice exists for failures only, and a
@@ -2150,7 +2150,7 @@ describe('useTrackLibrary meta read failures', () => {
       }),
     )
     await act(() => result.current.addPaths(['/music/one.wav']))
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
 
     fail = false
     await act(() => result.current.addPaths(['/music/two.wav']))
@@ -3217,7 +3217,7 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await reads[0].finish({ failed: true })
 
     expect(result.current.importProgress).toBeNull()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
     await onScreen.answer(onScreen.paths)
     expect(row('/m/39.wav').loadingMeta).toBe(false)
   })
@@ -3409,7 +3409,7 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     for (let i = 1; i < asks.length; i++) await asks[i].answer(asks[i].paths)
 
     expect(result.current.importProgress).toBeNull()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
   })
 
   // A network disk that stops answering used to leave its own import waiting, and no other.
@@ -3424,7 +3424,7 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await reads[0].finish({ failed: true })
 
     expect(result.current.importProgress).toBeNull()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
   })
 
   it('goes on past files the disk never answers about, and still takes a late answer', async () => {
@@ -3464,7 +3464,7 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await asks[1].answer(asks[1].paths)
 
     expect(result.current.importProgress).toBeNull()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
   })
 
   it('says nothing of the failures of an import that was cancelled', async () => {
@@ -3517,7 +3517,7 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await reads[0].finish({ failed: true })
 
     expect(result.current.importProgress).toBeNull()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([expect.any(Object)])
   })
 
   it('lets the import go on while someone else is still reading one of its files', async () => {
@@ -3622,7 +3622,9 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     for (let i = 0; i < reads.length; i++) await reads[i].finish({ failed: true })
 
     expect(result.current.importProgress).toBeNull()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(40)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(
+      Array(40).fill(expect.objectContaining({ metaReadFailed: true })),
+    )
   })
 
   it('drops the unread rows of a cancelled import even if the disk never answers', async () => {

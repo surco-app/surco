@@ -171,10 +171,10 @@ interface Params {
   // to zero paths in expand.ts — leaving "there is nothing here" indistinguishable from
   // "I could not read it".
   onNoAudioFound: () => void
-  // How many files in a finished import batch failed their metadata read, so App can
+  // The rows of a finished import batch that failed their metadata read, so App can
   // say so — those rows silently showing only file-name data used to read as "this
   // file has no tags" when the real tags were just unreadable.
-  onMetaReadFailed: (count: number) => void
+  onMetaReadFailed: (rows: TrackItem[]) => void
   // How many rows of an open playlist went because the background check found their files
   // gone, so App can count them with the ones missing when the playlist opens.
   onSourceFilesGone?: (count: number) => void
@@ -807,8 +807,8 @@ export function useTrackLibrary({
     if (failedIds.size === 0) return true
     const failedRows = tracksRef.current.filter((t) => failedIds.has(t.id))
     // A file that is gone is not a file whose tags could not be read; its row says so.
-    const failed = failedRows.filter((t) => !t.metaFileMissing).length
-    if (failed > 0) onMetaReadFailedRef.current(failed)
+    const failed = failedRows.filter((t) => !t.metaFileMissing)
+    if (failed.length > 0) onMetaReadFailedRef.current(failed)
     return true
   }
 

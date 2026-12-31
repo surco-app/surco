@@ -22163,7 +22163,47 @@ describe('App files that could not be read', () => {
     await waitFor(() => expect(heard()).toHaveTextContent(text))
     expect(screen.getAllByTestId('track-meta-failed')).toHaveLength(2)
     expect(screen.queryByTestId('toast-slot')).toBeNull()
-    expect(await activityRow(text)).toHaveLength(1)
+    const rows = await activityRow(text)
+    expect(rows).toHaveLength(1)
+    // A mark may be off screen in a list of hundreds.
+    fireEvent.click(rows[0])
+    const left = await screen.findAllByTestId('activity-left-out')
+    expect(left.map((l) => l.textContent)).toEqual([
+      expect.stringMatching(/a$/),
+      expect.stringMatching(/b$/),
+    ])
+  })
+
+  it('counts the files of a playlist opened later on their own', async () => {
+    setApi({
+      readMeta: vi.fn().mockRejectedValue(new Error('EACCES')),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([
+              { path: '/m/z.wav', separator: false, meta: {}, contentId: 'traktor:HD/:m/:z.wav' },
+            ]),
+        },
+      }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    const ofImport = i18n.t('notices.metaReadFailed', { count: 2 })
+    await waitFor(() => expect(heard()).toHaveTextContent(ofImport))
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    const ofPlaylist = i18n.t('notices.metaReadFailed', { count: 1 })
+    await waitFor(() => expect(heard()).toHaveTextContent(ofPlaylist))
+    fireEvent.click(screen.getByTestId('open-activity'))
+    const told = (await screen.findAllByTestId('activity-row')).map((r) => r.textContent)
+    expect(told.filter((t) => t?.includes(ofPlaylist))).toHaveLength(1)
+    expect(told.filter((t) => t?.includes(ofImport))).toHaveLength(1)
   })
 
   it('marks the rows that could not be analyzed, and names them in Activity', async () => {
