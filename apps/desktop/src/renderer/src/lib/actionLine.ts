@@ -23,7 +23,7 @@ export interface LineMessage {
   action?: LineAction
   // Its action is the only way back: ⌘Z skips it.
   onlyWayBack?: boolean
-  // It left, by its time, by another message in its place or taken back.
+  // It left for good, by its time, by another message in its place or taken back.
   onGone?: () => void
   testid?: string
 }
@@ -84,14 +84,20 @@ export function createActionLineStore(): ActionLineStore {
   let waited: Identified<LineMessage> | null = null
   const show = (message: Identified<LineMessage> | null): void => {
     const was = state.message
-    if (message && was && was === waited) waiting = [was, ...waiting]
+    const covered = message !== null && was !== null && was === waited
+    if (covered) waiting = [was, ...waiting]
     waited = message ? null : (waiting.shift() ?? null)
     set({ message: message ?? waited })
-    was?.onGone?.()
+    if (!covered) was?.onGone?.()
   }
   const leave = (id: number): void => {
-    if (state.message?.id === id) show(null)
-    else waiting = waiting.filter((message) => message.id !== id)
+    if (state.message?.id === id) {
+      show(null)
+      return
+    }
+    const held = waiting.find((message) => message.id === id)
+    waiting = waiting.filter((message) => message !== held)
+    held?.onGone?.()
   }
   const say = (message: LineMessage): (() => void) => {
     const id = ++lastId

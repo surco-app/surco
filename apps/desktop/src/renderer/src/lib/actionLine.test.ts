@@ -149,6 +149,28 @@ describe('actionLine', () => {
       expect(shown(store)).toBe('second')
     })
 
+    // What its onGone lets go of is still needed when it comes back.
+    it('tells the warning it is gone once, when it leaves for good and not when it is covered', () => {
+      const { store, takeBack } = withOnlyWayBack()
+      const onWarnGone = vi.fn()
+      store.arrive({ text: 'two were left out', tone: 'warn', onGone: onWarnGone })
+      takeBack()
+      store.say({ text: 'removed 1', tone: 'plain' })()
+      expect(shown(store)).toBe('two were left out')
+      expect(onWarnGone).not.toHaveBeenCalled()
+      store.leave(store.getState().message?.id ?? 0)
+      expect(onWarnGone).toHaveBeenCalledOnce()
+    })
+
+    it('tells a warning it is gone when it is taken back before it had its turn', () => {
+      const { store } = withOnlyWayBack()
+      const onWarnGone = vi.fn()
+      const takeWarnBack = store.arrive({ text: 'left out', tone: 'warn', onGone: onWarnGone })
+      takeWarnBack()
+      takeWarnBack()
+      expect(onWarnGone).toHaveBeenCalledOnce()
+    })
+
     it('takes back a warning that still waits', () => {
       const { store, takeBack } = withOnlyWayBack()
       store.arrive({ text: 'two were left out', tone: 'warn' })()
