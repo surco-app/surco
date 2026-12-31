@@ -201,7 +201,7 @@ import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, UNOPENED_WHY, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlaybackSounding } from './hooks/usePlaybackSounding'
-import { usePlayer } from './hooks/usePlayer'
+import { UNPLAYABLE_SAYS, usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { usePlayYears } from './hooks/usePlayYears'
@@ -3736,11 +3736,12 @@ export default function App(): React.JSX.Element {
     selectedId,
     onListened: markListened,
     onStart: () => stopDecksRef.current(),
-    onFailed: (path) => {
+    onFailed: (path, how) => {
+      const says = UNPLAYABLE_SAYS[how]
       const track = tracksRef.current.find((t) => t.inputPath === path)
       if (track)
         lineStore.announce(
-          `${tr('player.cannotOpen', { title: track.meta.title || track.listLabel })}. ${tr('player.cannotOpenFile')}`,
+          `${tr(says.title, { title: track.meta.title || track.listLabel })}. ${tr(says.why)}`,
         )
     },
     follows: () => !inPlayerRef.current && !leavingPick.current,

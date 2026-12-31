@@ -13,6 +13,7 @@ import {
 import type React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { UNPLAYABLE_SAYS, type Unplayable } from '../hooks/usePlayer'
 import { formatTime } from '../lib/duration'
 import { panelDurationMs, prefersReducedMotion } from '../lib/motion'
 import type { TrackItem } from '../types'
@@ -43,7 +44,7 @@ export function LivePlayer({
   onToggleWaveform,
   onReveal,
   onClose,
-  unplayable = false,
+  unplayable = null,
   leaving = false,
 }: {
   track: TrackItem
@@ -59,7 +60,7 @@ export function LivePlayer({
   onReveal: () => void
   onClose: () => void
   // Said on the card: nothing Surco tried plays the track.
-  unplayable?: boolean
+  unplayable?: Unplayable | null
   leaving?: boolean
 }): React.JSX.Element {
   const [currentTime, setCurrentTime] = useState(0)
@@ -167,7 +168,7 @@ interface PlayerProps {
   onToggleWaveform: () => void
   onReveal: () => void
   onClose: () => void
-  unplayable?: boolean
+  unplayable?: Unplayable | null
   leaving?: boolean
 }
 
@@ -190,7 +191,7 @@ export function Player({
   onToggleWaveform,
   onReveal,
   onClose,
-  unplayable = false,
+  unplayable = null,
   leaving = false,
 }: PlayerProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -356,10 +357,10 @@ export function Player({
                   className="flex min-w-0 flex-1 items-center gap-1 text-fg"
                 >
                   <Tooltip
-                    label={`${t('player.cannotOpen', { title: track.meta.title || track.fileName })}. ${t('player.cannotOpenFile')}`}
+                    label={`${t(UNPLAYABLE_SAYS[unplayable].title, { title: track.meta.title || track.fileName })}. ${t(UNPLAYABLE_SAYS[unplayable].why)}`}
                   />
                   <CircleAlert className="h-3 w-3 shrink-0 text-danger" aria-hidden="true" />
-                  <span className="truncate">{t('player.cannotOpenShort')}</span>
+                  <span className="truncate">{t(UNPLAYABLE_SAYS[unplayable].short)}</span>
                 </span>
               ) : (
                 <span className="min-w-0 flex-1 truncate">
@@ -367,8 +368,9 @@ export function Player({
                   {track.meta.artist}
                 </span>
               )}
-              {/* Beside the clock the words of a failure were cut before what they say. */}
-              {!unplayable && (
+              {/* The clock of a track that never opened counts nothing, and beside it the words were
+                cut. One that was sounding keeps it: it tells the DJ where to land past the damage. */}
+              {unplayable !== 'unopened' && (
                 <span data-testid="player-time" className="shrink-0 text-label tabular-nums">
                   {formatTime(currentTime)} / {formatTime(duration)}
                 </span>

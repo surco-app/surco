@@ -19392,6 +19392,24 @@ describe('App row playback', () => {
     expect(screen.queryByTestId('app-error')).toBeNull()
   })
 
+  it('says on the player and aloud that a track that was sounding cut out', async () => {
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.doubleClick(rows[1])
+    const player = await screen.findByTestId('player')
+    const title = within(player).getByTestId('player-title').textContent
+    const audio = document.querySelector('audio') as HTMLAudioElement
+    fireEvent.playing(audio)
+    for (let i = 0; i < 3; i++) fireEvent.error(audio)
+    expect(within(player).getByTestId('player-unplayable')).toHaveTextContent(
+      i18n.t('player.cutOutShort'),
+    )
+    expect(within(player).getByTestId('player-time')).toBeInTheDocument()
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+      `${i18n.t('player.cutOut', { title })}. ${i18n.t('player.cutOutFile')}`,
+    )
+  })
+
   // 700 tracks gone through over several days: what was heard is marked, and the filter
   // keeps what is still to hear.
   it('marks a track heard once it has played a few seconds, and filters it out of the unplayed', async () => {

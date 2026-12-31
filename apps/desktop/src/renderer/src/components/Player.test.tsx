@@ -121,7 +121,7 @@ describe('Player', () => {
   // whole of it in the tooltip. The clock of a track that never opened counts nothing, and beside it
   // the words were cut before they said what was wrong.
   it('says in the place of the artist that the track cannot be opened', () => {
-    renderUI(<Player {...props({ unplayable: true })} />)
+    renderUI(<Player {...props({ unplayable: 'unopened' })} />)
     const identity = within(screen.getByTestId('player-identity'))
     const said = identity.getByTestId('player-unplayable')
     expect(said).toHaveTextContent(i18n.t('player.cannotOpenShort'))
@@ -130,6 +130,19 @@ describe('Player', () => {
     )
     expect(identity.queryByText('DJ Carlos')).toBeNull()
     expect(identity.queryByTestId('player-time')).toBeNull()
+  })
+
+  // It opened and sounded, so «can't be opened» was false, and the clock is how the DJ knows where the
+  // damage is and lands past it.
+  it('says a track that was sounding cut out, and keeps its clock', () => {
+    renderUI(<Player {...props({ unplayable: 'cutOut' })} />)
+    const identity = within(screen.getByTestId('player-identity'))
+    const said = identity.getByTestId('player-unplayable')
+    expect(said).toHaveTextContent(i18n.t('player.cutOutShort'))
+    expect(hoverTooltip(said)).toBe(
+      `${i18n.t('player.cutOut', { title: 'Still Cant' })}. ${i18n.t('player.cutOutFile')}`,
+    )
+    expect(identity.getByTestId('player-time')).toBeInTheDocument()
   })
 
   it('falls back to the file name when there is no title', () => {
