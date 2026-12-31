@@ -19934,9 +19934,8 @@ describe('App multi-select convert', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     fireEvent.click((await screen.findAllByTestId('track-row'))[0])
     fireEvent.click(await screen.findByTestId('process-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('app-notice')).toHaveTextContent('stays as it is'),
-    )
+    await inLine('Left as it is, MP3 and M4A are kept · Promo')
+    expect(screen.getByTestId('track-status')).toHaveTextContent('stays as it is because')
     expect(processTrack).not.toHaveBeenCalled()
   })
 
@@ -22455,6 +22454,130 @@ describe('App conversion failure', () => {
       await waitFor(() =>
         expect(failedCount()).toHaveTextContent(i18n.t('header.batchFailed', { count: 1 })),
       )
+    })
+
+    // The three grades of a run: what was not done, what was with a warning, what failed.
+    const oneWarned = (over: ApiOverrides = {}) => {
+      const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => ({
+        outputPath: `/out/${inputPath.slice(-5)}`,
+        inPlace: false,
+        ...(inputPath.endsWith('b.wav') && { originalHeldBy: ['rekordbox' as const] }),
+      }))
+      return oneFailed({ processTrack, ...over }).then(() => processTrack)
+    }
+    const warnedCount = () => screen.getByTestId('batch-warned-count')
+
+    it('the bar counts warnings and its button filters the list', async () => {
+      await oneWarned()
+      runMenu('process-all')
+      expect(await screen.findByTestId('batch-warned-count')).toHaveTextContent(
+        i18n.t('header.batchWarned', { count: 1 }),
+      )
+      expect(lineMessage('batch-summary')).toHaveTextContent(
+        i18n.t('header.batchConverted', { count: 2 }),
+      )
+      expect(screen.queryByTestId('batch-failed-count')).toBeNull()
+      fireEvent.click(warnedCount())
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
+      expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(
+        i18n.t('sidebar.filter.outcomes'),
+      )
+    })
+
+    it('goes down as a track with a warning is converted again without one', async () => {
+      const processTrack = await oneWarned()
+      runMenu('process-all')
+      await screen.findByTestId('batch-warned-count')
+      processTrack.mockResolvedValue({ outputPath: '/out/b.wav', inPlace: false })
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.change(await screen.findByTestId('field-title'), { target: { value: 'New' } })
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+      await waitFor(() => expect(screen.queryByTestId('batch-warned-count')).toBeNull())
+    })
+
+    // The row can leave the list with its note, and its reason has to be somewhere.
+    it('keeps the track with a warning and its reason in Activity', async () => {
+      await oneWarned(inPlaylist)
+      await convertPlaylist()
+      await screen.findByTestId('batch-warned-count')
+      fireEvent.click(screen.getByTestId('open-activity'))
+      const run = screen
+        .getAllByTestId('activity-row')
+        .find((r) => r.textContent?.includes(i18n.t('header.batchWarned', { count: 1 })))
+      fireEvent.click(run as HTMLElement)
+      const left = await screen.findAllByTestId('activity-left-out')
+      expect(left).toHaveLength(1)
+      expect(left[0]).toHaveTextContent('/m/b.wav')
+      expect(left[0]).toHaveTextContent('rekordbox still uses it')
+    })
+
+    describe('of one track', () => {
+      const convertSecond = async () => {
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        fireEvent.click(await screen.findByTestId('process-btn'))
+      }
+
+      // A failure said in one place when alone and in another in a batch has to be looked for.
+      it('one track and a batch are told the same way', async () => {
+        await oneFailed()
+        await convertSecond()
+        expect(await screen.findByTestId('batch-failed-count')).toHaveTextContent(
+          i18n.t('header.batchFailed', { count: 1 }),
+        )
+        expect(lineMessage('batch-summary')).toHaveTextContent(
+          i18n.t('header.batchConverted', { count: 0 }),
+        )
+        fireEvent.click(failedCount())
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+        fireEvent.click(screen.getByTestId('open-activity'))
+        const run = screen
+          .getAllByTestId('activity-row')
+          .find((r) => r.textContent?.includes(i18n.t('header.batchFailed', { count: 1 })))
+        fireEvent.click(run as HTMLElement)
+        expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('disk full')
+      })
+
+      it('counts its warning too, and says nothing when it has none', async () => {
+        await oneWarned()
+        await convertSecond()
+        expect(await screen.findByTestId('batch-warned-count')).toBeInTheDocument()
+        cleanup()
+        await oneWarned({
+          processTrack: vi.fn().mockResolvedValue({ outputPath: '/out/b.wav', inPlace: false }),
+        })
+        await convertSecond()
+        await screen.findByTestId('export-success')
+        expect(screen.queryByTestId('batch-summary')).toBeNull()
+      })
+
+      // Nothing was converted and the footer still offers it, so without a word the press
+      // would look like it had not worked.
+      it('says why a format with no output was left as it is', async () => {
+        await oneWarned({
+          getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'source' })),
+          pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.opus']),
+        })
+        await convertSecond()
+        await inLine(i18n.t('notices.formatSkipped', { name: '/music/b.opus' }))
+        expect(
+          within(screen.getAllByTestId('track-row')[1]).getByTestId('track-status'),
+        ).toHaveTextContent(i18n.t('trackList.skipReason.noEquivalentFormat'))
+      })
+
+      // Three failed, and trying the first again would leave one in the line and no way to
+      // the other two.
+      it('leaves the count of a run that already has it when it fails again', async () => {
+        const processTrack = await oneFailed()
+        processTrack.mockRejectedValue(new Error('disk full'))
+        runMenu('process-all')
+        await screen.findByTestId('batch-failed-count')
+        await convertSecond()
+        await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+        await screen.findByTestId('footer-error')
+        expect(failedCount()).toHaveTextContent(i18n.t('header.batchFailed', { count: 2 }))
+      })
     })
 
     // Each of these stands over the list, so the rows would be opened behind it.

@@ -28,7 +28,7 @@ import { isDialStale, isStale, onlyUnmeasured } from './dirty'
 import { missingRequired, missingRequiredOf } from './fields'
 import { missingSummary } from './missingSummary'
 import { selectionReplaceMode } from './replaceSelection'
-import { flagsRow } from './trackOutcomes'
+import { flagsRow, worstOutcome } from './trackOutcomes'
 
 // A track is convertible when it has not been processed yet (idle), a previous attempt
 // failed (error), or it was edited after converting (stale — the file no longer matches the
@@ -176,10 +176,14 @@ export interface BatchList {
   playlist: { id: string; name: string; folders: string[] }
 }
 
-// A track the run could not convert or left as it was, with the reason its row gives.
+// What a count of the run leads to. One with a warning is among the converted.
+export type LeftOutcome = 'skipped' | 'warned' | 'failed'
+
+// A track the run could not convert, left as it was or converted with a warning, with the
+// reason its row gives.
 export interface BatchLeftOut {
   id: string
-  outcome: 'skipped' | 'failed'
+  outcome: LeftOutcome
   name: string
   reason?: string
 }
@@ -187,8 +191,9 @@ export interface BatchLeftOut {
 export interface BatchSummary {
   converted: number
   skipped: number
+  warned: number
   failed: number
-  // The rows behind the two counts, which follow them wherever the DJ goes. Named here, as one
+  // The rows behind these counts, which follow them wherever the DJ goes. Named here, as one
   // may leave the list before anybody asks.
   leftOut: BatchLeftOut[]
   // null for a run of Tracks.
@@ -215,21 +220,26 @@ export function summarizeBatch(
   }
 }
 
+const STILL: Record<LeftOutcome, (track: TrackItem) => boolean> = {
+  skipped: (t) => t.skipReason !== undefined,
+  warned: (t) => flagsRow(t.outcomes),
+  failed: (t) => t.status === 'error' || worstOutcome(t.outcomes)?.tone === 'bad',
+}
+
 // How many rows of a count are still as the run left them. One being tried again counts until
 // that ends. One taken off Tracks does not, but one that left its playlist does, as its failure
 // stands and Activity has it.
 export function stillCounted(
   { leftOut, list }: BatchSummary,
-  conversion: 'skipped' | 'failed',
+  outcome: LeftOutcome,
   tracks: TrackItem[],
 ): number {
-  const ids = new Set(leftOut.flatMap((left) => (left.outcome === conversion ? [left.id] : [])))
+  const ids = new Set(leftOut.flatMap((left) => (left.outcome === outcome ? [left.id] : [])))
   return tracks.filter(
     (t) =>
       ids.has(t.id) &&
       (list !== null || t.inFiles) &&
-      (t.status === 'processing' ||
-        (conversion === 'failed' ? t.status === 'error' : t.skipReason !== undefined)),
+      (t.status === 'processing' || STILL[outcome](t)),
   ).length
 }
 

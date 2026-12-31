@@ -21,6 +21,7 @@ import {
   qualityVerdict,
   type Verdict,
 } from './quality'
+import { flagsRow, worstOutcome } from './trackOutcomes'
 
 // The per-track quality verdict surfaced as a row badge, so a whole dropped folder
 // can be triaged at a glance instead of opening each track. 'unanalyzed' covers both
@@ -96,6 +97,8 @@ export type DuplicatesFilter = 'duplicates'
 // library to read cues from, so it never lands there.
 // 'unanalysedRekordbox' and 'unanalysedEngine' are the rows that program has not analysed
 // yet, read the way the row's own mark reads them (see unanalysedIn).
+// 'outcomes' is the bar's "with warnings": the rows whose last conversion left a warning or a
+// failure to tell.
 // 'lostFiles' are the tracks of the open program whose file is gone. None is a row of the list,
 // which only holds files: App shows them in its place (LostFilesList).
 export type AttentionFilter =
@@ -109,6 +112,7 @@ export type AttentionFilter =
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
   | 'awaitingRekordbox'
+  | 'outcomes'
   | 'lostFiles'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
@@ -252,10 +256,14 @@ export function suspectTracks(tracks: TrackItem[]): TrackItem[] {
 }
 
 // Narrower than 'unconverted' on purpose: that one means "not done", which covers every
-// track never attempted. This one is only what was tried and broke: a conversion, the read
-// of its tags, or the quality analysis.
+// track never attempted. This one is only what was tried and broke: a conversion, the update
+// of its library copy, the read of its tags, or the quality analysis.
 function hasFailed(track: TrackItem): boolean {
-  return track.status === 'error' || Boolean(track.metaReadFailed || track.analyzeFailed)
+  return (
+    track.status === 'error' ||
+    Boolean(track.metaReadFailed || track.analyzeFailed) ||
+    worstOutcome(track.outcomes)?.tone === 'bad'
+  )
 }
 
 function matchesConversion(
@@ -308,6 +316,7 @@ export function matchesFilter(
   if (sel.attention === 'unanalysedRekordbox' && unanalysedIn(track) !== 'rekordbox') return false
   if (sel.attention === 'unanalysedEngine' && unanalysedIn(track) !== 'engine') return false
   if (sel.attention === 'awaitingRekordbox' && !facts.awaiting(track)) return false
+  if (sel.attention === 'outcomes' && !flagsRow(track.outcomes)) return false
   if (sel.attention === 'autoMarkProposed' && facts.autoMark(track) !== 'proposed') return false
   if (sel.attention === 'autoMarkMarked' && facts.autoMark(track) !== 'marked') return false
   if (sel.attention === 'autoMarkNone' && facts.autoMark(track) !== 'none') return false
@@ -714,6 +723,7 @@ export function qualityCounts(
   unanalysedRekordbox: number
   unanalysedEngine: number
   awaitingRekordbox: number
+  outcomes: number
   autoMarkProposed: number
   autoMarkMarked: number
   autoMarkNone: number
@@ -758,6 +768,7 @@ export function qualityCounts(
   let unanalysedRekordbox = 0
   let unanalysedEngine = 0
   let awaitingRekordbox = 0
+  let outcomes = 0
   let autoMarkProposed = 0
   let autoMarkMarked = 0
   let autoMarkNone = 0
@@ -808,6 +819,7 @@ export function qualityCounts(
     if (waitingOn === 'rekordbox') unanalysedRekordbox += 1
     else if (waitingOn === 'engine') unanalysedEngine += 1
     if (facts.awaiting(t)) awaitingRekordbox += 1
+    if (flagsRow(t.outcomes)) outcomes += 1
     const autoMark = facts.autoMark(t)
     if (autoMark === 'proposed') autoMarkProposed += 1
     else if (autoMark === 'marked') autoMarkMarked += 1
@@ -848,6 +860,7 @@ export function qualityCounts(
     unanalysedRekordbox,
     unanalysedEngine,
     awaitingRekordbox,
+    outcomes,
     autoMarkProposed,
     autoMarkMarked,
     autoMarkNone,
@@ -899,6 +912,7 @@ const TALLY_AXIS: Record<keyof Tally, keyof FilterSelection> = {
   unanalysedRekordbox: 'attention',
   unanalysedEngine: 'attention',
   awaitingRekordbox: 'attention',
+  outcomes: 'attention',
   autoMarkProposed: 'attention',
   autoMarkMarked: 'attention',
   autoMarkNone: 'attention',

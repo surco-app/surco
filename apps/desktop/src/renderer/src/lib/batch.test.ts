@@ -320,12 +320,14 @@ describe('canProcessTrack', () => {
 
 describe('stillCounted', () => {
   const run = (over: Partial<BatchSummary> = {}): BatchSummary => ({
-    converted: 0,
+    converted: 1,
     skipped: 1,
+    warned: 1,
     failed: 1,
     leftOut: [
       { id: 's', outcome: 'skipped', name: 's' },
       { id: 'f', outcome: 'failed', name: 'f' },
+      { id: 'w', outcome: 'warned', name: 'w' },
     ],
     list: null,
     ...over,
@@ -345,6 +347,19 @@ describe('stillCounted', () => {
     const skipped = row('s', { status: 'idle', skipReason: 'kept' })
     expect(stillCounted(run(), 'skipped', [skipped])).toBe(1)
     expect(stillCounted(run(), 'skipped', [{ ...skipped, skipReason: undefined }])).toBe(0)
+  })
+
+  // Converted again with nothing to warn about, it has gone from what the count leads to.
+  it('counts a row with a warning until it has none', () => {
+    const warned = row('w', { status: 'done', outcomes: [{ key: 'originalHeld', tone: 'warn' }] })
+    expect(stillCounted(run(), 'warned', [warned])).toBe(1)
+    expect(stillCounted(run(), 'warned', [{ ...warned, outcomes: undefined }])).toBe(0)
+  })
+
+  // Its own state is back to what it was, as only the copy of the library failed.
+  it('counts as failed a row whose library copy was not updated', () => {
+    const f = row('f', { status: 'done', outcomes: [{ key: 'libraryCopyFailed', tone: 'bad' }] })
+    expect(stillCounted(run(), 'failed', [f])).toBe(1)
   })
 
   // Its file can still be a row of a playlist, where the filter of Tracks does not show it.

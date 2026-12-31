@@ -139,7 +139,8 @@ const LIBRARY: Record<LibraryFilter, true> = {
   betterThanLibrary: true,
 }
 const DUPLICATES: Record<DuplicatesFilter, true> = { duplicates: true }
-const ATTENTION: Record<Exclude<AttentionFilter, AutoMarkAttention>, true> = {
+// What the session does not keep is not looked for on reopening.
+const ATTENTION: Record<Exclude<AttentionFilter, AutoMarkAttention | 'outcomes'>, true> = {
   silence: true,
   clipping: true,
   paddedBits: true,

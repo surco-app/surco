@@ -70,7 +70,12 @@ import {
 } from '../lib/reapply'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
-import { OLD_COPY_LEFT, type TrackOutcome, withoutOutcomes } from '../lib/trackOutcomes'
+import {
+  flaggedText,
+  OLD_COPY_LEFT,
+  type TrackOutcome,
+  withoutOutcomes,
+} from '../lib/trackOutcomes'
 import { jobPlaylists } from '../lib/trackPrograms'
 import { unreadFileKey } from '../lib/unreadFile'
 import { settleVerification } from '../lib/verificationBuffer'
@@ -121,11 +126,13 @@ interface Params {
   // The row follows a file that starts at this cut, no longer staged on it.
   onTrimBaked?: (id: string, trim: TrimRange) => void
   // Surfaced when 'source' skipped a track for having no output format equivalent
-  // (.opus/.ogg/.oga/.aac). A batch run shows this through batchSummary's "N
-  // skipped" count, but a single-track convert has no summary to show it in — without
-  // this the row just falls back to idle and the convert reads as if it did nothing.
+  // (.opus/.ogg/.oga/.aac), converted on its own. A batch run shows this through
+  // batchSummary's "N skipped" count — without this the row just falls back to idle and the
+  // convert reads as if it did nothing.
   onFormatSkipped?: (name: string) => void
   onKeptAsIs?: (name: string) => void
+  // A track converted on its own that failed or was left with a warning, as a batch of one.
+  onOneLeftOut?: (summary: BatchSummary) => void
   // Re-reads a row whose import-time tag read failed (metaReadFailed), resolving true once
   // the row holds the file's own tags. A flagged row carries a name-parsed title and artist
   // and nothing else, so converting it as it stands would write every other managed field
@@ -282,6 +289,7 @@ export function useTrackProcessing({
   onTrimBaked,
   onFormatSkipped,
   onKeptAsIs,
+  onOneLeftOut,
   rereadTrackMeta,
   refreshChangedTrack,
   completeTrackMeta,
@@ -555,7 +563,7 @@ export function useTrackProcessing({
           stage: undefined,
           skipReason: tr('trackList.skipReason.noEquivalentFormat'),
         })
-        onFormatSkipped?.(track.listLabel)
+        if (!runningIdsRef.current.includes(id)) onFormatSkipped?.(track.listLabel)
         return 'skipped'
       }
       // A library track converted to another format is copied out of the library unless
@@ -584,7 +592,7 @@ export function useTrackProcessing({
           stage: undefined,
           skipReason: tr('trackList.skipReason.keptAsIs'),
         })
-        onKeptAsIs?.(track.listLabel)
+        if (!runningIdsRef.current.includes(id)) onKeptAsIs?.(track.listLabel)
         return 'skipped'
       }
       // Asked again now that the checks above have waited on the disk.
@@ -875,6 +883,49 @@ export function useTrackProcessing({
     },
   )
 
+  const summaryOf = (
+    ids: string[],
+    results: BatchOutcome[],
+    rows: TrackItem[],
+    list: BatchList | null,
+  ): BatchSummary => {
+    const rowOf = new Map(rows.map((t) => [t.id, t]))
+    const leftOut = ids.flatMap((id, i): BatchLeftOut[] => {
+      const row = rowOf.get(id)
+      const result = results[i]
+      if (!row || !result) return []
+      const flagged = flaggedText(row.outcomes, tr)
+      if (result === 'converted')
+        return flagged ? [{ id, outcome: 'warned', name: row.listLabel, reason: flagged }] : []
+      const reason =
+        result === 'failed'
+          ? [row.status === 'error' && row.error, flagged].filter(Boolean).join(' · ')
+          : row.skipReason
+      return [{ id, outcome: result, name: row.listLabel, ...(reason && { reason }) }]
+    })
+    const written = ids.filter((_, i) => results[i] === 'converted')
+    return {
+      ...summarizeBatch(results),
+      warned: leftOut.filter((left) => left.outcome === 'warned').length,
+      leftOut,
+      list,
+      ...(written.length > 0 &&
+        written.every((id) => tagsOnlyRuns.current.has(id)) && { updatedOnly: true }),
+    }
+  }
+
+  // One that came out well shows it in its own row and footer.
+  const tellOne = (
+    id: string,
+    outcome: BatchOutcome,
+    list: BatchList | null,
+    updated = false,
+  ): void => {
+    const summary = summaryOf([id], [outcome], tracksRef.current, list)
+    if (updated) summary.updatedOnly = true
+    if (summary.failed > 0 || summary.warned > 0) onOneLeftOut?.(summary)
+  }
+
   // The Editor's convert button and ⌘⏎ call this directly — the only entry point that
   // reaches a conversion without going through processAll's loop. ffmpeg.ts records a
   // Traktor patch for every conversion unconditionally, so a standalone call needs its
@@ -894,6 +945,7 @@ export function useTrackProcessing({
       keepMp3?: boolean,
       lossyReplaceConfirmed?: boolean,
     ): Promise<BatchOutcome> => {
+      const list = openList?.() ?? null
       await askToCloseReached(
         [id],
         (track) =>
@@ -905,8 +957,9 @@ export function useTrackProcessing({
       )
       window.api.beginConversionBatch()
       runRef.current += 1
+      let outcome: BatchOutcome
       try {
-        return await runOne(
+        outcome = await runOne(
           id,
           formatOverride,
           normalizeOverride,
@@ -922,6 +975,8 @@ export function useTrackProcessing({
         rereadMovedSources(flushed)
         rereadReachedCollections(flushed)
       }
+      tellOne(id, outcome, list)
+      return outcome
     },
   )
 
@@ -929,93 +984,100 @@ export function useTrackProcessing({
   // and in its own format, and leaves its audio and the open file alone: the DJ programs and
   // Apple Music hold that copy by its path, with cues set against its samples. The open row
   // only shows the job running and then gets its own state back, since its file is untouched.
+  const updateCopy = async (id: string, copy: LibraryCopyRef): Promise<BatchOutcome> => {
+    const format = keptFormatOf(copy.path)
+    if (!format) return 'skipped'
+    // Asked before the row is read, as processOne does: the dialog can stay open as long as
+    // the DJ likes, and a conversion run on the row meanwhile must find it processing, and
+    // its result must not be painted over by a state read before it.
+    const programs = await window.api.conversionPrograms([copy.path]).catch(() => [])
+    if (programs.length > 0) await askToApply(programs).catch(() => {})
+    window.api.beginConversionBatch()
+    try {
+      const ready = await readyTrack(id)
+      if (typeof ready === 'string') return ready
+      const track = ready
+      const { status, stage } = track
+      const restore = (outcomes: TrackOutcome[]): void =>
+        updateTrack(id, {
+          status,
+          stage,
+          outcomes: outcomes.length > 0 ? outcomes : undefined,
+        })
+      updateTrack(id, { status: 'processing', stage: undefined, outcomes: undefined })
+      try {
+        await releaseFile?.(copy.path)
+        const withCover = await withMusicCover(track, updateTrack)
+        const result = await convertTouchingMusic(
+          {
+            id: track.id,
+            inputPath: copy.path,
+            outputName: baseName(copy.path).replace(/\.[^.]+$/, ''),
+            meta: jobMetaOf(track),
+            ...coverSourceOf(withCover),
+            removeCover: track.coverRemoved,
+            format,
+            tagsInPlace: true,
+            // The settings' own fallback (main/settings.ts) keeps the shape main expects; only
+            // the mode matters, and it never measures or changes the copy's level.
+            normalize: {
+              ...(settings?.normalize ?? {
+                mode: 'none',
+                targetLufs: -14,
+                truePeakDb: -1,
+                peakDb: -1,
+              }),
+              mode: 'none',
+            },
+            declick: { mode: 'off', noise: 'off' },
+            overwriteOriginal: false,
+            convertBesideOriginal: false,
+            keepOutputCopy: true,
+            addToAppleMusic: !!copy.musicPersistentId,
+            musicPersistentId: copy.musicPersistentId,
+          },
+          !!settings?.addToAppleMusic,
+        )
+        const outcomes = result.skipped ? [] : resultOutcomes(result, tr)
+        if (result.engineDjError)
+          outcomes.push(
+            libraryCopyFailed(
+              mainErrorMessage(new Error(result.engineDjError), tr, tr('editor.processError')),
+            ),
+          )
+        restore(outcomes)
+        if (result.skipped) return 'skipped'
+        wroteRef.current += 1
+        return result.engineDjError ? 'failed' : 'converted'
+      } catch (e) {
+        const marked = splitNameLeftMarked(e instanceof Error ? cleanIpcError(e.message) : '')
+        const left = marked.left ? [NAME_LEFT] : []
+        const raw = marked.message
+        if (errorKeyOf(raw) === 'conversionCancelled') {
+          restore(left)
+          return 'skipped'
+        }
+        const message = isFileInUseMessage(raw)
+          ? tr('editor.fileInUseError')
+          : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
+        restore([libraryCopyFailed(message), ...left])
+        return 'failed'
+      } finally {
+        reclaimFile?.(copy.path)
+      }
+    } finally {
+      const flushed = window.api.endConversionBatch()
+      rereadMovedSources(flushed)
+      rereadReachedCollections(flushed)
+    }
+  }
+
   const updateLibraryCopy = useStableCallback(
     async (id: string, copy: LibraryCopyRef): Promise<BatchOutcome> => {
-      const format = keptFormatOf(copy.path)
-      if (!format) return 'skipped'
-      // Asked before the row is read, as processOne does: the dialog can stay open as long as
-      // the DJ likes, and a conversion run on the row meanwhile must find it processing, and
-      // its result must not be painted over by a state read before it.
-      const programs = await window.api.conversionPrograms([copy.path]).catch(() => [])
-      if (programs.length > 0) await askToApply(programs).catch(() => {})
-      window.api.beginConversionBatch()
-      try {
-        const ready = await readyTrack(id)
-        if (typeof ready === 'string') return ready
-        const track = ready
-        const { status, stage } = track
-        const restore = (outcomes: TrackOutcome[]): void =>
-          updateTrack(id, {
-            status,
-            stage,
-            outcomes: outcomes.length > 0 ? outcomes : undefined,
-          })
-        updateTrack(id, { status: 'processing', stage: undefined, outcomes: undefined })
-        try {
-          await releaseFile?.(copy.path)
-          const withCover = await withMusicCover(track, updateTrack)
-          const result = await convertTouchingMusic(
-            {
-              id: track.id,
-              inputPath: copy.path,
-              outputName: baseName(copy.path).replace(/\.[^.]+$/, ''),
-              meta: jobMetaOf(track),
-              ...coverSourceOf(withCover),
-              removeCover: track.coverRemoved,
-              format,
-              tagsInPlace: true,
-              // The settings' own fallback (main/settings.ts) keeps the shape main expects; only
-              // the mode matters, and it never measures or changes the copy's level.
-              normalize: {
-                ...(settings?.normalize ?? {
-                  mode: 'none',
-                  targetLufs: -14,
-                  truePeakDb: -1,
-                  peakDb: -1,
-                }),
-                mode: 'none',
-              },
-              declick: { mode: 'off', noise: 'off' },
-              overwriteOriginal: false,
-              convertBesideOriginal: false,
-              keepOutputCopy: true,
-              addToAppleMusic: !!copy.musicPersistentId,
-              musicPersistentId: copy.musicPersistentId,
-            },
-            !!settings?.addToAppleMusic,
-          )
-          const outcomes = result.skipped ? [] : resultOutcomes(result, tr)
-          if (result.engineDjError)
-            outcomes.push(
-              libraryCopyFailed(
-                mainErrorMessage(new Error(result.engineDjError), tr, tr('editor.processError')),
-              ),
-            )
-          restore(outcomes)
-          if (result.skipped) return 'skipped'
-          wroteRef.current += 1
-          return result.engineDjError ? 'failed' : 'converted'
-        } catch (e) {
-          const marked = splitNameLeftMarked(e instanceof Error ? cleanIpcError(e.message) : '')
-          const left = marked.left ? [NAME_LEFT] : []
-          const raw = marked.message
-          if (errorKeyOf(raw) === 'conversionCancelled') {
-            restore(left)
-            return 'skipped'
-          }
-          const message = isFileInUseMessage(raw)
-            ? tr('editor.fileInUseError')
-            : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
-          restore([libraryCopyFailed(message), ...left])
-          return 'failed'
-        } finally {
-          reclaimFile?.(copy.path)
-        }
-      } finally {
-        const flushed = window.api.endConversionBatch()
-        rereadMovedSources(flushed)
-        rereadReachedCollections(flushed)
-      }
+      const list = openList?.() ?? null
+      const outcome = await updateCopy(id, copy)
+      tellOne(id, outcome, list, true)
+      return outcome
     },
   )
 
@@ -1235,22 +1297,9 @@ export function useTrackProcessing({
         setBatchProgress({ done: 0, total: 0 })
         // cancelBatchRef is still true here when the user stopped the run — the next
         // batch resets it — so the summary can say which kind of end this was.
-        const written = ids.filter((_, i) => results[i] === 'converted')
-        const rowOf = new Map([...targets, ...tracksRef.current].map((t) => [t.id, t]))
-        const leftOut = ids.flatMap((id, i): BatchLeftOut[] => {
-          const outcome = results[i]
-          const row = rowOf.get(id)
-          if (!row || (outcome !== 'skipped' && outcome !== 'failed')) return []
-          const reason = outcome === 'failed' ? row.error : row.skipReason
-          return [{ id, outcome, name: row.listLabel, ...(reason && { reason }) }]
-        })
         setBatchSummary({
-          ...summarizeBatch(results),
-          leftOut,
-          list,
+          ...summaryOf(ids, results, [...targets, ...tracksRef.current], list),
           cancelled: cancelBatchRef.current,
-          ...(written.length > 0 &&
-            written.every((id) => tagsOnlyRuns.current.has(id)) && { updatedOnly: true }),
         })
         // In the finally, not after: a cancelled or failed run must still flush main's
         // recorded Traktor patches, or they linger and get applied to the collection

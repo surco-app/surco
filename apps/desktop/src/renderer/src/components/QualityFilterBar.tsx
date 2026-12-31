@@ -27,6 +27,7 @@ import {
   ListMusic,
   ListPlus,
   Magnet,
+  MessageSquareWarning,
   PencilLine,
   RefreshCw,
   Scissors,
@@ -91,6 +92,7 @@ type AttentionMode =
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
   | 'awaitingRekordbox'
+  | 'outcomes'
   | 'lostFiles'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
@@ -133,6 +135,7 @@ const LISTEN_MODES: ListenMode[] = ['unplayed', 'played']
 const SELECTION_MODES: SelectionMode[] = ['selected']
 const STARS_MODES: StarsMode[] = ['noStars', 'stars3', 'stars4', 'stars5']
 const HIDDEN_WHEN_EMPTY: Mode[] = [
+  'outcomes',
   'awaitingRekordbox',
   'autoMarkProposed',
   'autoMarkMarked',
@@ -141,6 +144,7 @@ const HIDDEN_WHEN_EMPTY: Mode[] = [
   'autoMarkUnanalysed',
 ]
 const ATTENTION_MODES: AttentionMode[] = [
+  'outcomes',
   'silence',
   'clipping',
   'paddedBits',
@@ -189,6 +193,7 @@ const FILTER_ICONS: Record<Mode | 'all', FilterIcon> = {
   unanalysedRekordbox: Hourglass,
   unanalysedEngine: Hourglass,
   awaitingRekordbox: UnanalyzedRing,
+  outcomes: MessageSquareWarning,
   lostFiles: FileX2,
   autoMarkProposed: WandSparkles,
   autoMarkMarked: WandSparkles,
@@ -264,6 +269,7 @@ function attentionDot(mode: Mode, tally: Tally): string | null {
   if (mode === 'badGrid' && tally.badGrid > 0) return 'bg-warn'
   if (mode === 'missingRequired' && tally.missingRequired > 0) return 'bg-warn'
   if (mode === 'mismatch' && tally.mismatch > 0) return 'bg-warn'
+  if (mode === 'outcomes' && tally.outcomes > 0) return 'bg-warn'
   return null
 }
 

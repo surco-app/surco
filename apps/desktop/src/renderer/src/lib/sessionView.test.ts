@@ -110,6 +110,11 @@ describe('sessionView', () => {
       expect(parseSessionView({ filters: { attention } })?.filters.attention).toBeNull()
   })
 
+  // The session keeps no notes, so it would open on an empty list.
+  it('does not bring back the filter of tracks with warnings', () => {
+    expect(parseSessionView({ filters: { attention: 'outcomes' } })?.filters.attention).toBeNull()
+  })
+
   it('keeps the plays sort on reopen instead of falling back to the import order', () => {
     expect(parseSessionView({ sortBy: 'plays', sortDir: 'asc' })).toMatchObject({
       sortBy: 'plays',

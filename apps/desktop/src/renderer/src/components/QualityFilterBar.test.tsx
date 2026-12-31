@@ -35,6 +35,7 @@ const tally = (over: Partial<Tally> = {}): Tally => ({
   unanalysedRekordbox: 0,
   unanalysedEngine: 0,
   awaitingRekordbox: 0,
+  outcomes: 0,
   autoMarkProposed: 0,
   autoMarkMarked: 0,
   autoMarkNone: 0,
@@ -473,6 +474,22 @@ describe('QualityFilterBar sections', () => {
       'Every track has the same format',
     )
     expect(screen.getByTestId('quality-filter-section-format')).toHaveAttribute('data-empty')
+  })
+})
+
+describe('the filter of tracks that converted with a warning', () => {
+  // A crate nobody has converted has nothing of the sort to look for.
+  it('is offered only while some track has one, on every tab', () => {
+    renderBar()
+    openMenu('attention')
+    expect(screen.queryByTestId('quality-filter-outcomes')).toBeNull()
+    cleanup()
+    const { onChange } = renderBar({ tab: 'engine', tally: tally({ outcomes: 2 }) })
+    openMenu('attention')
+    const option = screen.getByTestId('quality-filter-outcomes')
+    expect(option).toHaveTextContent(i18n.t('sidebar.filter.outcomes'))
+    fireEvent.click(option)
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTER, attention: 'outcomes' })
   })
 })
 

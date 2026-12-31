@@ -286,6 +286,7 @@ import {
   type BatchSummary,
   canProcessTrack,
   convertGate,
+  type LeftOutcome,
   leavesListAfterBatch,
   stillCounted,
 } from './lib/batch'
@@ -892,20 +893,31 @@ function Reporters({
 
 const UNDO_LABEL = { key: 'notices.undo' }
 
-const COUNT_TEXT = { skipped: 'header.batchSkipped', failed: 'header.batchFailed' } as const
+// The counts of a run, in the order the line gives them, and the rows each leads to.
+const LEFT_OUTCOMES = ['skipped', 'warned', 'failed'] as const satisfies readonly LeftOutcome[]
+const COUNT_TEXT = {
+  skipped: 'header.batchSkipped',
+  warned: 'header.batchWarned',
+  failed: 'header.batchFailed',
+} as const
+const COUNT_FILTER: Record<LeftOutcome, Partial<FilterSelection>> = {
+  skipped: { conversion: 'skipped' },
+  warned: { attention: 'outcomes' },
+  failed: { conversion: 'failed' },
+}
 
-// What a run left out, for its row in Activity: the counts and each track with its reason.
-function leftOutReport({ skipped, failed, leftOut }: BatchSummary) {
-  const counts = [
-    { key: COUNT_TEXT.skipped, params: { count: skipped } },
-    { key: COUNT_TEXT.failed, params: { count: failed } },
-  ].filter(({ params }) => params.count > 0)
+// What a run left to look at, for its row in Activity: the counts and each track with its reason.
+function leftOutReport({ leftOut, ...summary }: BatchSummary) {
+  const counts = LEFT_OUTCOMES.map((outcome) => ({
+    key: COUNT_TEXT[outcome],
+    params: { count: summary[outcome] },
+  })).filter(({ params }) => params.count > 0)
   if (counts.length === 0) return {}
-  const gradeOf = { failed: 'error', skipped: 'warn' } as const
+  const gradeOf = { failed: 'error', warned: 'warn', skipped: 'warn' } as const
   return {
     labelMore: counts,
-    status: failed > 0 ? gradeOf.failed : gradeOf.skipped,
-    leftOut: (['failed', 'skipped'] as const).flatMap((outcome) =>
+    status: summary.failed > 0 ? gradeOf.failed : gradeOf.skipped,
+    leftOut: LEFT_OUTCOMES.toReversed().flatMap((outcome) =>
       leftOut
         .filter((left) => left.outcome === outcome)
         .map(({ name, reason }) => ({ label: name, detail: reason, status: gradeOf[outcome] })),
@@ -3118,10 +3130,20 @@ export default function App(): React.JSX.Element {
       if (!settings?.clearListAfterConvert || browser.source !== null) return
       for (const id of ids) clearWhenChecked.current.add(id)
     },
-    // A batch run shows this skip through batchSummary's "N skipped" count, but a
-    // single-track convert (the editor button, ⌘⏎) has no summary to show it in.
-    onFormatSkipped: (name) => setNotice(tr('notices.formatSkipped', { name })),
-    onKeptAsIs: (name) => setNotice(tr('notices.keptAsIs', { name })),
+    onFormatSkipped: (name) => sayResult(tr('notices.formatSkipped', { name })),
+    onKeptAsIs: (name) => sayResult(tr('notices.keptAsIs', { name })),
+    onOneLeftOut: (summary) => {
+      reportRun(summary)
+      const [left] = summary.leftOut
+      // Tried again with the same end, it is still in the count of its run, which would take
+      // the others with it if it went.
+      const counted = lastRun.current?.leftOut.some(
+        (t) => t.id === left?.id && t.outcome === left.outcome,
+      )
+      const { counts } = lineStore.getState().message ?? {}
+      if (counted && counts?.some((c) => c.testid === `batch-${left.outcome}-count`)) return
+      sayBatch(summary)
+    },
     rereadTrackMeta,
     refreshChangedTrack,
     completeTrackMeta,
@@ -3205,8 +3227,8 @@ export default function App(): React.JSX.Element {
       // The run that took them off is what the DJ knows about, and the line has one sentence.
       const said = lineStore.getState().message
       const ofBatch =
-        automatic && batchSummary && said?.testid === 'batch-summary'
-          ? { ...batchMessageOf(batchSummary), counts: said.counts }
+        automatic && lastRun.current && said?.testid === 'batch-summary'
+          ? { ...batchMessageOf(lastRun.current), counts: said.counts }
           : undefined
       // ⌘Z leaves a clear the DJ did not ask for alone and goes to their own last step.
       const removed = tr('notices.removedFromList', {
@@ -3251,24 +3273,16 @@ export default function App(): React.JSX.Element {
     removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
   const batchMessageOf = (summary: BatchSummary): LineMessage => {
-    const { converted, skipped, failed, cancelled, updatedOnly } = summary
-    const counts: LineCount[] = [
-      {
-        count: skipped,
-        text: tr(COUNT_TEXT.skipped, { count: skipped }),
-        grade: 'warn',
-        run: () => void showConversion('skipped', summary),
-        testid: 'batch-skipped-count',
-      },
-      {
-        count: failed,
-        text: tr(COUNT_TEXT.failed, { count: failed }),
-        grade: 'bad',
-        run: () => void showConversion('failed', summary),
-        testid: 'batch-failed-count',
-      },
-    ]
-    const left = counts.filter(({ count }) => count > 0)
+    const { converted, cancelled, updatedOnly } = summary
+    const left = LEFT_OUTCOMES.map(
+      (outcome): LineCount => ({
+        count: summary[outcome],
+        text: tr(COUNT_TEXT[outcome], { count: summary[outcome] }),
+        grade: outcome === 'failed' ? 'bad' : 'warn',
+        run: () => void showLeftOut(outcome, summary),
+        testid: `batch-${outcome}-count`,
+      }),
+    ).filter(({ count }) => count > 0)
     const done = tr(updatedOnly ? 'header.batchUpdated' : 'header.batchConverted', {
       count: converted,
     })
@@ -3282,10 +3296,22 @@ export default function App(): React.JSX.Element {
     }
   }
   const batchSaid = useRef<(() => void) | undefined>(undefined)
+  // The one the line tells of: a run under way has none yet, and that message may stand.
+  const lastRun = useRef<BatchSummary | null>(null)
   const sayBatch = useStableCallback((summary: BatchSummary | null) => {
     // Another run is on its way and would stand beside the count of the last one.
     batchSaid.current?.()
+    if (summary) lastRun.current = summary
     batchSaid.current = summary ? lineStore.say(batchMessageOf(summary)) : undefined
+  })
+  // A row converted again on its own no longer counts. One whose list is not open still does.
+  const recountRun = useStableCallback(() => {
+    const summary = lastRun.current
+    if (!summary) return
+    for (const outcome of LEFT_OUTCOMES) {
+      const count = stillCounted(summary, outcome, tracks)
+      lineStore.recount(`batch-${outcome}-count`, count, tr(COUNT_TEXT[outcome], { count }))
+    }
   })
   const runRows = useRef(new WeakMap<BatchSummary, string>())
   const reportRun = useCallback(
@@ -3307,11 +3333,13 @@ export default function App(): React.JSX.Element {
     if (!batchSummary) return
     // Only now, so what the run takes off the list is said together with it.
     clearChecked()
+    recountRun()
     reportRun(batchSummary)
-  }, [batchSummary, reportRun, sayBatch, clearChecked])
+  }, [batchSummary, reportRun, sayBatch, clearChecked, recountRun])
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
-  }, [tracks, clearChecked])
+    recountRun()
+  }, [tracks, clearChecked, recountRun])
   // A place gone for good from the list these removals were taken from: each one, back from the
   // newest, counted its own with that row still standing.
   const closePlace = (newestFirst: { positions: number[] }[], place: number): void => {
@@ -5669,7 +5697,7 @@ export default function App(): React.JSX.Element {
   // it was last read, and by the end of that read it may hold none of the rows.
   const countLanding = useRef<{
     summary: BatchSummary
-    conversion: 'failed' | 'skipped'
+    outcome: LeftOutcome
     ids: ReadonlySet<string>
     at: [PlaylistSource | null, number]
     // Activity was opened for it, or the DJ has gone on to something else.
@@ -5705,13 +5733,14 @@ export default function App(): React.JSX.Element {
     if (!landing || landing.over) return
     landing.over = true
     if (
-      filterSelection.conversion !== landing.conversion ||
+      filterSessionKey(filterSelection) !==
+        filterSessionKey({ ...EMPTY_FILTER, ...COUNT_FILTER[landing.outcome] }) ||
       overlayOpen ||
       maximized !== null ||
       ownsKeystroke(document.activeElement)
     )
       return
-    setFilterSelection({ ...filterSelection, conversion: null })
+    setFilterSelection(EMPTY_FILTER)
     showRunInActivity(landing.summary)
   })
   // Said in the line, it would take the place of the count the DJ is there for.
@@ -5721,73 +5750,59 @@ export default function App(): React.JSX.Element {
     countLanding.current = null
     return true
   })
-  const showConversion = useStableCallback(
-    async (conversion: 'failed' | 'skipped', summary: BatchSummary) => {
-      const { list, leftOut } = summary
-      const filter = { ...EMPTY_FILTER, conversion }
-      const ids = new Set(leftOut.flatMap((t) => (t.outcome === conversion ? [t.id] : [])))
-      const press = ++countPresses.current
-      const at = [viewOwner.current, playlistPicks.current]
-      const place = await countPlace({
-        left: (t: TrackItem) => ids.has(t.id) && matchesFilter(t, filter),
-        // A recording that was split has no row under a filter: its songs do.
-        here: countedTracks,
-        began: async () => {
-          if (!list) return withoutRecordings(tracksRef.current.filter(inFiles), sides)
-          const reading = browser.readList(list.source, list.playlist.id)
-          return playlistView(tracksRef.current, await withinAnswerLimit(reading)).tracks
-        },
-      })
-      // The DJ went elsewhere or pressed again while a library answered.
-      const now = [viewOwner.current, playlistPicks.current]
-      if (press !== countPresses.current || at.some((was, i) => was !== now[i])) return
-      // One still waiting for its library would take the DJ away from here once it is read.
-      setRevealing(null)
-      setRevealingTrack(null)
-      countLanding.current = null
-      // The result a review is writing stays in front, and Activity opens over it.
-      if (place === 'activity' || (review !== null && reviewApplying.current)) {
-        showRunInActivity(summary)
-        return
-      }
-      // Before its section closes, or it would give back the list it began over in place of this.
-      endReviewRun()
-      setCopiesOpen(null)
-      closeReviewForPick()
-      clearMaximizedSection()
-      if (place === 'began') {
-        if (list) {
-          const { id, name, folders } = list.playlist
-          goToPlaylist(list.source, { id, name, kind: 'playlist', count: 0 }, folders)
-        } else selectSource(null)
-      }
-      setFilterSelection(filter)
-      setSearch('')
-      // Asked for after the files were added, it stays though it hides them. In a library it hides
-      // none, and they still wait for the search that Tracks was left with.
-      if (viewOwner.current === null) setArrivals([])
-      if (place === 'began' || browser.entriesFetching || browser.treeFetching)
-        countLanding.current = {
-          summary,
-          conversion,
-          ids,
-          at: [viewOwner.current, playlistPicks.current],
-          over: false,
-        }
-    },
-  )
-  const lastRun = useRef<BatchSummary | null>(null)
-  // A row converted again on its own no longer counts. One whose list is not open still does.
-  useEffect(() => {
-    // The one the line tells of: a run under way has none yet, and that message may stand.
-    if (batchSummary) lastRun.current = batchSummary
-    const summary = lastRun.current
-    if (!summary) return
-    for (const conversion of ['skipped', 'failed'] as const) {
-      const count = stillCounted(summary, conversion, tracks)
-      lineStore.recount(`batch-${conversion}-count`, count, tr(COUNT_TEXT[conversion], { count }))
+  const showLeftOut = useStableCallback(async (outcome: LeftOutcome, summary: BatchSummary) => {
+    const { list, leftOut } = summary
+    const filter = { ...EMPTY_FILTER, ...COUNT_FILTER[outcome] }
+    const ids = new Set(leftOut.flatMap((t) => (t.outcome === outcome ? [t.id] : [])))
+    const press = ++countPresses.current
+    const at = [viewOwner.current, playlistPicks.current]
+    const place = await countPlace({
+      left: (t: TrackItem) => ids.has(t.id) && matchesFilter(t, filter),
+      // A recording that was split has no row under a filter: its songs do.
+      here: countedTracks,
+      began: async () => {
+        if (!list) return withoutRecordings(tracksRef.current.filter(inFiles), sides)
+        const reading = browser.readList(list.source, list.playlist.id)
+        return playlistView(tracksRef.current, await withinAnswerLimit(reading)).tracks
+      },
+    })
+    // The DJ went elsewhere or pressed again while a library answered.
+    const now = [viewOwner.current, playlistPicks.current]
+    if (press !== countPresses.current || at.some((was, i) => was !== now[i])) return
+    // One still waiting for its library would take the DJ away from here once it is read.
+    setRevealing(null)
+    setRevealingTrack(null)
+    countLanding.current = null
+    // The result a review is writing stays in front, and Activity opens over it.
+    if (place === 'activity' || (review !== null && reviewApplying.current)) {
+      showRunInActivity(summary)
+      return
     }
-  }, [batchSummary, tracks, lineStore, tr])
+    // Before its section closes, or it would give back the list it began over in place of this.
+    endReviewRun()
+    setCopiesOpen(null)
+    closeReviewForPick()
+    clearMaximizedSection()
+    if (place === 'began') {
+      if (list) {
+        const { id, name, folders } = list.playlist
+        goToPlaylist(list.source, { id, name, kind: 'playlist', count: 0 }, folders)
+      } else selectSource(null)
+    }
+    setFilterSelection(filter)
+    setSearch('')
+    // Asked for after the files were added, it stays though it hides them. In a library it hides
+    // none, and they still wait for the search that Tracks was left with.
+    if (viewOwner.current === null) setArrivals([])
+    if (place === 'began' || browser.entriesFetching || browser.treeFetching)
+      countLanding.current = {
+        summary,
+        outcome,
+        ids,
+        at: [viewOwner.current, playlistPicks.current],
+        over: false,
+      }
+  })
 
   // Stable like the other editor props so a search keystroke doesn't re-render the
   // memoized Editor: records which tracks' field has focus for the sweep's edit guard.

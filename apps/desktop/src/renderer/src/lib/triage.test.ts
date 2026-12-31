@@ -298,6 +298,7 @@ describe('matchesFilter / qualityCounts', () => {
       unanalysedRekordbox: 0,
       unanalysedEngine: 0,
       awaitingRekordbox: 0,
+      outcomes: 0,
       autoMarkProposed: 0,
       autoMarkMarked: 0,
       autoMarkNone: 0,
@@ -1900,5 +1901,24 @@ describe('sortTracks genre', () => {
   // A track with no genre is noise to keep out of the way, whichever way the list reads.
   it('keeps rows without a genre last when descending', () => {
     expect(ids('desc')).toEqual(['house', 'breaks', 'none'])
+  })
+})
+
+// The bar counts them after a run, and this is where its count leads.
+describe('what the last conversion left to tell', () => {
+  const noted = (id: string, tone: 'bad' | 'warn' | 'neutral') =>
+    ({ id, outcomes: [{ key: 'originalHeld', tone }] }) as TrackItem
+  const rows = [noted('warned', 'warn'), noted('failed', 'bad'), noted('fine', 'neutral')]
+  const under = (sel: Partial<FilterSelection>) =>
+    rows.filter((t) => matchesFilter(t, { ...EMPTY_FILTER, ...sel })).map((t) => t.id)
+
+  it('isolates the tracks with a warning or a failure, never those with neutral notes', () => {
+    expect(under({ attention: 'outcomes' })).toEqual(['warned', 'failed'])
+    expect(qualityCounts(rows).outcomes).toBe(2)
+  })
+
+  it('has a library copy that was not updated among the failed', () => {
+    expect(under({ conversion: 'failed' })).toEqual(['failed'])
+    expect(qualityCounts(rows).failed).toBe(1)
   })
 })

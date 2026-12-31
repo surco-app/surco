@@ -1333,6 +1333,7 @@ describe('useTrackProcessing', () => {
       expect(result.current.batchSummary).toEqual({
         converted: 2,
         skipped: 0,
+        warned: 0,
         failed: 0,
         leftOut: [],
         list: null,
@@ -2115,6 +2116,7 @@ describe('useTrackProcessing', () => {
     expect(result.current.batchSummary).toEqual({
       converted: 1,
       skipped: 1,
+      warned: 0,
       failed: 0,
       leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
       list: null,
@@ -2160,6 +2162,7 @@ describe('useTrackProcessing', () => {
     expect(result.current.batchSummary).toEqual({
       converted: 1,
       skipped: 1,
+      warned: 0,
       failed: 0,
       leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
       list: null,
@@ -2898,6 +2901,26 @@ describe('useTrackProcessing', () => {
         await result.current.processOne('a')
       })
       expect(onFormatSkipped).toHaveBeenCalledWith(track1.listLabel)
+    })
+
+    // Its summary counts them, and one line for each would leave only the last.
+    it('leaves the skips of a batch to its summary', async () => {
+      setApi({ processTrack: vi.fn() })
+      const settings = { outputFormat: 'source', overwriteOriginal: false } as Settings
+      const tracks = [
+        track({ id: 'a', inputPath: '/music/a.opus' }),
+        track({ id: 'b', inputPath: '/music/b.opus' }),
+      ]
+      const onFormatSkipped = vi.fn()
+      const { result } = renderHook(
+        () => useTrackProcessing({ tracks, settings, updateTrack: vi.fn(), onFormatSkipped }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processAll(tracks)
+      })
+      expect(result.current.batchSummary).toMatchObject({ skipped: 2 })
+      expect(onFormatSkipped).not.toHaveBeenCalled()
     })
 
     // The same skip applies to every extension Surco imports but can't export: .ogg,
