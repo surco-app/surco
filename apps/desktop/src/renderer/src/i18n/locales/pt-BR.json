@@ -583,7 +583,8 @@
     "prepareFailed": "Não foi possível salvar Preparação",
     "prepareEmptied": "Preparação esvaziada",
     "prepareSaved": "Salva em “{{name}}”",
-    "undone": "Desfeito · {{what}}"
+    "undone": "Desfeito · {{what}}",
+    "undoUnanswered": "Não desfeito · o programa não responde"
   },
   "newTracks": {
     "prompt_one": "{{count}} faixa nova em “{{folder}}”",

@@ -1554,7 +1554,7 @@ describe('CuesSection', () => {
       null,
       undefined,
       {},
-      { tagUndo: { undo: undoTags, redo: () => false } },
+      { tagUndo: { undo: undoTags, redo: () => false, unanswered: () => {} } },
     )
     await ready()
     fold()

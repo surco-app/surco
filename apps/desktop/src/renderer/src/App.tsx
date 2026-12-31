@@ -8432,6 +8432,8 @@ export default function App(): React.JSX.Element {
   // Both say whether they took the press: a tag step that changes nothing is passed over, but only
   // as far as the floor, the last step of another kind, which is newer than the tags below.
   const undoTags = useStableCallback((floor: number, pressedAt: number) => {
+    // Of the press before: this one has its own answer to give.
+    lineStore.settle('undo-unanswered')
     if ((metaUndo.topAt(pressedAt) ?? -1) <= floor) return false
     const count = metaUndo.undo(floor, pressedAt)
     if (count === undefined) return true
@@ -8444,7 +8446,19 @@ export default function App(): React.JSX.Element {
     if (count > 0) sayResult(tr('notices.redoneMeta', { count }))
     return count > 0
   })
-  const tagUndo = useMemo<TagUndo>(() => ({ undo: undoTags, redo: redoTags }), [undoTags, redoTags])
+  const tagUndo = useMemo<TagUndo>(
+    () => ({
+      undo: undoTags,
+      redo: redoTags,
+      unanswered: () =>
+        lineStore.fail({
+          key: 'undo-unanswered',
+          text: { key: 'notices.undoUnanswered' },
+          testid: 'undo-unanswered',
+        }),
+    }),
+    [undoTags, redoTags, lineStore],
+  )
   // ⌘Z takes back the DJ's last step, whichever pile holds it.
   const undoMeta = useStableCallback(() => {
     const pressedAt = nextStepAt()

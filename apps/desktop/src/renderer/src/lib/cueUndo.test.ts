@@ -37,6 +37,7 @@ const pending = () => {
 const tagsThat = (undo: TagUndo['undo'] = () => false) => ({
   undo: vi.fn(undo),
   redo: vi.fn<TagUndo['redo']>(() => false),
+  unanswered: vi.fn<TagUndo['unanswered']>(),
 })
 
 const SAVED = {
@@ -250,6 +251,28 @@ describe('⌘Z for a save the program has yet to answer', () => {
     await saved
     press()
     expect(cues.back).toHaveBeenCalledOnce()
+  })
+
+  // A key that does nothing and says nothing reads as broken.
+  it('says each press it spends without an answer, and none it goes on with', async () => {
+    const { step, answer, saved, cues } = sending()
+    const tags = tagsThat()
+    const press = () => {
+      const pressedAt = nextStepAt()
+      queueUndo(() => undoLastStep(cues, pressedAt, tags))
+    }
+    expect(cues.past).toEqual([step])
+    press()
+    expect(tags.unanswered).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(tags.unanswered).toHaveBeenCalledTimes(1)
+    press()
+    expect(tags.unanswered).toHaveBeenCalledTimes(2)
+    answer.resolve()
+    await saved
+    press()
+    expect(cues.back).toHaveBeenCalledOnce()
+    expect(tags.unanswered).toHaveBeenCalledTimes(2)
   })
 
   // Every press would hold the others for as long again.

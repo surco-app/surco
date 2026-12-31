@@ -583,7 +583,8 @@
     "prepareFailed": "No se ha podido guardar Preparación",
     "prepareEmptied": "Preparación vacía",
     "prepareSaved": "Guardada en «{{name}}»",
-    "undone": "Deshecho · {{what}}"
+    "undone": "Deshecho · {{what}}",
+    "undoUnanswered": "No se ha deshecho · el programa no responde"
   },
   "newTracks": {
     "prompt_one": "{{count}} pista nueva en «{{folder}}»",

@@ -80,6 +80,7 @@ import type { ActionLineStore } from './lib/actionLine'
 import {
   clearActionUndo,
   MAX_ACTION_UNDO,
+  nextStepAt,
   pushActionUndo,
   topActionAt,
   undoPending,
@@ -105,6 +106,7 @@ import { claimKeys } from './lib/spaceClaim'
 import { formatCount, matchStatKey } from './lib/stats'
 import { transferStore } from './lib/transferStore'
 import { EMPTY_FILTER } from './lib/triage'
+import { keepUnanswered } from './lib/unansweredSaves'
 import { usbExportStore } from './lib/usbExportStore'
 import {
   type ApiOverrides,
@@ -13130,6 +13132,34 @@ describe('App source playlists', () => {
         undoKey()
         await waitFor(() => expect(now()).toEqual(['A']))
       })
+
+      it('says a ⌘Z was spent when the program gave no answer, until the next one', async () => {
+        await openWithCalls()
+        await writePhrases()
+        const [id] = vi.mocked(window.api.cues.trackCues).mock.lastCall ?? []
+        let answer = (): void => {}
+        const saved = keepUnanswered(
+          id as string,
+          nextStepAt(),
+          new Promise<void>((resolve) => {
+            answer = resolve
+          }),
+        )
+        undoKey()
+        const failure = await screen.findByTestId('undo-unanswered', undefined, {
+          timeout: ANSWER_LIMIT_MS + 2000,
+        })
+        expect(failure).toHaveTextContent(i18n.t('notices.undoUnanswered'))
+        expect(now()).toEqual(['phrases'])
+        await act(async () => {
+          answer()
+          await saved
+        })
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+        // Beside the message it would be only its mark.
+        expect(screen.queryByTestId('action-line-failure')).toBeNull()
+      }, 15_000)
 
       it('leaves alone with ⇧⌘Z a tag edit undone before the editor opened', async () => {
         await openWithCalls()

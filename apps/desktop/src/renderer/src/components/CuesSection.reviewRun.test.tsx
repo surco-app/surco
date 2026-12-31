@@ -1103,6 +1103,7 @@ describe('the screen of a quick review', () => {
       let editedAt = 0
       const undone = vi.fn()
       tagUndo = {
+        unanswered: () => {},
         undo: (floor) => {
           if (editedAt <= floor) return false
           editedAt = 0

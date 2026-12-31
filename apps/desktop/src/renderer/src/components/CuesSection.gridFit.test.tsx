@@ -2933,6 +2933,7 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     let undoneAt: number | undefined
     const back = vi.fn()
     tagUndo = {
+      unanswered: () => {},
       undo: () => false,
       redo: (_at, floor) => {
         if (undoneAt === undefined || undoneAt <= floor) return false

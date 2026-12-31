@@ -29,6 +29,8 @@ export interface CueUndo {
 export interface TagUndo {
   undo: (floor: number, pressedAt: number) => boolean | Promise<void>
   redo: (at: number, floor: number) => boolean
+  // A press was spent waiting for the answer to a save, and nothing went back.
+  unanswered: () => void
 }
 
 export const openCueUndo = (contentId: string): CueUndo => ({
@@ -103,10 +105,11 @@ export function undoLastStep(
   // answers. Any undo after this one waits too, so the wait has a limit, and the press is spent when
   // it runs out: acting later would take back a step while the DJ is on to something else.
   if (sent && last === sent.at) {
-    if (sent.ranOut) return
+    if (sent.ranOut) return tags?.unanswered()
     const again = () => undoLastStep(cues, pressedAt, tags, undoDecision, last)
     return withinAnswerLimit(sent.answered.catch(() => {})).then(again, () => {
       sent.ranOut = true
+      tags?.unanswered()
     })
   }
   cues?.gone.delete(last)

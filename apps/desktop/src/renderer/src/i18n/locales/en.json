@@ -583,7 +583,8 @@
     "prepareFailed": "Prepare could not be saved",
     "prepareEmptied": "Prepare emptied",
     "prepareSaved": "Saved to “{{name}}”",
-    "undone": "Undone · {{what}}"
+    "undone": "Undone · {{what}}",
+    "undoUnanswered": "Not undone · the program is not answering"
   },
   "newTracks": {
     "prompt_one": "{{count}} new track in “{{folder}}”",

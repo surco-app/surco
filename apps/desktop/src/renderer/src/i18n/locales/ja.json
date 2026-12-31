@@ -583,7 +583,8 @@
     "prepareFailed": "準備を保存できませんでした",
     "prepareEmptied": "準備を空にしました",
     "prepareSaved": "「{{name}}」に保存しました",
-    "undone": "元に戻しました · {{what}}"
+    "undone": "元に戻しました · {{what}}",
+    "undoUnanswered": "元に戻せませんでした · ソフトが応答しません"
   },
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",
