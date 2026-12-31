@@ -21283,6 +21283,29 @@ describe('App conversion failure notice', () => {
       await leadsToItsFile()
     })
 
+    it('goes back to Matching when it began there', async () => {
+      await oneFailed({
+        ...inPlaylist,
+        matchingPairs: vi.fn<Api['matchingPairs']>().mockResolvedValue([['/m/a.wav', '/m/b.wav']]),
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveTextContent('/m/a'))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+      await screen.findByTestId('batch-failed-count')
+      fireEvent.click(screen.getByTestId('source-node-q'))
+      await waitFor(() => expect(screen.getByTestId('track-row')).toHaveTextContent('/m/z.wav'))
+      fireEvent.click(failedCount())
+      await waitFor(() => expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav'))
+      expect(screen.getByTestId(`source-node-${MATCHING_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+    })
+
     it('goes when the file of its row is no longer on disk', async () => {
       const onChanged: Parameters<Api['onFilesChanged']>[0][] = []
       const gone = (path: string) =>

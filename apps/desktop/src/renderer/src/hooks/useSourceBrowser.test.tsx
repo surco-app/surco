@@ -1719,6 +1719,29 @@ describe('useSourceBrowser reading a list that is not open', () => {
     expect(await read(hook, PREPARE_ID)).toEqual([])
   })
 
+  it('has the pairs of Matching, which only rekordbox keeps itself', async () => {
+    const pairs: [string, string][] = [['/m/a.wav', '/m/b.wav']]
+    const all = ['/m/a.wav', '/m/b.wav', '/m/c.wav'].map((p) => ({
+      path: p,
+      separator: false,
+      meta: {},
+      contentId: `engine:${p}`,
+    }))
+    const engine = { playlist: vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? all : [])) }
+    const inEngine = async (matched: [string, string][]) => {
+      const hook = setup({ dj: { engine } }, 'darwin', () => {}, [], matched)
+      await waitFor(() => expect(hook.result.current.sources).toContain('engine'))
+      const entries = await hook.result.current.readList('engine', MATCHING_ID)
+      return entries.flatMap((e) => (e.separator ? [] : [e.path]))
+    }
+    expect(await inEngine(pairs)).toEqual(['/m/a.wav', '/m/b.wav'])
+    expect(await inEngine([])).toEqual([])
+
+    const inRekordbox = setup(reads())
+    expect(await read(inRekordbox, MATCHING_ID)).toEqual(['/m/a.wav'])
+    expect(window.api.dj.playlist).toHaveBeenCalledWith('rekordbox', MATCHING_ID)
+  })
+
   // The decks have no To review, and would send the DJ to another list.
   it.each([
     ['in the list', false, ['/m/b.wav']],
