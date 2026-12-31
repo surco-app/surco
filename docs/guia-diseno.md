@@ -109,6 +109,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir lo mismo que la barra en una sección a toda la ventana, que la tapa. Lleva la línea y, en el editor de cues, la cola de su programa | `MaximizedBarSlot` | `components/MaximizedBarSlot.tsx` |
 | Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Decir en la fila por qué un filtro la enseña, como los «15 ms» de «Cues mal». `soft` va en gris si es una sugerencia, y `side` pone la flecha del inicio o del final de la pista. Con dos notas en una lista estrecha cede el formato | `GridNote`, con `noteOf` | `lib/gridNote.ts`, `components/TrackList.tsx` |
+| Decir en una línea lo que ha fallado, donde ha fallado. Va en un hueco que guarda su alto, y si no cabe se lee entero al pasar por encima | `FailureNote`, con `useFailureHere` | `components/FailureNote.tsx`, `hooks/useFailureHere.ts` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
 ## Dónde se dice cada cosa
@@ -143,6 +144,7 @@ Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se l
 - **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
 - **El reproductor pequeño** lo dice donde va el artista, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista.
 - **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `shown`, y luego al pasar por encima.
+- **Compartir**, en Ajustes › Estadísticas, lo dice debajo de sus botones, en una línea que siempre guarda su alto.
 
 `useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, lo dice la línea.
 

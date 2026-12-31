@@ -15,9 +15,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DONATE_URL, PAYPAL_ME_LABEL, PAYPAL_ME_URL } from '../../../../shared/donate'
 import type { LifetimeStats, Settings } from '../../../../shared/types'
+import { useFailureHere } from '../../hooks/useFailureHere'
 import { formatCount, formatMatchCount, nextMilestone, timeSavedText } from '../../lib/stats'
 import { renderStatsImage, statsImageCells } from '../../lib/statsImage'
-import { useToast } from '../../lib/toastContext'
+import { FailureNote } from '../FailureNote'
 import { Tooltip } from '../Tooltip'
 import { SETTINGS_ACTION } from './SettingsPrimitives'
 
@@ -98,7 +99,7 @@ function MatchSplit({
 
 export function StatsTab({ settings }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const { reportError } = useToast()
+  const { failure, say, clear } = useFailureHere()
   const { conversionCount, stats } = settings
   const anyActivity = conversionCount > 0 || CELLS.some(({ key }) => stats[key] > 0)
   const milestone = nextMilestone(conversionCount)
@@ -109,6 +110,7 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
   const shareImage = async (): Promise<void> => {
     if (sharing) return
     setSharing(true)
+    clear()
     try {
       const png = renderStatsImage({
         title: tr('settings.stats.shareTitle'),
@@ -129,7 +131,7 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
       // write a file — permissions, a full disk, a bad path. The user pressed Share and saw
       // the spinner finish; silence here reads as "it worked" with no image to show for it.
       console.error('stats image failed', err)
-      reportError(tr('errors.statsImage'))
+      say(tr('errors.statsImage'))
     } finally {
       setSharing(false)
     }
@@ -265,6 +267,11 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
           </button>
         )}
       </div>
+      {anyActivity && (
+        <div data-testid="stats-share-failure" className="mt-2 flex h-4 max-w-full justify-center">
+          {failure && <FailureNote text={failure} />}
+        </div>
+      )}
       <p className="mt-2 text-xs text-fg-muted">
         {tr('settings.stats.paypalMe')}{' '}
         <a
