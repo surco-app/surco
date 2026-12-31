@@ -583,6 +583,7 @@
     "prepareEmptied": "Preparazione svuotata",
     "prepareSaved": "Salvata in «{{name}}»",
     "undone": "Annullato · {{what}}",
+    "notUndone": "Non annullato · {{what}}",
     "undoUnanswered": "Non annullato · il programma non risponde",
     "fileKept": {
       "listed": "File conservato, lo usa un programma DJ · {{name}}",
@@ -1592,6 +1593,8 @@
         "notReviewed_other": "Non è stato possibile segnarne {{count}} come rivisti",
         "notListed_one": "{{count}} salvato non è stato annotato in Da rivedere",
         "notListed_other": "{{count}} salvati non sono stati annotati in Da rivedere",
+        "stillListed_one": "{{count}} non è stato tolto da Da rivedere",
+        "stillListed_other": "{{count}} non sono stati tolti da Da rivedere",
         "undo": "Annulla",
         "adjustedRow": "Allineati e salvati",
         "asideRow": "Non toccati, da controllare a mano",

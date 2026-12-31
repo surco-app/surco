@@ -583,6 +583,7 @@
     "prepareEmptied": "Vorbereitung geleert",
     "prepareSaved": "In „{{name}}“ gespeichert",
     "undone": "Zurückgenommen · {{what}}",
+    "notUndone": "Nicht rückgängig gemacht · {{what}}",
     "undoUnanswered": "Nicht zurückgenommen · das Programm antwortet nicht",
     "fileKept": {
       "listed": "Datei behalten, ein DJ-Programm nutzt sie · {{name}}",
@@ -1592,6 +1593,8 @@
         "notReviewed_other": "{{count}} konnten nicht als geprüft markiert werden",
         "notListed_one": "{{count}} gespeicherter konnte nicht in Zu prüfen eingetragen werden",
         "notListed_other": "{{count}} gespeicherte konnten nicht in Zu prüfen eingetragen werden",
+        "stillListed_one": "{{count}} konnte nicht aus Zu prüfen entfernt werden",
+        "stillListed_other": "{{count}} konnten nicht aus Zu prüfen entfernt werden",
         "undo": "Rückgängig",
         "adjustedRow": "Ausgerichtet und gespeichert",
         "asideRow": "Unverändert, von Hand prüfen",

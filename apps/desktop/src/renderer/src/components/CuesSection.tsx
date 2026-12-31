@@ -120,6 +120,7 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
+import { useActionLine } from '../lib/actionLine'
 import { nextStepAt, queueUndo } from '../lib/actionUndo'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
@@ -971,6 +972,7 @@ function Editing({
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
+  const line = useActionLine()
   const settings = useAppSettings()
   const flows = settings.cueFlows
   const active = activeCueFlow(settings)
@@ -3295,6 +3297,13 @@ function Editing({
     if (runEnd) pauseAudition()
   }, [runEnd, pauseAudition])
   const [autoNotBack, setAutoNotBack] = useState(false)
+  // In the bar: with its grid back, the track has no notice here.
+  const sayOfReview = (what: 'notListed' | 'stillListed') =>
+    line.arrive({
+      text: tr(`editor.cues.gridBatch.${what}`, { count: 1 }),
+      tone: 'warn',
+      testid: 'app-notice',
+    })
   const undoAutoSave = async () => {
     if (savingRef.current) return
     savingRef.current = true
@@ -3304,6 +3313,7 @@ function Editing({
     setSaving(false)
     setSaveFailed(put === null || put.failed)
     setAutoNotBack(put !== null && put.skipped.length > 0)
+    if (put?.notListed) sayOfReview('notListed')
   }
   const redoAutoSave = async (at: number) => {
     if (savingRef.current) return
@@ -3314,6 +3324,7 @@ function Editing({
     setSaving(false)
     setSaveFailed(put === null || put.failed)
     setAutoNotBack(put !== null && put.skipped.length > 0)
+    if (put?.notListed) sayOfReview('notListed')
   }
   // Presses that waited run one after another, and each reads what the one before left: the draft
   // has to be on screen before the next one looks. Gone with the editor, so that a press still
@@ -3345,6 +3356,7 @@ function Editing({
     setSaving(false)
     setSaveFailed(put === null || put.failed)
     setGridNotBack(put !== null && put.skipped.length > 0)
+    if (put?.stillListed) sayOfReview('stillListed')
   }
   // The analysis is of this recording but sits a few frames off the file, edited since. The DJ
   // keeps editing and saving by ear; the notice says by how much and offers to relocate. The

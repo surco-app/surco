@@ -92,14 +92,13 @@ export async function putGridBack(
   const items = entries.filter(isAdjusted).map(gridBeforeOf)
   if (items.length === 0) return { back: [], skipped: [], failed: false }
   const put = await putGridsBack(client, settings, savable, items)
-  if (put.back.length > 0) {
-    await window.api.gridReviews.remove(
-      entries.filter((e) => put.back.includes(e.contentId)).map(refOf),
-    )
-    undoGridAdjusts(put.back)
-    changed(client)
-  }
-  return put
+  if (put.back.length === 0) return put
+  const closed = await window.api.gridReviews.remove(
+    entries.filter((e) => put.back.includes(e.contentId)).map(refOf),
+  )
+  undoGridAdjusts(put.back)
+  changed(client)
+  return closed ? put : { ...put, stillListed: true }
 }
 
 // Surco saved another grid on a track it had adjusted before. The entry goes on telling the
@@ -121,7 +120,8 @@ export async function restoreGridReview(
   client: QueryClient,
   entry: GridReviewEntry,
 ): Promise<void> {
-  await window.api.gridReviews.add([entry])
+  const written = await window.api.gridReviews.add([entry])
+  if (!written) throw new Error(`the review of ${entry.contentId} was not written back`)
   changed(client)
 }
 

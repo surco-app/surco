@@ -1140,6 +1140,22 @@ describe('Grid over several tracks selected in To review', () => {
     expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
   })
 
+  // Said as a save that failed, the DJ would save again grids that are already back.
+  it('says how many went back and are still in To review', async () => {
+    setup(IN_REVIEW)
+    putGridBack.mockImplementation(async () => ({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+      stillListed: true,
+    }))
+    fireEvent.click(await screen.findByTestId('grid-batch-back'))
+    expect(await screen.findByTestId('grid-batch-not-reviewed')).toHaveTextContent(
+      i18n.t('editor.cues.gridBatch.stillListed', { count: 1 }),
+    )
+    expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
+  })
+
   // Reviewed on a grid set aside takes it as it is, so each goes with the grid its track has.
   it('reviews every selected grid, each with the grid its track holds', async () => {
     fingerprints.set('201', 'g-201')

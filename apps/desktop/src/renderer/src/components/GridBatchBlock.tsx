@@ -157,6 +157,8 @@ export function GridBatchBlock({
         await savableOf(selected.map((e) => e.contentId)),
         selected,
       )
+      if (put.stillListed)
+        notReviewed.say(tr('editor.cues.gridBatch.stillListed', { count: put.back.length }))
       return { failed: put.failed, skipped: put.skipped.length }
     })
   }

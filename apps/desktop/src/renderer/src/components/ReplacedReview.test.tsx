@@ -83,16 +83,19 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
     gridReviews,
     cues: { trackCues: vi.fn<Api['cues']['trackCues']>(async () => read) },
   })
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
+  const reportUndo = vi.fn((_message: string, _onUndo: () => unknown) => () => {})
   const client = new QueryClient()
+  const line = createActionLineStore()
   render(
     <QueryClientProvider client={client}>
-      <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
-        <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
-      </ToastProvider>
+      <ActionLineContext.Provider value={line}>
+        <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
+          <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
+        </ToastProvider>
+      </ActionLineContext.Provider>
     </QueryClientProvider>,
   )
-  return { client, reviewReplaced, restoreReplaced, reportUndo, gridReviews }
+  return { client, line, reviewReplaced, restoreReplaced, reportUndo, gridReviews }
 }
 
 describe('ReviewedButton', () => {
@@ -180,6 +183,20 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(reportUndo).toHaveBeenCalled())
     reportUndo.mock.calls[0][1]()
     await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
+  })
+
+  // The track stays out of To review, though the DJ took back having looked at it: told
+  // «Undone», nobody would look.
+  it('says it was not undone when the store did not take the grid entry back', async () => {
+    const { line, reportUndo, gridReviews } = setup(ASIDE)
+    gridReviews.add.mockResolvedValue(false)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(await reportUndo.mock.calls[0][1]()).toBe(false)
+    expect(line.getState().message).toMatchObject({
+      text: 'Not undone · Reviewed · Name',
+      tone: 'warn',
+    })
   })
 
   // Taking a grid as it is needs to know which grid: unread, it stays to review, and Undo

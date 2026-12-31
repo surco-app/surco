@@ -583,6 +583,7 @@
     "prepareEmptied": "Prepare emptied",
     "prepareSaved": "Saved to “{{name}}”",
     "undone": "Undone · {{what}}",
+    "notUndone": "Not undone · {{what}}",
     "undoUnanswered": "Not undone · the program is not answering",
     "fileKept": {
       "listed": "File kept, a DJ program uses it · {{name}}",
@@ -1592,6 +1593,8 @@
         "notReviewed_other": "Couldn't mark {{count}} as reviewed",
         "notListed_one": "{{count}} saved could not be listed in To review",
         "notListed_other": "{{count}} saved could not be listed in To review",
+        "stillListed_one": "{{count}} could not be taken out of To review",
+        "stillListed_other": "{{count}} could not be taken out of To review",
         "undo": "Undo",
         "adjustedRow": "Aligned and saved",
         "asideRow": "Untouched, to check by hand",

@@ -583,6 +583,7 @@
     "prepareEmptied": "Preparació buida",
     "prepareSaved": "Desada a «{{name}}»",
     "undone": "Desfet · {{what}}",
+    "notUndone": "No s'ha desfet · {{what}}",
     "undoUnanswered": "No s'ha desfet · el programa no respon",
     "fileKept": {
       "listed": "Fitxer conservat, l'usa un programa de DJ · {{name}}",
@@ -1592,6 +1593,8 @@
         "notReviewed_other": "No s'han pogut donar per revisades {{count}}",
         "notListed_one": "{{count}} desada no s'ha pogut anotar a Per revisar",
         "notListed_other": "{{count}} desades no s'han pogut anotar a Per revisar",
+        "stillListed_one": "{{count}} no s'ha pogut treure de Per revisar",
+        "stillListed_other": "{{count}} no s'han pogut treure de Per revisar",
         "undo": "Desfer",
         "adjustedRow": "Quadrades i desades",
         "asideRow": "Sense tocar, per revisar a mà",

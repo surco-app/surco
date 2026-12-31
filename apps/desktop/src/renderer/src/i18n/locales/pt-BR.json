@@ -583,6 +583,7 @@
     "prepareEmptied": "Preparação esvaziada",
     "prepareSaved": "Salva em “{{name}}”",
     "undone": "Desfeito · {{what}}",
+    "notUndone": "Não foi desfeito · {{what}}",
     "undoUnanswered": "Não desfeito · o programa não responde",
     "fileKept": {
       "listed": "Arquivo mantido, em uso por um programa de DJ · {{name}}",
@@ -1592,6 +1593,8 @@
         "notReviewed_other": "Não foi possível marcar {{count}} como revisadas",
         "notListed_one": "{{count}} salva não pôde ser anotada em Para revisar",
         "notListed_other": "{{count}} salvas não puderam ser anotadas em Para revisar",
+        "stillListed_one": "{{count}} não pôde ser tirada de Para revisar",
+        "stillListed_other": "{{count}} não puderam ser tiradas de Para revisar",
         "undo": "Desfazer",
         "adjustedRow": "Alinhadas e salvas",
         "asideRow": "Sem tocar, para revisar à mão",

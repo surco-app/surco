@@ -15,8 +15,9 @@ import {
 } from '../../../shared/gridReview'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
-import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import i18n from '../i18n'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { clearActionUndo } from '../lib/actionUndo'
 import {
   cueDraftKey,
@@ -167,20 +168,23 @@ function setup({
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const line = createActionLineStore()
   render(
     <QueryClientProvider client={client}>
-      <ToastProvider value={UNDO_REPORTER}>
-        <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
-          <CuesSection
-            cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
-            open
-            onToggle={vi.fn()}
-          />
-        </SettingsProvider>
-      </ToastProvider>
+      <ActionLineContext.Provider value={line}>
+        <ToastProvider value={UNDO_REPORTER}>
+          <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+            <CuesSection
+              cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+              open
+              onToggle={vi.fn()}
+            />
+          </SettingsProvider>
+        </ToastProvider>
+      </ActionLineContext.Provider>
     </QueryClientProvider>,
   )
-  return { reviews, gridReviews, save: saved }
+  return { line, reviews, gridReviews, save: saved }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
@@ -382,6 +386,23 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(gridReviews.remove).not.toHaveBeenCalled()
     expect(inNotice('grid-review-back')).toBeEnabled()
     expect(screen.queryByTestId('grid-review-not-back')).toBeNull()
+  })
+
+  // The track has its old grid again and To review still lists it. Its notice is gone by then, so
+  // the bar says it, and never as a save that failed: the cues are already in the program.
+  it('says the track is still in To review when its entry could not be closed after going back', async () => {
+    const { line, gridReviews } = setup({ entries: [ADJUSTED] })
+    gridReviews.remove.mockResolvedValue(false)
+    await ready()
+    await notice()
+    fireEvent.click(inNotice('grid-review-back'))
+    await waitFor(() =>
+      expect(line.getState().message).toMatchObject({
+        text: i18n.t('editor.cues.gridBatch.stillListed', { count: 1 }),
+        tone: 'warn',
+      }),
+    )
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
   })
 
   // Reviewed on a grid Surco would not touch is the DJ taking that grid as it is.

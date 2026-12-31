@@ -583,6 +583,7 @@
     "prepareEmptied": "Préparation vidée",
     "prepareSaved": "Enregistrée dans « {{name}} »",
     "undone": "Annulé · {{what}}",
+    "notUndone": "Non annulé · {{what}}",
     "undoUnanswered": "Pas annulé · le programme ne répond pas",
     "fileKept": {
       "listed": "Fichier conservé, un logiciel DJ l’utilise · {{name}}",
@@ -1592,6 +1593,8 @@
         "notReviewed_other": "Impossible d'en marquer {{count}} comme vérifiés",
         "notListed_one": "{{count}} enregistré n’a pas pu être noté dans À vérifier",
         "notListed_other": "{{count}} enregistrés n’ont pas pu être notés dans À vérifier",
+        "stillListed_one": "{{count}} n’a pas pu être retiré de À vérifier",
+        "stillListed_other": "{{count}} n’ont pas pu être retirés de À vérifier",
         "undo": "Annuler",
         "adjustedRow": "Calés et enregistrés",
         "asideRow": "Intacts, à revoir à la main",

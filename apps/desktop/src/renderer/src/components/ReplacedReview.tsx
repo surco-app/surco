@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import { useReviewReplaced } from '../hooks/useReplacedTracks'
 import { trackCuesQuery } from '../hooks/useTrackCues'
+import { useActionLine } from '../lib/actionLine'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { isAdjusted, restoreGridReview, reviewGrid } from '../lib/gridReviewActions'
 import { useToast } from '../lib/toastContext'
@@ -35,6 +36,7 @@ export function ReviewedButton({
   const queryClient = useQueryClient()
   const { review, restore } = useReviewReplaced()
   const { reportUndo } = useToast()
+  const line = useActionLine()
   // Taking a grid set aside as it is needs to know which grid: unread, it stays to review.
   const reviewAsRead = async (entry: GridReviewEntry): Promise<boolean> => {
     if (isAdjusted(entry)) return reviewGrid(queryClient, entry, '')
@@ -53,11 +55,20 @@ export function ReviewedButton({
         return false
       }))
     const gridKept = grid !== undefined && !answered
-    reportUndo(
-      tr(gridKept ? 'notices.conversionReviewed' : 'notices.reviewed', { name }),
-      async () => {
-        await Promise.all([restore(before), answered && restoreGridReview(queryClient, grid)])
-      },
+    const said = tr(gridKept ? 'notices.conversionReviewed' : 'notices.reviewed', { name })
+    reportUndo(said, () =>
+      Promise.all([restore(before), answered && restoreGridReview(queryClient, grid)]).then(
+        () => true,
+        (error) => {
+          window.api.logError(String(error))
+          line.arrive({
+            text: tr('notices.notUndone', { what: said }),
+            tone: 'warn',
+            testid: 'app-notice',
+          })
+          return false
+        },
+      ),
     )
     // After the Undo: it may be told in the bar's line too, where the one said last is read.
     if (gridKept) onGridKept?.()

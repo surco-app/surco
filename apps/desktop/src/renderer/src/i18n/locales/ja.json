@@ -583,6 +583,7 @@
     "prepareEmptied": "準備を空にしました",
     "prepareSaved": "「{{name}}」に保存しました",
     "undone": "元に戻しました · {{what}}",
+    "notUndone": "元に戻せませんでした · {{what}}",
     "undoUnanswered": "元に戻せませんでした · ソフトが応答しません",
     "fileKept": {
       "listed": "ファイルは残しました。DJソフトが使用中です · {{name}}",
@@ -1592,6 +1593,8 @@
         "notReviewed_other": "{{count}} 件を確認済みにできませんでした",
         "notListed_one": "保存した {{count}} トラックを「要確認」に記録できませんでした",
         "notListed_other": "保存した {{count}} トラックを「要確認」に記録できませんでした",
+        "stillListed_one": "{{count}} トラックを「要確認」から外せませんでした",
+        "stillListed_other": "{{count}} トラックを「要確認」から外せませんでした",
         "undo": "元に戻す",
         "adjustedRow": "合わせて保存済み",
         "asideRow": "未変更、手動で確認",
