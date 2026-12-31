@@ -113,6 +113,8 @@ function harness(over: Partial<GroupingFillDeps> = {}) {
     idle: async () => {},
     reachable: vi.fn(async () => true),
     stillAt: vi.fn(async () => true),
+    recall: () => null,
+    remember: vi.fn(),
     log: { info: vi.fn(), warn: vi.fn() },
     ...over,
   }
@@ -504,5 +506,67 @@ describe('stopping the fill for a quit', () => {
     expect(fill.pending()).toBe(false)
     expect(write).toHaveBeenCalledTimes(1)
     expect(await fill.round()).toEqual([])
+  })
+})
+
+// Thousands of reads from a NAS on every launch, for tracks already looked at.
+describe('what a new session remembers', () => {
+  const kept = () => {
+    let text: string | null = null
+    return {
+      recall: () => text,
+      remember: (next: string) => {
+        text = next
+      },
+    }
+  }
+
+  it('reads no file looked at in an earlier session', async () => {
+    const store = kept()
+    await harness(store).fill.round()
+    const { deps, fill } = harness(store)
+    await fill.round()
+    expect(deps.locate).not.toHaveBeenCalled()
+    expect(deps.readGrouping).not.toHaveBeenCalled()
+  })
+
+  it('looks again at a track Music changed since', async () => {
+    const store = kept()
+    await harness(store).fill.round()
+    const { deps, fill } = harness({
+      ...store,
+      readMusic: vi.fn(async () => [track('/m/a.wav', 'Bases', '2')]),
+    })
+    await fill.round()
+    expect(deps.readGrouping).toHaveBeenCalledWith('/m/a.wav')
+  })
+
+  it('does not take a file it could not reach as looked at', async () => {
+    const store = kept()
+    await harness({ ...store, readGrouping: async () => null }).fill.round()
+    const { fill } = harness(store)
+    expect(await fill.round()).toEqual(['/m/a.wav'])
+  })
+
+  // Tagged in Surco since, the file has a place for the grouping and Music's date never moved.
+  it('looks again at a file that had no place for a grouping', async () => {
+    const store = kept()
+    await harness({ ...store, writable: async () => false }).fill.round()
+    const { fill } = harness(store)
+    expect(await fill.round()).toEqual(['/m/a.wav'])
+  })
+
+  it('starts over when what it kept cannot be read', async () => {
+    const { fill } = harness({ recall: () => '{broken' })
+    expect(await fill.round()).toEqual(['/m/a.wav'])
+  })
+
+  it('still fills when the disk takes no note of it', async () => {
+    const { fill } = harness({
+      remember: () => {
+        throw new Error('ENOSPC')
+      },
+    })
+    expect(await fill.round()).toEqual(['/m/a.wav'])
   })
 })

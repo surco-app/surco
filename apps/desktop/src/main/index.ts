@@ -2686,6 +2686,7 @@ function registerIpc(): void {
       syncSmartLists,
       idle: whenFillIdle,
       reachable: (volume) => volumeAnswers(volume),
+      looked: fileStore(join(app.getPath('userData'), 'music-groupings-looked.json')),
       tmp: tmpManifest,
       followLibrarySize,
     }),

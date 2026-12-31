@@ -80,6 +80,7 @@ function env(file: string, over: Partial<GroupingFillEnv> = {}): GroupingFillEnv
     syncSmartLists: vi.fn(),
     idle: async () => {},
     reachable: async () => true,
+    looked: { read: () => null, write: () => {} },
     ...over,
   }
 }

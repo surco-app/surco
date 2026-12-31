@@ -80,6 +80,10 @@ export interface GroupingFillDeps {
   reachable: (volume: string) => Promise<boolean>
   // Whether Music still plays this file for the track, asked right before writing it.
   stillAt: (persistentId: string, path: string) => Promise<boolean>
+  // The tracks already looked at, kept from one session to the next: every launch read a library
+  // of thousands from the NAS again. Null where nothing is kept or it cannot be read.
+  recall: () => string | null
+  remember: (text: string) => void
   log: { info: (message: string) => void; warn: (message: string) => void }
 }
 
@@ -89,6 +93,23 @@ const volumeOf = (path: string): string | null => /^\/Volumes\/[^/]+/.exec(path)
 const MAX_FAILURES = 2
 const TOLD_EVERY = 10
 const LOCATE_EVERY = 25
+// A round cut short by quitting on a slow NAS keeps what it had looked at so far.
+const REMEMBER_EVERY = 8
+
+// What a track was when it was looked at: any change of it in Music has it looked at again.
+type Looked = Record<string, { grouping: string; modified: string }>
+
+function lookedIn(text: string | null): Looked {
+  if (text === null) return {}
+  try {
+    const kept: unknown = JSON.parse(text)
+    return typeof kept === 'object' && kept !== null && !Array.isArray(kept) ? (kept as Looked) : {}
+  } catch {
+    return {}
+  }
+}
+
+type FileRow = MusicGrouping & { persistentId: string; modified: string }
 
 // One round reads Music's whole library at once, then locates a few tracks at a time and reads
 // and writes their files before locating the next few, each step only once the DJ is idle. A
@@ -112,6 +133,18 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
   // Tracks that resolved to no file (streamed, or lost by Music), by the modified date they
   // had: asked again only once Music changes them.
   const fileless = new Map<string, string>()
+  // Read at the first round, not at launch.
+  let looked: Looked | null = null
+  let unsaved = false
+  const keep = (): void => {
+    if (!unsaved || !looked) return
+    try {
+      deps.remember(JSON.stringify(looked))
+      unsaved = false
+    } catch (err) {
+      deps.log.warn(`grouping from Music, tracks looked at not kept: ${String(err)}`)
+    }
+  }
   const failed = (key: string): void => {
     failures.set(key, (failures.get(key) ?? 0) + 1)
   }
@@ -119,11 +152,16 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
   const round = async (): Promise<string[]> => {
     if (!live() || !(await deps.musicRunning())) return []
     const music = (await deps.readMusic()).filter((row) => row.grouping.trim())
-    const rows = music.filter(
-      (row) =>
+    looked ??= lookedIn(deps.recall())
+    const earlier = looked
+    const rows = music.filter((row) => {
+      const before = earlier[row.persistentId]
+      return (
         settled.get(row.persistentId) !== row.grouping.trim() &&
-        fileless.get(row.persistentId) !== row.modified,
-    )
+        fileless.get(row.persistentId) !== row.modified &&
+        !(before?.grouping === row.grouping.trim() && before.modified === row.modified)
+      )
+    })
     // A Music that quit while the library was read may have been quit to edit it elsewhere.
     if (!(await deps.musicRunning())) return []
     deps.log.info(
@@ -142,12 +180,18 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
     const seen = new Set<string>()
     // Each file is read and written right away, a batch of tracks located at a time: on a slow
     // NAS a round reading every file first showed nothing for many minutes.
-    const fill = async (rowsAt: (MusicGrouping & { persistentId: string })[]): Promise<boolean> => {
+    const fill = async (rowsAt: FileRow[]): Promise<boolean> => {
       const { path } = rowsAt[0]
       const key = nfc(path)
       // Every track on the file is settled for its own grouping.
       const settle = (): void => {
-        for (const row of rowsAt) settled.set(row.persistentId, row.grouping)
+        for (const { persistentId, grouping } of rowsAt) settled.set(persistentId, grouping)
+      }
+      const settleForGood = (): void => {
+        settle()
+        for (const { persistentId, grouping, modified } of rowsAt)
+          earlier[persistentId] = { grouping, modified }
+        unsaved = true
       }
       const volume = volumeOf(path)
       if (volume && gone.has(volume)) {
@@ -171,7 +215,7 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
         return true
       }
       if (own.trim()) {
-        settle()
+        settleForGood()
         count.had++
         return true
       }
@@ -186,6 +230,8 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
       try {
         if (!(await deps.stillAt(rowsAt[0].persistentId, path))) return true
         if (!(await deps.writable(path))) {
+          // For this session only: tagging the file later gives it a place, and Music's date for
+          // the track does not move with that.
           settle()
           return true
         }
@@ -205,7 +251,7 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
           untold.push(path)
           if (untold.length >= TOLD_EVERY) tell()
         }
-        settle()
+        settleForGood()
       } catch (err) {
         failed(key)
         count.failed++
@@ -219,22 +265,29 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
       if (!live()) break
       const paths = await deps.locate(some)
       // Two entries in Music on one file are decided together, from the file's own rows.
-      const atFile = new Map<string, (MusicGrouping & { persistentId: string })[]>()
+      const atFile = new Map<string, FileRow[]>()
       for (const row of some) {
         const path = paths.get(row.persistentId)
         if (!path) fileless.set(row.persistentId, row.modified)
         else if ((failures.get(nfc(path)) ?? 0) < MAX_FAILURES && !seen.has(nfc(path)))
           atFile.set(nfc(path), [
             ...(atFile.get(nfc(path)) ?? []),
-            { persistentId: row.persistentId, path, grouping: row.grouping.trim() },
+            {
+              persistentId: row.persistentId,
+              path,
+              grouping: row.grouping.trim(),
+              modified: row.modified,
+            },
           ])
       }
       for (const [key, rowsAt] of atFile) {
         seen.add(key)
         if (!(await fill(rowsAt))) break chunks
       }
+      if ((at / LOCATE_EVERY) % REMEMBER_EVERY === REMEMBER_EVERY - 1) keep()
     }
     tell()
+    keep()
     deps.log.info(
       `grouping from Music round ended: ${count.written} written, ${count.had} already had one, ${count.unreachable} unreachable, ${count.busy} busy, ${count.failed} failed`,
     )
