@@ -195,7 +195,7 @@ interface Params {
   // The files the Trash did not take, and what there is still to say of them: nothing for one
   // its dialog already named.
   onTrashKept: (kept: KeptFile[], line: string) => void
-  sayResult: (message: string) => void
+  sayResult: (message: string, tone?: 'warn') => void
   onTrimDropped: (id: string) => void
   // The row follows a file that starts at this cut.
   onTrimBaked: (id: string, trim: TrimRange) => void
@@ -696,7 +696,7 @@ export function useConfirmFlows({
 
   function askFillAll(targets: TrackItem[]): void {
     if (deriveTagPatches(targets).length === 0) {
-      sayResult(tr('confirm.fillNone'))
+      sayResult(tr('confirm.fillNone'), 'warn')
       return
     }
     deriveFrom(targets)

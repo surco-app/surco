@@ -8079,7 +8079,7 @@ export default function App(): React.JSX.Element {
     }
     if (missing > 0) {
       const prefix = SOURCE_PROGRAMS[program].edit?.messagePrefix ?? 'sources.edit.'
-      toastReporter.reportNotice(tr(`${prefix}notInCollection`, { count: missing }))
+      toastReporter.reportNotice(tr(`${prefix}notInCollection`, { count: missing }), 'warn')
     }
     if (tracks.length > 0)
       await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
@@ -9098,6 +9098,7 @@ export default function App(): React.JSX.Element {
               count: targets.length,
             })
           : tr('notices.titleFormatApplied', { count: targets.length }),
+        missingFields.length > 0 ? 'warn' : 'plain',
       )
       return
     }
@@ -9250,11 +9251,11 @@ export default function App(): React.JSX.Element {
       )
       if (copy !== lastTracklistCopy.current) return
       if (!text) {
-        sayResult(tr('notices.tracklistNotOnDisk'))
+        sayResult(tr('notices.tracklistNotOnDisk'), 'warn')
         return
       }
       await window.api.copyText(text)
-      if (skipped) sayResult(tr('notices.copiedTracklistWithout', { count: skipped }))
+      if (skipped) sayResult(tr('notices.copiedTracklistWithout', { count: skipped }), 'warn')
     } catch {
       if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
     }

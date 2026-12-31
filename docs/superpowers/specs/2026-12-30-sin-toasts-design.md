@@ -116,7 +116,7 @@ Cuando el editor ya enseña la frase en `BatchDoneLine`, la barra no la repite.
 ### Línea de la barra, sin acción
 
 - Lo que vuelve con ⌘Z, `undoneMeta` y `redoneMeta`.
-- Lo que no hizo nada, `titleFormatMissing`, `titleFormatApplied`, `regeneratedNames_zero`, `trimApplied_zero`, `alreadyPrepared`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `reorder.hint`, `notInCollection`, `copyQueuedStays` y `confirm.fillNone`.
+- Lo que no hizo nada, `titleFormatMissing`, `titleFormatApplied`, `regeneratedNames_zero`, `trimApplied_zero`, `alreadyPrepared`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `reorder.hint`, `notInCollection`, `copyQueuedStays` y `confirm.fillNone`. Son avisos `titleFormatMissing`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `notInCollection` y `confirm.fillNone`, porque algo de lo que pediste se quedó fuera. Los demás van sin marca.
 - Añadir a una playlist desde el árbol o el menú, con lo que se quedó fuera (`already`). Si no entró ninguna o alguna es ambigua (`noneAdded`, `ambiguous`) es un aviso y se queda hasta cerrarlo.
 - Al importar, `duplicatesSkipped` y `notAudioSkipped`.
 - Lo que aterriza bien en un programa DJ sin Deshacer, `sources.gone.*`, `trash.restored`, `oldCopyRemoved`.

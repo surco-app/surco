@@ -2357,6 +2357,8 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray'))
     await inLine('Copied without 1 track that is not on disk')
+    // Pasted unread, the set would be one track short: it waits to be closed.
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
   })
 
   // Copying nothing would wipe what the DJ had on the clipboard and still claim it worked.
@@ -2377,6 +2379,7 @@ describe('App Engine DJ cues', () => {
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
     await inLine('No track of this playlist is on disk')
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
     expect(copyText).not.toHaveBeenCalled()
   })
 
@@ -8683,6 +8686,7 @@ describe('App source playlists', () => {
       await waitFor(() => expect(figure()).toHaveTextContent('1'))
       dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
       await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
+      expect(lineMessage('rekordbox-edit-notice')).toHaveAttribute('data-tone', 'warn')
       expect(figure()).toHaveTextContent('1')
       expect(add).not.toHaveBeenCalled()
       expect(notices()).toHaveLength(0)
@@ -22114,6 +22118,8 @@ describe('App multi-select convert', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[2])
     fireEvent.click(await screen.findByTestId('process-btn'))
     await screen.findByTestId('batch-failed-count')
+    // Nothing was converted, so there is nothing to put a ✓ on.
+    expect(lineMessage('batch-summary')).toHaveAttribute('data-tone', 'plain')
     const [first, second] = processTrack.mock.calls as unknown as [{ id: string }][]
     for (const [job] of [first, second])
       act(() => push(job.id, { status: 'ok', checks: [], job: 'j1', seq: 1 }))
@@ -22139,8 +22145,6 @@ describe('App multi-select convert', () => {
     expect(option()).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(option())
     expect(saveSettings).toHaveBeenCalledWith(
-    // Nothing was converted, so there is nothing to put a ✓ on.
-    expect(lineMessage('batch-summary')).toHaveAttribute('data-tone', 'plain')
       expect.objectContaining({ clearListAfterConvert: true }),
     )
     await waitFor(() => expect(option()).toHaveAttribute('aria-checked', 'true'))
@@ -22169,6 +22173,8 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     const said = lineMessage('batch-summary')
     expect(said).toHaveTextContent(i18n.t('header.batchConverted', { count: 2 }))
+    // What went well keeps its ✓: the one that failed says so on its own count.
+    expect(said).toHaveAttribute('data-tone', 'done')
     expect(within(said).getByTestId('batch-failed-count')).toBeInTheDocument()
     fireEvent.click(within(said).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
@@ -22194,8 +22200,6 @@ describe('App multi-select convert', () => {
     fireEvent.click(rows[1], { metaKey: true })
     expect(await screen.findByTestId('convert-up-to-date-row')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('process-format-toggle'))
-    // What went well keeps its ✓: the one that failed says so on its own count.
-    expect(said).toHaveAttribute('data-tone', 'done')
     fireEvent.click(screen.getByTestId('process-format-alac'))
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('ALAC')
     fireEvent.click(screen.getByTestId('process-format-toggle'))
@@ -28943,6 +28947,7 @@ describe('App metadata undo', () => {
     fireEvent.click(screen.getByTestId('list-actions-more'))
     fireEvent.click(screen.getByTestId('fill-all'))
     await inLine(i18n.t('confirm.fillNone'))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
   })
 
   // It was a toast that said how many it would look at and left long before the last one.
@@ -34843,6 +34848,8 @@ describe('App title format over a selection', () => {
     await act(async () => {})
 
     await inLine(i18n.t('notices.titleFormatApplied', { count: 2 }))
+    // Already as asked, so nothing was left out and nothing has to be closed.
+    expect(lineMessage()).toHaveAttribute('data-tone', 'plain')
     expect(await titles()).toEqual(['(1) Alpha', '(2) Bravo'])
   })
 
@@ -34857,6 +34864,7 @@ describe('App title format over a selection', () => {
     await inLine(
       i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 2 }),
     )
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
   })
 
   // A partial pass must not celebrate as a full one: the DJ needs to know some rows stayed.
