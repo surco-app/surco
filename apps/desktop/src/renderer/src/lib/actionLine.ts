@@ -42,7 +42,8 @@ export interface LineFailure {
 type Identified<T> = T & { id: number }
 
 interface ActionLineState {
-  message: Identified<LineMessage> | null
+  // heard keeps the counts it arrived with, as a lower number is not read aloud again.
+  message: (Identified<LineMessage> & { heard?: LineCount[] }) | null
   // Warnings that take the line when it is free.
   waiting: Identified<LineMessage>[]
   failures: Identified<LineFailure>[]
@@ -144,7 +145,13 @@ export function createActionLineStore(): ActionLineStore {
       const counts = message.counts
         ?.map((c) => (c === was ? { ...c, count, text } : c))
         .filter((c) => c.count > 0)
-      set({ message: { ...message, counts: counts?.length ? counts : undefined } })
+      set({
+        message: {
+          ...message,
+          counts: counts?.length ? counts : undefined,
+          heard: message.heard ?? message.counts,
+        },
+      })
     },
     leave,
     fail: (failure) => set({ failures: [...without(failure.key), { ...failure, id: ++lastId }] }),

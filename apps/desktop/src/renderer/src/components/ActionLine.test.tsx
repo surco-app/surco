@@ -732,6 +732,28 @@ describe('ActionLine', () => {
 })
 
 describe('ActionLineAnnouncer', () => {
+  // The region reads what changes in it, so each row put right would read the summary whole.
+  it('does not say a message again when one of its counts goes down or leaves', () => {
+    render(<ActionLineAnnouncer store={store} />)
+    const count = (testid: string) => ({
+      count: 2,
+      text: `2 ${testid}`,
+      grade: 'bad' as const,
+      run: vi.fn(),
+      testid,
+    })
+    act(
+      () =>
+        void store.say({ text: 'converted 1', tone: 'plain', counts: [count('x'), count('y')] }),
+    )
+    const said = screen.getByTestId('action-line-live').textContent
+    expect(said).toContain('2 x')
+    act(() => store.recount('x', 1, '1 x'))
+    expect(screen.getByTestId('action-line-live').textContent).toBe(said)
+    act(() => store.recount('y', 0, '0 y'))
+    expect(screen.getByTestId('action-line-live').textContent).toBe(said)
+  })
+
   it('one live region reads messages, failures and announcements', () => {
     const { container } = render(
       <>

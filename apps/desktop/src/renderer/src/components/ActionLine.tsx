@@ -515,10 +515,11 @@ function FailureRow({
 export function ActionLineAnnouncer({ store }: { store: ActionLineStore }): React.JSX.Element {
   const { message, failures, announcements } = useLineState(store)
   const text = useLineText()
+  const heard = message && { ...message, counts: message.heard ?? message.counts }
   return (
     // data-above-modals keeps it heard while a window makes the rest of the app inert.
     <div data-testid="action-line-live" aria-live="polite" data-above-modals className="sr-only">
-      {[...(message ? [message] : []), ...failures, ...announcements].map((said) => (
+      {[...(heard ? [heard] : []), ...failures, ...announcements].map((said) => (
         <p key={said.id}>{wholeText(said, text)}</p>
       ))}
     </div>
