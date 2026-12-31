@@ -5802,8 +5802,19 @@ export default function App(): React.JSX.Element {
     conversion: 'failed' | 'skipped'
     ids: ReadonlySet<string>
     at: [PlaylistSource | null, number]
-    told: boolean
+    // Activity was opened for it, or the DJ has gone on to something else.
+    over: boolean
   } | null>(null)
+  useEffect(() => {
+    const goOn = (): void => {
+      if (countLanding.current) countLanding.current.over = true
+    }
+    const signs = ['pointerdown', 'click', 'keydown'] as const
+    for (const sign of signs) window.addEventListener(sign, goOn, true)
+    return () => {
+      for (const sign of signs) window.removeEventListener(sign, goOn, true)
+    }
+  }, [])
   const landedHere = useStableCallback((): boolean => {
     const at = countLanding.current?.at
     return at?.[0] === viewOwner.current && at?.[1] === playlistPicks.current
@@ -5817,12 +5828,20 @@ export default function App(): React.JSX.Element {
     setActivityOpen(true)
     setVisitedActivity((was) => ({ id, count: (was?.count ?? 0) + 1 }))
   })
+  // Seconds may have gone by since the press. Unless the DJ is still there waiting for it, nothing
+  // opens, not even later: the count stays in the line to be pressed again.
   const leaveLandingForActivity = useStableCallback(() => {
     const landing = countLanding.current
-    if (!landing || landing.told) return
-    landing.told = true
-    if (filterSelection.conversion === landing.conversion)
-      setFilterSelection({ ...filterSelection, conversion: null })
+    if (!landing || landing.over) return
+    landing.over = true
+    if (
+      filterSelection.conversion !== landing.conversion ||
+      overlayOpen ||
+      maximized !== null ||
+      ownsKeystroke(document.activeElement)
+    )
+      return
+    setFilterSelection({ ...filterSelection, conversion: null })
     showRunInActivity(landing.summary)
   })
   // Said in the line, it would take the place of the count the DJ is there for.
@@ -5883,7 +5902,7 @@ export default function App(): React.JSX.Element {
           conversion,
           ids,
           at: [viewOwner.current, playlistPicks.current],
-          told: false,
+          over: false,
         }
     },
   )
@@ -9429,27 +9448,11 @@ export default function App(): React.JSX.Element {
       countLanding.current = null
       return
     }
-    // What the DJ opened over the list meanwhile is not taken from them.
-    if (review !== null || copiesOpen !== null || maximized !== null) return
     if (browser.entriesLoading || browser.entriesFetching) return
     const rows = browser.entriesFailed ? [] : countedTracks
-    if (
-      filterSelection.conversion === landing.conversion &&
-      !rows.some((t) => landing.ids.has(t.id))
-    )
-      leaveLandingForActivity()
+    if (!rows.some((t) => landing.ids.has(t.id))) leaveLandingForActivity()
     if (!browser.treeFetching) countLanding.current = null
-  }, [
-    browser,
-    countedTracks,
-    similarTo,
-    review,
-    copiesOpen,
-    maximized,
-    filterSelection,
-    landedHere,
-    leaveLandingForActivity,
-  ])
+  }, [browser, countedTracks, similarTo, landedHere, leaveLandingForActivity])
   // The program comes back with the search and the filter it was left with, and either can
   // hide the very row being revealed.
   const showRevealed = useStableCallback((id: string) => {

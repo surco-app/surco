@@ -22157,17 +22157,65 @@ describe('App conversion failure notice', () => {
         expect(screen.getByTestId('track-row')).toHaveTextContent('/m/a.wav')
       })
 
-      it('waits for the DJ to close what they opened over the list meanwhile', async () => {
-        const { music, answers } = await failedInMusic()
-        music.paths = ['/m/a.wav']
-        await pressed()
-        fireEvent.click(screen.getByTestId('source-rail-copies'))
-        await screen.findByTestId('copies-screen')
-        await answers()
-        expect(screen.queryByTestId('activity-panel')).toBeNull()
-        fireEvent.keyDown(window, { key: 'Escape' })
-        await waitFor(() => expect(screen.queryByTestId('copies-screen')).toBeNull())
-        await inActivity()
+      // Activity opening over them seconds after the press would take the DJ away from it.
+      describe.each([
+        ['the track is no longer in it', ['/m/a.wav'], false],
+        ['the playlist is gone', [], true],
+      ])('when %s and the DJ has gone on to something else', (_name, paths, gone) => {
+        const landed = async () => {
+          const { music, other, answers } = await failedInMusic()
+          music.paths = paths
+          if (gone) music.lists = [other]
+          await pressed()
+          return answers
+        }
+        const nothingOpens = () => {
+          expect(screen.queryByTestId('activity-panel')).toBeNull()
+          expect(failedCount()).toBeInTheDocument()
+          expect(screen.queryByTestId('app-notice')).toBeNull()
+        }
+
+        it('opens nothing over Copies, nor once they are closed', async () => {
+          const answers = await landed()
+          fireEvent.click(screen.getByTestId('source-rail-copies'))
+          await screen.findByTestId('copies-screen')
+          await answers()
+          expect(screen.getByTestId('copies-screen')).toBeInTheDocument()
+          expect(screen.queryByTestId('activity-panel')).toBeNull()
+          fireEvent.keyDown(window, { key: 'Escape' })
+          await waitFor(() => expect(screen.queryByTestId('copies-screen')).toBeNull())
+          nothingOpens()
+        })
+
+        it('opens nothing over Settings, opened from the menu of the system', async () => {
+          const answers = await landed()
+          act(() => runMenu('settings'))
+          await screen.findByTestId('settings-search')
+          await answers()
+          expect(screen.getByTestId('settings-search')).toBeInTheDocument()
+          expect(screen.queryByTestId('activity-panel')).toBeNull()
+        })
+
+        it('opens nothing while the DJ is in a field', async () => {
+          const answers = await landed()
+          act(() => screen.getByTestId('track-search').focus())
+          await answers()
+          nothingOpens()
+        })
+
+        it('opens nothing once the filter was taken off', async () => {
+          const answers = await landed()
+          fireEvent.click(screen.getByTestId('clear-filters'))
+          await answers()
+          nothingOpens()
+        })
+
+        it('opens nothing after another key', async () => {
+          const answers = await landed()
+          fireEvent.keyDown(window, { key: 'j' })
+          await answers()
+          nothingOpens()
+        })
       })
 
       it('leaves the DJ alone when they went to another list before Music answered', async () => {
