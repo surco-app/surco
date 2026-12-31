@@ -253,7 +253,7 @@ export function MetadataForm({
         {/* In the gap that is there anyway between the cover and the fields. */}
         <div
           data-testid="cover-failure"
-          className="absolute top-full left-0 flex h-4 max-w-full items-center text-label compact:h-3"
+          className="absolute top-full left-0 flex h-6 max-w-full items-center text-label compact:h-5"
         >
           {coverFailure.failure && <FailureNote text={coverFailure.failure} />}
         </div>
@@ -267,7 +267,7 @@ export function MetadataForm({
           section of the editor ends. */}
       <div
         data-testid="metadata-rows"
-        className={`mt-4 grid grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-3 ${FIELD_GAP_CLASS}`}
+        className={`mt-6 grid grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-5 ${FIELD_GAP_CLASS}`}
       >
         {rows.map(([f, ...rest]) => (
           <Fragment key={f.key}>
