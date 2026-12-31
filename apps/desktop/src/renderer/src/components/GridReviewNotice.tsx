@@ -2,6 +2,7 @@ import type React from 'react'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import { useRaisedWords } from '../hooks/useRaisedWords'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { ACTION } from './BatchRow'
 import { GridReviewPill } from './GridReviewPill'
@@ -95,11 +96,14 @@ export function GridReviewNotice({
   // with the results open): in a box one line tall it follows an empty first item, so a line
   // wider than the box goes to a second line, clipped, and the pill carries its words. Nothing
   // is measured to lay it out, so the notice keeps one size whatever the language or reason.
+  // What failed comes up there by itself: nobody hovers a pill that gives no sign.
   const roomRef = useRef<HTMLSpanElement>(null)
+  const raised = useRaisedWords(failed ? failed.line : null)
   const said = wraps
     ? undefined
     : {
         label: failed ? failed.line : whole,
+        raised,
         hidden: () => {
           const room = roomRef.current
           return !!room && room.scrollHeight > room.clientHeight
@@ -124,7 +128,7 @@ export function GridReviewNotice({
         wraps ? 'min-h-7 flex-wrap gap-x-2 gap-y-0.5 py-1' : 'h-7 gap-2'
       } ${adjusted ? 'bg-[var(--color-good)]/10' : 'bg-[var(--color-warn)]/10'}`}
     >
-      <GridReviewPill state={state} said={said} />
+      <GridReviewPill state={state} said={said} warn={failed !== null} />
       {wraps ? (
         <>
           {failed ? (

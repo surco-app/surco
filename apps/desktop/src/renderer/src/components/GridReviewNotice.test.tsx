@@ -214,6 +214,22 @@ describe('GridReviewNotice', () => {
     )
   })
 
+  // At 1080 px the words did not fit and nothing told the press had failed: the pill says it, in
+  // its own mark, and they come up under it once.
+  it('raises on the pill what failed when the line does not fit, and not over words in sight', () => {
+    const heights = { client: 28, scroll: 44 }
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => heights.client)
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => heights.scroll)
+    show(adjusted(), { notReviewed: true })
+    expect(screen.getByRole('tooltip')).toHaveTextContent("Couldn't mark it as reviewed")
+    expect(screen.getByTestId('grid-review-pill')).toHaveAttribute('data-warn')
+    cleanup()
+    heights.scroll = 28
+    show(adjusted(), { notReviewed: true })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    vi.restoreAllMocks()
+  })
+
   // The line is the only thing the DJ can act on for another audio, so it never drops: it goes
   // under the pill, whole.
   it('keeps the line of another audio in sight in every width', () => {
