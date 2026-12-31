@@ -22126,6 +22126,23 @@ describe('App files that could not be read', () => {
     expect(screen.queryByTestId('toast-slot')).toBeNull()
     expect(await activityRow(text)).toHaveLength(1)
   })
+
+  it('marks the rows that could not be analyzed, and names them in Activity', async () => {
+    setApi({ spectrogram: vi.fn().mockRejectedValue(new Error('no audio')), readTags: ownTitles })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('analyze-quality')
+    const text = i18n.t('notices.qualityErrors', { count: 2 })
+    await waitFor(() => expect(heard()).toHaveTextContent(text))
+    expect(screen.queryByTestId('toast-slot')).toBeNull()
+    const [row] = await activityRow(text)
+    fireEvent.click(row)
+    const left = await screen.findAllByTestId('activity-left-out')
+    expect(left.map((l) => l.textContent)).toEqual([
+      expect.stringMatching(/a$/),
+      expect.stringMatching(/b$/),
+    ])
+  })
 })
 
 describe('App conversion failure', () => {

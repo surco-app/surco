@@ -2801,11 +2801,21 @@ export default function App(): React.JSX.Element {
     // (filtered) rows. Already-measured tracks are skipped, so widening the scope never
     // re-analyses what a narrower one already did.
     targetsRef: bulkTracksRef,
-    // Both: the notice says how many, and the rows themselves carry the flag so the
-    // user can actually find them afterwards instead of hunting through the crate.
+    // The rows themselves carry the flag, so the user finds them without hunting through the
+    // crate. Activity names them, for a row that is filtered out or in another playlist.
     onErrors: (failedIds) => {
       patchTracks(failedIds, { analyzeFailed: true })
-      setNotice(tr('notices.qualityErrors', { count: failedIds.length }))
+      const failed = new Set(failedIds)
+      lineStore.announce(tr('notices.qualityErrors', { count: failedIds.length }))
+      reportActivity({
+        kind: 'batch',
+        labelKey: 'notices.qualityErrors',
+        labelParams: { count: failedIds.length },
+        status: 'warn',
+        leftOut: tracksRef.current
+          .filter((t) => failed.has(t.id))
+          .map((t) => ({ label: t.fileName, status: 'warn' })),
+      })
     },
     // Cleared on the way back up: onErrors only fires when something failed, so a
     // later clean pass would otherwise leave the mark on a track that now measures
