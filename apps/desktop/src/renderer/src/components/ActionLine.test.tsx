@@ -196,8 +196,7 @@ describe('ActionLine', () => {
       from.unmount()
       return render(<ActionLine store={store} />)
     }
-    const fades = (text: string): boolean =>
-      screen.getByText(text).closest('.animate-overlay') !== null
+    const arrives = (text: string): boolean => screen.getByText(text).closest('[data-new]') !== null
 
     it('a message goes on with the time it had left', () => {
       const first = render(<ActionLine store={store} />)
@@ -212,24 +211,64 @@ describe('ActionLine', () => {
       expect(store.getState().message).toBeNull()
     })
 
-    it('what was already on screen does not fade in again, and what comes next does', () => {
+    it('what was already on screen does not arrive again, and what comes next does', () => {
       const first = render(<ActionLine store={store} />)
       act(() => void store.say({ text: 'short', tone: 'plain' }))
-      expect(fades('short')).toBe(true)
-      // Passing over it draws the line again and must not cut the fade short.
+      expect(arrives('short')).toBe(true)
+      // Passing over it draws the line again and must not cut the arrival short.
       fireEvent.pointerEnter(screen.getByTestId('action-line'))
-      expect(fades('short')).toBe(true)
+      expect(arrives('short')).toBe(true)
       const second = move(first)
-      expect(fades('short')).toBe(false)
+      expect(arrives('short')).toBe(false)
       act(() => void store.say({ text: 'next', tone: 'plain' }))
-      expect(fades('next')).toBe(true)
+      expect(arrives('next')).toBe(true)
       act(() => {
         store.leave(store.getState().message?.id ?? 0)
         store.fail({ key: 'f', text: 'it broke' })
       })
-      expect(fades('it broke')).toBe(true)
+      expect(arrives('it broke')).toBe(true)
       move(second)
-      expect(fades('it broke')).toBe(false)
+      expect(arrives('it broke')).toBe(false)
+    })
+
+    it('a count that went down does not make its message arrive again', () => {
+      const first = render(<ActionLine store={store} />)
+      const count = { count: 2, text: '2 failed', grade: 'bad' as const, run: vi.fn() }
+      act(
+        () =>
+          void store.say({ text: 'run', tone: 'done', counts: [{ ...count, testid: 'failed' }] }),
+      )
+      const drawn = screen.getByText('run')
+      act(() => store.recount('failed', 1, '1 failed'))
+      expect(screen.getByText('run')).toBe(drawn)
+      move(first)
+      expect(arrives('run')).toBe(false)
+    })
+
+    it('a warning that comes back once what covered it has gone does not arrive twice', () => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({ text: 'removed', tone: 'done', action: undo(), onlyWayBack: true })
+        store.arrive({ text: 'left out', tone: 'warn' })
+        store.leave(store.getState().message?.id ?? 0)
+      })
+      expect(arrives('left out')).toBe(true)
+      act(() => void store.say({ text: 'other', tone: 'plain' }))
+      act(() => store.leave(store.getState().message?.id ?? 0))
+      expect(arrives('left out')).toBe(false)
+    })
+
+    it('a failure arrives over the one before, and not when a message gives it the line back', () => {
+      render(<ActionLine store={store} />)
+      act(() => store.fail({ key: 'a', text: 'first broke' }))
+      const ground = screen.getByTestId('action-line-failed')
+      act(() => store.fail({ key: 'b', text: 'second broke' }))
+      expect(screen.getByTestId('action-line-failed')).not.toBe(ground)
+      expect(arrives('second broke')).toBe(true)
+      const second = screen.getByTestId('action-line-failed')
+      act(() => void store.say({ text: 'removed', tone: 'plain' }))
+      act(() => store.leave(store.getState().message?.id ?? 0))
+      expect(screen.getByTestId('action-line-failed')).toBe(second)
     })
   })
 

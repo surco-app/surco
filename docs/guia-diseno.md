@@ -125,7 +125,7 @@ Se aplica la primera regla que encaje.
 
 La línea dice una sola cosa, la última, en pocas palabras y con el nombre al final, que es lo que se corta. Lo que ya dice una sección con `BatchDoneLine` no se repite aquí. El texto cede el ancho y se lee entero en su `Tooltip`. La acción y las cifras nunca se cortan y nada de la barra se mueve al llegar un mensaje.
 
-Tiene su propio fondo (`line-surface`), que dice lo que importa. Gris si salió bien o no hizo nada, ámbar si algo se quedó fuera, rojo si falló. En un lote el fondo es gris y el color lo lleva cada cifra. El gris es `panel-2` en oscuro y `source-selected` en claro, donde `panel-2` casi es la barra. Se dibuja sobre `ink` en la barra y sobre `panel` a toda la ventana.
+Tiene su propio fondo (`line-surface`), que dice lo que importa. Gris si salió bien o no hizo nada, ámbar si algo se quedó fuera, rojo si falló. En un lote el fondo es gris y el color lo lleva cada cifra. El gris es `panel-2` en oscuro y `source-selected` en claro, donde `panel-2` casi es la barra. Se dibuja sobre `ink` en la barra y sobre `panel` a toda la ventana. Llega con el tinte cargado y lo suelta en 1,4 s (`line-in`, `line-wash`), una sola vez por mensaje. Ninguna otra pieza entra así.
 
 - **Con acción**, se queda hasta que llega otro mensaje o se usa. Un Deshacer se dice con `reportUndo`, que deja también el paso para ⌘Z, y los dos gastan el mismo.
 - **Lo deshecho** se dice sin acción, «Deshecho · 3 pistas quitadas», con el botón o con ⌘Z. Si el programa no lo ha dejado volver, solo se dice eso. Si para entonces la línea ofrece otro Deshacer, se queda él y lo deshecho solo se lee en voz alta.

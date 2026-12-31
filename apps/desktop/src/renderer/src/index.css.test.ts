@@ -488,6 +488,16 @@ describe('reduced motion', () => {
     })
   }
 
+  it('lets a message of the bar only fade in, with no growing and no wash of colour', () => {
+    const at = css.indexOf('.line-surface[data-new] {', css.indexOf('@keyframes line-wash'))
+    const still = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)', at))
+    const block = still.slice(0, still.indexOf('\n}'))
+    expect(block).toMatch(
+      /\.line-surface\[data-new\] \{\s*animation: overlay-in var\(--duration-state\) var\(--ease-standard\);/,
+    )
+    expect(block).toMatch(/\.line-action \{\s*animation: none;/)
+  })
+
   it('lets the Copias outcome line only fade, never move', () => {
     const rule = reduced.match(/\.copies-feedback\s*\{[^}]*\}/)
     expect(rule?.[0]).toContain('opacity')
@@ -1404,7 +1414,7 @@ describe('the grounds of the line of the bar', () => {
     if (!found) throw new Error(`no share for ${name}`)
     return Number(found) / 100
   }
-  const lightRule = rule(':root[data-theme="light"] .line-surface')
+  const lightRule = rule(':root[data-theme="light"] .line-surface[data-tone]')
 
   for (const [theme, t] of [
     ['dark', dark],
@@ -1436,6 +1446,20 @@ describe('the grounds of the line of the bar', () => {
         for (const ground of Object.values(grounds())) {
           expect(contrast(t['color-fg'], ground)).toBeGreaterThanOrEqual(4.5)
           expect(contrast(action(), ground)).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+      // The strongest moment of the tint is also when the message is first read.
+      it(`keep the text at 4.5:1 on the ${theme} ${place} while a message arrives`, () => {
+        for (const [tone, colour] of [
+          ['plain', 'color-accent'],
+          ['done', 'color-good'],
+          ['warn', 'color-warn'],
+          ['bad', 'color-danger'],
+        ]) {
+          const block =
+            theme === 'light' ? lightRule : rule(`:root .line-surface[data-tone="${tone}"]`)
+          const peak = blend(t[colour], t[place], share(block, '--peak:'))
+          expect(contrast(t['color-fg'], peak)).toBeGreaterThanOrEqual(4.5)
         }
       })
       it(`keep the mark of a count at 3:1 on its ${theme} tint over ${place}`, () => {

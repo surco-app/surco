@@ -35,8 +35,6 @@ function Mark({ tone }: { tone: Tone }): React.JSX.Element {
   return <Icon data-shape={shape} className={`h-3.5 w-3.5 shrink-0 ${ink}`} aria-hidden="true" />
 }
 
-// Its ground says how much it matters (index.css).
-const SURFACE = 'line-surface flex h-7 items-center rounded-lg text-section font-medium'
 const LINE_ACTION =
   'press line-action flex h-7 shrink-0 items-center rounded-lg px-2.5 font-semibold whitespace-nowrap @max-[17rem]/line:px-1.5 hover:bg-[var(--color-hover)]'
 
@@ -63,6 +61,42 @@ const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.c
 // line anew on every track and every save, and there it would never leave and always blink.
 const timeLeft = new WeakMap<ActionLineStore, { id: number; left: number }>()
 const drawn = new WeakSet<object>()
+
+// What the line says stands on a ground of its own, which tells how much it matters (index.css).
+// Mounted once for each thing said, so it arrives once and from the end that stays put.
+function Surface({
+  said,
+  tone,
+  up,
+  testid,
+  fixed = false,
+  children,
+}: {
+  said: object
+  tone: Tone | 'plain'
+  up: boolean
+  testid: string | undefined
+  fixed?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [isNew] = useState(() => !drawn.has(said))
+  // A message that loses one of its counts is another object and still the same one.
+  useEffect(() => {
+    drawn.add(said)
+  }, [said])
+  return (
+    <div
+      data-testid={testid}
+      data-tone={tone}
+      data-new={isNew || undefined}
+      className={`line-surface flex h-7 items-center rounded-lg text-section font-medium ${
+        fixed ? 'shrink-0' : 'min-w-0'
+      } ${up ? 'origin-left' : 'origin-right'}`}
+    >
+      {children}
+    </div>
+  )
+}
 
 // The last thing done, said in one line, and whatever failed until it is seen. It is as wide
 // as its place lets it be: the text gives way, the actions never do.
@@ -192,18 +226,6 @@ function Line({
       timeLeft.set(store, { id: passing, left: left - (Date.now() - started) })
     }
   }, [passing, duration, paused, store])
-  // By id, as a message that loses one of its counts is still the same one.
-  const [before] = useState<number[]>(() =>
-    [message, newest]
-      .filter((said) => said != null)
-      .filter((said) => drawn.has(said))
-      .map(({ id }) => id),
-  )
-  useEffect(() => {
-    for (const said of [message, newest]) if (said) drawn.add(said)
-  }, [message, newest])
-  const fadeOf = ({ id }: { id: number }): string => (before.includes(id) ? '' : 'animate-overlay')
-
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only learns that the line is being read; every control in it is a real button.
     <div
@@ -229,7 +251,6 @@ function Line({
           store={store}
           failures={failures}
           shrunk={message !== null}
-          fade={fadeOf(newest)}
           up={up}
           markRef={markRef}
           onToggled={readAgain}
@@ -248,11 +269,12 @@ function Line({
         </Failures>
       )}
       {message && (
-        <div
+        <Surface
           key={message.id}
-          data-testid={message.testid}
-          data-tone={message.tone}
-          className={`${fadeOf(message)} ${SURFACE} min-w-0`}
+          said={message}
+          tone={message.tone}
+          up={up}
+          testid={message.testid}
         >
           {/* At the foot of a review three counts and an action leave no room for a letter of it. */}
           <span
@@ -289,7 +311,7 @@ function Line({
             label={wholeText(message, text)}
             showIf={() => isCut(textRef.current) || areFolded(rootRef.current)}
           />
-        </div>
+        </Surface>
       )}
     </div>
   )
@@ -382,7 +404,6 @@ function Failures({
   store,
   failures,
   shrunk,
-  fade,
   up,
   markRef,
   onToggled,
@@ -392,7 +413,6 @@ function Failures({
   store: ActionLineStore
   failures: LineFailure[]
   shrunk: boolean
-  fade: string
   up: boolean
   markRef: React.RefObject<HTMLButtonElement | null>
   onToggled: () => void
@@ -432,10 +452,13 @@ function Failures({
   const name = shrunk && count > 1 ? tr('header.failures', { count }) : words
   return (
     <>
-      <div
-        data-testid="action-line-failed"
-        data-tone="bad"
-        className={`${SURFACE} ${shrunk ? 'shrink-0' : 'min-w-0'}`}
+      <Surface
+        key={newest.key}
+        said={newest}
+        tone="bad"
+        up={up}
+        testid="action-line-failed"
+        fixed={shrunk}
       >
         <button
           ref={markRef}
@@ -451,19 +474,14 @@ function Failures({
           <Mark tone="bad" />
           {count > 1 && <span className="shrink-0 tabular-nums">{count}</span>}
           {!shrunk && (
-            <span
-              key={newest.key}
-              ref={textRef}
-              data-testid={newest.testid}
-              className={`${fade} min-w-0 truncate`}
-            >
+            <span ref={textRef} data-testid={newest.testid} className="min-w-0 truncate">
               {words}
             </span>
           )}
           <Tooltip label={name} showIf={() => shrunk || isCut(textRef.current)} />
         </button>
         {!shrunk && children}
-      </div>
+      </Surface>
       {open && (
         <div
           ref={menuRef}

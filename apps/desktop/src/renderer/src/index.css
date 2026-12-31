@@ -785,10 +785,33 @@ textarea {
   background-color: var(--rest);
 }
 
+/* The tint a message arrives with, 46% of its tone. In dark each stops where its text would
+   fall under 4.5:1. */
+:root .line-surface[data-tone="plain"] {
+  --tone: var(--color-accent);
+  --peak: 43%;
+}
+
+:root .line-surface[data-tone="done"] {
+  --tone: var(--color-good);
+  --peak: 36%;
+}
+
+:root .line-surface[data-tone="warn"] {
+  --tone: var(--color-warn);
+  --peak: 38%;
+}
+
+:root .line-surface[data-tone="bad"] {
+  --tone: var(--color-danger);
+  --peak: 45%;
+}
+
 /* The light accent reads 3.3:1 on the red and 3.9:1 on the grey: a step towards the ink. */
-:root[data-theme="light"] .line-surface {
+:root[data-theme="light"] .line-surface[data-tone] {
   --rest: var(--color-source-selected);
   --count-ground: transparent;
+  --peak: 46%;
   --line-action: color-mix(in srgb, var(--color-accent-hover) 75%, var(--color-fg));
   --line-action-hover: var(--line-action);
 }
@@ -807,6 +830,49 @@ textarea {
 
 .line-action:hover {
   color: var(--line-action-hover);
+}
+
+/* It arrives with its tint at its strongest, holds it while it is found and lets it go. The
+   action is written in the ink meanwhile: the accent does not read on a strong tint. */
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes line-wash {
+  0%,
+  25% {
+    background-color: color-mix(in srgb, var(--tone) var(--peak), transparent);
+  }
+}
+
+@keyframes line-ink {
+  0%,
+  25% {
+    color: var(--color-fg);
+  }
+}
+
+.line-surface[data-new] {
+  animation:
+    line-in var(--duration-state) var(--ease-standard),
+    line-wash 1.4s var(--ease-standard);
+}
+
+.line-surface[data-new] .line-action {
+  animation: line-ink 1.4s var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-surface[data-new] {
+    animation: overlay-in var(--duration-state) var(--ease-standard);
+  }
+
+  .line-surface[data-new] .line-action {
+    animation: none;
+  }
 }
 
 .line-count[data-tone="warn"] {
