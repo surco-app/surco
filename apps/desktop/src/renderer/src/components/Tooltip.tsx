@@ -42,8 +42,9 @@ export function Tooltip({
   showIf?: () => boolean
   // Raised with no pointer or focus on the trigger, to confirm an action that just ended (a
   // link copied from its menu). It hangs under the trigger with its right edge on the
-  // trigger's, so a button at the right edge of a dialog keeps it inside the dialog. The
-  // trigger takes it down by emptying the label.
+  // trigger's, so a button at the right edge of a dialog keeps it inside the dialog, or from
+  // its left edge when the window ends before the words would. The trigger takes it down by
+  // emptying the label.
   shown?: boolean
 }): React.JSX.Element {
   const markerRef = useRef<HTMLSpanElement>(null)
@@ -186,7 +187,8 @@ export function Tooltip({
       shown = true
       setInstant(true)
       const r = trigger.getBoundingClientRect()
-      setPos({ x: r.right + OFFSET, y: r.bottom, flipX: true })
+      const flipX = r.right >= WIDTH
+      setPos({ x: flipX ? r.right + OFFSET : r.left - OFFSET, y: r.bottom, flipX })
     }
     trigger.addEventListener('pointerenter', onEnter)
     // An editable trigger opts out of the focus reveal (it would cover the text being
