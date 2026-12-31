@@ -5847,10 +5847,19 @@ export default function App(): React.JSX.Element {
   const [trimming, setTrimming] = useState<{ done: number; total: number } | null>(null)
   // Counts the presses of Stop: a detection goes on only while it is the count it began with.
   const trimStops = useRef(0)
-  const lastTrim = useRef<object | null>(null)
+  // The detections under way. They share one pill and its Stop, so one that ends first goes on
+  // counting until the others do and the progress never goes back.
+  const trimRuns = useRef<{ done: number; total: number }[]>([])
+  const countTrims = (): void => {
+    const runs = trimRuns.current
+    if (runs.every(({ done, total }) => done === total)) trimRuns.current = []
+    const sum = (of: 'done' | 'total') => trimRuns.current.reduce((all, run) => all + run[of], 0)
+    setTrimming(trimRuns.current.length > 0 ? { done: sum('done'), total: sum('total') } : null)
+  }
   const stopTrim = useStableCallback(() => {
     trimStops.current += 1
-    setTrimming(null)
+    trimRuns.current = []
+    countTrims()
   })
   // Runs the trim section's silence detection over the whole selection and stages
   // each track's suggestion in one press — the same "detect, then the user
@@ -5866,13 +5875,11 @@ export default function App(): React.JSX.Element {
     const forIds = selectedIds.join('\n')
     const stopsBefore = trimStops.current
     const stopped = () => trimStops.current !== stopsBefore
-    const run = {}
-    if (targets.length > 1) lastTrim.current = run
-    const progress = (done: number) => {
-      if (targets.length > 1 && lastTrim.current === run && !stopped())
-        setTrimming(done < targets.length ? { done, total: targets.length } : null)
+    const run = { done: 0, total: targets.length }
+    if (targets.length > 1) {
+      trimRuns.current.push(run)
+      countTrims()
     }
-    progress(0)
     // The ids this sweep actually cut, so its summary can offer one way back: detection
     // only suggests, and on a crate of vinyl rips (long surface-noise intros are exactly
     // what the -60 dB threshold exists for) a wrong batch would otherwise mean opening
@@ -5895,7 +5902,8 @@ export default function App(): React.JSX.Element {
         // notice below still reports honestly how many were actually cut.
       }
       if (stopped()) break
-      progress(at + 1)
+      run.done = at + 1
+      if (targets.length > 1) countTrims()
     }
     // Stopped with nothing cut, the rest was not looked at, so there is nothing to say.
     if (stopped() && cut.length === 0) return

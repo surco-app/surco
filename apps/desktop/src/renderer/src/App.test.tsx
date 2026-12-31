@@ -26401,6 +26401,65 @@ describe('App metadata undo', () => {
       )
     })
 
+    // Both go on reading, so the last one to begin does not hide the other when it ends.
+    describe('with a second search begun before the first ends', () => {
+      async function twoSearches() {
+        const asked = new Map<string, () => void>()
+        const paths = ['a', 'b', 'c', 'd', 'e'].map((name) => `/music/${name}.wav`)
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(paths),
+          readTags: ownTitles,
+          waveform: vi.fn(async (path: string) => {
+            await new Promise<void>((done) => asked.set(path, done))
+            return { peaks, rms: peaks, durationSec: 100 }
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+        const detectOn = async (from: number, to: number) => {
+          fireEvent.click(screen.getAllByTestId('track-row')[from])
+          fireEvent.click(screen.getAllByTestId('track-row')[to], { shiftKey: true })
+          fireEvent.click(await screen.findByTestId('trim-detect-all'))
+        }
+        await detectOn(0, 1)
+        await screen.findByTestId('sweep-icon-trim')
+        await detectOn(2, 4)
+        const answer = async (name: string) => {
+          await waitFor(() => expect(asked.has(`/music/${name}.wav`)).toBe(true))
+          await act(async () => asked.get(`/music/${name}.wav`)?.())
+        }
+        return { answer }
+      }
+      const progress = () => screen.getByTestId('sweeps-percent')
+
+      it('counts the tracks of both and leaves with the last one', async () => {
+        const { answer } = await twoSearches()
+        await answer('c')
+        expect(progress()).toHaveTextContent(percent(1 / 5))
+        await answer('a')
+        expect(progress()).toHaveTextContent(percent(2 / 5))
+        await answer('d')
+        await answer('e')
+        // The second search has ended, and the first still has a track to read.
+        expect(progress()).toHaveTextContent(percent(4 / 5))
+        await answer('b')
+        await waitFor(() => expect(screen.queryByTestId('sweep-icon-trim')).toBeNull())
+      })
+
+      it('stops both with Stop', async () => {
+        const { answer } = await twoSearches()
+        fireEvent.click(screen.getByTestId('sweeps-pill'))
+        fireEvent.click(screen.getByTestId('sweep-trim-stop'))
+        expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+        await answer('a')
+        await answer('c')
+        expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+        saidNothing()
+        expect(screen.queryByTestId('trim-multi-done')).toBeNull()
+      })
+    })
+
     it('ends with Stop, and what it had cut stays with its Undo', async () => {
       const { answer } = await detect(2)
       await screen.findByTestId('sweep-icon-trim')
