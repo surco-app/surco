@@ -9,6 +9,7 @@ import type { Api } from '../../../preload/api'
 import { MY_FLOW } from '../../../shared/cueFlows'
 import type { CueProgram } from '../../../shared/djProgram'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import type { QuitAsk } from '../../../shared/quitApi'
 import type { TrackCues } from '../../../shared/types'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { ActionLineContext, type ActionLineStore, createActionLineStore } from '../lib/actionLine'
@@ -27,6 +28,7 @@ import { installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
 import { type MaximizedBar, MaximizedBarContext, MaximizedTopContext } from './MaximizedBarSlot'
 import { QueuePill } from './QueuePill'
+import { QuitConfirm } from './QuitConfirm'
 
 const READ: TrackCues = {
   contentId: '101',
@@ -42,14 +44,17 @@ const READ: TrackCues = {
 }
 
 let line: ActionLineStore
+let askToQuit: (question: QuitAsk) => void = () => {}
 let asked: (CueProgram | undefined)[]
 const onDiscard = vi.fn()
+const quitAnswer = vi.fn()
 const escaped = vi.fn()
 
 beforeEach(() => {
   line = createActionLineStore()
   asked = []
   onDiscard.mockReset()
+  quitAnswer.mockReset()
   escaped.mockReset()
   window.addEventListener('keydown', escaped)
 })
@@ -111,6 +116,15 @@ function mount({ read = async () => READ }: { read?: () => Promise<TrackCues> } 
       gridFit: vi.fn<Api['cues']['gridFit']>(async () => null),
       dropInput: vi.fn<Api['cues']['dropInput']>(async () => null),
     },
+    quit: {
+      onAsk: (cb) => {
+        askToQuit = cb
+        return () => {}
+      },
+      onWithdrawn: () => () => {},
+      seen: vi.fn(),
+      answer: quitAnswer,
+    },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   let open: ReturnType<typeof useMaximizedSection>['setMaximized'] = () => {}
@@ -131,6 +145,7 @@ function mount({ read = async () => READ }: { read?: () => Promise<TrackCues> } 
               track={{ title: 'Pray', artist: 'Gowan', bpm: '120', key: '6A' }}
             />
           </Bar>
+          <QuitConfirm trackOf={() => undefined} nowPlaying={() => []} />
         </ActionLineContext.Provider>
       </SettingsProvider>
     </QueryClientProvider>,
@@ -475,6 +490,25 @@ describe('the keys on the line and the queue inside the cue editor', () => {
     expect(press(control, 'x')).toBe(false)
     expect(escaped).not.toHaveBeenCalled()
   })
+
+  // The question to quit comes over a menu left open, which nobody can reach until it is answered.
+  it.each([
+    ['with the track on screen', 'cues-editor', async () => READ],
+    ['while the track is read', 'cues-skeleton', () => new Promise<TrackCues>(() => {})],
+  ])(
+    'leaves the question to quit its own keys over an open menu of a review, %s',
+    async (_name, body, read) => {
+      review()
+      mount({ read })
+      await screen.findByTestId(body)
+      fireEvent.click(screen.getByTestId('queue-pill'))
+      act(() => askToQuit({ id: 1, running: 1, exporting: false, playing: false }))
+      expect(screen.getByTestId('queue-menu').closest('[inert]')).not.toBeNull()
+      const cancel = screen.getByTestId('quit-cancel')
+      cancel.focus()
+      for (const key of ['Enter', ' ', 'Tab']) expect(press(cancel, key), key).toBe(true)
+    },
+  )
 
   it.each([
     ['action-line-failure', 'action-line-failures'],

@@ -63,8 +63,10 @@ export function caretAtEdge(el: Element | null, side: 'start' | 'end'): boolean 
 
 // Whether a menu of the line or the queue is open where a section at full window carries them for
 // the toolbar. Read from the page: the menus keep their own state, out of the section's reach.
+// One left open behind a window is out of anybody's reach, and the keys are the window's.
 export function barMenuOpen(within: ParentNode): boolean {
-  return within.querySelector('[data-testid="maximized-bar"] [aria-expanded="true"]') !== null
+  const opener = within.querySelector('[data-testid="maximized-bar"] [aria-expanded="true"]')
+  return opener !== null && opener.closest('[inert]') === null
 }
 
 // Whose a key is in a section that carries them. The keys that press, leave and close a control
