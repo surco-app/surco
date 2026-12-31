@@ -730,8 +730,7 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   // ones never take a limiter slot, running ones have their ffmpeg killed — so the slots
   // go to the track the user is looking at now. Background ('low') work never registers
   // and is untouched.
-  ipcMain.handle('audio:cancelAnalysis', (_e, inputPath: string) => {
-    log.debug('audio:cancelAnalysis', inputPath)
+  handle('audio:cancelAnalysis', (_e, inputPath: string) => {
     analysisCancels.cancel(inputPath)
   })
 }
