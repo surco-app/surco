@@ -414,6 +414,8 @@ export function DeclickSection({
         : tr('declick.estimateNonePill')
       : undefined
 
+  const plan = repairs && !mixed ? rowSentence : undefined
+
   const finding = clicks ? clickFinding(clicks.marks) : null
   const findingText = !finding
     ? undefined
@@ -849,18 +851,28 @@ export function DeclickSection({
         maximizable
         help={help}
         helpDescription={tr('declick.hint')}
-        summary={mixed ? tr('declick.row.mixed') : rowSentence}
+        // With the clicks counted, a count and no plan after it already says it is off.
+        summary={mixed ? tr('declick.row.mixed') : repairs || estimate ? undefined : rowSentence}
         summaryTestId="declick-row-sentence"
-        summaryMuted={mixed || !repairs}
+        summaryTone="muted"
         // Open, the finding right under the header says it.
         state={
-          estimate && !open ? (
-            <SectionPill tone="neutral" testid="declick-estimate-pill" numeric>
-              {estimate}
-            </SectionPill>
+          !open && (estimate || plan) ? (
+            <>
+              {estimate && (
+                <SectionPill tone="neutral" testid="declick-estimate-pill" numeric>
+                  {estimate}
+                </SectionPill>
+              )}
+              {plan && (
+                <SectionPill tone="accent" testid="declick-row-sentence">
+                  {plan}
+                </SectionPill>
+              )}
+            </>
           ) : null
         }
-        stateLabel={estimate}
+        stateLabel={[estimate, plan].filter(Boolean).join(' · ')}
       />
       <SectionBody open={open}>
         <div className="mt-4 @container">

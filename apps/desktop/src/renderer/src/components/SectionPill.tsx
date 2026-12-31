@@ -7,8 +7,8 @@ import { GRADE_MARK } from './LoudnessReadout'
 //   · neutral — a measured figure or plain status fact (a loudness reading, a click
 //     estimate, a detected cut, "not in your library"). Grey, quiet: readable without
 //     opening the section, but it isn't asking for anything.
-//   · accent  — the ACTIVE setting, shown only while the section is folded (open, the
-//     control right below says the same thing, so the badge would be the second telling).
+//   · accent  — what converting will do to the track, shown only while the section is folded
+//     (open, the control right below says it). No mark: it is a plan, not a severity.
 //   · good    — a genuine positive: audio quality is clean, or the track is already in
 //     the library it is headed for. Reserved for a real "you're good", so green never
 //     cries wolf.
@@ -27,19 +27,20 @@ import { GRADE_MARK } from './LoudnessReadout'
 // the mark is all that is left, so it has the shapes of the loudness grades and not only their
 // colours. Good keeps its own green, where a good figure's mark is faint.
 const MARKS = {
-  accent: { shape: 'circle', className: 'h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]' },
+  accent: null,
   neutral: null,
   good: { shape: 'circle', className: 'h-1.5 w-1.5 rounded-full bg-[var(--color-good)]' },
   warn: GRADE_MARK.warn,
   danger: GRADE_MARK.bad,
 } as const
 
+// Only what asks for a look weighs more: a figure here reads like the digest of the next section.
 const TEXT = {
-  accent: 'text-fg-muted',
+  accent: 'text-[var(--color-accent)]',
   neutral: 'text-fg-dim',
   good: 'text-fg-muted',
-  warn: 'text-[var(--color-warn)]',
-  danger: 'text-[var(--color-danger)]',
+  warn: 'font-medium text-[var(--color-warn)]',
+  danger: 'font-medium text-[var(--color-danger)]',
 } as const
 
 const ICON = {
@@ -79,8 +80,8 @@ export function SectionPill({
     <span
       data-testid={testid}
       data-tone={tone}
-      className={`group relative inline-flex h-[1lh] flex-wrap content-start justify-end gap-x-1.5 overflow-hidden whitespace-nowrap text-xs font-medium ${TEXT[tone]} ${
-        mark ? 'min-w-3.5 pl-1.5' : 'min-w-0 shrink-[9999]'
+      className={`group relative inline-flex h-[1lh] flex-wrap content-start justify-end gap-x-1.5 overflow-hidden whitespace-nowrap text-xs ${TEXT[tone]} ${
+        mark ? 'min-w-3.5 pl-1.5' : tone === 'accent' ? 'min-w-0' : 'min-w-0 shrink-[9999]'
       } ${numeric ? 'tabular-nums' : ''}`}
     >
       <span

@@ -373,7 +373,7 @@ export function NormalizeSection({
               )
         }
         summaryTestId="normalize-row-sentence"
-        summaryMuted={mixed || value.mode === 'none'}
+        summaryTone={mixed || value.mode === 'none' ? 'muted' : 'change'}
         right={
           single && (
             <span

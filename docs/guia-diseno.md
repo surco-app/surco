@@ -70,7 +70,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Necesitas | Usa | Dónde |
 |---|---|---|
 | Título de una sección del editor | `SectionHeader` | `components/SectionHeader.tsx` |
-| Lo que ha encontrado una sección, en su cinta | `SectionPill` | `components/SectionPill.tsx` |
+| Lo que ha encontrado una sección, en su cinta. `accent` es lo que se le hará al convertir | `SectionPill` | `components/SectionPill.tsx` |
 | Rótulo de un grupo dentro de una sección | `SectionSubhead` | `components/SectionSubhead.tsx` |
 | Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
@@ -155,6 +155,16 @@ De arriba abajo:
 3. **Lo que Surco propone**, si hay algo útil que hacer.
 4. **Los controles.**
 5. **Los datos**, en `FactList`.
+
+### Cerrada
+
+La cinta da el veredicto de la sección, y leídas de arriba abajo las secciones forman una columna.
+
+- **Acaban en la misma línea.** La ⓘ va junto al título. Una sección sin botón de ampliar guarda su hueco (`section-maximize-place`).
+- **Gris es lo encontrado y acento lo que se le hará al convertir**, en ese orden. Lo que está apagado o no tiene nada que decir baja a `fg-faint`. Si lo encontrado ya deja claro que no se hará nada, no se dice «Desactivada».
+- **El ámbar y el rojo van solo en el problema.** «Buena calidad» en gris y «Pico alto» en ámbar, nunca la frase entera.
+- **El veredicto no repite el título.** En tu biblioteca dice «No la tienes».
+- **Metadatos** dice de quién son las etiquetas, o el campo obligatorio que falta.
 
 Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mismo que el resultado.
 

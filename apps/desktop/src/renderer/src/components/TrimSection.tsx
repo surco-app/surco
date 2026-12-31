@@ -1442,7 +1442,8 @@ export function TrimSection({
         helpDescription={tr('trim.hint')}
         summary={rowSentence}
         summaryTestId="trim-row-sentence"
-        summaryMuted={!value}
+        // What was found and left in is plain: only a cut is in the accent.
+        summaryTone={!rowSide ? 'muted' : value ? 'change' : undefined}
       />
       <SectionBody open={open}>
         <div className="mt-4 @container">

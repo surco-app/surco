@@ -190,11 +190,22 @@ describe('DeclickSection', () => {
     rerender(section({ value: { mode: 'off', noise: 'off' }, open: true }))
     await screen.findByTestId('declick-hear', undefined, { timeout: 3000 })
     rerender(section({ value: { mode: 'off', noise: 'off' }, open: false }))
-    expect(screen.getByTestId('declick-row-sentence')).toHaveTextContent(/^Off$/)
+    // The count alone says nothing is repaired, as the silence found does in Trim.
+    expect(screen.queryByTestId('declick-row-sentence')).toBeNull()
     expect(screen.getByTestId('declick-estimate-pill')).toHaveTextContent('~23 clicks')
     expect(
       screen.getByRole('button', { name: i18n.t('declick.title') }),
     ).toHaveAccessibleDescription(/~23 clicks/)
+  })
+
+  it('says what was found and then, in the accent, what converting will do about it', async () => {
+    const { rerender } = render(section({ value: { mode: 'standard', noise: 'off' }, open: true }))
+    await screen.findByTestId('declick-hear', undefined, { timeout: 3000 })
+    rerender(section({ value: { mode: 'standard', noise: 'off' }, open: false }))
+    const found = screen.getByTestId('declick-estimate-pill')
+    const plan = screen.getByTestId('declick-row-sentence')
+    expect(plan).toHaveAttribute('data-tone', 'accent')
+    expect(found.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   // Open, the finding right under the header gives the same count.

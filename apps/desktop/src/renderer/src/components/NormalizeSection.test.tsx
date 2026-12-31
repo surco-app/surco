@@ -409,12 +409,14 @@ describe('NormalizeSection layout', () => {
   it('reads the off state as the original loudness', () => {
     renderWith({ open: false, value: cfg })
     expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent('Original loudness')
+    expect(screen.getByTestId('normalize-row-sentence')).toHaveAttribute('data-tone', 'muted')
     expect(screen.queryByTestId('normalize-active-badge')).not.toBeInTheDocument()
   })
 
   it('names the target while the measurement is not there', () => {
     renderWith({ open: false, value: loud })
     expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent('Levels to -14 LUFS')
+    expect(screen.getByTestId('normalize-row-sentence')).toHaveAttribute('data-tone', 'change')
   })
 
   // The folded sentence already names the target in LUFS or dBFS, which says the mode, so
