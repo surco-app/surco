@@ -1611,22 +1611,22 @@
         "done_other": "Revisadas"
       },
       "reviewRun": {
-        "start": "Repasar",
+        "start": "Revisar",
         "leave": "Dejar",
         "leaveLabel": "Dejarla como está ({{key}})",
         "acceptLabel": "Cuadrar y guardar ({{key}})",
         "accepted": "Cuadrada",
         "left": "Sin tocar",
-        "reviewed_one": "{{count}} repasada",
-        "reviewed_other": "{{count}} repasadas",
+        "reviewed_one": "{{count}} revisada",
+        "reviewed_other": "{{count}} revisadas",
         "squared_one": "{{count}} cuadrada",
         "squared_other": "{{count}} cuadradas",
         "untouched_one": "{{count}} sin tocar",
         "untouched_other": "{{count}} sin tocar",
-        "notReviewed_one": "{{count}} sin repasar",
-        "notReviewed_other": "{{count}} sin repasar",
+        "notReviewed_one": "{{count}} sin revisar",
+        "notReviewed_other": "{{count}} sin revisar",
         "exit": "Salir",
-        "exitLabel": "Salir del repaso (Esc)"
+        "exitLabel": "Salir de la revisión (Esc)"
       },
       "analysisShift": {
         "relocate": "Recolocar",

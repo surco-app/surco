@@ -143,7 +143,7 @@ Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se l
 
 - **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
 - **El reproductor pequeño** lo dice donde van el artista y el tiempo, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista. Una pista que ya sonaba dice que se ha cortado y conserva el tiempo, que es lo que hace falta para saltar más allá del daño.
-- **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `useRaisedWords`, y luego al pasar por encima. Dejar, en el repaso de una en una, pone la marca en el sitio de su tecla.
+- **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `useRaisedWords`, y luego al pasar por encima. Dejar, en la revisión de una en una, pone la marca en el sitio de su tecla.
 - **Compartir**, en Ajustes › Estadísticas, lo dice debajo de sus botones, en una línea que siempre guarda su alto.
 - **Una imagen arrastrada que no sirve de carátula** lo dice debajo de ella, en el espacio que ya la separa de los campos, hasta que se prueba otra o cambia la carátula.
 - **Una copia que no se restaura o no se elimina**, en Copias, lo dice en su fila, en el sitio de la línea que cuenta por qué está ahí. Si la fila ya no está, y si lo que falla es vaciarlas, en la cabecera de Archivos de música, en el sitio de sus cifras. Si viene de un Deshacer, en la línea.

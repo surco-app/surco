@@ -1611,22 +1611,22 @@
         "done_other": "Revisades"
       },
       "reviewRun": {
-        "start": "Repassar",
+        "start": "Revisar",
         "leave": "Deixar",
         "leaveLabel": "Deixa-la com està ({{key}})",
         "acceptLabel": "Quadrar i desar ({{key}})",
         "accepted": "Quadrada",
         "left": "Sense tocar",
-        "reviewed_one": "{{count}} repassada",
-        "reviewed_other": "{{count}} repassades",
+        "reviewed_one": "{{count}} revisada",
+        "reviewed_other": "{{count}} revisades",
         "squared_one": "{{count}} quadrada",
         "squared_other": "{{count}} quadrades",
         "untouched_one": "{{count}} sense tocar",
         "untouched_other": "{{count}} sense tocar",
-        "notReviewed_one": "{{count}} sense repassar",
-        "notReviewed_other": "{{count}} sense repassar",
+        "notReviewed_one": "{{count}} sense revisar",
+        "notReviewed_other": "{{count}} sense revisar",
         "exit": "Sortir",
-        "exitLabel": "Sortir del repàs (Esc)"
+        "exitLabel": "Sortir de la revisió (Esc)"
       },
       "analysisShift": {
         "relocate": "Recol·locar",

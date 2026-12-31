@@ -2142,7 +2142,7 @@ describe('the screen of a quick review', () => {
     await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
     key('x')
     expect(await screen.findByTestId('review-run-end')).toHaveTextContent(
-      '1 repasada · 1 sin tocar',
+      '1 revisada · 1 sin tocar',
     )
     expect(screen.getByTestId('review-run-position')).toHaveTextContent('1 de 1')
     expect(screen.getByTestId('review-run-name')).toHaveClass('invisible')

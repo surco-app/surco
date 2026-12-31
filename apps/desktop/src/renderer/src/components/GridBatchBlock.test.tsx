@@ -893,7 +893,7 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(await screen.findByTestId('grid-batch-adjusted'))
     fireEvent.click(screen.getByTestId('grid-batch-aside'))
     expect(screen.getByTestId('grid-batch-in-review')).toHaveTextContent(
-      'Las 2 están en Para revisarRepasar',
+      'Las 2 están en Para revisarRevisar',
     )
     fireEvent.click(screen.getByTestId('grid-batch-in-review'))
     expect(onShowReview).toHaveBeenCalledTimes(2)
@@ -968,7 +968,7 @@ describe('Grid over several selected tracks', () => {
   it('speaks of the one track when a single one is in To review', async () => {
     setup({ toReview: true, entries: [asideEntry('202')] })
     expect(await screen.findByTestId('grid-batch-in-review')).toHaveTextContent(
-      'Está en Para revisarRepasar',
+      'Está en Para revisarRevisar',
     )
   })
 
@@ -1226,14 +1226,14 @@ describe('Grid over several tracks selected in To review', () => {
     })
     fireEvent.click(await screen.findByTestId('grid-batch-done'))
     const said = await screen.findByTestId('grid-batch-not-reviewed')
-    expect(said).toHaveTextContent(/^2 sin repasar$/)
+    expect(said).toHaveTextContent(/^2 sin revisar$/)
     expect(screen.getByTestId('grid-batch-note-line')).toContainElement(said)
     expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
 
     reviewGrid.mockImplementation(async (_client, entry) => entry.contentId === '201')
     fireEvent.click(screen.getByTestId('grid-batch-done'))
     await waitFor(() =>
-      expect(screen.getByTestId('grid-batch-not-reviewed')).toHaveTextContent('1 sin repasar'),
+      expect(screen.getByTestId('grid-batch-not-reviewed')).toHaveTextContent('1 sin revisar'),
     )
     reviewGrid.mockImplementation(async () => true)
     fireEvent.click(screen.getByTestId('grid-batch-done'))
