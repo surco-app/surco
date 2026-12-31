@@ -656,6 +656,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     // The repair section subscribes to render progress on mount, so the bridge must
     // hand back an unsubscribe even in tests that never open it.
     onDeclickPreviewProgress: vi.fn().mockReturnValue(() => {}),
+    declickPreview: vi.fn().mockResolvedValue(null),
     cancelDeclickPreview: vi.fn().mockResolvedValue(undefined),
     // Fired at the top of every convert-all run (it resets main's conflict-decision
     // memory), at the end of every run (it flushes main's recorded Traktor patches), and

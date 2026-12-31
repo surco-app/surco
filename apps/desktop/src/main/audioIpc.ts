@@ -71,7 +71,7 @@ import {
 } from './ffmpeg'
 import type { KeepAwake } from './keepAwake'
 import type { MediaAccess } from './mediaAccess'
-import { previewTempPath } from './playback'
+import { discardPreviewTemp, previewTempPath } from './playback'
 import { getSettings, recordStat } from './settings'
 import { sidePeaks } from './sidePeaks'
 import { recutFiles, resplitSide, splitSide, undoResplit } from './splitSide'
@@ -151,6 +151,9 @@ const PEEK_NAMESPACES: Record<keyof PeekableAnalyses, string> = {
 // full-length encode running for tens of seconds, and parking it in a limiter slot would
 // stall the waveform and loudness reads the editor needs *while the user waits*.
 let declickRender: { kill: (signal: string) => void } | null = null
+// The last one finished. Every change of setting renders a whole track again (~50 MB for five
+// minutes), so the one before goes as soon as the next is there.
+let declickPreviewPath: string | null = null
 
 // The typed face of ipcMain.handle for the analysis family: the handler's
 // arguments and return are compiled against the contract table the preload
@@ -740,8 +743,13 @@ export function registerAudioIpc(
           mine = child
           declickRender = child
         },
+        () => previewTempPath('wav'),
       )
-      if (out) allowMedia(out.path)
+      if (out) {
+        allowMedia(out.path)
+        if (declickPreviewPath) discardPreviewTemp(declickPreviewPath)
+        declickPreviewPath = out.path
+      }
       return out
     } catch (err) {
       log.error('audio:declickPreview failed', err)

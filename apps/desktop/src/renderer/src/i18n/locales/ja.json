@@ -1912,7 +1912,6 @@
     "loadFailed": "音声を読み込めませんでした。",
     "previewFailed": "プレビューのレンダリングに失敗しました。",
     "rendering": "{{percent}}%",
-    "cancel": "レンダリングをキャンセル",
     "play": "再生",
     "pause": "一時停止",
     "hearingRepaired": "修復後の音声",

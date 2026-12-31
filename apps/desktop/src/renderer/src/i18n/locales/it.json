@@ -1912,7 +1912,6 @@
     "loadFailed": "Non è stato possibile caricare l'audio.",
     "previewFailed": "Non è stato possibile generare l'anteprima.",
     "rendering": "{{percent}} %",
-    "cancel": "Annulla la generazione",
     "play": "Riproduci",
     "pause": "Pausa",
     "hearingRepaired": "Ascolti la versione riparata",

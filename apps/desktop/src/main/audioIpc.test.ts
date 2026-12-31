@@ -50,7 +50,7 @@ vi.mock('./splitSide', () => ({
   recutFiles: vi.fn(),
 }))
 vi.mock('./sidePeaks', () => ({ sidePeaks: vi.fn() }))
-vi.mock('./playback', () => ({ previewTempPath: vi.fn() }))
+vi.mock('./playback', () => ({ previewTempPath: vi.fn(), discardPreviewTemp: vi.fn() }))
 vi.mock('./settings', () => ({ recordStat: vi.fn(), getSettings: vi.fn(() => ({})) }))
 vi.mock('./activity', () => ({
   activity: { track: (_kind: string, _label: string, fn: () => unknown) => fn() },
@@ -94,6 +94,7 @@ import {
   renderDeclickRepaired,
   sameAudioThroughout,
 } from './ffmpeg'
+import { discardPreviewTemp } from './playback'
 import { getSettings } from './settings'
 import { sidePeaks } from './sidePeaks'
 import { recutFiles, resplitSide, splitSide, undoResplit } from './splitSide'
@@ -774,6 +775,22 @@ describe('audio:declickPreview', () => {
     expect(killed).toEqual([1])
     settle[1](null)
     await second
+  })
+})
+
+// Every change of setting renders the whole track again, ~50 MB for five minutes: kept until
+// quit, trying the four strengths on a crate filled the disk.
+describe('audio:declickPreview files', () => {
+  it('keeps the last render only', async () => {
+    vi.mocked(renderDeclickRepaired).mockResolvedValueOnce({ path: '/tmp/one.wav' })
+    vi.mocked(renderDeclickRepaired).mockResolvedValueOnce({ path: '/tmp/two.wav' })
+    const preview = handlerFor('audio:declickPreview')
+    const e = { sender: { isDestroyed: () => false, send: vi.fn() } }
+    await preview(e, '/in/a.wav', { mode: 'soft', noise: 'off' })
+    expect(discardPreviewTemp).not.toHaveBeenCalledWith('/tmp/one.wav')
+    await preview(e, '/in/a.wav', { mode: 'strong', noise: 'off' })
+    expect(discardPreviewTemp).toHaveBeenCalledWith('/tmp/one.wav')
+    expect(discardPreviewTemp).not.toHaveBeenCalledWith('/tmp/two.wav')
   })
 })
 

@@ -1912,7 +1912,6 @@
     "loadFailed": "Could not load the audio.",
     "previewFailed": "Could not render the preview.",
     "rendering": "{{percent}}%",
-    "cancel": "Cancel the render",
     "play": "Play",
     "pause": "Pause",
     "hearingRepaired": "Hearing: repaired",

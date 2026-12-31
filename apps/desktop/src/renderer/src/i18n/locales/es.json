@@ -1912,7 +1912,6 @@
     "loadFailed": "No se ha podido cargar el audio.",
     "previewFailed": "No se ha podido renderizar la previsualización.",
     "rendering": "{{percent}} %",
-    "cancel": "Cancelar el renderizado",
     "play": "Reproducir",
     "pause": "Pausar",
     "hearingRepaired": "Escuchando: reparada",

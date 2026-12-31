@@ -1912,7 +1912,6 @@
     "loadFailed": "Impossible de charger l’audio.",
     "previewFailed": "Impossible de générer l’aperçu.",
     "rendering": "{{percent}} %",
-    "cancel": "Annuler le rendu",
     "play": "Lecture",
     "pause": "Pause",
     "hearingRepaired": "Écoute : réparé",

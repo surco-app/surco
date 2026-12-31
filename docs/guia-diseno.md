@@ -79,7 +79,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Subir o bajar un número pequeño de uno en uno | `CountStepper` | `components/CountStepper.tsx` |
 | Avisar de que la duración no es la del disco | `LengthWarning` | `components/LengthWarning.tsx` |
 | Los resultados de buscar un disco, su espera, el vacío y los avisos del pie | `ResultSummary`, `SkeletonRows`, `NoResults`, `HeldResults` y `SearchNotices` | `components/SearchResults.tsx` |
-| Oír un trozo de un archivo, suelto en una fila o con aro junto a una onda | `AuditionButton` | `components/AuditionButton.tsx` |
+| Oír un trozo de un archivo, suelto en una fila o con aro junto a una onda. Con `progress` el aro se cierra según se prepara lo que va a sonar, sin apagar el botón, y con `stops` un cuadrado retira el play que espera. No lleva barra ni porcentaje al lado | `AuditionButton` | `components/AuditionButton.tsx` |
 | Botón principal de una ventana | `PRIMARY_BUTTON` | `lib/buttons.ts` |
 | Botón principal dentro de un panel | `PRIMARY_BUTTON_SMALL` | `lib/buttons.ts` |
 | Acción secundaria de una ventana, junto al botón principal | `SECONDARY_BUTTON` | `lib/buttons.ts` |
