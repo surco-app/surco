@@ -268,6 +268,54 @@ describe('CuesSection', () => {
     )
   })
 
+  describe('what the folded section says', () => {
+    const cue = { id: 'c', ms: 1000, kind: 0, color: null }
+    const summary = () => screen.queryByTestId('cues-summary')
+
+    it('says the track has no cues, and nothing once it is open', async () => {
+      const { fold, unfold } = setup()
+      await screen.findByTestId('cues-editor')
+      expect(summary()).toBeNull()
+      fold()
+      expect(summary()).toHaveTextContent(/^No cues$/)
+      unfold()
+      expect(summary()).toBeNull()
+    })
+
+    // How many there are would be one more counter.
+    it('says nothing of a track with cues or with a saved loop', async () => {
+      const { client } = setup({ ...READ, cues: [cue] }, null, undefined, {}, { open: false })
+      await waitFor(() => expect(client.isFetching()).toBe(0))
+      expect(summary()).toBeNull()
+      cleanup()
+      const looped = { ...READ, loops: [{ id: 'l', startMs: 0, endMs: 2000 }] }
+      const second = setup(looped, null, undefined, {}, { open: false })
+      await waitFor(() => expect(second.client.isFetching()).toBe(0))
+      expect(summary()).toBeNull()
+    })
+
+    it('does not deny cues that are waiting to be saved or for the program', async () => {
+      const { client } = setup(
+        READ,
+        { wanted: [{ ms: 1000, kind: 0, color: null }], fingerprint: 'f0' },
+        undefined,
+        {},
+        { open: false },
+      )
+      await waitFor(() => expect(client.isFetching()).toBe(0))
+      expect(summary()).toBeNull()
+      cleanup()
+      keepDraft('103', '103|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+        path: '/m/g.wav',
+        label: 'Gowan',
+        fingerprint: 'f0',
+      })
+      const second = setup(READ, null, undefined, {}, { open: false })
+      await waitFor(() => expect(second.client.isFetching()).toBe(0))
+      expect(summary()).toBeNull()
+    })
+  })
+
   it('keeps the unsaved cues when the section is mounted again in another place, as maximizing does', async () => {
     setup()
     await ready()

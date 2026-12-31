@@ -166,6 +166,7 @@ La cinta da el veredicto de la sección, y leídas de arriba abajo las secciones
 - **El ámbar y el rojo van solo en el problema.** «Buena calidad» en gris y «Pico alto» en ámbar, nunca la frase entera.
 - **El veredicto no repite el título.** En tu biblioteca dice «No la tienes».
 - **Matching** dice el título de las parejas, no cuántas son.
+- **Cues** solo dice que no hay ninguno.
 - **Metadatos** dice de quién son las etiquetas, o el campo obligatorio que falta.
 
 Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mismo que el resultado.
