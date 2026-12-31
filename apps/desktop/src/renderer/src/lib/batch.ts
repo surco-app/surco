@@ -196,6 +196,8 @@ export interface BatchSummary {
   // The rows behind these counts, which follow them wherever the DJ goes. Named here, as one
   // may leave the list before anybody asks.
   leftOut: BatchLeftOut[]
+  // The rows it converted.
+  written: string[]
   // null for a run of Tracks.
   list: BatchList | null
   // True when the user cancelled the run. 'skipped' alone cannot say so: it also covers

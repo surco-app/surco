@@ -324,6 +324,7 @@ describe('stillCounted', () => {
     skipped: 1,
     warned: 1,
     failed: 1,
+    written: [],
     leftOut: [
       { id: 's', outcome: 'skipped', name: 's' },
       { id: 'f', outcome: 'failed', name: 'f' },

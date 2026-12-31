@@ -1336,6 +1336,7 @@ describe('useTrackProcessing', () => {
         warned: 0,
         failed: 0,
         leftOut: [],
+        written: ['a', 'b'],
         list: null,
         cancelled: false,
       }),
@@ -2119,6 +2120,7 @@ describe('useTrackProcessing', () => {
       warned: 0,
       failed: 0,
       leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
+      written: ['a'],
       list: null,
       cancelled: true,
     })
@@ -2165,6 +2167,7 @@ describe('useTrackProcessing', () => {
       warned: 0,
       failed: 0,
       leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
+      written: ['a'],
       list: null,
       cancelled: false,
     })

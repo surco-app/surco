@@ -3274,15 +3274,21 @@ export default function App(): React.JSX.Element {
           pending.targets.map((t) => t.inputPath),
         )
       }
+      const listed = withoutRecordings(pending.targets, sides)
       // The run that took them off is what the DJ knows about, and the line has one sentence.
+      // Another run may have ended since, and its counts are not of the tracks that leave.
       const said = lineStore.getState().message
+      const written = new Set(lastRun.current?.written)
       const ofBatch =
-        automatic && lastRun.current && said?.testid === 'batch-summary'
+        automatic &&
+        lastRun.current &&
+        said?.testid === 'batch-summary' &&
+        listed.every((t) => written.has(t.id))
           ? { ...batchMessageOf(lastRun.current), counts: said.counts }
           : undefined
       // ⌘Z leaves a clear the DJ did not ask for alone and goes to their own last step.
       const removed = tr('notices.removedFromList', {
-        count: withoutRecordings(pending.targets, sides).length,
+        count: listed.length,
       })
       pending.offered = offerStep(
         ofBatch ? (ofBatch.text as string) : removed,

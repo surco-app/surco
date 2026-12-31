@@ -908,6 +908,7 @@ export function useTrackProcessing({
       ...summarizeBatch(results),
       warned: leftOut.filter((left) => left.outcome === 'warned').length,
       leftOut,
+      written,
       list,
       ...(written.length > 0 &&
         written.every((id) => tagsOnlyRuns.current.has(id)) && { updatedOnly: true }),

@@ -21946,6 +21946,45 @@ describe('App multi-select convert', () => {
     await inLine(i18n.t('notices.removedFromList', { count: 2 }))
   })
 
+  // Two that came out well read as one that failed, with an Undo that brings back the two.
+  it('says how many left, not how another track went, when it was converted on its own meanwhile', async () => {
+    let push: Parameters<Api['onVerifyUpdate']>[0] = () => {}
+    const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+      if (inputPath === '/music/c.wav') throw new Error('disk full')
+      return {
+        outputPath: '/out/x',
+        inPlace: false,
+        verification: { status: 'checking', checks: [], job: 'j1', seq: 0 },
+      }
+    })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+      readTags: ownTitles,
+      processTrack,
+      onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>((cb) => {
+        push = cb
+        return () => {}
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { shiftKey: true })
+    fireEvent.click(await screen.findByTestId('process-btn'))
+    await screen.findByTestId('batch-summary')
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    fireEvent.click(await screen.findByTestId('process-btn'))
+    await screen.findByTestId('batch-failed-count')
+    const [first, second] = processTrack.mock.calls as unknown as [{ id: string }][]
+    for (const [job] of [first, second])
+      act(() => push(job.id, { status: 'ok', checks: [], job: 'j1', seq: 1 }))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await inLine(i18n.t('notices.removedFromList', { count: 2 }))
+    expect(screen.queryByTestId('batch-failed-count')).toBeNull()
+  })
+
   it('saves the clear-after-batch setting from the batch footer menu and shows it marked', async () => {
     const saveSettings = vi.fn().mockResolvedValue(undefined)
     setApi({
