@@ -13973,9 +13973,14 @@ describe('App source playlists', () => {
               available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
               tree: vi
                 .fn<ProgramReads['tree']>()
-                .mockResolvedValue([{ id: 'p', name: 'Factory', kind: 'playlist', count: 4 }]),
+                .mockResolvedValue([
+                  { id: 'p', name: 'Factory', kind: 'playlist', count: 4 },
+                  { id: 'q', name: 'Warmup', kind: 'playlist', count: 1 },
+                ]),
               editPlaylist: edit,
-              playlist: vi.fn<ProgramReads['playlist']>(async () => live),
+              playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+                id === 'q' ? numbered([linked('/m/d.wav', '')]) : live,
+              ),
             },
           }),
         })
@@ -14013,6 +14018,48 @@ describe('App source playlists', () => {
         up()
         const next = how === '⌥⌘↑' ? lastUp : names.replace(/(_)(.)/, '$2$1')
         await waitFor(() => expect(order()).toBe(next))
+      })
+
+      // A cue or a file being put back renames no row, so there is nothing to refuse, and to say
+      // that the playlist changed would be false.
+      it.each(['traktor', 'serato', 'virtualdj'] as const)(
+        'takes a track out in %s while something else than an order is being put back',
+        async (program) => {
+          const { edit } = await openByPlace(program)
+          let release = (): void => {}
+          act(() =>
+            queueUndo(
+              () =>
+                new Promise<void>((resolve) => {
+                  release = resolve
+                }),
+            ),
+          )
+          fireEvent.click(screen.getAllByTestId('track-row')[0])
+          press({ key: 'Backspace', metaKey: true })
+          await waitFor(() =>
+            expect(edit.mock.calls.at(-1)?.[0]).toMatchObject({
+              kind: 'remove',
+              linkIds: ['0:/m/a.wav'],
+            }),
+          )
+          expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+          await act(async () => release())
+        },
+      )
+
+      it('takes a track out of another playlist while the order of the first is being put back', async () => {
+        const { edit } = await openByPlace('traktor')
+        const answer = await slowUndo()
+        fireEvent.click(screen.getByTestId('source-node-q'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+        fireEvent.click(screen.getByTestId('track-row'))
+        press({ key: 'Backspace', metaKey: true })
+        await waitFor(() =>
+          expect(edit.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'remove', playlistId: 'q' }),
+        )
+        expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+        await answer()
       })
 
       // The name the first copy has until then is the one of the second in the program.

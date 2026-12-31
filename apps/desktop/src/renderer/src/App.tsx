@@ -2882,8 +2882,8 @@ export default function App(): React.JSX.Element {
       } else {
         const step: OrderStep = {
           playlistId: edit.playlistId,
-          undo: () => putOrder(made, made.change, name, 'orderBack'),
-          redo: () => putOrder(made, reversedChange(made.change), name, 'orderRedone'),
+          undo: () => bringOrderBack(made, made.change, name, 'orderBack'),
+          redo: () => bringOrderBack(made, reversedChange(made.change), name, 'orderRedone'),
         }
         made = {
           change,
@@ -7884,7 +7884,7 @@ export default function App(): React.JSX.Element {
   )
   const addToRekordbox = useStableCallback(
     (node: SourceNode, targets: TrackItem[], beforeLinkId?: string) => {
-      if (beforeLinkId !== undefined && rowsRenamed()) return
+      if (beforeLinkId !== undefined && rowsRenamed(node.id)) return
       const tracks = targets.map(trackRef)
       void addByHand(node, tracks, (sent, repeats) =>
         editRekordbox(
@@ -8391,6 +8391,8 @@ export default function App(): React.JSX.Element {
     (playlistId: string): boolean =>
       browser.playlist?.id === playlistId && reorderEnabled && !listCovered && maximized === null,
   )
+  // The playlist whose order is being undone or redone, until its rows are the ones there.
+  const orderComingBack = useRef<string | null>(null)
   // Takes a playlist back to how it read before `change`, whichever one is open.
   const putOrder = useStableCallback(
     async (
@@ -8446,6 +8448,16 @@ export default function App(): React.JSX.Element {
       made.waiting = 'queued' in result ? [result.opId] : []
       if (!seesOrder(playlistId)) sayBack(tr(`notices.${said}`, { name }))
       return 'done'
+    },
+  )
+  const bringOrderBack = useStableCallback(
+    async (...args: Parameters<typeof putOrder>): Promise<OrderUndone> => {
+      orderComingBack.current = args[0].playlistId
+      try {
+        return await putOrder(...args)
+      } finally {
+        orderComingBack.current = null
+      }
     },
   )
   const moveToSpot = useStableCallback(
@@ -8556,14 +8568,15 @@ export default function App(): React.JSX.Element {
     removing.current.has(`${browser.playlist?.id}\n${linkId}`)
   // Where a row is named by its place, an undo or a redo of the order under way leaves its name to
   // another row, which may be the same track, until the playlist is read again.
-  const rowsRenamed = (): boolean => {
-    if (!SOURCE_PROGRAMS[editProgram].linksByPlace || !undoPending()) return false
+  const rowsRenamed = (playlistId: string): boolean => {
+    if (!SOURCE_PROGRAMS[editProgram].linksByPlace || orderComingBack.current !== playlistId)
+      return false
     tellRefused('stale')
     return true
   }
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
     const playlist = browser.playlist
-    if (!playlist || rowsRenamed()) return undefined
+    if (!playlist || rowsRenamed(playlist.id)) return undefined
     const asked = (linkId: string): string => `${playlist.id}\n${linkId}`
     const fresh = linkIds.filter((linkId) => !askedOut(linkId))
     if (fresh.length === 0) return undefined
@@ -8669,7 +8682,7 @@ export default function App(): React.JSX.Element {
   )
   const insertSeparatorAt = useStableCallback((key: string) => {
     const beforeLinkId = playlistScope?.rowLinkOf.get(key)
-    if (!browser.playlist || !beforeLinkId || rowsRenamed()) return
+    if (!browser.playlist || !beforeLinkId || rowsRenamed(browser.playlist.id)) return
     void editRekordbox(
       { kind: 'insertSeparator', playlistId: browser.playlist.id, beforeLinkId },
       browser.playlist.name,
