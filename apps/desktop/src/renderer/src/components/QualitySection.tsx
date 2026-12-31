@@ -1,4 +1,4 @@
-import { ImageDown, TriangleAlert } from 'lucide-react'
+import { CircleAlert, ImageDown, TriangleAlert } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +7,8 @@ import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
 import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import { useFailureHere } from '../hooks/useFailureHere'
+import { useRaisedWords } from '../hooks/useRaisedWords'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
@@ -27,7 +29,6 @@ import {
   type Verdict,
 } from '../lib/quality'
 import { renderQualityReport } from '../lib/qualityReport'
-import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { GRADE_MARK, LoudnessReadout } from './LoudnessReadout'
 import { LoudnessSkeleton } from './LoudnessSkeleton'
@@ -140,7 +141,7 @@ export function QualitySection({
   outputSampleRate = 'source',
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const { reportError } = useToast()
+  const { failure, say: sayFailure, clear: clearFailure } = useFailureHere()
   // The figures alone have nothing to grow, so they keep the layout of the column.
   const full = useMaximizedSection().maximized === 'quality' && open && showSpectrum
   // Gated on the feature setting AND the section being open: folding Quality away stops
@@ -420,6 +421,7 @@ export function QualitySection({
   const saveReport = async (): Promise<void> => {
     if (!spectrum || !verdictLabel || savingReport) return
     setSavingReport(true)
+    clearFailure()
     try {
       const heading =
         [item.meta.artist, item.meta.title].filter(Boolean).join(' — ') || item.fileName
@@ -448,7 +450,7 @@ export function QualitySection({
       // full disk, a bad path). Either way the user pressed a button and watched the spinner
       // finish: staying silent leaves them staring at a folder with no report in it.
       console.error('quality report failed', err)
-      reportError(tr('errors.qualityReport'))
+      sayFailure(tr('errors.qualityReport'))
     } finally {
       setSavingReport(false)
     }
@@ -544,17 +546,24 @@ export function QualitySection({
       )}
     </>
   )
+  const failureRaised = useRaisedWords(failure)
+  const saveLabel = tr('editor.saveQualityReport')
   const saveButton = (
     <button
       type="button"
       data-testid="quality-save-report"
-      aria-label={tr('editor.saveQualityReport')}
+      data-failed={failure !== null || undefined}
+      aria-label={failure ? `${failure} ${saveLabel}` : saveLabel}
       onClick={() => void saveReport()}
       disabled={savingReport || !spectrum || !verdictLabel}
       className="press group relative flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
     >
-      <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
-      <Tooltip label={tr('editor.saveQualityReport')} align="end" />
+      {failure ? (
+        <CircleAlert className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
+      ) : (
+        <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      <Tooltip key={String(failureRaised)} label={failure ?? saveLabel} shown={failureRaised} />
     </button>
   )
   const error = (

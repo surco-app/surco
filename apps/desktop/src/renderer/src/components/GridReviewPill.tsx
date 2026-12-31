@@ -31,6 +31,7 @@ export const pillFigure = (state: GridReviewEntry['state'], tr: TFunction): stri
 // `mark`: on a row, a pill whose words push the chips out in every language is its mark alone,
 // named by this sentence.
 // `said`: in a notice, what its line says, for the pill to carry when the line is out of sight.
+// `raised`, it comes up by itself.
 // `bare`: its mark alone, where whoever holds it names it (the folded editor's header).
 // `warn`: in the warn tone and mark, whatever its state: the way back skipped the track.
 export function GridReviewPill({
@@ -43,7 +44,7 @@ export function GridReviewPill({
 }: {
   state: GridReviewEntry['state']
   mark?: string
-  said?: { label: string; hidden: () => boolean }
+  said?: { label: string; hidden: () => boolean; raised: boolean }
   bare?: boolean
   warn?: boolean
   testid?: string
@@ -91,10 +92,16 @@ export function GridReviewPill({
       data-testid={testid}
       data-state={state.kind}
       role="img"
+      data-warn={warn || undefined}
       aria-label={[figure, said.label].filter(Boolean).join(' · ')}
       className={`${pillShape(good)} leading-3`}
     >
-      <Tooltip label={said.label} showIf={said.hidden} />
+      <Tooltip
+        key={String(said.raised)}
+        label={said.label}
+        showIf={said.hidden}
+        shown={said.raised}
+      />
       {drawn}
     </span>
   ) : (

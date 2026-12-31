@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata, WaveformResult } from '../../../shared/types'
+import i18n from '../i18n'
 import { createQueryClient } from '../lib/queryClient'
+import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
 import { LivePlayer, Player } from './Player'
-import '../i18n'
-import { hoverTooltip } from '../test/tooltip'
 
 const wave: WaveformResult = {
   peaks: [0.2, 0.8, 0.5, 1],
@@ -115,6 +115,34 @@ describe('Player', () => {
     renderUI(<Player {...props()} />)
     expect(screen.getByTestId('player-title')).toHaveTextContent('Still Cant')
     expect(screen.getByText('DJ Carlos')).toBeInTheDocument()
+  })
+
+  // The title is right above: under it, where the artist was, that it cannot be opened, and the
+  // whole of it in the tooltip. The clock of a track that never opened counts nothing, and beside it
+  // the words were cut before they said what was wrong.
+  it('says in the place of the artist that the track cannot be opened', () => {
+    renderUI(<Player {...props({ unplayable: 'unopened' })} />)
+    const identity = within(screen.getByTestId('player-identity'))
+    const said = identity.getByTestId('player-unplayable')
+    expect(said).toHaveTextContent(i18n.t('player.cannotOpenShort'))
+    expect(hoverTooltip(said)).toBe(
+      `${i18n.t('player.cannotOpen', { title: 'Still Cant' })}. ${i18n.t('player.cannotOpenFile')}`,
+    )
+    expect(identity.queryByText('DJ Carlos')).toBeNull()
+    expect(identity.queryByTestId('player-time')).toBeNull()
+  })
+
+  // It opened and sounded, so «can't be opened» was false, and the clock is how the DJ knows where the
+  // damage is and lands past it.
+  it('says a track that was sounding cut out, and keeps its clock', () => {
+    renderUI(<Player {...props({ unplayable: 'cutOut' })} />)
+    const identity = within(screen.getByTestId('player-identity'))
+    const said = identity.getByTestId('player-unplayable')
+    expect(said).toHaveTextContent(i18n.t('player.cutOutShort'))
+    expect(hoverTooltip(said)).toBe(
+      `${i18n.t('player.cutOut', { title: 'Still Cant' })}. ${i18n.t('player.cutOutFile')}`,
+    )
+    expect(identity.getByTestId('player-time')).toBeInTheDocument()
   })
 
   it('falls back to the file name when there is no title', () => {

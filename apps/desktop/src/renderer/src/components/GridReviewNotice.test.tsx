@@ -40,7 +40,10 @@ const aside: GridReviewEntry = {
   state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 126, programBpm: 63 } },
 }
 
-function show(entry: GridReviewEntry, over: { busy?: boolean; notBack?: boolean } = {}) {
+function show(
+  entry: GridReviewEntry,
+  over: { busy?: boolean; notBack?: boolean; notReviewed?: boolean } = {},
+) {
   const onBack = vi.fn()
   const onDone = vi.fn()
   render(
@@ -48,6 +51,7 @@ function show(entry: GridReviewEntry, over: { busy?: boolean; notBack?: boolean 
       entry={entry}
       busy={over.busy ?? false}
       notBack={over.notBack ?? false}
+      notReviewed={over.notReviewed}
       onBack={onBack}
       onDone={onDone}
     />,
@@ -131,6 +135,15 @@ describe('GridReviewNotice', () => {
     expect(screen.queryByTestId('grid-review-line')).toBeNull()
   })
 
+  it('says the track could not be reviewed in the place of its line', () => {
+    show(aside, { notReviewed: true })
+    expect(screen.getByTestId('grid-review-not-reviewed')).toHaveTextContent(
+      "Couldn't mark it as reviewed",
+    )
+    expect(screen.queryByTestId('grid-review-line')).toBeNull()
+    expect(screen.getByTestId('grid-review-done')).toBeEnabled()
+  })
+
   // Another audio's notice wraps its line under the pill, and the way back can still fail
   // there: what failed goes in the line's place, or the press looked like it did nothing.
   it('says the grid did not go back on a notice that wraps its line too', () => {
@@ -199,6 +212,22 @@ describe('GridReviewNotice', () => {
     expect(hoverTooltip(screen.getByTestId('grid-review-pill'))).toBe(
       'Surco cuadró esta rejilla el 15 dic · 3 tramos',
     )
+  })
+
+  // At 1080 px the words did not fit and nothing told the press had failed: the pill says it, in
+  // its own mark, and they come up under it once.
+  it('raises on the pill what failed when the line does not fit, and not over words in sight', () => {
+    const heights = { client: 28, scroll: 44 }
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => heights.client)
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => heights.scroll)
+    show(adjusted(), { notReviewed: true })
+    expect(screen.getByRole('tooltip')).toHaveTextContent("Couldn't mark it as reviewed")
+    expect(screen.getByTestId('grid-review-pill')).toHaveAttribute('data-warn')
+    cleanup()
+    heights.scroll = 28
+    show(adjusted(), { notReviewed: true })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    vi.restoreAllMocks()
   })
 
   // The line is the only thing the DJ can act on for another audio, so it never drops: it goes

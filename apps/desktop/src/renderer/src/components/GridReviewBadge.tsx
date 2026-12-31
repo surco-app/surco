@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useRaisedWords } from '../hooks/useRaisedWords'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { ignoreDisabledClick } from '../lib/menuStep'
 import { type GridReviewProps, useGridReviewWords } from './GridReviewNotice'
@@ -19,6 +20,7 @@ export function GridReviewBadge({
   entry,
   busy,
   notBack,
+  notReviewed,
   canGoBack,
   onBack,
   onDone,
@@ -29,18 +31,22 @@ export function GridReviewBadge({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { state } = entry
-  const { reviewable, whole, notBackLine, goesBack, backLabel, doneLabel } = useGridReviewWords({
+  const { reviewable, whole, failed, goesBack, backLabel, doneLabel } = useGridReviewWords({
     entry,
+    notBack,
+    notReviewed,
     canGoBack,
   })
   const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const [pos, setPos] = useState<MenuPlacement | null>(null)
   useCloseOnMove(open, menuRef, setOpen, () => toggleRef.current)
   useKeepInWindow(open, pos, menuRef, setPos)
-  // A way back that skipped the track is no failed save, and the menu closes as Back is
+  // A way back that skipped the track is no failed save, and the menu closes as Back or Reviewed is
   // pressed: the closed pill says it, or the press looked like it did nothing.
-  const told = notBack ? notBackLine : whole
+  const told = failed ? failed.line : whole
   const named = [pillFigure(state, tr), told].filter(Boolean).join(' · ')
+  // Its tone alone tells nothing on a grid set aside, which was in it already.
+  const raised = useRaisedWords(failed ? failed.line : null)
   const actions = goesBack || reviewable
   // With nothing to press, the menu itself takes the focus, so Escape still reaches it.
   useEffect(() => {
@@ -101,7 +107,7 @@ export function GridReviewBadge({
         aria-hidden="true"
         className="pointer-events-none invisible absolute top-0 left-0"
       >
-        <GridReviewPill state={state} warn={notBack} testid="grid-review-pill-sizer" />
+        <GridReviewPill state={state} warn={failed !== null} testid="grid-review-pill-sizer" />
       </span>
       <button
         type="button"
@@ -117,8 +123,8 @@ export function GridReviewBadge({
         }}
         className="press relative flex shrink-0 items-center rounded-full"
       >
-        <GridReviewPill state={state} bare={bare} warn={notBack} />
-        {!open && <Tooltip label={told} />}
+        <GridReviewPill state={state} bare={bare} warn={failed !== null} />
+        {!open && <Tooltip key={String(raised)} label={told} shown={raised} />}
       </button>
       {open &&
         pos &&
@@ -136,9 +142,9 @@ export function GridReviewBadge({
             style={{ top: pos.top, bottom: pos.bottom, left: pos.left, maxHeight: pos.maxHeight }}
             className={`${MENU_SURFACE} animate-pop-flat fixed z-50 w-64 max-w-[calc(100vw-16px)] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'} outline-none`}
           >
-            {notBack && (
-              <p data-testid="grid-review-not-back" className="px-3 pt-1.5 text-xs text-warn">
-                {notBackLine}
+            {failed && (
+              <p data-testid={failed.testid} className="px-3 pt-1.5 text-xs text-warn">
+                {failed.line}
               </p>
             )}
             <p data-testid="grid-review-line" className="px-3 py-1.5 text-xs text-fg">

@@ -35,7 +35,7 @@ const REFRESH_AFTER_MS = 5 * 60_000
 export function useLibraryMembership(
   trackCount: number,
   source: LibrarySource,
-): { index: AppleMusicIndex | null; failed: boolean } {
+): { index: AppleMusicIndex | null; failed: boolean; error?: string } {
   const queryClient = useQueryClient()
   const queryKey = ['library-membership', source]
   // The previous session's persisted dump, read from disk in one IPC — Apple Music
@@ -55,7 +55,7 @@ export function useLibraryMembership(
   // saved one, read from disk once, and every refocus asks again since the user may open
   // Music and add tracks at any moment.
   const fromSaved = useRef(false)
-  const { data, isError } = useQuery({
+  const { data, error, errorUpdatedAt } = useQuery({
     queryKey,
     queryFn: async () => {
       fromSaved.current = false
@@ -85,5 +85,12 @@ export function useLibraryMembership(
       void queryClient.invalidateQueries({ queryKey })
     }
   })
-  return { index: data ?? null, failed: isError }
+  // Trying again is not having read it: React Query takes the error back while it does, and the
+  // failure would leave and come on again each time.
+  const { dataUpdatedAt = 0 } = queryClient.getQueryState(queryKey) ?? {}
+  return {
+    index: data ?? null,
+    failed: errorUpdatedAt > dataUpdatedAt,
+    error: error?.message,
+  }
 }

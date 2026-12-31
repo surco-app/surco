@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import { useRaisedWords } from '../hooks/useRaisedWords'
 import { gridAsideReason, gridAsideReasonParts } from '../lib/gridAsideReason'
 import { isMacOS } from '../lib/platform'
 import {
@@ -181,6 +182,7 @@ export function ReviewRunBar({
   accept,
   undoable,
   notBack,
+  leaveFailed,
   onPrev,
   onNext,
   onLeave,
@@ -194,6 +196,7 @@ export function ReviewRunBar({
   accept: 'on' | 'off' | 'busy'
   undoable: boolean
   notBack: NotBack | undefined
+  leaveFailed: string | null
   onPrev(): void
   onNext(): void
   onLeave(): void
@@ -205,10 +208,14 @@ export function ReviewRunBar({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const undoKey = formatShortcut(['mod', 'z'], isMacOS())
+  const leaveLabel = tr('editor.cues.reviewRun.leaveLabel', { key: 'D' })
+  const leaveRaised = useRaisedWords(leaveFailed)
   const notBackSays =
     notBack === 'failed'
       ? tr('editor.cues.marks.undoFailed')
-      : tr('editor.cues.gridBatch.notBack', { count: 1 })
+      : notBack === 'stillLeft'
+        ? tr('transfer.undoFailed')
+        : tr('editor.cues.gridBatch.notBack', { count: 1 })
   return (
     <div
       data-testid="review-run-bar"
@@ -231,13 +238,23 @@ export function ReviewRunBar({
         <button
           type="button"
           data-testid="review-run-leave"
-          aria-label={tr('editor.cues.reviewRun.leaveLabel', { key: 'D' })}
+          data-failed={leaveFailed !== null || undefined}
+          aria-label={leaveFailed ? `${leaveFailed} ${leaveLabel}` : leaveLabel}
           disabled={!canLeave}
           onClick={onLeave}
-          className="press flex h-9 w-[132px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
+          className="press relative flex h-9 w-[132px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
         >
           {tr('editor.cues.reviewRun.leave')}
-          <Key>D</Key>
+          {leaveFailed ? (
+            <>
+              <span className="flex h-4 w-[18px] shrink-0 items-center justify-center">
+                <CircleAlert className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
+              </span>
+              <Tooltip key={String(leaveRaised)} label={leaveFailed} shown={leaveRaised} />
+            </>
+          ) : (
+            <Key>D</Key>
+          )}
         </button>
         {/* Busy takes no press but is not dimmed: dim says it cannot be used. */}
         <button

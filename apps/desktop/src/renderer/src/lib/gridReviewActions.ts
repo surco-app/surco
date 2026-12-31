@@ -69,11 +69,12 @@ export async function reviewGrid(
     const read = await client.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null)
     // Which audio was reviewed has to be known: unread, the track stays to review.
     if (!read?.analysisMs || !read.fileMs) return false
-    await reviewShiftedAudio(client, entry, read)
-    return true
+    return reviewShiftedAudio(client, entry, read)
   }
-  if (isAdjusted(entry)) await window.api.gridReviews.remove([refOf(entry)])
-  else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
+  const written = isAdjusted(entry)
+    ? await window.api.gridReviews.remove([refOf(entry)])
+    : await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
+  if (!written) return false
   // Nor is it waiting any longer among what the batch of this session left to look at.
   forgetGridAdjust(entry.contentId)
   changed(client)
@@ -91,14 +92,13 @@ export async function putGridBack(
   const items = entries.filter(isAdjusted).map(gridBeforeOf)
   if (items.length === 0) return { back: [], skipped: [], failed: false }
   const put = await putGridsBack(client, settings, savable, items)
-  if (put.back.length > 0) {
-    await window.api.gridReviews.remove(
-      entries.filter((e) => put.back.includes(e.contentId)).map(refOf),
-    )
-    undoGridAdjusts(put.back)
-    changed(client)
-  }
-  return put
+  if (put.back.length === 0) return put
+  const closed = await window.api.gridReviews.remove(
+    entries.filter((e) => put.back.includes(e.contentId)).map(refOf),
+  )
+  undoGridAdjusts(put.back)
+  changed(client)
+  return closed ? put : { ...put, stillListed: put.back.length }
 }
 
 // Surco saved another grid on a track it had adjusted before. The entry goes on telling the
@@ -120,7 +120,8 @@ export async function restoreGridReview(
   client: QueryClient,
   entry: GridReviewEntry,
 ): Promise<void> {
-  await window.api.gridReviews.add([entry])
+  const written = await window.api.gridReviews.add([entry])
+  if (!written) throw new Error(`the review of ${entry.contentId} was not written back`)
   changed(client)
 }
 

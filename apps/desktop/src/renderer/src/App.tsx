@@ -103,6 +103,7 @@ import { Confetti } from './components/Confetti'
 import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { FailureNote } from './components/FailureNote'
 import { LostFilesList } from './components/LostFilesList'
 import { MatchingCreate } from './components/MatchingCreate'
 import {
@@ -170,7 +171,7 @@ import { useGridReviews } from './hooks/useGridReviews'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLatest } from './hooks/useLatest'
 import { useLaunchModals } from './hooks/useLaunchModals'
-import { useLibraryCheckToast } from './hooks/useLibraryCheckToast'
+import { useLibraryCheckFailure } from './hooks/useLibraryCheckFailure'
 import { useLibraryCopyVerdicts } from './hooks/useLibraryCopyVerdicts'
 import { useLibraryHeld } from './hooks/useLibraryHeld'
 import { useListNavigation } from './hooks/useListNavigation'
@@ -197,10 +198,10 @@ import {
   useMetaUndo,
 } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
-import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
+import { type DeckTrack, UNOPENED_WHY, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlaybackSounding } from './hooks/usePlaybackSounding'
-import { usePlayer } from './hooks/usePlayer'
+import { UNPLAYABLE_SAYS, usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { usePlayYears } from './hooks/usePlayYears'
@@ -1199,12 +1200,16 @@ export default function App(): React.JSX.Element {
     () => latestBackupByPath(trashEntries.filter(({ id }) => !recutBackups.current.has(id))),
     [trashEntries],
   )
-  const refreshTrash = useStableCallback(async (): Promise<void> => {
+  const refreshTrash = useStableCallback(async (): Promise<TrashEntry[] | null> => {
     try {
-      setTrashEntries(await window.api.trashList())
+      const entries = await window.api.trashList()
+      setTrashEntries(entries)
+      dealtWithBackups(new Set(entries.map(({ id }) => id)))
+      return entries
     } catch {
       // A missing preload method (an older main during an update) leaves the badge at
       // zero rather than failing the render.
+      return null
     }
   })
   useEffect(() => {
@@ -1649,8 +1654,21 @@ export default function App(): React.JSX.Element {
     },
   })
 
-  const reportNoAudioFound = (): void =>
-    importLine.say('no-audio-found', tr('notices.noAudioFound'))
+  // With no tracks the DJ is looking at the screen that asks for them, so it is said there, until
+  // the next try or until that screen goes.
+  const [noAudioHere, setNoAudioHere] = useState(false)
+  const emptyScreenRef = useRef<HTMLButtonElement | null>(null)
+  const onEmptyScreen = useCallback((screen: HTMLButtonElement | null) => {
+    emptyScreenRef.current = screen
+    if (!screen) setNoAudioHere(false)
+  }, [])
+  const reportNoAudioFound = (): void => {
+    const text = tr('notices.noAudioFound')
+    if (emptyScreenRef.current) {
+      setNoAudioHere(true)
+      lineStore.announce(text)
+    } else importLine.say('no-audio-found', text)
+  }
   // The track collection (import pipeline, write paths, removal) lives in the hook;
   // App supplies the per-track registry cleanup and the auto-match opt-in, which is
   // gated on a token and only fires once a file's own metadata is read so the search
@@ -2474,6 +2492,7 @@ export default function App(): React.JSX.Element {
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[], cutFrom?: string) => {
+    if (paths.length > 0) setNoAudioHere(false)
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -3475,6 +3494,38 @@ export default function App(): React.JSX.Element {
     covers: (string | undefined)[]
     offered?: OfferedUndo
   } | null>(null)
+  const failureOf = (e: unknown): string =>
+    mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' }))
+  // What an undo could not bring back stays in Copies, so it is said until each file is dealt with
+  // there. One failure per undo: ten files of an unplugged disk are one thing to tell.
+  const notPutBack = useRef(new Map<string, { backupId: string; name: string; reason: string }[]>())
+  const sayNotPutBack = useStableCallback(
+    (key: string, files: { backupId: string; name: string; reason: string }[]) => {
+      if (files.length === 0) {
+        notPutBack.current.delete(key)
+        lineStore.settle(key)
+        return
+      }
+      notPutBack.current.set(key, files)
+      const [{ name, reason }] = files
+      lineStore.fail({
+        key,
+        text:
+          files.length === 1
+            ? tr('trash.restoreFailed', { name, reason })
+            : tr('trash.restoreFailedMany', { name, count: files.length - 1, reason }),
+        testid: 'trash-undo-failed',
+        onClose: () => notPutBack.current.delete(key),
+      })
+    },
+  )
+  // Told by the list, as a copy also leaves by itself once its days are over.
+  const dealtWithBackups = useStableCallback((listed: Set<string>) => {
+    for (const [key, files] of [...notPutBack.current]) {
+      const left = files.filter(({ backupId }) => listed.has(backupId))
+      if (left.length < files.length) sayNotPutBack(key, left)
+    }
+  })
   const offerTrashUndo = useStableCallback((kept: { track: TrackItem; backupId: string }[]) => {
     const last = trashKept.current
     const joins = last && goesOn(last.offered)
@@ -3501,33 +3552,49 @@ export default function App(): React.JSX.Element {
       return Promise.all(
         pending.kept.map(({ track, backupId }) =>
           window.api.trashRestore(backupId, 'undo').then(
-            () => ({ track }),
-            (error: unknown) => ({ track, error }),
+            () => ({ track, backupId }),
+            (error: unknown) => ({ track, backupId, error }),
           ),
         ),
-      ).then((settled) => {
-        const failed = settled.filter((s) => 'error' in s)
-        const back = settled.filter((s) => !('error' in s)).map(({ track }) => track)
-        if (failed.length > 0) {
-          const name = failed[0].track.fileName
-          const reason = mainErrorMessage(
-            failed[0].error,
-            tr,
-            tr('errors.unexpected', { detail: '' }),
-          )
-          setNotice(
-            failed.length === 1
-              ? tr('trash.restoreFailed', { name, reason })
-              : tr('trash.restoreFailedMany', { name, count: failed.length - 1, reason }),
-          )
+      ).then(async (settled) => {
+        const refused = settled.filter((s) => 'error' in s)
+        const listed = refused.length > 0 ? await refreshTrash() : null
+        const failed: typeof refused = []
+        const lost: string[] = []
+        const there = new Set<string>()
+        for (const s of refused) {
+          if (!listed || listed.some(({ id }) => id === s.backupId)) failed.push(s)
+          // Its copy left Copies: put back from there, the file only owes its row.
+          else if (await window.api.fileExists(s.track.inputPath).catch(() => false))
+            there.add(s.backupId)
+          else lost.push(s.track.fileName)
         }
+        const back = settled
+          .filter((s) => !('error' in s) || there.has(s.backupId))
+          .map(({ track }) => track)
+        // Nothing in Copies would ever end a standing failure of these, so they are told once.
+        if (lost.length > 0)
+          lineStore.arrive({
+            text: tr('notices.notUndone', { what: lost.join(', ') }),
+            tone: 'warn',
+            testid: 'app-notice',
+          })
+        if (failed.length > 0)
+          sayNotPutBack(
+            `trash-undo:${failed[0].backupId}`,
+            failed.map(({ track, backupId, error }) => ({
+              backupId,
+              name: track.fileName,
+              reason: failureOf(error),
+            })),
+          )
         unforgetAnalysisTracks(back.map((t) => t.id))
         restoreTracks(back)
         void seedCachedAnalyses(
           queryClient,
           back.map((t) => t.inputPath),
         )
-        return failed.length === 0
+        return failed.length + lost.length === 0
       })
     }
     pending.offered = offerStep(tr('notices.movedToBackups', { count: pending.kept.length }), {
@@ -3701,6 +3768,7 @@ export default function App(): React.JSX.Element {
     audioRef,
     playerVisible,
     playerTrack,
+    unplayable,
     togglePlay,
     playPause,
     replay,
@@ -3718,11 +3786,12 @@ export default function App(): React.JSX.Element {
     selectedId,
     onListened: markListened,
     onStart: () => stopDecksRef.current(),
-    onFailed: (path) => {
+    onFailed: (path, how) => {
+      const says = UNPLAYABLE_SAYS[how]
       const track = tracksRef.current.find((t) => t.inputPath === path)
       if (track)
-        toastReporter.reportError(
-          tr('player.fileMissing', { title: track.meta.title || track.listLabel }),
+        lineStore.announce(
+          `${tr(says.title, { title: track.meta.title || track.listLabel })}. ${tr(says.why)}`,
         )
     },
     follows: () => !inPlayerRef.current && !leavingPick.current,
@@ -3756,7 +3825,7 @@ export default function App(): React.JSX.Element {
   // Merges each track's cached spectrum and library verdict onto it (identity-stable
   // via viewCache), driving the quality triage, the list and the editor's library badge.
   const audioPairs = useTrackAudioPairs(tracks)
-  const { tracksView, libraryIndex, libraryFailed } = useTracksView(
+  const { tracksView, libraryIndex, libraryFailed, libraryError } = useTracksView(
     tracks,
     viewCache,
     librarySource,
@@ -3825,7 +3894,7 @@ export default function App(): React.JSX.Element {
         setTimeout(() => markSeenInAll(id), SEEN_DWELL_MS),
       )
   })
-  useLibraryCheckToast(store, libraryFailed, librarySource)
+  useLibraryCheckFailure(lineStore, libraryFailed, libraryError, librarySource)
   // Similar to lists the starting track and, under it, the tab's collection by sound, in
   // place of the open playlist's entries: the same rows, sort, search and filters apply.
   const { data: similarAll } = useQuery({
@@ -3957,8 +4026,8 @@ export default function App(): React.JSX.Element {
     )
   }, [recordings, forgetAnalysisTracks, unforgetAnalysisTracks, tracksRef])
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
-  const mix = useMixDecks(pausePlayer, (track) =>
-    toastReporter.reportError(tr('player.fileMissing', { title: track.title })),
+  const mix = useMixDecks(pausePlayer, ({ title, why }) =>
+    lineStore.announce(`${tr('player.cannotOpen', { title })}. ${tr(UNOPENED_WHY[why])}`),
   )
   const stopDecks = useStableCallback(() => {
     mix.a.pause()
@@ -5162,7 +5231,9 @@ export default function App(): React.JSX.Element {
   const onOpenBackup = useStableCallback((track: TrackItem) =>
     openCopies(true, baseName(track.inputPath)),
   )
-  const onRestoreFromTrash = useStableCallback(async (entry: TrashEntry): Promise<void> => {
+  // These three answer why they failed, for Copies to say it where it was pressed.
+  const onRestoreFromTrash = useStableCallback(async (entry: TrashEntry) => {
+    let failed: string | null = null
     try {
       // Taken before the restore: the folder watcher can read the new length first, and the old
       // one is what tells a trim placed on other audio.
@@ -5178,14 +5249,10 @@ export default function App(): React.JSX.Element {
       }
       sayResult(tr('trash.restored', { name: entry.name }), 'done')
     } catch (e) {
-      setNotice(
-        tr('trash.restoreFailed', {
-          name: entry.name,
-          reason: mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })),
-        }),
-      )
+      failed = failureOf(e)
     }
     await refreshTrash()
+    return failed
   })
   // Rows the review rewrote on disk take the fixed values straight from the outcome, so a
   // later Update does not write the old spelling back over the fix. Rows it did not touch
@@ -5199,30 +5266,26 @@ export default function App(): React.JSX.Element {
       }
     },
   )
-  const onRemoveFromTrash = useStableCallback(async (entry: TrashEntry): Promise<void> => {
+  const onRemoveFromTrash = useStableCallback(async (entry: TrashEntry) => {
+    let failed: string | null = null
     try {
       await window.api.trashRemove(entry.id)
     } catch (e) {
-      setNotice(
-        tr('trash.removeFailed', {
-          name: entry.name,
-          reason: mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })),
-        }),
-      )
+      failed = failureOf(e)
     }
     await refreshTrash()
+    return failed
   })
-  const onEmptyTrash = useStableCallback(async (): Promise<void> => {
+  const onEmptyTrash = useStableCallback(async () => {
+    let failed: string | null = null
     try {
       await window.api.trashEmpty()
     } catch (e) {
-      setNotice(
-        tr('trash.emptyFailed', {
-          reason: mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })),
-        }),
-      )
+      failed = failureOf(e)
     }
+    // Read after a failure too: one that failed half way did delete some.
     await refreshTrash()
+    return failed
   })
   // Applying a release rewrites title/artist/track number across every matched row at
   // once — the widest tag overwrite in the app — so it snapshots first, like the other
@@ -10100,9 +10163,9 @@ export default function App(): React.JSX.Element {
                             ...(settings
                               ? trashLimits(settings)
                               : { retentionDays: TRASH_RETENTION_DAYS, maxBytes: TRASH_MAX_BYTES }),
-                            onRestore: (entry) => void onRestoreFromTrash(entry),
-                            onRemove: (entry) => void onRemoveFromTrash(entry),
-                            onEmpty: () => void onEmptyTrash(),
+                            onRestore: onRestoreFromTrash,
+                            onRemove: onRemoveFromTrash,
+                            onEmpty: onEmptyTrash,
                             onReveal: () => void window.api.trashReveal(),
                             initialQuery: copiesOpen.query,
                           }}
@@ -10619,6 +10682,7 @@ export default function App(): React.JSX.Element {
                         }
                         onReveal={() => revealSelection(livePlayerTrack.id)}
                         onClose={closePlayer}
+                        unplayable={unplayable}
                         leaving={player.leaving}
                       />
                     )}
@@ -10738,6 +10802,7 @@ export default function App(): React.JSX.Element {
                                 cueActionsRef={cueActionsRef}
                                 libraryIndex={libraryIndex}
                                 libraryLoading={libraryLoading}
+                                libraryFailed={libraryFailed ? librarySource : null}
                                 searchInputRef={searchInputRef}
                                 selectedTracks={editedTracks}
                                 convertTracks={selectedSongs}
@@ -10883,6 +10948,7 @@ export default function App(): React.JSX.Element {
                         // Enter or Space from the keyboard all open the same dialog as ⌘O. Its
                         // name is the action because the visible line only says where to drop.
                         <button
+                          ref={onEmptyScreen}
                           type="button"
                           data-testid="add-files"
                           aria-label={tr('empty.addTracks')}
@@ -10904,11 +10970,19 @@ export default function App(): React.JSX.Element {
                               {tr('empty.title')}
                             </span>
                             <span
-                              data-testid="empty-pick-hint"
-                              className="empty-copy-in mt-1 block text-xs text-fg-dim"
+                              className="empty-copy-in mt-1 flex justify-center text-xs text-fg-dim"
                               style={{ animationDelay: '0.16s' }}
                             >
-                              {tr('empty.pickHint', { shortcut: hintFor('add') })}
+                              {noAudioHere ? (
+                                <FailureNote
+                                  testid="empty-no-audio"
+                                  text={tr('notices.noAudioFound')}
+                                />
+                              ) : (
+                                <span data-testid="empty-pick-hint">
+                                  {tr('empty.pickHint', { shortcut: hintFor('add') })}
+                                </span>
+                              )}
                             </span>
                           </span>
                         </button>

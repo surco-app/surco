@@ -25,6 +25,7 @@ import {
   leftAnew,
   putGridBack,
   rejudgeAside,
+  restoreGridReview,
   retireIfChanged,
   reviewGrid,
   surcoSavesGrid,
@@ -213,6 +214,30 @@ describe('reviewGrid', () => {
     expect(reviews.entries.map((e) => e.contentId)).toEqual(['7'])
   })
 
+  // A full disk or a store nobody can read answers that nothing was written: taken as reviewed,
+  // the track was told as done and was still in To review.
+  it('says a review the store did not write was not taken, and keeps the track waiting', async () => {
+    const shifted: GridReviewEntry = {
+      ...aside('9'),
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    }
+    const read: TrackCues = {
+      ...readOn('9', OLD, OLD_CUES),
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    }
+    const { client } = setup([aside('7'), adjusted('8'), shifted], { '9': read })
+    vi.mocked(window.api.gridReviews.accept).mockResolvedValue(false)
+    vi.mocked(window.api.gridReviews.remove).mockResolvedValue(false)
+    vi.mocked(window.api.gridReviews.reviewAudio).mockResolvedValue(false)
+    for (const entry of [aside('7'), adjusted('8'), shifted]) {
+      keepGridAdjust(entry.contentId, { kind: 'review', reason: { kind: 'cueJump', ms: 40 } })
+      expect(await reviewGrid(client, entry, 'g')).toBe(false)
+      expect(gridAdjusts().has(entry.contentId)).toBe(true)
+    }
+  })
+
   // Revisada on a track whose analysis sits a few frames off its file says the DJ heard it there
   // and it does not matter: kept for that file and that analysis, and no grid taken as it is,
   // so the batch goes on working the grid.
@@ -284,6 +309,17 @@ describe('putGridBack', () => {
     expect(reviews.entries).toHaveLength(1)
   })
 
+  // To review would go on listing a track said to be back as it was.
+  it('tells of a track that went back and the store did not take out of To review', async () => {
+    const { client, api, reviews } = setup([adjusted('8')], { '8': readOn('8', NEW, NEW_CUES) })
+    vi.mocked(api.gridReviews.remove).mockResolvedValue(false)
+    expect(await putGridBack(client, settings, all, [adjusted('8')])).toMatchObject({
+      back: ['8'],
+      stillListed: 1,
+    })
+    expect(reviews.entries).toHaveLength(1)
+  })
+
   it('has nothing to put back for a grid Surco only set aside', async () => {
     const { client, save } = setup([aside('7')])
     expect(await putGridBack(client, settings, all, [aside('7')])).toEqual({
@@ -292,6 +328,15 @@ describe('putGridBack', () => {
       failed: false,
     })
     expect(save).not.toHaveBeenCalled()
+  })
+})
+
+describe('restoreGridReview', () => {
+  // Told as done, the DJ takes for back in To review a track the store never listed again.
+  it('fails when the store did not write the entry back', async () => {
+    const { client, api } = setup([])
+    vi.mocked(api.gridReviews.add).mockResolvedValue(false)
+    await expect(restoreGridReview(client, aside('7'))).rejects.toThrow('7')
   })
 })
 

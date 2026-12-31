@@ -6,6 +6,18 @@ import { EPISODE_MOVED_ON_SECONDS, reloadBudget } from '../lib/errorReloads'
 import { isWindows } from '../lib/platform'
 import type { TrackItem } from '../types'
 
+// Why the track is at rest: it never sounded, or it was sounding and nothing gets past that spot.
+export type Unplayable = 'unopened' | 'cutOut'
+
+export const UNPLAYABLE_SAYS = {
+  unopened: {
+    title: 'player.cannotOpen',
+    short: 'player.cannotOpenShort',
+    why: 'player.cannotOpenFile',
+  },
+  cutOut: { title: 'player.cutOut', short: 'player.cutOutShort', why: 'player.cutOutFile' },
+} as const satisfies Record<Unplayable, { title: string; short: string; why: string }>
+
 interface Params {
   tracks: TrackItem[]
   // The anchor track: the follow-selection effect plays it while the player is open,
@@ -17,7 +29,7 @@ interface Params {
   // Called whenever the DJ starts it, so App stops the mix decks: the two never sound at once.
   onStart?: () => void
   // Called when a track cannot be played at all, its repaired stream included.
-  onFailed?: (path: string) => void
+  onFailed?: (path: string, how: Unplayable) => void
   // False while picking a row is about something else (the mix decks are in view or playing),
   // so the open card stays on its track instead of starting the picked one. Opening the card
   // is still a start.
@@ -47,6 +59,8 @@ export interface Player {
   playerVisible: boolean
   // The track whose card the player shows: the playing one, or the selection fallback.
   playerTrack: TrackItem | null
+  // The playing track came to rest: nothing Surco tried plays it. Until it is started again.
+  unplayable: Unplayable | null
   togglePlay: () => void
   // The card's Play/Pause. On a track at rest it starts it again from where it stopped.
   playPause: () => void
@@ -95,6 +109,7 @@ export function usePlayer({
   // playback on the rebuilt row after its card has already closed.
   const playerVisibleRef = useRef(false)
   playerVisibleRef.current = playerVisible
+  const [unplayable, setUnplayable] = useState<Unplayable | null>(null)
   const [playingId, setPlayingId] = useState<string | null>(null)
   const playingIdRef = useRef<string | null>(null)
   playingIdRef.current = playingId
@@ -102,6 +117,8 @@ export function usePlayer({
   // The path the element is currently streaming, so the rewrite watcher below can
   // tell a real file move from an ordinary re-render.
   const playingPathRef = useRef<string | null>(null)
+  // The path that has sounded since the DJ started it: failing later, it did open.
+  const openedRef = useRef<string | null>(null)
   // Where releaseFile left the track, so reclaimFile resumes it there.
   const releasedRef = useRef<{ path: string; time: number; paused: boolean } | null>(null)
   const resumeRef = useRef<{ path: string; time: number } | null>(null)
@@ -154,6 +171,8 @@ export function usePlayer({
     // the in-place-export watcher below restarts the SAME track from its new path.
     if (track.id !== playingIdRef.current) window.api.recordStat('listened')
     episodeRef.current = null
+    openedRef.current = null
+    setUnplayable(null)
     budgetRef.current.reset()
     // The custom surco:// scheme streams the file from the main process, so the
     // <audio> element seeks through it without buffering the whole track in memory.
@@ -186,6 +205,7 @@ export function usePlayer({
     playerVisibleRef.current = false
     setPlayerVisible(false)
     setPlayingId(null)
+    setUnplayable(null)
   }, [])
 
   // Windows refuses to rename over a file another handle holds open, and the surco://
@@ -301,6 +321,7 @@ export function usePlayer({
     let wantsSound = false
     const onPlaying = (): void => {
       sounded = true
+      openedRef.current = playingPathRef.current
     }
     const onTimeUpdate = (): void => {
       const episode = episodeRef.current
@@ -352,7 +373,9 @@ export function usePlayer({
           : `playback: recovery stream for ${path} failed too (${detail})`,
       )
       episodeRef.current = { path, at, step: 'rested' }
-      onFailedRef.current?.(path)
+      const how = openedRef.current === path ? 'cutOut' : 'unopened'
+      setUnplayable(how)
+      onFailedRef.current?.(path, how)
       // At rest the card shows Play. A failed element is often already marked paused without
       // a pause event, so the event is sent by hand when pause() would send none.
       if (audio.paused) audio.dispatchEvent(new Event('pause'))
@@ -425,6 +448,7 @@ export function usePlayer({
     const rested = episodeRef.current
     if (path && rested?.path === path && rested.step === 'rested') {
       episodeRef.current = null
+      setUnplayable(null)
       budgetRef.current.reset()
       const at = audio.currentTime
       audio.src = mediaUrl(path)
@@ -512,6 +536,7 @@ export function usePlayer({
     audioRef,
     playerVisible,
     playerTrack,
+    unplayable,
     togglePlay,
     playPause,
     replay,

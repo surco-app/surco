@@ -131,10 +131,23 @@ interface DeckInfo {
 const tempoOf = (info: DeckInfo | null | undefined): number | undefined =>
   info?.held ? info.held.bpm : info?.bpm
 
+// A track the deck was given and could not play. `file` is its file, gone or unreadable; `app` is
+// Surco's own fault, which blaming the file for would send the DJ looking for nothing.
+export interface Unopened {
+  title: string
+  why: 'file' | 'app'
+}
+export const UNOPENED_WHY: Record<Unopened['why'], string> = {
+  file: 'player.cannotOpenFile',
+  app: 'player.cannotOpenApp',
+}
+
 export interface MixDeckControls {
   track: DeckTrack | null
+  // Why the deck stands empty, until the next load.
+  unopened: Unopened | null
   playing: boolean
-  // The track's voice is built, or could not be (PLAY then tries again): until then the deck has
+  // The track's voice is built, or was let go of (PLAY then tries again): until then the deck has
   // nothing to sound, as while its file opens, though its reads show.
   ready: boolean
   // The furthest place, in program ms, the deck can be sent while its track still decodes: what
@@ -290,6 +303,9 @@ interface Deck {
   ticket: number
   // Pressed to play and not yet playing: its file reopening or the context waking.
   starting: boolean
+  // Set playing and not stopped since. A media element whose file is gone may read as paused, so
+  // the voice cannot say it.
+  sounding: boolean
   // CUE is down, and whether it is playing the deck from the cue point until it is let go.
   cueHeld: boolean
   previewing: boolean
@@ -615,9 +631,10 @@ const NO_DECK = {
 // same bars before their drops, so they break together.
 export function useMixDecks(
   onStart: () => void,
-  onMissing: (track: DeckTrack) => void = () => {},
+  onUnopened: (unopened: Unopened) => void = () => {},
 ): MixDecks {
   const [info, setInfo] = useState<Record<Which, DeckInfo | null>>({ a: null, b: null })
+  const [unopened, setUnopened] = useState<Record<Which, Unopened | null>>({ a: null, b: null })
   const [playing, setPlaying] = useState<Record<Which, boolean>>({ a: false, b: false })
   const [quantize, setQuantizeState] = useState(true)
   const [fade, setFadeState] = useState(FRESH_FADE)
@@ -680,8 +697,8 @@ export function useMixDecks(
   const queryClient = useQueryClient()
   const onStartRef = useRef(onStart)
   onStartRef.current = onStart
-  const onMissingRef = useRef(onMissing)
-  onMissingRef.current = onMissing
+  const onUnopenedRef = useRef(onUnopened)
+  onUnopenedRef.current = onUnopened
   // Counts the tries and the DJ's moves on either deck's transport: a try still waiting for a
   // grid that finds it moved is no longer what the DJ wants, and is dropped.
   const trial = useRef(0)
@@ -1241,6 +1258,7 @@ export function useMixDecks(
     (deck: Deck) => {
       deck.ticket++
       deck.starting = false
+      deck.sounding = false
       deck.previewing = false
       deck.voice?.pause()
       if (live(deck)) mark(deck.which, false)
@@ -1261,10 +1279,48 @@ export function useMixDecks(
     [halt],
   )
 
+  const close = useCallback(
+    (which: Which, replacing = false) => {
+      const deck = decks.current[which]
+      if (!deck) return
+      decks.current[which] = null
+      deck.closed = true
+      deck.unhold()
+      unwire(deck, drop(deck))
+      anchor.current = null
+      if (!replacing) setInfo((i) => ({ ...i, [which]: null }))
+      mark(which, false)
+      markLoop(which, false)
+      markReady(which, false)
+      setReach((r) => ({ ...r, [which]: Number.POSITIVE_INFINITY }))
+      sleepSoon()
+    },
+    [mark, markLoop, markReady, unwire, sleepSoon],
+  )
+
+  // A deck that cannot play its track empties and says so. The lead goes to the deck the room
+  // hears first, as on any load (see loadOn): left on an empty deck, it would drag that one's tempo.
+  // One that was playing hands it on as any stop does, with the pair still synced.
+  const giveUp = useCallback(
+    (deck: Deck, why: Unopened['why']) => {
+      const { which } = deck
+      // A try waiting for this deck is over.
+      trial.current++
+      const other = otherOf(which)
+      if (deck.sounding && !deck.previewing) handOn.current(which)
+      if (settings.current.pair.master === which && heard(decks.current[other]))
+        masterTo.current(other)
+      close(which)
+      const missed = { title: deck.track.title, why }
+      setUnopened((u) => ({ ...u, [which]: missed }))
+      onUnopenedRef.current(missed)
+    },
+    [close],
+  )
+
   // A decode in flight holds the file open, and on Windows an open file blocks a conversion's
   // rename of it. The deck keeps its place and decodes the file again the next time it is used,
-  // so a track rewritten in place is heard as it now is, as the media element did. A file that
-  // could not be read lets go the same way, and is tried again on the next use.
+  // so a track rewritten in place is heard as it now is, as the media element did.
   const letGo = useCallback(
     (deck: Deck) => {
       halt(deck)
@@ -1335,9 +1391,7 @@ export function useMixDecks(
       voice.onerror = (e) => {
         if (deck.voice !== voice) return
         window.api.logError(`mix deck: ${deck.path} stopped reading (${reasonOf(e)})`)
-        onMissingRef.current(deck.track)
-        stop(deck)
-        letGo(deck)
+        giveUp(deck, 'file')
       }
       voice.currentTime = deck.at
       if (deck.loop) {
@@ -1346,7 +1400,7 @@ export function useMixDecks(
       }
       applyRates()
     },
-    [stop, letGo, applyRates],
+    [stop, giveUp, applyRates],
   )
 
   const decodedWhole = useCallback(
@@ -1435,8 +1489,8 @@ export function useMixDecks(
       // A length the collection had short: the decode outgrew the buffer the voice plays, or
       // what a deck holds. The deck takes the track as a decode that waited for it whole would
       // have built it, where it is and playing if it was; the first buffer goes with its voice.
-      // A stream's lead is the deck's only once its voice is: one that never came leaves the deck
-      // on the decoded track's lead and place.
+      // A stream's lead is the deck's only once its voice is: until then the deck plays on the
+      // decoded track's lead and place.
       const replace = (
         voice: DeckVoice,
         make: (reads: () => void) => Promise<{ next: DeckVoice; streamLeadMs?: number }>,
@@ -1471,8 +1525,7 @@ export function useMixDecks(
                 ? `mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`
                 : `mix deck: no voice could be built for ${deck.path} (${reasonOf(e)})`,
             )
-            if (reading) onMissingRef.current(deck.track)
-            letGo(deck)
+            giveUp(deck, reading ? 'file' : 'app')
           },
         )
       }
@@ -1524,9 +1577,9 @@ export function useMixDecks(
         (e) => {
           // A deck that let go on purpose, or closed, abandoned the decode: no file is gone.
           if (signal.aborted) return
-          markReady(deck.which, true)
           // Main let go of it for a save landing over the file: as a deck that let go itself.
           if (e instanceof DecodeLetGo) {
+            markReady(deck.which, true)
             letGo(deck)
             return
           }
@@ -1535,8 +1588,7 @@ export function useMixDecks(
               ? `mix deck: ${deck.path} could not be loaded (${reasonOf(e)})`
               : `mix deck: no voice could be built for ${deck.path} (${reasonOf(e)})`,
           )
-          if (reading) onMissingRef.current(deck.track)
-          letGo(deck)
+          giveUp(deck, reading ? 'file' : 'app')
         },
       )
     },
@@ -1544,6 +1596,7 @@ export function useMixDecks(
       mixer,
       halt,
       letGo,
+      giveUp,
       streamInstead,
       markReady,
       becomeReady,
@@ -1557,25 +1610,6 @@ export function useMixDecks(
       streamOn,
       streamLead,
     ],
-  )
-
-  const close = useCallback(
-    (which: Which, replacing = false) => {
-      const deck = decks.current[which]
-      if (!deck) return
-      decks.current[which] = null
-      deck.closed = true
-      deck.unhold()
-      unwire(deck, drop(deck))
-      anchor.current = null
-      if (!replacing) setInfo((i) => ({ ...i, [which]: null }))
-      mark(which, false)
-      markLoop(which, false)
-      markReady(which, false)
-      setReach((r) => ({ ...r, [which]: Number.POSITIVE_INFINITY }))
-      sleepSoon()
-    },
-    [mark, markLoop, markReady, unwire, sleepSoon],
   )
 
   const open = useCallback(
@@ -1609,6 +1643,7 @@ export function useMixDecks(
         loopDue: false,
         ticket: 0,
         starting: false,
+        sounding: false,
         cueHeld: false,
         previewing: false,
       }
@@ -1668,7 +1703,7 @@ export function useMixDecks(
                 )
               }
           }
-          const giveUp = setTimeout(() => {
+          const waited = setTimeout(() => {
             if (live(deck)) stopMeasuring()
           }, MEASURE_WAIT_MS)
           // The deck plays meanwhile, and keeps this grid until it is loaded again: a grid that
@@ -1689,7 +1724,7 @@ export function useMixDecks(
                   exact: true,
                   refetchType: 'none',
                 })
-              clearTimeout(giveUp)
+              clearTimeout(waited)
               if (!live(deck)) return
               try {
                 if (!surco?.grid.length) return
@@ -1733,12 +1768,11 @@ export function useMixDecks(
         .catch((e) => {
           if (!live(deck)) return
           window.api.logError(`mix deck: the reads for ${path} failed (${reasonOf(e)})`)
-          // The deck kept the old track on show while these reads ran: never beside the new one.
-          setInfo((i) => ({ ...i, [which]: null }))
+          giveUp(deck, 'app')
         })
       return deck
     },
-    [applyRates, fetchVoice, letGo, setAnchor, kick, queryClient, mixer],
+    [applyRates, fetchVoice, letGo, giveUp, setAnchor, kick, queryClient, mixer],
   )
 
   const whenMeasured = useCallback((deck: Deck, fn: () => void) => {
@@ -1866,6 +1900,7 @@ export function useMixDecks(
           if (!current) return
           if (current !== voice) wire(deck, current)
           deck.starting = false
+          deck.sounding = true
           void current
             .play()
             .then(() => {
@@ -2232,6 +2267,7 @@ export function useMixDecks(
       // The deck keeps showing the track it leaves until the new one's reads land: a deck that
       // went empty in between read as A emptied, and the list took back the order it had.
       close(which, true)
+      setUnopened((u) => ({ ...u, [which]: null }))
       const opened = open(which, track)
       if (!opened) setInfo((i) => ({ ...i, [which]: null }))
       return opened
@@ -2627,6 +2663,7 @@ export function useMixDecks(
     nudging.current = { a: 0, b: 0 }
     bend.current = 0
     publish()
+    setUnopened({ a: null, b: null })
     setFadeState(FRESH_FADE)
     setPhones(phonesOf(FRESH_PHONES))
   }, [close, shut, publish])
@@ -2663,6 +2700,7 @@ export function useMixDecks(
       ...NO_DECK,
       ...deckInfo,
       track: deckInfo?.track ?? null,
+      unopened: unopened[which],
       playing: playing[which],
       ready: ready[which],
       decodedMs: reach[which],
@@ -2730,12 +2768,12 @@ export function useMixDecks(
   // biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are stable; what a deck shows changes with the reads (the other's tempo sets a synced one's), its state and the settings.
   const a = useMemo(
     () => controls('a'),
-    [info, playing.a, pair, loops.a, ready.a, reach.a, phones.cue.a],
+    [info, unopened.a, playing.a, pair, loops.a, ready.a, reach.a, phones.cue.a],
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: as deck A.
   const b = useMemo(
     () => controls('b'),
-    [info, playing.b, pair, loops.b, ready.b, reach.b, phones.cue.b],
+    [info, unopened.b, playing.b, pair, loops.b, ready.b, reach.b, phones.cue.b],
   )
 
   return useMemo(

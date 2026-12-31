@@ -3,14 +3,14 @@ import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useEffect } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { NormalizeConfig, SpectrumResult } from '../../../shared/types'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { spectrogramOptions } from '../hooks/useSpectrogram'
 import i18n from '../i18n'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { analysisKey } from '../lib/analysisQueries'
 import { createQueryClient } from '../lib/queryClient'
-import { ToastProvider } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { QualitySection } from './QualitySection'
 
@@ -601,37 +601,93 @@ describe('QualitySection verdict caption', () => {
   // a full disk. It used to console.error and stop: the spinner finished, no file appeared,
   // and nothing was said, which reads exactly like success. Whatever else happens, the user
   // who pressed the button has to be told it didn't work.
-  it('tells the user when the report cannot be saved', async () => {
-    const reportError = vi.fn()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    ;(window as unknown as { api: unknown }).api = {
-      cancelAnalysis: vi.fn(),
-      peekAnalysis: async () => null,
-      spectrogram: vi
-        .fn()
-        .mockResolvedValue({ image: 'x', cutoffHz: 21000, sampleRateHz: 44100, processed: false }),
-      exportQualityReport: vi.fn().mockRejectedValue(new Error('EACCES')),
+  describe('a report that cannot be saved', () => {
+    const line = createActionLineStore()
+    const announced = () => line.getState().announcements.at(-1)?.text
+    const mount = (exportQualityReport: () => Promise<string | null>) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      ;(window as unknown as { api: unknown }).api = {
+        cancelAnalysis: vi.fn(),
+        peekAnalysis: async () => null,
+        spectrogram: vi.fn().mockResolvedValue({
+          image: 'x',
+          cutoffHz: 21000,
+          sampleRateHz: 44100,
+          processed: false,
+        }),
+        exportQualityReport,
+      }
+      return render(
+        <QueryClientProvider client={createQueryClient()}>
+          <ActionLineContext.Provider value={line}>
+            <QualitySection
+              item={track('/m/a.flac')}
+              showSpectrum
+              showLoudness={false}
+              normalize={OFF}
+              open
+              onToggle={vi.fn()}
+              onShowLoudnessHelp={vi.fn()}
+              showHints
+            />
+          </ActionLineContext.Provider>
+        </QueryClientProvider>,
+      )
     }
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <ToastProvider value={{ reportError, reportNotice: vi.fn(), reportUndo: vi.fn() }}>
-          <QualitySection
-            item={track('/m/a.flac')}
-            showSpectrum
-            showLoudness={false}
-            normalize={OFF}
-            open
-            onToggle={vi.fn()}
-            onShowLoudnessHelp={vi.fn()}
-            showHints
-          />
-        </ToastProvider>
-      </QueryClientProvider>,
-    )
 
-    fireEvent.click(await enabledReport())
+    // Its button is the only thing here about the report, in a header with no room to spare: it
+    // turns into the mark in its own box, so nothing of the header moves, and says it at once.
+    it('is said on its own button, until the next try', async () => {
+      let answer: { save: (path: string) => void } | undefined
+      const save = vi
+        .fn<() => Promise<string | null>>()
+        .mockRejectedValueOnce(new Error('EACCES'))
+        .mockImplementationOnce(() => new Promise((res) => (answer = { save: res })))
+      mount(save)
+      const message = i18n.t('errors.qualityReport')
+      fireEvent.click(await enabledReport())
 
-    await waitFor(() => expect(reportError).toHaveBeenCalledWith(i18n.t('errors.qualityReport')))
+      const button = await screen.findByTestId('quality-save-report')
+      await waitFor(() => expect(button).toHaveAttribute('data-failed', 'true'))
+      expect(button).toHaveAccessibleName(`${message} ${i18n.t('editor.saveQualityReport')}`)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(message)
+      expect(announced()).toBe(message)
+
+      fireEvent.click(await enabledReport())
+      expect(button).not.toHaveAttribute('data-failed')
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      await act(async () => answer?.save('/m/report.png'))
+      expect(button).not.toHaveAttribute('data-failed')
+    })
+
+    // The words are there to be read once; the mark is what stays.
+    it('takes its words down after a while and keeps the mark', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      mount(vi.fn().mockRejectedValue(new Error('EACCES')))
+      fireEvent.click(await enabledReport())
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument()
+      await act(async () => vi.advanceTimersByTime(10_000))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      expect(screen.getByTestId('quality-save-report')).toHaveAttribute('data-failed', 'true')
+    })
+
+    // The DJ went on to another track while it was being written: its button is gone, and the
+    // failure has to be told somewhere.
+    it('is said on the line when its section has gone', async () => {
+      let answer: { fail: (e: Error) => void } | undefined
+      const { unmount } = mount(() => new Promise((_res, rej) => (answer = { fail: rej })))
+      fireEvent.click(await enabledReport())
+      await waitFor(() => expect(answer).toBeDefined())
+      unmount()
+      await act(async () => answer?.fail(new Error('EACCES')))
+      expect(line.getState().message).toMatchObject({
+        text: i18n.t('errors.qualityReport'),
+        tone: 'warn',
+      })
+    })
   })
 
   // The Damaged pill names the verdict and the convert footer explains it where the

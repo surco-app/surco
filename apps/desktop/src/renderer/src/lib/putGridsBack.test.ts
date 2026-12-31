@@ -973,6 +973,19 @@ describe('putting a grid back while the program does not answer', () => {
     stop()
   })
 
+  // The track is back, so there is nothing left to undo there: kept, the way back would be offered
+  // on a grid that is no longer Cuadrar's. What is missing from To review is told apart.
+  it('ends the undo of the grid Auto saved when the store does not list its entry again', async () => {
+    const { client } = setup({ '201': leftRead('201') })
+    window.api.gridReviews.add = vi.fn<Api['gridReviews']['add']>(async () => false)
+    keepAutoSavedGrid({ ...itemOf('201'), review: REVIEW })
+    const nothing = { back: [], skipped: [], failed: false }
+    const put = undoAutoSavedGrid(client, settings, all)
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(await put).toEqual({ back: ['201'], skipped: [], failed: false, notListed: true })
+    expect(await undoAutoSavedGrid(client, settings, all)).toEqual(nothing)
+  })
+
   // The grid went back by then, whatever the note of it in To review can be read as.
   it('ends the undo of the grid Auto saved when To review cannot be read after it', async () => {
     const { client } = setup({ '201': leftRead('201') })

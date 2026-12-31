@@ -493,6 +493,48 @@ describe('CoverPicker drag and counter', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // A dead image takes seconds to give up. The one dropped after it is on the cover by then, and
+  // «couldn't use that image» under it spoke of a cover that was fine.
+  it('says nothing of a dragged image that fails once another was dropped', async () => {
+    const answers: ((v: { coverUrl: string } | null) => void)[] = []
+    api.resolveDraggedCover.mockImplementation(
+      () =>
+        new Promise((r) => {
+          answers.push(r)
+        }),
+    )
+    const onChange = vi.fn()
+    const onDropFailed = vi.fn()
+    render(
+      <CoverPicker
+        item={item()}
+        isMulti={false}
+        selectedTracks={undefined}
+        release={null}
+        coverDims={null}
+        setCoverDims={vi.fn()}
+        onChange={onChange}
+        onApplyCoverAll={vi.fn()}
+        onDropFailed={onDropFailed}
+      />,
+    )
+    const drop = (url: string) =>
+      fireEvent.drop(screen.getByTestId('cover-dropzone'), {
+        dataTransfer: { files: [], getData: (t: string) => (t === 'text/uri-list' ? url : '') },
+      })
+    drop('https://img.example/dead.jpg')
+    drop('https://img.example/slow.jpg')
+    drop('https://img.example/good.jpg')
+    answers[2]({ coverUrl: 'data:image/jpeg;base64,GOOD' })
+    await waitFor(() => expect(onChange).toHaveBeenCalledOnce())
+    answers[0](null)
+    answers[1]({ coverUrl: 'data:image/jpeg;base64,OLD' })
+    await new Promise((r) => setTimeout(r, 0))
+    api.resolveDraggedCover.mockReset().mockResolvedValue(null)
+    expect(onDropFailed).not.toHaveBeenCalled()
+    expect(onChange).toHaveBeenCalledOnce()
+  })
+
   // The handler's third shape, and the one no test reached: an inline `data:` image small
   // enough that main keeps it as a preview without writing a file, so coverPath comes back
   // undefined (api.ts declares it optional for exactly this). The preview must still be

@@ -9,6 +9,8 @@ import type { ReplacedEntry } from '../../../shared/toReview'
 import type { TrackCues } from '../../../shared/types'
 import { REPLACED_QUERY } from '../hooks/useReplacedTracks'
 import '../i18n'
+import { useFailureHere } from '../hooks/useFailureHere'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { takeActionUndo, topActionAt } from '../lib/actionUndo'
 import { ToastProvider } from '../lib/toastContext'
 import { installApi } from '../test/api'
@@ -61,34 +63,39 @@ const READ: TrackCues = {
   gridFingerprint: 'g-now',
 }
 
+const gridStore = (grid?: GridReviewEntry) => ({
+  list: async () => ({ entries: grid ? [grid] : [], accepted: {} }),
+  add: vi.fn<Api['gridReviews']['add']>(async () => true),
+  remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
+  accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
+  replace: async () => true,
+  reviewAudio: async () => true,
+  onChanged: () => () => {},
+})
+
 function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
   const reviewReplaced = vi.fn(async () => ENTRY)
   const restoreReplaced = vi.fn(async () => {})
-  const gridReviews = {
-    list: async () => ({ entries: grid ? [grid] : [], accepted: {} }),
-    add: vi.fn<Api['gridReviews']['add']>(async () => true),
-    remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
-    accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
-    replace: async () => true,
-    reviewAudio: async () => true,
-    onChanged: () => () => {},
-  }
+  const gridReviews = gridStore(grid)
   installApi({
     reviewReplaced,
     restoreReplaced,
     gridReviews,
     cues: { trackCues: vi.fn<Api['cues']['trackCues']>(async () => read) },
   })
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
+  const reportUndo = vi.fn((_message: string, _onUndo: () => unknown) => () => {})
   const client = new QueryClient()
+  const line = createActionLineStore()
   render(
     <QueryClientProvider client={client}>
-      <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
-        <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
-      </ToastProvider>
+      <ActionLineContext.Provider value={line}>
+        <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
+          <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
+        </ToastProvider>
+      </ActionLineContext.Provider>
     </QueryClientProvider>,
   )
-  return { client, reviewReplaced, restoreReplaced, reportUndo, gridReviews }
+  return { client, line, reviewReplaced, restoreReplaced, reportUndo, gridReviews }
 }
 
 describe('ReviewedButton', () => {
@@ -100,6 +107,19 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(reportUndo).toHaveBeenCalled())
     expect(reviewReplaced).toHaveBeenCalledWith('/m/new.flac', undefined)
     expect(reportUndo.mock.calls[0][0]).toBe('Reviewed · Name')
+  })
+
+  // The mark takes the place of the button's own, so nothing beside it moves.
+  it('marks on the button a Reviewed that failed, and raises its words', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReviewedButton path="/m/new.flac" name="Name" failed="Not marked" />
+      </QueryClientProvider>,
+    )
+    const button = screen.getByTestId('cues-reviewed')
+    expect(button).toHaveAccessibleName('Not marked Reviewed')
+    expect(button.querySelectorAll('svg')).toHaveLength(1)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Not marked')
   })
 
   // A misclick must cost nothing: Undo brings back the entry with the programs it was
@@ -178,6 +198,29 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
   })
 
+  // The conversion is back to review and its grid is not. Told «Undone», nobody would look at the
+  // grid, and «Not undone» was false of the conversion.
+  it('says only that the grid is not in To review when the store did not take its entry back', async () => {
+    const { line, reportUndo, gridReviews } = setup(ASIDE)
+    gridReviews.add.mockResolvedValue(false)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(await reportUndo.mock.calls[0][1]()).toBe(false)
+    expect(line.getState().message).toMatchObject({
+      text: 'Not back in To review · Name',
+      tone: 'warn',
+    })
+  })
+
+  it('says it was not undone when the conversion could not go back', async () => {
+    const { line, reportUndo, restoreReplaced } = setup(ASIDE)
+    restoreReplaced.mockRejectedValue(new Error('store is locked'))
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(await reportUndo.mock.calls[0][1]()).toBe(false)
+    expect(line.getState().message).toMatchObject({ text: 'Not undone · Reviewed · Name' })
+  })
+
   // Taking a grid as it is needs to know which grid: unread, it stays to review, and Undo
   // has no entry of it to put back.
   it('leaves the grid to review when the track cannot be read, and still closes the conversion', async () => {
@@ -186,6 +229,18 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(reportUndo).toHaveBeenCalled())
     expect(gridReviews.accept).not.toHaveBeenCalled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
+    reportUndo.mock.calls[0][1]()
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
+    expect(gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // The conversion was already closed by then: with the error let through, the DJ was left with no
+  // way back from that half.
+  it('still offers the Undo of the conversion when the grid could not be written', async () => {
+    const { reportUndo, restoreReplaced, gridReviews } = setup(ASIDE)
+    gridReviews.accept.mockRejectedValue(new Error('store is locked'))
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
     reportUndo.mock.calls[0][1]()
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
     expect(gridReviews.add).not.toHaveBeenCalled()
@@ -230,5 +285,65 @@ describe('ReviewedButton', () => {
     expect(restoreReplaced).toHaveBeenLastCalledWith(other)
     await takeActionUndo()?.()
     expect(restoreReplaced).toHaveBeenLastCalledWith(ENTRY)
+  })
+
+  // Its grid is still to review, so «Reviewed · Name» was false. The conversion did go through, and
+  // its Undo stays with words of that half alone.
+  it('speaks only of the conversion when the grid could not be taken', async () => {
+    const { reportUndo, gridReviews } = setup(ASIDE)
+    gridReviews.accept.mockResolvedValue(false)
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(reportUndo.mock.calls[0][0]).toBe('Conversion reviewed · Name')
+  })
+
+  // With the DJ on another track the warning goes to the bar, where the Undo of the same press
+  // covered it before it was drawn.
+  it('leaves the warning in the bar when the DJ had gone to another track', async () => {
+    let answer = (_taken: boolean): void => {}
+    const gridReviews = gridStore(ASIDE)
+    gridReviews.accept.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve
+        }),
+    )
+    installApi({
+      reviewReplaced: async () => ENTRY,
+      gridReviews,
+      cues: { trackCues: async () => READ },
+    })
+    const line = createActionLineStore()
+    const reporter = {
+      ...UNDO_REPORTER,
+      reportUndo: (text: string) => line.say({ text, tone: 'done' }),
+    }
+    function Section(): React.JSX.Element {
+      const failure = useFailureHere('103')
+      return (
+        <ReviewedButton
+          path="/m/new.flac"
+          name="Name"
+          grid={ASIDE}
+          onGridKept={() => failure.say('Not marked · Name')}
+        />
+      )
+    }
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ActionLineContext.Provider value={line}>
+          <ToastProvider value={reporter}>
+            <Section />
+          </ToastProvider>
+        </ActionLineContext.Provider>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
+    view.unmount()
+    answer(false)
+    await waitFor(() =>
+      expect(line.getState().message).toMatchObject({ text: 'Not marked · Name', tone: 'warn' }),
+    )
   })
 })

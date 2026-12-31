@@ -3595,16 +3595,107 @@ describe('useMixDecks: the same track on both decks', () => {
 })
 
 describe('useMixDecks: a file that cannot be opened', () => {
-  // The deck letting go of a file it could not read is said out loud: silence there reads as a
-  // broken Play button.
-  it('reports a deck whose file fails to open', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+  // A deck left showing a track it cannot play reads as a broken Play button: it empties, and says
+  // in its own place which track did not open.
+  it('empties the deck of a track it cannot open and says which one', async () => {
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].fail())
-    expect(onMissing).toHaveBeenCalledOnce()
-    expect(onMissing).toHaveBeenCalledWith(ga)
+    expect(hook.result.current.a.track).toBeNull()
+    expect(hook.result.current.a.unopened).toEqual({ title: 'ga', why: 'file' })
+    expect(hook.result.current.b.unopened).toBeNull()
+    expect(onUnopened).toHaveBeenCalledOnce()
+    expect(onUnopened).toHaveBeenCalledWith({ title: 'ga', why: 'file' })
+  })
+
+  // What did not open is of no use once the DJ moves on, and the same track may be back: a NAS
+  // awake again, a drive plugged in.
+  it('the deck forgets the failure on the next load', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail())
+    act(() => hook.result.current.loadB(gb))
+    await waitFor(() => expect(created).toHaveLength(2))
+    expect(hook.result.current.a.unopened).not.toBeNull()
+
+    act(() => hook.result.current.loadA(ga))
+    expect(hook.result.current.a.unopened).toBeNull()
+    await waitFor(() => expect(created).toHaveLength(3))
+    await act(async () => created[2].arrive())
+    expect(hook.result.current.a.track?.contentId).toBe('ga')
+    expect(hook.result.current.a.ready).toBe(true)
+  })
+
+  it('forgets the failure when the DJ leaves the player', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(created).toHaveLength(1))
+    await act(async () => created[0].fail())
+    act(() => hook.result.current.eject())
+    expect(hook.result.current.a.unopened).toBeNull()
+  })
+
+  // The room hears B matched to A. A's drive dropping out must not reach it: B goes on playing at
+  // the tempo it was heard at, and takes the lead.
+  it('the other deck keeps playing', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(true))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(audioOf('gb').paused).toBe(false))
+    const heard = audioOf('gb').playbackRate
+    expect(heard).toBeCloseTo(0.8, 6)
+    const { seeks } = audioOf('gb')
+
+    act(() => audioOf('ga').onerror?.(new Error('network gone')))
+    await frame()
+
+    expect(hook.result.current.a.track).toBeNull()
+    expect(hook.result.current.a.unopened?.title).toBe('ga')
+    expect(hook.result.current.b.playing).toBe(true)
+    expect(audioOf('gb').paused).toBe(false)
+    expect(audioOf('gb').playbackRate).toBe(heard)
+    expect(audioOf('gb').seeks).toBe(seeks)
+    expect(hook.result.current.master).toBe('b')
+  })
+
+  // B played matched to A. A stop of A leaves its SYNC on so its next track comes in at the room's
+  // tempo, and a drive dropping out is that same stop: with it off, the replacement clashed.
+  it('keeps the pair synced when the leading deck dies while it plays', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(true))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(audioOf('gb').paused).toBe(false))
+    act(() => audioOf('ga').onerror?.(new Error('network gone')))
+    expect(hook.result.current.a.sync).toBe(true)
+  })
+
+  // A streamed track's element can read as paused by the time it says its file is gone.
+  it('keeps the pair synced when the leading deck dies already reading as paused', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(true))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(audioOf('gb').paused).toBe(false))
+    audioOf('ga').paused = true
+    act(() => audioOf('ga').onerror?.(new Error('network gone')))
+    expect(hook.result.current.master).toBe('b')
+    expect(hook.result.current.a.sync).toBe(true)
+  })
+
+  // Never heard, it was no part of what the room was matched to.
+  it('lights no sync on a leading deck that dies stopped', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(true))
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(audioOf('gb').paused).toBe(false))
+    act(() => audioOf('ga').onerror?.(new Error('network gone')))
+    expect(hook.result.current.master).toBe('b')
+    expect(hook.result.current.a.sync).toBe(false)
   })
 
   // Matching moves on to the next candidate when one is missing, while the seed still decodes. The
@@ -3612,12 +3703,12 @@ describe('useMixDecks: a file that cannot be opened', () => {
   // replaced was decoded again, reported missing a second time and marked B ready under the new
   // candidate, which had nothing to play yet.
   it('lets a candidate replaced after it went missing rest once the seed it waited on is ready', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.tryMix(seed, cand))
     await waitFor(() => expect(created).toHaveLength(2))
     await act(async () => audioOf('cand').fail())
-    expect(onMissing).toHaveBeenCalledOnce()
+    expect(onUnopened).toHaveBeenCalledOnce()
     const next = track('next', 137)
     act(() => hook.result.current.tryMix(seed, next))
     await waitFor(() => expect(created).toHaveLength(3))
@@ -3625,7 +3716,7 @@ describe('useMixDecks: a file that cannot be opened', () => {
     await act(async () => audioOf('seed').arrive())
 
     expect(created.filter((v) => v.path.includes('cand.wav'))).toHaveLength(1)
-    expect(onMissing).toHaveBeenCalledOnce()
+    expect(onUnopened).toHaveBeenCalledOnce()
     expect(hook.result.current.b.track?.contentId).toBe('next')
     expect(hook.result.current.b.ready).toBe(false)
   })
@@ -3634,14 +3725,14 @@ describe('useMixDecks: a file that cannot be opened', () => {
   // file and decodes it again on PLAY, as a deck the DJ's own save let go of does. Nothing is
   // missing.
   it('decodes again on PLAY a track whose decode main let go of, reporting no file missing', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
 
     await act(async () => created[0].fail(new DecodeLetGo('let go of for a write')))
 
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).not.toHaveBeenCalled()
     expect(window.api.logError).not.toHaveBeenCalled()
     expect(hook.result.current.a.ready).toBe(true)
     act(() => hook.result.current.a.play())
@@ -3653,8 +3744,8 @@ describe('useMixDecks: a file that cannot be opened', () => {
   // A conversion asking for the file lets go on purpose, and the element's own empty-source error
   // that follows is not a missing file.
   it('does not report a deck that let go of its file on purpose', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].arrive())
@@ -3662,7 +3753,7 @@ describe('useMixDecks: a file that cannot be opened', () => {
       stopAuditionsOf(ga.path ?? '')
     })
     await act(async () => created[0].fail())
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).not.toHaveBeenCalled()
   })
 })
 
@@ -4861,9 +4952,9 @@ describe('useMixDecks: the decoded track', () => {
   })
 
   // The deck showed as loaded the moment its reads came, before the decode had begun: on a slow
-  // disk PLAY sat lit with nothing to sound. It is ready once its voice is built, or could not be
-  // (a file gone lets go, and PLAY tries it again); the next track is not ready until its own is.
-  it('says the deck is ready only once its voice is built or has failed, for each track loaded', async () => {
+  // disk PLAY sat lit with nothing to sound. It is ready once its voice is built; the
+  // next track is not ready until its own is, and one that never opens leaves the deck empty.
+  it('says the deck is ready only once its voice is built, for each track loaded', async () => {
     const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     expect(hook.result.current.a.ready).toBe(false)
     act(() => hook.result.current.loadA(ga))
@@ -4877,7 +4968,7 @@ describe('useMixDecks: the decoded track', () => {
     await waitFor(() => expect(created).toHaveLength(2))
     expect(hook.result.current.a.ready).toBe(false)
     await act(async () => created[1].fail())
-    expect(hook.result.current.a.ready).toBe(true)
+    expect(hook.result.current.a.ready).toBe(false)
   })
 
   // The voice never resamples: the decode is asked at the mixer's own rate.
@@ -4911,8 +5002,8 @@ describe('useMixDecks: the decoded track', () => {
   // A DJ flicking through tracks on a deck: the decode of the one left behind must stop (it
   // keeps ffmpeg and hundreds of MB busy) and must never land on the deck over the new one.
   it('abandons the decode of a track replaced on the deck before it landed', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     const x = created[0]
@@ -4931,7 +5022,7 @@ describe('useMixDecks: the decoded track', () => {
     await act(async () => {})
     expect(y.play).toHaveBeenCalledOnce()
     expect(x.play).not.toHaveBeenCalled()
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).not.toHaveBeenCalled()
     expect(window.api.logError).not.toHaveBeenCalled()
   })
 
@@ -5013,59 +5104,50 @@ describe('useMixDecks: the decoded track', () => {
     expect(window.api.cues.auditionLead).not.toHaveBeenCalled()
   })
 
-  // A file gone or unreadable answers with a body that fails: the deck says so, says why in
-  // the log, and tries the file again the next time the DJ uses it.
-  it('reports a decode that fails, logs why, and decodes again on the next play', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+  // Why a file would not open is for the log: the deck only knows it did not.
+  it('logs why a decode failed', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].fail(new Error('Invalid data found')))
-    expect(onMissing).toHaveBeenCalledWith(ga)
+    expect(hook.result.current.a.unopened?.why).toBe('file')
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/ga\.wav.*Invalid data found/),
     )
-    act(() => hook.result.current.a.play())
-    await waitFor(() => expect(created).toHaveLength(2))
-    await act(async () => created[1].arrive())
-    await act(async () => {})
-    expect(created[1].play).toHaveBeenCalledOnce()
   })
 
   // A voice that cannot be built (the stretcher failing to load) says nothing about the file:
-  // telling the DJ it is missing would blame every track for what is the app's own fault. It is
-  // logged, and the deck stays unloaded, tried again on the next use, as a failed load is.
-  it('logs a voice that cannot be built without reporting the file missing', async () => {
+  // blaming it would send the DJ looking for a track that is where it was. Only logged, the deck
+  // sat with a PLAY that did nothing.
+  it('says a voice that cannot be built is not the file, and loads the track again when asked', async () => {
     const createDeckVoice = await createDeckVoiceMock()
     createDeckVoice.mockRejectedValueOnce(new Error('worklet failed to load'))
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     act(() => hook.result.current.a.play())
     await act(async () => created[0].arrive())
     await act(async () => {})
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(hook.result.current.a.unopened).toEqual({ title: 'ga', why: 'app' })
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/ga\.wav.*worklet failed to load/),
     )
     expect(hook.result.current.a.playing).toBe(false)
-    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(2))
     await act(async () => created[1].arrive())
-    await act(async () => {})
-    expect(created[1].play).toHaveBeenCalledOnce()
+    act(() => hook.result.current.a.play())
+    await waitFor(() => expect(created[1].play).toHaveBeenCalledOnce())
   })
 
-  // The decode failing is the file: gone, moved or unreadable.
-  it('reports the file missing when its decode fails', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+  // The cues could not be read: the deck emptied without a word, as if the DJ had never loaded it.
+  it('says a track whose reads fail did not open', async () => {
+    window.api.cues.trackCues = vi.fn(async () => {
+      throw new Error('db locked')
+    })
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(ga))
-    await waitFor(() => expect(created).toHaveLength(1))
-    await act(async () => created[0].fail())
-    expect(onMissing).toHaveBeenCalledOnce()
-    expect(onMissing).toHaveBeenCalledWith(ga)
+    await waitFor(() => expect(hook.result.current.a.unopened).toEqual({ title: 'ga', why: 'app' }))
   })
 
   describe('the mixer at rest before any play', () => {
@@ -5185,14 +5267,14 @@ describe('useMixDecks: a track too long for memory', () => {
   })
 
   // The element failing to open the file is the file: gone, moved or unreadable.
-  it('reports the file missing when the element cannot open it', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+  it('blames the file when the element cannot open it', async () => {
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(set))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].fail())
-    expect(onMissing).toHaveBeenCalledOnce()
-    expect(onMissing).toHaveBeenCalledWith(set)
+    expect(onUnopened).toHaveBeenCalledOnce()
+    expect(onUnopened).toHaveBeenCalledWith({ title: 'set', why: 'file' })
   })
 
   // The set cannot hold its key, and says so on the deck, but the DJ's key lock is theirs: the
@@ -5281,10 +5363,10 @@ describe('useMixDecks: a track too long for memory', () => {
 
   // A streamed file failing mid-play (a NAS dropping out) is the file gone, as it was for the
   // decks before the engine: said out loud, the deck stopped as any stop stops it, the master
-  // handed on, and the file let go of until the next PLAY opens it again where it was.
-  it('reports a set that fails while it plays, stops its deck and reopens it on the next play', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+  // handed on, and the deck left empty.
+  it('reports a set that fails while it plays and empties its deck', async () => {
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => {
       hook.result.current.loadA(set)
       hook.result.current.loadB(gb)
@@ -5300,26 +5382,21 @@ describe('useMixDecks: a track too long for memory', () => {
     const a = audioOf('set')
     a.currentTime = 1_200
     act(() => a.onerror?.(new Error('network gone')))
-    expect(onMissing).toHaveBeenCalledOnce()
-    expect(onMissing).toHaveBeenCalledWith(set)
+    expect(onUnopened).toHaveBeenCalledOnce()
+    expect(onUnopened).toHaveBeenCalledWith({ title: 'set', why: 'file' })
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/\/m\/set\.wav.*network gone/),
     )
     expect(hook.result.current.a.playing).toBe(false)
     expect(hook.result.current.master).toBe('b')
     expect(a.dispose).toHaveBeenCalled()
-    act(() => hook.result.current.a.play())
-    const reopened = audioOf('set')
-    expect(reopened).not.toBe(a)
-    await act(async () => reopened.arrive())
-    await waitFor(() => expect(reopened.paused).toBe(false))
-    expect(reopened.currentTime).toBe(1_200)
+    expect(hook.result.current.a.track).toBeNull()
   })
 
   // A set the deck has already put down is not the deck's any more: its failing says nothing.
   it('says nothing of a set that fails after the deck took another track', async () => {
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(set))
     await waitFor(() => expect(created).toHaveLength(1))
     const old = created[0]
@@ -5328,7 +5405,7 @@ describe('useMixDecks: a track too long for memory', () => {
     await waitFor(() => expect(created).toHaveLength(2))
     await act(async () => created[1].arrive())
     act(() => old.onerror?.(new Error('network gone')))
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).not.toHaveBeenCalled()
     expect(window.api.logError).not.toHaveBeenCalled()
     expect(hook.result.current.a.track?.contentId).toBe('ga')
   })
@@ -5356,8 +5433,8 @@ describe('useMixDecks: a track too long for memory', () => {
   // Chromium's lead and no key lock, and no file is reported missing.
   it('streams a track the decode found too long for memory, as a set known to be long', async () => {
     window.api.cues.auditionLead = vi.fn(async (id: string) => (id === 'nolen' ? 37 : 1_000_000))
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(track('nolen', 120)))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].fail(new TooLongForMemory('over')))
@@ -5365,7 +5442,7 @@ describe('useMixDecks: a track too long for memory', () => {
     await act(async () => audioOf('nolen').arrive())
 
     expect(hook.result.current.a.keyLockAvailable).toBe(false)
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).not.toHaveBeenCalled()
     act(() => hook.result.current.setQuantize(false))
     act(() => hook.result.current.a.seek(30_000))
     expect(audioOf('nolen').currentTime).toBeCloseTo(29.963, 6)
@@ -5401,15 +5478,15 @@ describe('useMixDecks: a track too long for memory', () => {
     window.api.cues.auditionLead = vi.fn(async () => {
       throw new Error('probe failed')
     })
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const hook = renderHook(() => useMixDecks(() => {}), { wrapper })
     act(() => hook.result.current.loadA(track('nolen', 120)))
     await waitFor(() => expect(created).toHaveLength(1))
 
     await act(async () => created[0].fail(new TooLongForMemory('over')))
 
-    await waitFor(() => expect(hook.result.current.a.ready).toBe(true))
-    expect(onMissing).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(hook.result.current.a.unopened).toEqual({ title: 'nolen', why: 'app' }),
+    )
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/\/m\/nolen\.wav.*lead.*probe failed/),
     )
@@ -5420,8 +5497,8 @@ describe('useMixDecks: a track too long for memory', () => {
 
   it('reports the file missing when the element a too long track streams through cannot open it', async () => {
     window.api.cues.auditionLead = vi.fn(async () => 37)
-    const onMissing = vi.fn()
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+    const onUnopened = vi.fn()
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(track('nolen', 120)))
     await waitFor(() => expect(created).toHaveLength(1))
     await act(async () => created[0].fail(new TooLongForMemory('over')))
@@ -5429,7 +5506,7 @@ describe('useMixDecks: a track too long for memory', () => {
 
     await act(async () => audioOf('nolen').fail(new Error('MEDIA_ERR_SRC_NOT_SUPPORTED')))
 
-    expect(onMissing).toHaveBeenCalledOnce()
+    expect(onUnopened).toHaveBeenCalledOnce()
   })
 
   // The worklet or its WASM failing took every deck's sound with it. Now the deck plays plain,
@@ -5519,13 +5596,13 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
   })
 
   // A deck loaded with the first `sec` of its track decoded, the decode going on.
-  async function decoding(sec: number, onMissing = vi.fn()) {
-    const hook = renderHook(() => useMixDecks(() => {}, onMissing), { wrapper })
+  async function decoding(sec: number, onUnopened = vi.fn()) {
+    const hook = renderHook(() => useMixDecks(() => {}, onUnopened), { wrapper })
     act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(created).toHaveLength(1))
     const voice = created[0]
     await act(async () => voice.write(sec))
-    return { hook, voice, onMissing }
+    return { hook, voice, onUnopened }
   }
   const playing = async (hook: { result: { current: MixDecks } }) => {
     act(() => hook.result.current.a.play())
@@ -6416,30 +6493,27 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
     expect(hook.result.current.a.keyLockAvailable).toBe(false)
   })
 
-  // The stream's lead and its lack of key lock are the deck's only once the stream plays: one
-  // that never came leaves the deck on the decoded track's lead and place, not the two mixed.
-  it("keeps the decoded track's lead and key lock when the stream that was to replace it fails", async () => {
+  // The stream's lack of key lock is the deck's only once the stream plays.
+  it('keeps the key lock until the stream that is to replace the decoded track plays', async () => {
     const { hook, voice } = await decoding(10)
     await playing(hook)
     voice.run(5)
 
     await act(async () => voice.fail(new TooLongForMemory('over what a deck holds')))
     expect(hook.result.current.a.keyLockAvailable).toBe(true)
-    await act(async () => (created.at(-1) as FakeVoice).fail(new Error('NAS gone')))
-
-    expect(hook.result.current.a.position()).toBe(5000)
-    expect(hook.result.current.a.keyLockAvailable).toBe(true)
+    await act(async () => (created.at(-1) as FakeVoice).arrive())
+    expect(hook.result.current.a.keyLockAvailable).toBe(false)
   })
 
   // The NAS dropping out under a deck already playing what was decoded: the file is gone, as for
-  // a streamed deck, said out loud and tried again on the next use.
+  // a streamed deck.
   it('stops and reports a deck whose decode fails once it plays', async () => {
-    const { hook, voice, onMissing } = await decoding(10)
+    const { hook, voice, onUnopened } = await decoding(10)
     await playing(hook)
 
     await act(async () => voice.fail(new Error('NAS gone')))
 
-    expect(onMissing).toHaveBeenCalledWith(ga)
+    expect(onUnopened).toHaveBeenCalledWith({ title: 'ga', why: 'file' })
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/ga\.wav stopped reading.*NAS gone/),
     )
@@ -6450,11 +6524,11 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
   // A save landing over the file lets go of the decode in main: nothing is missing, and the deck
   // decodes it again on PLAY.
   it('lets go without a word of a deck whose decode main let go of once it was ready', async () => {
-    const { hook, voice, onMissing } = await decoding(10)
+    const { hook, voice, onUnopened } = await decoding(10)
 
     await act(async () => voice.fail(new DecodeLetGo('let go of for a write')))
 
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).not.toHaveBeenCalled()
     expect(window.api.logError).not.toHaveBeenCalled()
     expect(voice.dispose).toHaveBeenCalledOnce()
     act(() => hook.result.current.a.play())
@@ -6465,14 +6539,14 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
   // is the file missing, told to the DJ as on a first read, not a voice the app failed to build.
   it('tells the DJ the file is missing when the stream it was found too long for cannot read it', async () => {
     vi.mocked(window.api.cues.auditionLead).mockResolvedValue(0)
-    const { hook, voice, onMissing } = await decoding(10)
+    const { hook, voice, onUnopened } = await decoding(10)
     await playing(hook)
 
     await act(async () => voice.fail(new TooLongForMemory('over what a deck holds')))
     const element = created.at(-1) as FakeVoice
     await act(async () => element.fail(new Error('file gone')))
 
-    expect(onMissing).toHaveBeenCalledOnce()
+    expect(onUnopened).toHaveBeenCalledOnce()
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/ga\.wav could not be loaded.*file gone/),
     )
@@ -6481,12 +6555,12 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
   // The element's lead comes from the app, not the file: its failing is no file missing.
   it('blames no file when the lead of the stream a track was found too long for cannot be read', async () => {
     vi.mocked(window.api.cues.auditionLead).mockRejectedValue(new Error('no lead'))
-    const { hook, voice, onMissing } = await decoding(10)
+    const { hook, voice, onUnopened } = await decoding(10)
     await playing(hook)
 
     await act(async () => voice.fail(new TooLongForMemory('over what a deck holds')))
 
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).toHaveBeenCalledWith({ title: 'ga', why: 'app' })
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/no voice could be built for .*ga\.wav/),
     )
@@ -6494,7 +6568,7 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
 
   // The whole track not becoming a voice is the app's fault, not the file's.
   it('logs a whole voice that cannot be built after the decode outgrew its buffer, and lets go without blaming the file', async () => {
-    const { voice, onMissing } = await decoding(10)
+    const { voice, onUnopened } = await decoding(10)
     const createDeckVoice = vi.mocked((await import('../lib/deckEngine/deckVoice')).createDeckVoice)
     createDeckVoice.mockRejectedValueOnce(new Error('worklet failed to load'))
 
@@ -6502,7 +6576,7 @@ describe('useMixDecks: a deck playing while its track decodes', () => {
       await voice.outgrow()
     })
 
-    expect(onMissing).not.toHaveBeenCalled()
+    expect(onUnopened).toHaveBeenCalledWith({ title: 'ga', why: 'app' })
     expect(window.api.logError).toHaveBeenCalledWith(
       expect.stringMatching(/no voice could be built for .*ga\.wav.*worklet failed to load/),
     )

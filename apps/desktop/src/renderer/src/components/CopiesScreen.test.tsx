@@ -6,10 +6,11 @@ import type { LibraryProgram } from '../../../shared/djProgram'
 import type { LibraryCopy, ProgramCopies, RestoreResult, TrashEntry } from '../../../shared/types'
 import i18n from '../i18n'
 import es from '../i18n/locales/es.json'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import { installApi } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
-import { CopiesScreen, formatBytes } from './CopiesScreen'
+import { CopiesScreen, formatBytes, type MusicFilesProps } from './CopiesScreen'
 
 const NOW = new Date(2026, 10, 20, 12, 0)
 
@@ -69,9 +70,9 @@ function musicTrash() {
     entries: [trashEntry],
     retentionDays: 7,
     maxBytes: 10 * 1024 * 1024 * 1024,
-    onRestore: vi.fn(),
-    onRemove: vi.fn(),
-    onEmpty: vi.fn(),
+    onRestore: vi.fn(async () => null),
+    onRemove: vi.fn(async () => null),
+    onEmpty: vi.fn(async () => null),
     onReveal: vi.fn(),
   }
 }
@@ -614,14 +615,148 @@ function renderMusic(entries: TrashEntry[]) {
     entries,
     retentionDays: 30,
     maxBytes: 10 * 1024 * 1024 * 1024,
-    onRestore: vi.fn(),
-    onRemove: vi.fn(),
-    onEmpty: vi.fn(),
+    onRestore: vi.fn(async () => null),
+    onRemove: vi.fn(async () => null),
+    onEmpty: vi.fn(async () => null),
     onReveal: vi.fn(),
   }
   renderScreen([], { trash, openMusic: true })
   return trash
 }
+
+describe('CopiesScreen music files that fail', () => {
+  const setup = (entries: TrashEntry[], over: Partial<MusicFilesProps> = {}) => {
+    const line = createActionLineStore()
+    const announced = () => line.getState().announcements.at(-1)?.text
+    const trash: MusicFilesProps = {
+      entries,
+      retentionDays: 30,
+      maxBytes: 10 * 1024 * 1024 * 1024,
+      onRestore: vi.fn(async () => null),
+      onRemove: vi.fn(async () => null),
+      onEmpty: vi.fn(async () => null),
+      onReveal: vi.fn(),
+      ...over,
+    }
+    const screenOf = (left: TrashEntry[]) => (
+      <ActionLineContext.Provider value={line}>
+        <CopiesScreen
+          programs={[]}
+          trash={{ ...trash, entries: left }}
+          openMusic
+          onRestore={vi.fn()}
+          onReveal={vi.fn()}
+        />
+      </ActionLineContext.Provider>
+    )
+    const view = render(screenOf(entries))
+    return {
+      line,
+      announced,
+      unmount: view.unmount,
+      left: (next: TrashEntry[]) => view.rerender(screenOf(next)),
+    }
+  }
+  const settled = () => act(async () => {})
+
+  // A list of copies that look alike: at the other end of the window nobody knew which of them had
+  // not come back. Its own row says it, in the line that said why it is here, whose room it keeps.
+  it('says on its own row that a copy was not restored, and lets go of it on the next try', async () => {
+    const onRestore = vi
+      .fn<MusicFilesProps['onRestore']>()
+      .mockResolvedValueOnce('EBUSY')
+      .mockResolvedValueOnce(null)
+    const { announced } = setup([entry(), entry({ id: 'e2', name: 'Other.wav' })], { onRestore })
+    fireEvent.click(screen.getAllByTestId('trash-restore')[1])
+    await settled()
+
+    const [first, second] = screen.getAllByTestId('trash-row').map((row) => within(row))
+    expect(second.getByTestId('trash-failure')).toHaveTextContent(
+      i18n.t('trash.notRestored', { reason: 'EBUSY' }),
+    )
+    expect(second.getByTestId('trash-reason')).toBeInTheDocument()
+    expect(second.getByTestId('trash-reason')).not.toBeVisible()
+    expect(first.queryByTestId('trash-failure')).toBeNull()
+    expect(first.getByTestId('trash-reason')).toBeVisible()
+    expect(screen.queryByTestId('copies-music-failure')).toBeNull()
+    expect(announced()).toBe(i18n.t('trash.restoreFailed', { name: 'Other.wav', reason: 'EBUSY' }))
+
+    fireEvent.click(second.getByTestId('trash-restore'))
+    await settled()
+    expect(second.queryByTestId('trash-failure')).toBeNull()
+  })
+
+  it('says on its own row that a copy was not deleted', async () => {
+    const { announced } = setup([entry()], { onRemove: vi.fn(async () => 'EBUSY') })
+    fireEvent.click(screen.getByTestId('trash-remove'))
+    fireEvent.click(screen.getByTestId('trash-remove-confirm'))
+    await settled()
+    expect(screen.getByTestId('trash-failure')).toHaveTextContent(
+      i18n.t('trash.notDeleted', { reason: 'EBUSY' }),
+    )
+    expect(announced()).toBe(i18n.t('trash.removeFailed', { name: 'Track.aiff', reason: 'EBUSY' }))
+  })
+
+  // The copy is no longer on disk, so the list read again has no row for it to be said on.
+  it('says in the header what failed on a copy whose row has gone, by its name', async () => {
+    const { left } = setup([entry(), entry({ id: 'e2', name: 'Other.wav' })], {
+      onRestore: vi.fn(async () => 'gone'),
+    })
+    fireEvent.click(screen.getAllByTestId('trash-restore')[0])
+    await settled()
+    left([entry({ id: 'e2', name: 'Other.wav' })])
+    expect(screen.queryByTestId('trash-failure')).toBeNull()
+    expect(screen.getByTestId('copies-music-failure')).toHaveTextContent(
+      i18n.t('trash.restoreFailed', { name: 'Track.aiff', reason: 'gone' }),
+    )
+    fireEvent.click(screen.getByTestId('trash-remove'))
+    fireEvent.click(screen.getByTestId('trash-remove-confirm'))
+    await settled()
+    expect(screen.queryByTestId('copies-music-failure')).toBeNull()
+  })
+
+  // Pressed at the foot of what may be a long list: the header is brought into view, in the line
+  // of its figures, whose room it keeps.
+  it('says in the header that the copies were not all deleted, until the next try', async () => {
+    const seen = vi.fn()
+    Element.prototype.scrollIntoView = seen
+    const onEmpty = vi
+      .fn<MusicFilesProps['onEmpty']>()
+      .mockResolvedValueOnce('EBUSY')
+      .mockResolvedValueOnce(null)
+    const { announced } = setup([entry()], { onEmpty })
+    seen.mockClear()
+    const empty = async () => {
+      fireEvent.click(screen.getByTestId('trash-empty-button'))
+      fireEvent.click(screen.getByTestId('trash-empty-confirm'))
+      await settled()
+    }
+    await empty()
+    const text = i18n.t('trash.emptyFailed', { reason: 'EBUSY' })
+    expect(screen.getByTestId('copies-music-failure')).toHaveTextContent(text)
+    expect(screen.getByTestId('copies-kept-music')).not.toBeVisible()
+    expect(seen).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(announced()).toBe(text)
+    await empty()
+    expect(screen.queryByTestId('copies-music-failure')).toBeNull()
+    expect(screen.getByTestId('copies-kept-music')).toBeVisible()
+  })
+
+  // Copies was closed while the file was being put back.
+  it('says it on the line when Copies has been closed', async () => {
+    let answer: ((reason: string) => void) | undefined
+    const { line, unmount } = setup([entry()], {
+      onRestore: vi.fn(() => new Promise<string>((res) => (answer = res))),
+    })
+    fireEvent.click(screen.getByTestId('trash-restore'))
+    unmount()
+    await act(async () => answer?.('EBUSY'))
+    expect(line.getState().message).toMatchObject({
+      text: i18n.t('trash.restoreFailed', { name: 'Track.aiff', reason: 'EBUSY' }),
+      tone: 'warn',
+    })
+  })
+})
 
 describe('CopiesScreen music files', () => {
   // The music section exists for one moment: a conversion went wrong and the user wants the

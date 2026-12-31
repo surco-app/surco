@@ -14,6 +14,7 @@ import {
   type GridReviews,
   gridReviewKey,
 } from '../../../shared/gridReview'
+import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { reviewedAudioOf } from '../../../shared/gridReview'
@@ -97,12 +98,14 @@ function setup({
   queued = null,
   entries = [],
   audioReviewed,
+  replaced = [],
 }: {
   read?: TrackCues
   measure?: OtherAudioShift | null | Promise<OtherAudioShift | null> | (() => Promise<never>)
   queued?: QueuedCues | null
   entries?: GridReviewEntry[]
   audioReviewed?: Record<string, string>
+  replaced?: ReplacedEntry[]
 } = {}) {
   let reviews: GridReviews = { entries, accepted: {}, ...(audioReviewed ? { audioReviewed } : {}) }
   const changed = new Set<() => void>()
@@ -135,6 +138,8 @@ function setup({
     typeof measure === 'function' ? measure() : measure,
   )
   installApi({
+    replacedTracks: async () => replaced,
+    reviewReplaced: async () => replaced[0] ?? null,
     gridReviews: {
       list: async () => reviews,
       add: async () => true,
@@ -283,6 +288,37 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     expect(req.relocated).toEqual(PIECES)
     expect(req.grid).toEqual(relocatedGrid(editableGridOf(GRID) ?? { bpm: 0, anchorMs: 0 }, PIECES))
     expect(req.wanted).toContainEqual(expect.objectContaining({ ms: 32000 - 75.4 }))
+  })
+
+  // Relocating is the DJ's next move on that notice: green, it went on saying a press from before
+  // had failed.
+  it('stops saying a Reviewed failed once the track is relocated', async () => {
+    const shifted: GridReviewEntry = {
+      collection: '',
+      contentId: '103',
+      path: '/m/g.aiff',
+      label: 'Music After Death',
+      at: 1,
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    }
+    const converted: ReplacedEntry = {
+      newPath: '/m/g.aiff',
+      oldPath: '/m/g.mp3',
+      replacedAt: 1,
+      shift: { moved: 12 },
+      pending: ['rekordbox'],
+    }
+    const { reviewAudio } = setup({ entries: [shifted], replaced: [converted] })
+    reviewAudio.mockResolvedValue(false)
+    await maximize()
+    await stateIs('measured')
+    fireEvent.click(await screen.findByTestId('cues-reviewed'))
+    await waitFor(async () =>
+      expect(await notice()).toHaveTextContent("Couldn't mark it as reviewed"),
+    )
+    fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
+    await stateIs('relocated')
+    expect(await notice()).toHaveTextContent("Relocated onto today's audio")
   })
 
   it('takes the relocation back with ⌘Z, offering it again', async () => {

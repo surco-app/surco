@@ -15,8 +15,9 @@ import {
 } from '../../../shared/gridReview'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
-import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import i18n from '../i18n'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { clearActionUndo } from '../lib/actionUndo'
 import {
   cueDraftKey,
@@ -167,20 +168,23 @@ function setup({
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const line = createActionLineStore()
   render(
     <QueryClientProvider client={client}>
-      <ToastProvider value={UNDO_REPORTER}>
-        <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
-          <CuesSection
-            cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
-            open
-            onToggle={vi.fn()}
-          />
-        </SettingsProvider>
-      </ToastProvider>
+      <ActionLineContext.Provider value={line}>
+        <ToastProvider value={UNDO_REPORTER}>
+          <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+            <CuesSection
+              cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+              open
+              onToggle={vi.fn()}
+            />
+          </SettingsProvider>
+        </ToastProvider>
+      </ActionLineContext.Provider>
     </QueryClientProvider>,
   )
-  return { reviews, gridReviews, save: saved }
+  return { line, reviews, gridReviews, save: saved }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
@@ -384,6 +388,23 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(screen.queryByTestId('grid-review-not-back')).toBeNull()
   })
 
+  // The track has its old grid again and To review still lists it. Its notice is gone by then, so
+  // the bar says it, and never as a save that failed: the cues are already in the program.
+  it('says the track is still in To review when its entry could not be closed after going back', async () => {
+    const { line, gridReviews } = setup({ entries: [ADJUSTED] })
+    gridReviews.remove.mockResolvedValue(false)
+    await ready()
+    await notice()
+    fireEvent.click(inNotice('grid-review-back'))
+    await waitFor(() =>
+      expect(line.getState().message).toMatchObject({
+        text: i18n.t('editor.cues.gridBatch.stillListed', { count: 1 }),
+        tone: 'warn',
+      }),
+    )
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+  })
+
   // Reviewed on a grid Surco would not touch is the DJ taking that grid as it is.
   it('accepts the grid the track holds when a grid set aside is reviewed', async () => {
     const { gridReviews } = setup({ entries: [ASIDE] })
@@ -394,6 +415,18 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
+  })
+
+  // With the editor half out of view the browser scrolled the panel 159 px to the focus it was
+  // handed, and what the DJ had just pressed went from under the pointer.
+  it('takes the focus back to the editor without scrolling the panel', async () => {
+    setup({ entries: [ASIDE] })
+    await ready()
+    await notice()
+    const focus = vi.spyOn(screen.getByTestId('cues-editor'), 'focus')
+    fireEvent.click(inNotice('grid-review-done'))
+    await waitFor(() => expect(focus).toHaveBeenCalled())
+    for (const [options] of focus.mock.calls) expect(options).toEqual({ preventScroll: true })
   })
 
   it('only closes the entry when an adjusted grid is reviewed, and writes nothing to the track', async () => {
@@ -474,6 +507,121 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledOnce())
     await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
     expect(reviews).toEqual({ entries: [ASIDE], accepted: {} })
+  })
+
+  // Pressed, the notice stayed as it was: as if the press had not landed.
+  it('says on the notice that its Reviewed failed, until the next try', async () => {
+    const { gridReviews } = setup({ entries: [ASIDE] })
+    gridReviews.accept.mockRejectedValueOnce(new Error('store is locked'))
+    await ready()
+    await notice()
+    fireEvent.click(inNotice('grid-review-done'))
+    expect(await findInNotice('grid-review-not-reviewed')).toHaveTextContent(
+      "Couldn't mark it as reviewed",
+    )
+    fireEvent.click(inNotice('grid-review-done'))
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+  })
+
+  // The conversion is answered and its button goes with it, so what is left of that press, a grid
+  // nobody could take, is said where the grid still is.
+  it('says on the grid notice that the Reviewed of a conversion could not take the grid', async () => {
+    let listed: ReplacedEntry[] = [
+      {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      },
+    ]
+    const { gridReviews } = setup({
+      entries: [ASIDE],
+      api: {
+        replacedTracks: async () => listed,
+        reviewReplaced: async () => {
+          const [was] = listed
+          listed = []
+          return was
+        },
+      },
+    })
+    gridReviews.accept.mockRejectedValueOnce(new Error('store is locked'))
+    await ready()
+    await notice()
+    fireEvent.click(await screen.findByTestId('cues-reviewed'))
+    await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
+    expect(await findInNotice('grid-review-not-reviewed')).toBeInTheDocument()
+  })
+
+  // Only the log knew: the button stayed, as if the press had not landed.
+  it.each([
+    ['its own Reviewed', 'cues-reviewed'],
+    ['the Reviewed of the grid', 'grid-review-done'],
+  ])(
+    'says on the conversion that %s could not close it, until the next try',
+    async (_, pressed) => {
+      const entry: ReplacedEntry = {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      }
+      let listed = [entry]
+      const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => {
+        listed = []
+        return entry
+      })
+      reviewReplaced.mockRejectedValueOnce(new Error('disk full'))
+      const { line } = setup({
+        entries: [ASIDE],
+        api: { replacedTracks: async () => listed, reviewReplaced },
+      })
+      await ready()
+      await notice()
+      const own = await screen.findByTestId('cues-reviewed')
+      fireEvent.click(pressed === 'cues-reviewed' ? own : inNotice('grid-review-done'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-reviewed')).toHaveAccessibleName(
+          "Couldn't mark it as reviewed Reviewed",
+        ),
+      )
+      expect(line.getState().announcements.map((a) => a.text)).toEqual([
+        "Couldn't mark it as reviewed · Gowan",
+      ])
+      fireEvent.click(screen.getByTestId('cues-reviewed'))
+      await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
+    },
+  )
+
+  // One press, one failure: the same words on both notices, and read aloud twice, spoke of two.
+  it('says once a Reviewed of the grid that closed neither the grid nor the conversion', async () => {
+    const entry: ReplacedEntry = {
+      newPath: '/m/g.wav',
+      oldPath: '/m/g.mp3',
+      replacedAt: 1,
+      shift: { moved: 120 },
+      pending: ['rekordbox'],
+    }
+    const { line, gridReviews } = setup({
+      entries: [ASIDE],
+      api: {
+        replacedTracks: async () => [entry],
+        reviewReplaced: async () => {
+          throw new Error('disk full')
+        },
+      },
+    })
+    gridReviews.accept.mockResolvedValue(false)
+    await ready()
+    await notice()
+    await screen.findByTestId('cues-reviewed')
+    fireEvent.click(inNotice('grid-review-done'))
+    expect(await findInNotice('grid-review-not-reviewed')).toBeInTheDocument()
+    await settled()
+    expect(line.getState().announcements).toHaveLength(1)
+    expect(screen.getByTestId('cues-reviewed')).toHaveAccessibleName('Reviewed')
   })
 
   // Either Reviewed is the DJ saying they have looked at the track. The grid's closed the

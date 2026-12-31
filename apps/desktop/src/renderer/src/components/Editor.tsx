@@ -176,7 +176,7 @@ import {
   versionCopyIn,
   versionCopyPath,
 } from '../lib/libraryCopy'
-import { libraryMembership, librarySourceOf } from '../lib/librarySource'
+import { type LibrarySource, libraryMembership, librarySourceOf } from '../lib/librarySource'
 import { musicRowVerdict, rowVerdict, verdictState } from '../lib/libraryVerdict'
 import { moreItems } from '../lib/metaMenu'
 import { missingSummary } from '../lib/missingSummary'
@@ -246,6 +246,8 @@ interface Props {
   // Whether App is still reading the Music library. It decides by the Settings destination,
   // not this track's: a library App never asked for would leave the index null for good.
   libraryLoading?: boolean
+  // The destination library whose last read failed.
+  libraryFailed?: LibrarySource
   searchInputRef: React.RefObject<HTMLInputElement | null>
   // The whole multi-selection, when more than one track is picked. Its presence flips the
   // Discogs column to album-match mode (map every file to a tracklist entry at once) and
@@ -483,12 +485,14 @@ const patternName = (
 const rowWithoutCopy = (
   id: PlaylistSource,
   name: string,
-  verdict: 'searching' | 'absent' | 'missing',
+  verdict: 'searching' | 'absent' | 'missing' | 'unread',
+  detail?: string,
 ): LibraryRow => ({
   id,
   name,
   format: '',
   verdict,
+  detail,
   comparable: false,
   comparisonOpen: false,
   onToggleComparison: () => {},
@@ -520,6 +524,7 @@ export const Editor = memo(function Editor({
   item,
   libraryIndex,
   libraryLoading = false,
+  libraryFailed = null,
   searchInputRef,
   selectedTracks,
   convertTracks = selectedTracks,
@@ -2422,27 +2427,36 @@ export const Editor = memo(function Editor({
   const discogsSettling = browser.busy || browser.searchPending || browser.discogsRetryAt !== null
   // A program holding the track only without a file (a streaming entry) has it: its copy is
   // not found, as Music says of an entry it cannot locate, never that the DJ lacks the track.
+  // A library that could not be read says so in the place of its state, unless a copy of the
+  // track is known from elsewhere: it never says that the DJ lacks what nobody could look for.
+  const unreadRow = (id: PlaylistSource, name: string) =>
+    rowWithoutCopy(id, name, 'unread', tr('editor.libraryCheckRetries'))
   const programRows = programLibraries.map(({ program, searching, fileless }) => {
     const copy = programCopies.find((found) => found.program === program)
-    return copy
-      ? programRowOf(copy)
-      : rowWithoutCopy(
-          program,
-          LIBRARY_NAME[program],
-          searching || discogsSettling ? 'searching' : fileless ? 'missing' : 'absent',
-        )
+    if (copy) return programRowOf(copy)
+    if (program === 'engine' && libraryFailed === 'engineDj')
+      return unreadRow(program, LIBRARY_NAME[program])
+    return rowWithoutCopy(
+      program,
+      LIBRARY_NAME[program],
+      searching || discogsSettling ? 'searching' : fileless ? 'missing' : 'absent',
+    )
   })
-  // Music is a library only while its snapshot is on its way or in: one that failed, or that
-  // App never asked for, can say nothing about the track.
+  if (libraryFailed === 'engineDj' && !programRows.some((row) => row.id === 'engine'))
+    programRows.push(unreadRow('engine', LIBRARY_NAME.engine))
+  // Music is a library only while its snapshot is on its way or in, or failed: one that App
+  // never asked for can say nothing about the track.
   const musicLibraryRow =
     musicRow ??
-    (librarySource === 'appleMusic' && (inLibrary === 'no' || libraryLoading)
-      ? rowWithoutCopy(
-          'appleMusic',
-          'Apple Music',
-          inLibrary === 'idle' || discogsSettling ? 'searching' : 'absent',
-        )
-      : null)
+    (libraryFailed === 'appleMusic'
+      ? unreadRow('appleMusic', 'Apple Music')
+      : librarySource === 'appleMusic' && (inLibrary === 'no' || libraryLoading)
+        ? rowWithoutCopy(
+            'appleMusic',
+            'Apple Music',
+            inLibrary === 'idle' || discogsSettling ? 'searching' : 'absent',
+          )
+        : null)
   const libraryRows = [...(musicLibraryRow ? [musicLibraryRow] : []), ...programRows]
   const showLibrary = libraryShown && libraryRows.length > 0
   const musicEntryId =

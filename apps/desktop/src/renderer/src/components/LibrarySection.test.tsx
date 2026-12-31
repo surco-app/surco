@@ -727,6 +727,32 @@ describe('LibrarySection', () => {
     expect(music.onToggleComparison).not.toHaveBeenCalled()
   })
 
+  // Not that the DJ lacks it, nor a copy that cannot be read: the whole library went unread. It
+  // asks for a look, and folded the section still says it, naming what it will do about it.
+  it('says a library that could not be read, open and folded, and what comes next', () => {
+    const rows = [
+      row({
+        verdict: 'unread',
+        format: '',
+        comparable: false,
+        comparison: undefined,
+        detail: 'Surco lo vuelve a intentar.',
+      }),
+      row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
+    ]
+    mount({ rows })
+    const state = within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state')
+    expect(state).toHaveTextContent(/^No se puede leer$/)
+    expect(state).toHaveAccessibleName('No se puede leer. Surco lo vuelve a intentar.')
+    expect(hoverTooltip(state)).toBe('No se puede leer. Surco lo vuelve a intentar.')
+    cleanup()
+    mount({ rows, open: false })
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'unread')
+    cleanup()
+    mount({ rows: rows.slice(0, 1), open: false })
+    expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^No se puede leer$/)
+  })
+
   describe('a library without the track', () => {
     const absent = (over: Partial<LibraryRow> = {}) =>
       row({ verdict: 'absent', format: '', comparable: false, comparison: undefined, ...over })
@@ -921,6 +947,21 @@ describe('LibrarySection', () => {
       mount({ open: true, rows })
       expect(screen.queryByTestId('library-verdict')).toBeNull()
       expect(screen.getAllByTestId('library-row-state')).toHaveLength(2)
+    })
+
+    // Which library could not be read is what the DJ needs, so its own row tells it. Folded there
+    // are no rows, and the mark is the triangle every other warning has.
+    it('says on its row that a library could not be read, and in the header once folded', () => {
+      const rows = [absent({ id: 'appleMusic', name: 'Apple Music', verdict: 'unread' })]
+      mount({ open: true, rows })
+      const state = screen.getByTestId('library-row-state')
+      expect(state).toHaveAttribute('data-state', 'unread')
+      expect(state).toHaveTextContent(/^No se puede leer$/)
+      expect(state.querySelector('[data-shape]')).toHaveAttribute('data-shape', 'triangle')
+      expect(screen.queryByTestId('library-verdict')).toBeNull()
+      cleanup()
+      mount({ open: false, rows })
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'unread')
     })
 
     // One library lacking the track says nothing about the copy another holds, so the header

@@ -39,7 +39,12 @@ export function useTracksView(
   viewCache: RefObject<Map<string, ViewCacheEntry>>,
   librarySource: LibrarySource,
   audioPairs?: readonly AudioPair[],
-): { tracksView: TrackItem[]; libraryIndex: AppleMusicIndex | null; libraryFailed: boolean } {
+): {
+  tracksView: TrackItem[]
+  libraryIndex: AppleMusicIndex | null
+  libraryFailed: boolean
+  libraryError?: string
+} {
   // The probe results the list displays, READ from the shared query cache the hover
   // prefetch, the analyze sweep and the editor all fill — never fetched here; the list
   // shows what others decoded and spends no analysis of its own.
@@ -172,10 +177,11 @@ export function useTracksView(
   // The session snapshot of the destination's library (Apple Music or Engine DJ),
   // fetched once there are tracks to check, so each row's "already owned" verdict is a
   // local lookup rather than a process per track. Null until it lands or with no source.
-  const { index: libraryIndex, failed: libraryFailed } = useLibraryMembership(
-    tracks.length,
-    librarySource,
-  )
+  const {
+    index: libraryIndex,
+    failed: libraryFailed,
+    error: libraryError,
+  } = useLibraryMembership(tracks.length, librarySource)
   // Merge each cached spectrum and the Apple Music verdict onto its track for the quality
   // triage and the list, preserving object identity (via viewCache, now keyed on the
   // library snapshot too) so memoized rows don't all re-render. Memoized so a progress
@@ -292,5 +298,5 @@ export function useTracksView(
       return view
     })
   }, [tracks, spectra, waves, scans, lufs, dups, libraryIndex, librarySource])
-  return { tracksView, libraryIndex, libraryFailed }
+  return { tracksView, libraryIndex, libraryFailed, libraryError }
 }

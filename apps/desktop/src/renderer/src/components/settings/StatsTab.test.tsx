@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PAYPAL_ME_URL } from '../../../../shared/donate'
 import type { Settings } from '../../../../shared/types'
 import i18n from '../../i18n'
-import { ToastProvider } from '../../lib/toastContext'
+import { ActionLineContext, createActionLineStore } from '../../lib/actionLine'
 import { installApi } from '../../test/api'
 import { hoverTooltip } from '../../test/tooltip'
 import { StatsTab } from './StatsTab'
@@ -400,22 +400,33 @@ describe('StatsTab share image', () => {
     expect(button).toBeEnabled()
   })
 
-  // The save crosses IPC to write a file; the spinner finishing with no image and no word
-  // reads as "it worked".
-  it('says so when the card could not be saved, and lets the DJ try again', async () => {
+  // The save crosses IPC to write a file; the button coming back with no image and no word reads as
+  // "it worked". The bar is behind this window, so the window says it, in room it already keeps.
+  it('a stats image that fails is said inside Settings, until the next try', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const reportError = vi.fn()
-    installApi({ exportStatsImage: vi.fn(async () => Promise.reject(new Error('EACCES'))) })
+    const line = createActionLineStore()
+    const exportStatsImage = vi
+      .fn<() => Promise<string | null>>()
+      .mockRejectedValueOnce(new Error('EACCES'))
+      .mockResolvedValue('/m/stats.png')
+    installApi({ exportStatsImage })
     render(
-      <ToastProvider value={{ reportError, reportNotice: vi.fn(), reportUndo: vi.fn() }}>
+      <ActionLineContext.Provider value={line}>
         <StatsTab settings={busy} />
-      </ToastProvider>,
+      </ActionLineContext.Provider>,
     )
+    const room = screen.getByTestId('stats-share-failure')
+    expect(room).toBeEmptyDOMElement()
 
     fireEvent.click(screen.getByTestId('stats-share'))
 
-    await waitFor(() => expect(reportError).toHaveBeenCalledWith(i18n.t('errors.statsImage')))
+    await waitFor(() => expect(room).toHaveTextContent(i18n.t('errors.statsImage')))
+    expect(line.getState().announcements.at(-1)?.text).toBe(i18n.t('errors.statsImage'))
     expect(screen.getByTestId('stats-share')).toBeEnabled()
+
+    fireEvent.click(screen.getByTestId('stats-share'))
+    await waitFor(() => expect(screen.getByTestId('stats-share')).toBeEnabled())
+    expect(room).toBeEmptyDOMElement()
   })
 })
 

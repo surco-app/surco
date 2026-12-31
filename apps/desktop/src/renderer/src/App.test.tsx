@@ -283,6 +283,8 @@ const deckEngine = vi.hoisted(() => {
   return {
     voices: [] as ReturnType<typeof voice>[],
     landings: [] as (() => void)[],
+    // The files that do not open.
+    gone: new Set<string>(),
     voice,
     async land() {
       for (const land of this.landings.splice(0)) land()
@@ -290,9 +292,11 @@ const deckEngine = vi.hoisted(() => {
     },
   }
 })
-vi.mock('./lib/deckEngine/loadDeckPcm', () => ({
-  loadDeckPcm: (_path: string, _rate: number, signal: AbortSignal) =>
+vi.mock('./lib/deckEngine/loadDeckPcm', async (original) => ({
+  ...(await original<typeof import('./lib/deckEngine/loadDeckPcm')>()),
+  loadDeckPcm: (path: string, _rate: number, signal: AbortSignal) =>
     new Promise((resolve, reject) => {
+      if (deckEngine.gone.has(path)) reject(new Error('answered 404'))
       const voice = deckEngine.voice()
       deckEngine.voices.push(voice)
       deckEngine.landings.push(() => resolve({ voice }))
@@ -18304,15 +18308,37 @@ describe('App import skeleton', () => {
     expect(notice.querySelector('svg.text-good')).not.toBeNull()
   })
 
-  it('tells the user when an opened folder holds no audio at all, instead of doing nothing visible', async () => {
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/no-audio']),
-      expandPaths: vi.fn().mockResolvedValue([]),
-    })
+  // With no tracks the DJ is looking at the empty screen, where they just dropped the folder, and
+  // not at the bar over a list that is not there.
+  it('says on the empty screen that a folder holds no audio, until there are tracks', async () => {
+    const expandPaths = vi.fn().mockResolvedValueOnce([]).mockResolvedValue(['/music/a.wav'])
+    setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/no-audio']), expandPaths })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
+    const said = await screen.findByTestId('empty-no-audio')
+    expect(said).toHaveTextContent(i18n.t('notices.noAudioFound'))
+    expect(screen.getByTestId('add-files')).toContainElement(said)
+    expect(screen.queryByTestId('import-notice')).toBeNull()
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(i18n.t('notices.noAudioFound'))
+
+    fireEvent.click(screen.getByTestId('add-files'))
+    const row = await screen.findByTestId('track-row')
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByTestId('track-menu-remove'))
+    expect(await screen.findByTestId('empty-pick-hint')).toBeInTheDocument()
+    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
+  })
+
+  it('says in the line that a folder holds no audio when there are tracks on the list', async () => {
+    const expandPaths = vi.fn((paths: string[]) => Promise.resolve(paths))
+    setApi({ expandPaths })
+    await renderApp()
+    await addTwoTracks()
+    expandPaths.mockResolvedValue([])
+    fireEvent.click(screen.getByTestId('add-files'))
     await inLine(i18n.t('notices.noAudioFound'), 'import-notice')
     expect(lineMessage('import-notice').querySelector('svg')).toBeNull()
+    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
   })
 
   // A Tracks row reopened from last session whose file was deleted or moved since was
@@ -19453,6 +19479,44 @@ describe('App row playback', () => {
     expect(screen.getByTestId('quality-filter-selected')).toHaveTextContent(/2$/)
     fireEvent.click(screen.getByTestId('quality-filter-selected'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  })
+
+  // The toast covered the list while the card, silent, said nothing of why.
+  it('says on the player which track cannot be opened, reads it aloud and leaves no toast', async () => {
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.doubleClick(rows[1])
+    const player = await screen.findByTestId('player')
+    const title = within(player).getByTestId('player-title').textContent
+    const audio = document.querySelector('audio') as HTMLAudioElement
+    fireEvent.error(audio)
+    expect(within(player).queryByTestId('player-unplayable')).toBeNull()
+    fireEvent.error(audio)
+    expect(within(player).getByTestId('player-unplayable')).toHaveTextContent(
+      i18n.t('player.cannotOpenShort'),
+    )
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+      `${i18n.t('player.cannotOpen', { title })}. ${i18n.t('player.cannotOpenFile')}`,
+    )
+    expect(screen.queryByTestId('app-error')).toBeNull()
+  })
+
+  it('says on the player and aloud that a track that was sounding cut out', async () => {
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.doubleClick(rows[1])
+    const player = await screen.findByTestId('player')
+    const title = within(player).getByTestId('player-title').textContent
+    const audio = document.querySelector('audio') as HTMLAudioElement
+    fireEvent.playing(audio)
+    for (let i = 0; i < 3; i++) fireEvent.error(audio)
+    expect(within(player).getByTestId('player-unplayable')).toHaveTextContent(
+      i18n.t('player.cutOutShort'),
+    )
+    expect(within(player).getByTestId('player-time')).toBeInTheDocument()
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+      `${i18n.t('player.cutOut', { title })}. ${i18n.t('player.cutOutFile')}`,
+    )
   })
 
   // 700 tracks gone through over several days: what was heard is marked, and the filter
@@ -24378,6 +24442,28 @@ describe('App player mode', () => {
       fireEvent.drop(deck, { dataTransfer: fakeDataTransfer() })
     }
 
+    // The toast said it over the list, at the other end of the window from the deck that had just
+    // gone quiet. The deck says it, and it is read aloud, as nothing else tells of it.
+    it('says on the deck which track did not open, reads it aloud and leaves no toast', async () => {
+      deckEngine.gone.add('/m/b.wav')
+      onTestFinished(() => deckEngine.gone.clear())
+      openTraktor()
+      await openPlaylist()
+      toPlayer()
+      dragRow(0)
+      dropOn('a')
+      dragRow(1)
+      dropOn('b')
+      const said = await within(screen.getByTestId('mix-deck-b')).findByTestId('mix-deck-unopened')
+      const sentence = i18n.t('player.cannotOpen', { title: 'b.wav' })
+      expect(said).toHaveTextContent(sentence)
+      expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+        `${sentence}. ${i18n.t('player.cannotOpenFile')}`,
+      )
+      expect(screen.queryByTestId('app-error')).toBeNull()
+      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav')
+    })
+
     // Vicent asked for it testing the player: grabbing the row he sees and letting go on a deck
     // is the direct way to put it there, the same load ⇧← does. The OS drag may
     // bring the row's file back down on the deck: that is the load, not files to import.
@@ -28300,17 +28386,45 @@ describe('App Apple Music library filter', () => {
   })
 
   // A library Music refused to hand over leaves every row without a verdict, which looked
-  // exactly like a check still loading: no badge, no filter buckets, nothing said.
-  it('says so when the library could not be read', async () => {
+  // exactly like a check still loading. The section says it of the open track and the line of the
+  // whole list, and neither outlives it.
+  it('a library that cannot be read is said in the section and in the bar, and both go when it reads', async () => {
+    const focus: ((focused: boolean) => void)[] = []
     setApi({
       platform: 'darwin',
       getSettings: vi.fn().mockResolvedValue(settings({ addToAppleMusic: true })),
       readTags: vi.fn().mockResolvedValue({ artist: 'deadmau5', title: 'Strobe' }),
-      loadAppleMusicLibrary: vi.fn().mockRejectedValue(new Error('Music got an error (-1728)')),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Music got an error (-1728)'))
+        .mockResolvedValue([{ title: 'Ghosts', artist: 'deadmau5' }]),
+      onWindowFocus: (cb: (focused: boolean) => void) => {
+        focus.push(cb)
+        return () => {}
+      },
     })
     await renderApp()
-    await addTwoTracks()
-    expect((await screen.findByTestId('library-check-failed')).textContent).toContain('Apple Music')
+    const [first] = await addTwoTracks()
+    fireEvent.click(first)
+    // The line is telling of the import, so the failure waits beside it as its mark.
+    expect(await screen.findByTestId('action-line-failure')).toHaveAccessibleName(
+      i18n.t('editor.libraryCheckFailed'),
+    )
+    const section = within(screen.getByTestId('library-section'))
+    const row = () => section.getByTestId('library-row-state').getAttribute('data-state')
+    const folded = () => section.getByTestId('library-verdict').getAttribute('data-state')
+    const fold = () => fireEvent.click(section.getByTestId('section-title'))
+    await waitFor(() => expect(row()).toBe('unread'))
+    fold()
+    expect(folded()).toBe('unread')
+
+    act(() => {
+      for (const cb of focus) cb(true)
+    })
+    await waitFor(() => expect(screen.queryByTestId('action-line-failure')).toBeNull())
+    await waitFor(() => expect(folded()).toBe('absent'))
+    fold()
+    expect(row()).toBe('absent')
   })
 
   // Off macOS there is no library to read, so a Windows build shows no Apple Music section
@@ -30918,6 +31032,44 @@ describe('drop target', () => {
     await waitFor(() => expect(screen.getByTestId('sidebar')).not.toHaveAttribute('data-drop-over'))
   })
 
+  // The drop's highlight has already gone and the cover is the one there was, which looks like a
+  // drop that worked. The place under the cover says it did not, and is there from before.
+  it('says under the cover that a dragged image is no use, until another one is tried', async () => {
+    const answers: ((cover: null) => void)[] = []
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      resolveDraggedCover: vi
+        .fn<Api['resolveDraggedCover']>()
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error('ETIMEDOUT'))
+        .mockImplementation(() => new Promise((res) => answers.push(res))),
+    })
+    await renderApp()
+    await addOneTrack()
+    const drop = async () => {
+      fireEvent.drop(screen.getByTestId('cover-dropzone'), {
+        dataTransfer: {
+          files: [],
+          types: [],
+          getData: (t: string) => (t === 'text/uri-list' ? 'https://a-page.example/x' : ''),
+        },
+      })
+      await act(async () => {})
+    }
+    await screen.findByTestId('cover-dropzone')
+    const room = screen.getByTestId('cover-failure')
+    expect(room).toBeEmptyDOMElement()
+    await drop()
+    expect(room).toHaveTextContent(i18n.t('errors.draggedCover'))
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(i18n.t('errors.draggedCover'))
+    expect(screen.queryByTestId('app-error')).toBeNull()
+    await drop()
+    expect(room).toHaveTextContent(i18n.t('errors.draggedCover'))
+    await drop()
+    expect(answers).toHaveLength(1)
+    expect(room).toBeEmptyDOMElement()
+  })
+
   it('clears the mark when a drag crosses the artwork and leaves the window', async () => {
     setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']) })
     await renderApp()
@@ -32734,10 +32886,10 @@ describe('App Copias music files', () => {
     fireEvent.click(await screen.findByTestId('trash-empty-button'))
     fireEvent.click(await screen.findByTestId('trash-empty-confirm'))
 
-    const { default: i18n } = await import('./i18n')
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+    expect(await screen.findByTestId('copies-music-failure')).toHaveTextContent(
       i18n.t('trash.emptyFailed', { reason: '' }).trim(),
     )
+    expect(screen.queryByTestId('app-notice')).toBeNull()
   })
 
   // The keys behind Copias are off, but the menu bar could still reach the list: Convert
@@ -32943,7 +33095,34 @@ describe('App Copias music files', () => {
     fireEvent.click(await screen.findByTestId('trash-remove'))
     fireEvent.click(screen.getByTestId('trash-remove-confirm'))
 
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent('a.wav')
+    expect(await screen.findByTestId('trash-failure')).toHaveTextContent(
+      i18n.t('trash.notDeleted', { reason: '' }).trim(),
+    )
+    expect(screen.queryByTestId('app-notice')).toBeNull()
+  })
+
+  it('says so on its row when restoring one backup fails', async () => {
+    setApi({
+      trashList: vi.fn().mockResolvedValue([
+        {
+          id: 'e1',
+          name: 'a.wav',
+          originalPath: '/music/a.wav',
+          storedPath: '/ud/trash/items/e1-a.wav',
+          bytes: 1024,
+          trashedAt: Date.now(),
+          reason: 'replaced',
+        },
+      ]),
+      trashRestore: vi.fn().mockRejectedValue(new Error('disk gone')),
+    })
+    await renderApp()
+    act(() => menuListener?.('backups'))
+    fireEvent.click(await screen.findByTestId('trash-restore'))
+    expect(await screen.findByTestId('trash-failure')).toHaveTextContent(
+      i18n.t('trash.notRestored', { reason: 'disk gone' }),
+    )
+    expect(screen.queryByTestId('app-notice')).toBeNull()
   })
 })
 
@@ -33212,12 +33391,23 @@ describe('App list header', () => {
     }
   })
 
+  const backupOf = (path: string) => ({
+    id: `backup-${path}`,
+    name: path.slice(path.lastIndexOf('/') + 1),
+    originalPath: path,
+    storedPath: `/ud/trash/items${path}`,
+    bytes: 1024,
+    trashedAt: Date.now(),
+    reason: 'deleted' as const,
+  })
+
   it('says once which files could not be put back from Backups, naming the first and counting the rest', async () => {
     setApi({
       keepsTrash: vi.fn().mockResolvedValue(false),
       trashFiles: oneByOne(
         vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
       ),
+      trashList: vi.fn(async () => [backupOf('/music/a.wav'), backupOf('/music/b.wav')]),
       trashRestore: vi.fn().mockRejectedValue(new Error('gone')),
     })
     await renderApp()
@@ -33234,16 +33424,160 @@ describe('App list header', () => {
       return card
     })
     fireEvent.click(within(notice).getByTestId('action-line-action'))
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByTestId('app-notice')
-          .filter((c) => c.textContent?.includes('Could not restore')),
-      ).toHaveLength(1),
+    // The rows it would be said on are not in the list, and the files are not where they were: the
+    // line keeps it until it is closed.
+    expect(await screen.findByTestId('trash-undo-failed')).toHaveTextContent(
+      'Could not restore “a” and 1 more. gone',
     )
-    expect(
-      screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes('Could not restore')),
-    ).toHaveTextContent('Could not restore “a” and 1 more: gone')
+    expect(screen.queryByTestId('app-notice')).toBeNull()
+  })
+
+  // Each file is still out of its folder until it is dealt with. The second failure took the place of
+  // the first, and a later undo that went well took both away, so nobody told of a lost file.
+  it('keeps what it says of each file not put back until that file is dealt with', async () => {
+    let entries = [backupOf('/music/a.wav'), backupOf('/music/b.wav')]
+    const refused = new Set(['backup-/music/a.wav', 'backup-/music/b.wav'])
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+      keepsTrash: vi.fn().mockResolvedValue(false),
+      trashFiles: oneByOne(
+        vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
+      ),
+      trashList: vi.fn<Api['trashList']>(async () => entries),
+      trashRestore: vi.fn<Api['trashRestore']>(async (id, why) => {
+        if (why === 'undo' && refused.has(id)) throw new Error('gone')
+        entries = entries.filter((entry) => entry.id !== id)
+        return { restoredTo: id.replace('backup-', '') }
+      }),
+      trashRemove: vi.fn<Api['trashRemove']>(async (id) => {
+        entries = entries.filter((entry) => entry.id !== id)
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const said = () => lineStore.last?.getState().failures.map((f) => f.text)
+    const trashAndUndo = async (rows: number, name: string) => {
+      const row = screen
+        .getAllByTestId('track-row')
+        .find((r) => r.textContent?.includes(name)) as HTMLElement
+      fireEvent.contextMenu(row)
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(rows))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    }
+    await trashAndUndo(2, 'a')
+    await waitFor(() => expect(said()).toEqual(['Could not restore “a”. gone']))
+    await trashAndUndo(1, 'b')
+    await waitFor(() =>
+      expect(said()).toEqual(['Could not restore “a”. gone', 'Could not restore “b”. gone']),
+    )
+    await trashAndUndo(0, 'c')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(said()).toHaveLength(2)
+    act(() => menuListener?.('backups'))
+    fireEvent.click((await screen.findAllByTestId('trash-restore'))[0])
+    await waitFor(() => expect(said()).toEqual(['Could not restore “b”. gone']))
+    fireEvent.click(screen.getAllByTestId('trash-remove')[0])
+    fireEvent.click(screen.getByTestId('trash-remove-confirm'))
+    await waitFor(() => expect(said()).toEqual([]))
+  })
+
+  // A copy leaves by itself once its days are over or its room is needed. The bar went on telling
+  // of a file with nothing left in Copies to deal with it.
+  it('stops saying a file was not put back once its copy has left Copies by itself', async () => {
+    const id = 'backup-/music/a.wav'
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      keepsTrash: vi.fn().mockResolvedValue(false),
+      trashFiles: oneByOne(vi.fn<TrashOne>(async () => ({ where: 'surco', id }))),
+      trashList: vi.fn().mockResolvedValue([backupOf('/music/a.wav')]),
+      trashRestore: vi.fn().mockRejectedValue(new Error('gone')),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    fireEvent.contextMenu(await screen.findByTestId('track-row'))
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    const said = () => lineStore.last?.getState().failures.map((f) => f.text)
+    await waitFor(() => expect(said()).toEqual(['Could not restore “a”. gone']))
+    vi.mocked(window.api.trashList).mockResolvedValue([])
+    act(() => menuListener?.('backups'))
+    await waitFor(() => expect(said()).toEqual([]))
+  })
+
+  // Restored from Copies, the file is where the undo wanted it, and the step only owes its row.
+  it.each([
+    [true, 1, undefined],
+    [false, 0, 'Not undone · a'],
+  ])(
+    'undoes the delete of a file already restored (%s) and says it only when it is not there',
+    async (there, rows, words) => {
+      const id = 'backup-/music/a.wav'
+      const entries = [backupOf('/music/a.wav')]
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+        keepsTrash: vi.fn().mockResolvedValue(false),
+        trashFiles: oneByOne(vi.fn<TrashOne>(async () => ({ where: 'surco', id }))),
+        trashList: vi.fn<Api['trashList']>(async () => [...entries]),
+        trashRestore: vi.fn<Api['trashRestore']>(async (which) => {
+          if (entries.length === 0) throw new Error(`no such trash entry: ${which}`)
+          entries.pop()
+          return { restoredTo: '/music/a.wav' }
+        }),
+        fileExists: vi.fn<Api['fileExists']>(async () => there),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      fireEvent.contextMenu(await screen.findByTestId('track-row'))
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
+      act(() => menuListener?.('backups'))
+      fireEvent.click(await screen.findByTestId('trash-restore'))
+      await waitFor(() => expect(entries).toEqual([]))
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByTestId('copies-screen')).toBeNull())
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(window.api.trashRestore).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(rows))
+      const line = () => lineStore.last?.getState()
+      if (words) await waitFor(() => expect(line()?.message).toMatchObject({ text: words }))
+      expect(line()?.failures).toEqual([])
+    },
+  )
+
+  // One undo of several says them in one line, which goes on being true of those that are left.
+  it('counts one less once one of the files of an undo is dealt with', async () => {
+    let entries = [backupOf('/music/a.wav'), backupOf('/music/b.wav')]
+    setApi({
+      keepsTrash: vi.fn().mockResolvedValue(false),
+      trashFiles: oneByOne(
+        vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
+      ),
+      trashList: vi.fn<Api['trashList']>(async () => entries),
+      trashRestore: vi.fn().mockRejectedValue(new Error('gone')),
+      trashRemove: vi.fn<Api['trashRemove']>(async (id) => {
+        entries = entries.filter((entry) => entry.id !== id)
+      }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('select-all')
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    const said = () => lineStore.last?.getState().failures.map((f) => f.text)
+    await waitFor(() => expect(said()).toEqual(['Could not restore “a” and 1 more. gone']))
+    act(() => menuListener?.('backups'))
+    fireEvent.click((await screen.findAllByTestId('trash-remove'))[0])
+    fireEvent.click(screen.getByTestId('trash-remove-confirm'))
+    await waitFor(() => expect(said()).toEqual(['Could not restore “b”. gone']))
+    vi.mocked(window.api.trashList).mockResolvedValue([])
+    fireEvent.click(await screen.findByTestId('trash-empty-button'))
+    fireEvent.click(screen.getByTestId('trash-empty-confirm'))
+    await waitFor(() => expect(said()).toEqual([]))
   })
 
   it('keeps the row out of the list when its file could not be put back from Backups', async () => {

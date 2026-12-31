@@ -44,7 +44,13 @@ const otherAudio: GridReviewEntry = {
 
 function show(
   entry: GridReviewEntry,
-  over: { busy?: boolean; notBack?: boolean; canGoBack?: boolean; room?: number } = {},
+  over: {
+    busy?: boolean
+    notBack?: boolean
+    notReviewed?: boolean
+    canGoBack?: boolean
+    room?: number
+  } = {},
 ) {
   const onBack = vi.fn()
   const onDone = vi.fn()
@@ -56,6 +62,7 @@ function show(
     entry,
     busy: over.busy ?? false,
     notBack: over.notBack ?? false,
+    notReviewed: over.notReviewed,
     canGoBack: over.canGoBack,
     onBack,
     onDone,
@@ -152,6 +159,29 @@ describe('GridReviewBadge', () => {
     expect(menu.firstElementChild).toHaveAttribute('data-testid', 'grid-review-not-back')
     expect(screen.getByTestId('grid-review-not-back')).toHaveTextContent(
       '1 could not be put back because it changed since',
+    )
+  })
+
+  // The menu closes as Reviewed is pressed and a grid set aside was in the warn tone already: with
+  // the words only on hover, the press looked like it did nothing.
+  it('shows once under the pill of a grid set aside that Reviewed did not go through', async () => {
+    const { view, props } = show(aside)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    view.rerender(<GridReviewBadge {...props} notReviewed />)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      i18n.t('editor.cues.gridReview.notReviewed'),
+    )
+  })
+
+  it('tells by the closed pill, and first in the menu, that the track could not be reviewed', () => {
+    show(adjusted, { notReviewed: true })
+    expect(screen.getByTestId('grid-review-pill')).toHaveAttribute('data-warn', 'true')
+    expect(screen.getByTestId('grid-review-open')).toHaveAccessibleName(
+      /Couldn't mark it as reviewed$/,
+    )
+    open()
+    expect(screen.getByTestId('grid-review-menu').firstElementChild).toBe(
+      screen.getByTestId('grid-review-not-reviewed'),
     )
   })
 

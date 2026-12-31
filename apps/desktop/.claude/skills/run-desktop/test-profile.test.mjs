@@ -50,4 +50,18 @@ describe('the scripts of this folder', () => {
     )
     expect(own).toEqual([])
   })
+
+  // Without one, Electron opens the profile every script shares in Application Support, which holds
+  // the paths of the owner's real libraries.
+  it('all launch the app on a profile of their own', () => {
+    const here = import.meta.dirname
+    const launching = ['.', 'worst-case']
+      .flatMap((dir) => readdirSync(join(here, dir)).map((f) => join(dir, f)))
+      .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'quiet-launch.mjs')
+      .map((f) => [f, readFileSync(join(here, f), 'utf8')])
+      .filter(([, source]) => source.includes('quietLaunch('))
+    expect(launching.length).toBeGreaterThan(5)
+    const shared = launching.filter(([, source]) => !source.includes('--user-data-dir='))
+    expect(shared.map(([f]) => f)).toEqual([])
+  })
 })

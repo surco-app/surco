@@ -63,6 +63,8 @@ export function aggregateLibraryVerdict(rows: (LibraryVerdict | null)[]): Librar
     'missing',
     'unreadable',
     'unmeasurable',
+    // Below what is wrong with this very track, as the bar already tells of the library.
+    'unread',
     'even',
     'same',
     'thisFile',

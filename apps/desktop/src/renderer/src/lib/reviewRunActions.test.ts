@@ -113,6 +113,22 @@ describe('undoDecision', () => {
     expect(add).toHaveBeenCalledWith([ENTRY])
   })
 
+  // The program holds the old grid by then: said as failed, the review told the cues were still
+  // saved, and one more ⌘Z that the track had changed since.
+  it('tells the grid went back when only To review could not be written', async () => {
+    putBack.mockResolvedValue({ back: ['101'], skipped: [], failed: false })
+    add.mockResolvedValue(false)
+    expect(await undoDecision(client, S, ok, accepted, ENTRY)).toBe('notListed')
+  })
+
+  // Leave writes nothing but the acceptance, so there are no cues still saved to speak of.
+  it('tells a Leave that stays apart from cues that stay saved', async () => {
+    add.mockResolvedValue(false)
+    expect(
+      await undoDecision(client, S, ok, { at: 1, contentId: '101', kind: 'left' }, ENTRY),
+    ).toBe('stillLeft')
+  })
+
   // The DJ changed the track in the program after the Accept: writing the old grid would undo
   // their work, and the entry back in To review would tell a grid the track no longer has.
   it('keeps the decision when the program no longer holds what was saved', async () => {
@@ -146,9 +162,25 @@ describe('undoLastDecision', () => {
     try {
       dispatchRun({ type: 'decided', step: { at: 2, contentId: '102', kind: 'left' } })
       dispatchRun({ type: 'decided', step: { ...accepted, at: 1 } })
-      await undoLastDecision(client, S, ok)
+      await undoLastDecision(client, S, ok, () => {})
       expect(reviewRunNow()?.decided).toEqual({ '101': 'accepted' })
       expect(putBack).not.toHaveBeenCalled()
+    } finally {
+      endReviewRun()
+    }
+  })
+
+  it('counts as undone a grid that went back with its entry not written, and says so', async () => {
+    startReviewRun([{ contentId: '101', label: 'Track 101', path: '/m/101.mp3', entry: ENTRY }])
+    dispatchRun({ type: 'decided', step: accepted })
+    putBack.mockResolvedValue({ back: ['101'], skipped: [], failed: false })
+    add.mockResolvedValue(false)
+    const onNotListed = vi.fn()
+    try {
+      await undoLastDecision(client, S, ok, onNotListed)
+      expect(reviewRunNow()?.history).toEqual([])
+      expect(reviewRunNow()?.notBack).toBeUndefined()
+      expect(onNotListed).toHaveBeenCalledWith('Track 101')
     } finally {
       endReviewRun()
     }
@@ -164,7 +196,7 @@ describe('undoLastDecision', () => {
       return { back: [], skipped: ['101'], failed: false }
     })
     try {
-      await undoLastDecision(client, S, ok)
+      await undoLastDecision(client, S, ok, () => {})
       expect(reviewRunNow()?.notBack).toBeUndefined()
     } finally {
       endReviewRun()

@@ -615,6 +615,18 @@ describe('Tooltip shown', () => {
     )
   }
 
+  // A mark at the left edge of the window has no room on its left: the words opened outside it
+  // and only their end could be read.
+  it('hangs from the left edge of a trigger too near the left of the window', () => {
+    const { rerender } = render(<Confirmed shown={false} />)
+    screen.getByRole('button').getBoundingClientRect = () =>
+      ({ left: 36, right: 102, top: 160, bottom: 176, width: 66, height: 16 }) as DOMRect
+    rerender(<Confirmed shown />)
+    const tip = screen.getByRole('tooltip')
+    expect(tip.style.left).toBe('36px')
+    expect(tip.style.transform).toBe('translate(0, 0)')
+  })
+
   it('lines its right edge up with the right edge of its button, just under it', () => {
     const { rerender } = render(<Confirmed shown={false} />)
     const trigger = screen.getByTestId('trigger')

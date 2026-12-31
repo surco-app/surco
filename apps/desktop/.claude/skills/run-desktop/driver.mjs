@@ -22,10 +22,12 @@
 import { execFileSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { quietLaunch } from './quiet-launch.mjs'
-import { existsSync } from 'node:fs'
+import { testProfile } from './test-profile.mjs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 
 const require = createRequire(import.meta.url)
 const { _electron: electron } = require('playwright-core')
@@ -60,6 +62,11 @@ function makeToneWav(secs = 5) {
 }
 
 async function launch() {
+  // Without its own, Electron opens the one every session shares in Application Support, which
+  // may point at the real libraries of whoever runs this.
+  const ud = mkdtempSync(join(tmpdir(), 'surco-driver-'))
+  process.on('exit', () => rmSync(ud, { recursive: true, force: true, maxRetries: 3 }))
+  testProfile(ud)
   const quiet = quietLaunch(
     process.env.SURCO_SIMULATE_PLATFORM ? resolve(here, 'simulate-platform.mjs') : mainEntry,
     electronPath,
@@ -71,6 +78,7 @@ async function launch() {
     // capture set into two resolutions.
     args: [
       quiet.entry,
+      `--user-data-dir=${ud}`,
       '--force-device-scale-factor=1',
     ],
     env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },

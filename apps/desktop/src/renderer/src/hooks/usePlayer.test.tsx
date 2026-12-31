@@ -21,7 +21,7 @@ import {
   MAX_ERROR_RELOADS,
 } from '../lib/errorReloads'
 import type { TrackItem } from '../types'
-import { LISTENED_SECONDS, usePlayer } from './usePlayer'
+import { LISTENED_SECONDS, type Unplayable, usePlayer } from './usePlayer'
 
 afterEach(cleanup)
 
@@ -52,9 +52,9 @@ function Harness({
 }: {
   tracks: TrackItem[]
   onStart?: () => void
-  onFailed?: (path: string) => void
+  onFailed?: (path: string, how: Unplayable) => void
 }): React.JSX.Element {
-  const { audioRef, togglePlay, playPause, scrub, replay } = usePlayer({
+  const { audioRef, unplayable, togglePlay, playPause, scrub, replay } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
@@ -65,6 +65,7 @@ function Harness({
     <>
       {/* biome-ignore lint/a11y/useMediaCaption: silent test fixture */}
       <audio ref={audioRef} data-testid="audio" />
+      <output data-testid="unplayable">{String(unplayable)}</output>
       <button type="button" data-testid="toggle" onClick={togglePlay} />
       <button type="button" data-testid="play-pause" onClick={playPause} />
       <button type="button" data-testid="scrub-60" onClick={() => scrub(60)} />
@@ -547,7 +548,10 @@ describe('usePlayer releaseFile off Windows', () => {
 const MEDIA_ERR_NETWORK = 2
 
 describe('usePlayer decode-failure recovery', () => {
-  function playedTrack(inputPath: string, onFailed?: (path: string) => void): HTMLAudioElement {
+  function playedTrack(
+    inputPath: string,
+    onFailed?: (path: string, how: Unplayable) => void,
+  ): HTMLAudioElement {
     render(<Harness tracks={[track('a', inputPath)]} onFailed={onFailed} />)
     const audio = screen.getByTestId('audio') as HTMLAudioElement
     audio.play = vi.fn().mockResolvedValue(undefined)
@@ -682,7 +686,53 @@ describe('usePlayer decode-failure recovery', () => {
     expect(onFailed).not.toHaveBeenCalled()
     failWith(audio, MEDIA_ERR_NETWORK)
     failWith(audio, MEDIA_ERR_NETWORK)
-    expect(onFailed).toHaveBeenCalledExactlyOnceWith('/m/moved.aiff')
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith('/m/moved.aiff', 'unopened')
+  })
+
+  // The card says it for as long as it is true: gone at once, the DJ was left before a Play that
+  // had done nothing; kept after another try, it would deny a track that is sounding.
+  it('says the track cannot be played until the DJ starts it, or another, again', () => {
+    const { rerender } = render(<Harness tracks={[track('a', '/m/off.aiff')]} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    audio.play = vi.fn().mockResolvedValue(undefined)
+    audio.pause = vi.fn()
+    audio.load = vi.fn()
+    const said = () => screen.getByTestId('unplayable').textContent
+    fireEvent.click(screen.getByTestId('toggle'))
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('null')
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('unopened')
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(said()).toBe('null')
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('unopened')
+    rerender(<Harness tracks={[track('b', '/m/b.aiff')]} />)
+    expect(said()).toBe('null')
+  })
+
+  // The DJ skips past the damage and Play tries again from there: refused again before it sounds, it
+  // is still a track that opened.
+  it('tells a track that was sounding apart from one that never opened', () => {
+    const onFailed = vi.fn()
+    render(<Harness tracks={[track('a', '/m/damaged.aiff')]} onFailed={onFailed} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    audio.play = vi.fn().mockResolvedValue(undefined)
+    audio.pause = vi.fn()
+    audio.load = vi.fn()
+    const said = () => screen.getByTestId('unplayable').textContent
+    fireEvent.click(screen.getByTestId('toggle'))
+    fireEvent.playing(audio)
+    for (let i = 0; i < 3; i++) failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('cutOut')
+    expect(onFailed).toHaveBeenLastCalledWith('/m/damaged.aiff', 'cutOut')
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(said()).toBe('null')
+    for (let i = 0; i < 2; i++) failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('cutOut')
   })
 
   // A track at rest sits on an element that failed, which ignores play(): the card's Play did

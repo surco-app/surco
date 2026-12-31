@@ -269,4 +269,41 @@ describe('useLibraryMembership', () => {
     await waitFor(() => expect(result.current.index).not.toBeNull())
     expect(result.current.failed).toBe(false)
   })
+
+  // Each return to the window tries again. Taken back while it did, the failure came on again when
+  // that failed too: read aloud each time, and back in the line after the DJ had closed it.
+  it('goes on being failed while it is tried again, until it reads', async () => {
+    let focusCb: (focused: boolean) => void = () => {}
+    let answer: { land: (library: unknown) => void } | undefined
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Music got an error (-1728)'))
+      .mockImplementationOnce(() => new Promise((res) => (answer = { land: res })))
+    setApi({
+      loadAppleMusicLibrary: load,
+      loadAppleMusicLibraryCached: vi.fn().mockResolvedValue([{ title: 'Old', artist: 'X' }]),
+      onWindowFocus: (cb: (f: boolean) => void) => {
+        focusCb = cb
+        return () => {}
+      },
+    })
+    const seen: boolean[] = []
+    const { result } = renderHook(
+      () => {
+        const membership = useLibraryMembership(3, 'appleMusic')
+        seen.push(membership.failed)
+        return membership
+      },
+      { wrapper: wrapper() },
+    )
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.error).toMatch(/-1728/)
+    seen.length = 0
+    act(() => focusCb(true))
+    await waitFor(() => expect(answer).toBeDefined())
+    expect(result.current.failed).toBe(true)
+    await act(async () => answer?.land([{ title: 'Strobe', artist: 'deadmau5' }]))
+    await waitFor(() => expect(result.current.failed).toBe(false))
+    expect(seen.indexOf(false)).toBeGreaterThan(seen.lastIndexOf(true))
+  })
 })

@@ -9,6 +9,7 @@ import { type GridAside, type GridReviewEntry, gridReviewKey } from '../../../sh
 import type { readGridsAgain as ReadGridsAgain } from '../hooks/useGridChecks'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import type {
@@ -218,23 +219,27 @@ function setup({
   const client = new QueryClient()
   for (const [contentId, read] of Object.entries(reads))
     client.setQueryData(trackCuesQuery(contentId).queryKey, read)
+  const line = createActionLineStore()
   const tree = () => (
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueGridTolerance: 10 }}>
-        <GridBatchBlock
-          targets={targets}
-          checkOf={(contentId) => checks[contentId]}
-          onShowInList={onShowInList}
-          onShowReview={toReview ? onShowReview : undefined}
-          reviewComing={reviewComing}
-          onOpen={onOpen}
-          inReview={inReview}
-        />
-      </SettingsProvider>
+      <ActionLineContext.Provider value={line}>
+        <SettingsProvider settings={{ cueGridTolerance: 10 }}>
+          <GridBatchBlock
+            targets={targets}
+            checkOf={(contentId) => checks[contentId]}
+            onShowInList={onShowInList}
+            onShowReview={toReview ? onShowReview : undefined}
+            reviewComing={reviewComing}
+            onOpen={onOpen}
+            inReview={inReview}
+          />
+        </SettingsProvider>
+      </ActionLineContext.Provider>
     </QueryClientProvider>
   )
   let mounted = render(tree())
   return {
+    line,
     showReview: () => {
       toReview = true
       reviewComing = false
@@ -716,6 +721,26 @@ describe('Grid over several selected tracks', () => {
     expect(screen.queryByTestId('grid-batch-not-back')).toBeNull()
   })
 
+  // Out of To review the block keeps no place for a note, and one that opened there would push the
+  // rest down.
+  it('says in the bar how many went back with the undo and are still in To review', async () => {
+    const { line } = setup({ results: { '201': 'pending' } })
+    undoAdjustedGrids.mockImplementation(async () => ({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+      stillListed: 1,
+    }))
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    fireEvent.click(await screen.findByTestId('grid-batch-undo'))
+    await waitFor(() =>
+      expect(line.getState().message).toMatchObject({
+        text: i18n.t('editor.cues.gridBatch.stillListed', { count: 1 }),
+        tone: 'warn',
+      }),
+    )
+  })
+
   // Saved from the editor or with Save all, an adjusted track is no longer waiting, and the
   // line went on counting it as unsaved.
   it('stops counting as unsaved an adjusted track once it is saved from somewhere else', async () => {
@@ -893,7 +918,7 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(await screen.findByTestId('grid-batch-adjusted'))
     fireEvent.click(screen.getByTestId('grid-batch-aside'))
     expect(screen.getByTestId('grid-batch-in-review')).toHaveTextContent(
-      'Las 2 están en Para revisarRepasar',
+      'Las 2 están en Para revisarRevisar',
     )
     fireEvent.click(screen.getByTestId('grid-batch-in-review'))
     expect(onShowReview).toHaveBeenCalledTimes(2)
@@ -968,7 +993,7 @@ describe('Grid over several selected tracks', () => {
   it('speaks of the one track when a single one is in To review', async () => {
     setup({ toReview: true, entries: [asideEntry('202')] })
     expect(await screen.findByTestId('grid-batch-in-review')).toHaveTextContent(
-      'Está en Para revisarRepasar',
+      'Está en Para revisarRevisar',
     )
   })
 
@@ -1140,6 +1165,26 @@ describe('Grid over several tracks selected in To review', () => {
     expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
   })
 
+  // Said as a save that failed, the DJ would save again grids that are already back.
+  // The note is one line of a narrow panel, so the sentence is only read aloud.
+  it('says how many went back and are still in To review', async () => {
+    const { line } = setup(IN_REVIEW)
+    putGridBack.mockImplementation(async () => ({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+      stillListed: 1,
+    }))
+    fireEvent.click(await screen.findByTestId('grid-batch-back'))
+    expect(await screen.findByTestId('grid-batch-not-reviewed')).toHaveTextContent(
+      /^1 sigue en Para revisar$/,
+    )
+    expect(line.getState().announcements.at(-1)?.text).toBe(
+      i18n.t('editor.cues.gridBatch.stillListed', { count: 1 }),
+    )
+    expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
+  })
+
   // Reviewed on a grid set aside takes it as it is, so each goes with the grid its track has.
   it('reviews every selected grid, each with the grid its track holds', async () => {
     fingerprints.set('201', 'g-201')
@@ -1197,6 +1242,33 @@ describe('Grid over several tracks selected in To review', () => {
     await waitFor(() => expect(done).toBeDisabled())
     await waitFor(() => expect(done).toBeEnabled())
     expect(reviewGrid).not.toHaveBeenCalled()
+  })
+
+  // Pressed, the button lit up again and nothing said why some of them were still there.
+  // In the narrow panel the whole sentence was cut before what it says, so it is only read aloud.
+  it('says under the answers how many could not be reviewed, until the next one', async () => {
+    fingerprints.set('201', 'g-201')
+    fingerprints.set('202', 'g-202')
+    setup(IN_REVIEW)
+    reviewGrid.mockImplementation(async () => {
+      throw new Error('store is locked')
+    })
+    fireEvent.click(await screen.findByTestId('grid-batch-done'))
+    const said = await screen.findByTestId('grid-batch-not-reviewed')
+    expect(said).toHaveTextContent(/^2 sin revisar$/)
+    expect(screen.getByTestId('grid-batch-note-line')).toContainElement(said)
+    expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
+
+    reviewGrid.mockImplementation(async (_client, entry) => entry.contentId === '201')
+    fireEvent.click(screen.getByTestId('grid-batch-done'))
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-batch-not-reviewed')).toHaveTextContent('1 sin revisar'),
+    )
+    reviewGrid.mockImplementation(async () => true)
+    fireEvent.click(screen.getByTestId('grid-batch-done'))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-not-reviewed')).toBeNull())
+    // Its line stays without it, or what is below would jump with each try.
+    expect(screen.getByTestId('grid-batch-note-line')).toBeInTheDocument()
   })
 
   // 2,424 tracks selected and «Adjust 121»: the run walked all of them, twenty times longer,

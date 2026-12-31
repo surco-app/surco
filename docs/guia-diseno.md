@@ -110,6 +110,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir lo mismo que la barra en una sección a toda la ventana, que la tapa. Lleva la línea y, en el editor de cues, la cola de su programa | `MaximizedBarSlot` | `components/MaximizedBarSlot.tsx` |
 | Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Decir en la fila por qué un filtro la enseña, como los «15 ms» de «Cues mal». `soft` va en gris si es una sugerencia, y `side` pone la flecha del inicio o del final de la pista. Con dos notas en una lista estrecha cede el formato | `GridNote`, con `noteOf` | `lib/gridNote.ts`, `components/TrackList.tsx` |
+| Decir en una línea lo que ha fallado, donde ha fallado. Va en un hueco que guarda su alto, y si no cabe se lee entero al pasar por encima | `FailureNote`, con `useFailureHere` | `components/FailureNote.tsx`, `hooks/useFailureHere.ts` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
 ## Dónde se dice cada cosa
@@ -136,6 +137,22 @@ La línea dice una sola cosa, la última, en pocas palabras y con el nombre al f
 La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana tapa la barra y la lleva en la fila de la pista, antes de sus botones, con el hueco reservado siempre. En la revisión de pistas una a una va abajo a la izquierda, para que el motivo se lea entero, y sus menús se abren hacia arriba. Una sección sin fila de pista la lleva en lo alto de la ventana, donde se queda aunque la sección se desplace por debajo. En el editor de cues, Intro, Espacio, Tab y Esc son de la línea y de sus menús mientras tienen el foco. Con uno de esos menús abierto, esté donde esté el foco, las teclas sin ⌘ ni Ctrl no marcan, mueven, borran ni deciden nada, y Esc cierra primero el menú. Al acabar el foco vuelve al editor.
 
 Lo que se dice en una fila, una sección o un deck no lleva región hablada propia. Lo lee `ActionLineAnnouncer`, la única.
+
+### Lo que falla en una sección, un deck o una ventana
+
+Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se lee en voz alta con `announce`. Ocupa un hueco que ya estaba o que se reserva, así que nada se mueve al salir ni al irse. Se va al volver a intentarlo.
+
+- **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
+- **El reproductor pequeño** lo dice donde van el artista y el tiempo, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista. Una pista que ya sonaba dice que se ha cortado y conserva el tiempo, que es lo que hace falta para saltar más allá del daño.
+- **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `useRaisedWords`, y luego al pasar por encima. Dejar, en la revisión de una en una, pone la marca en el sitio de su tecla.
+- **Compartir**, en Ajustes › Estadísticas, lo dice debajo de sus botones, en una línea que siempre guarda su alto.
+- **Una imagen arrastrada que no sirve de carátula** lo dice debajo de ella, en el espacio que ya la separa de los campos, hasta que se prueba otra o cambia la carátula.
+- **Una copia que no se restaura o no se elimina**, en Copias, lo dice en su fila, en el sitio de la línea que cuenta por qué está ahí. Si la fila ya no está, y si lo que falla es vaciarlas, en la cabecera de Archivos de música, en el sitio de sus cifras. Si viene de un Deshacer, en la línea.
+- **Una biblioteca que no se ha podido leer** lo dice en «En tu biblioteca», en el sitio del estado de su programa, con la marca de aviso. Plegada también lo dice, salvo que a esa pista le falte su copia o no se pueda leer ni medir, que va antes. Como atañe a toda la lista, es además un fallo en la línea (`useLibraryCheckFailure`). Los dos se van solos cuando se vuelve a leer bien, y no antes.
+- **Una carpeta sin audio** lo dice en la pantalla vacía, en el sitio de su segunda línea, hasta que se prueba otra. Si ya hay pistas en la lista, lo dice la línea.
+- **Una Revisada que no se ha podido guardar** lo dice en el aviso de la rejilla, en el sitio de su frase, y con el editor plegado, o donde la frase no cabe, lo dice su píldora en `warn`, con las palabras debajo una vez (`useRaisedWords`). La de una conversión lo dice en su botón, con la marca en el sitio de su ✓. Con varias pistas, cuántas han quedado, debajo de sus dos respuestas, en una línea que siempre guarda su alto.
+
+`useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, o ya enseña otra pista, lo dice la línea.
 
 ### Lo que le pasó a una pista
 

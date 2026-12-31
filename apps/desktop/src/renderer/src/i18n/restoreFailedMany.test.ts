@@ -17,10 +17,10 @@ describe('trash.restoreFailedMany', () => {
   it('reads as one other file in French when a single one more failed, never «1 autres»', async () => {
     const t = await fixedT('fr')
     expect(t('trash.restoreFailedMany', { name: 'a.wav', count: 1, reason: 'x' })).toBe(
-      'Impossible de restaurer « a.wav » et 1 autre : x',
+      'Impossible de restaurer « a.wav » et 1 autre. x',
     )
     expect(t('trash.restoreFailedMany', { name: 'a.wav', count: 3, reason: 'x' })).toBe(
-      'Impossible de restaurer « a.wav » et 3 autres : x',
+      'Impossible de restaurer « a.wav » et 3 autres. x',
     )
   })
 

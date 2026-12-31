@@ -105,6 +105,18 @@ export const autoSaveUndoneAt = (contentId: string): number | undefined =>
 // next collection.
 onCueSessionReset(() => forgetAutoSavedGrid())
 
+// The grid is in the program by then, whatever comes of To review.
+const listAgain = (client: QueryClient, review: GridReviewEntry | undefined): Promise<boolean> =>
+  review === undefined
+    ? Promise.resolve(true)
+    : restoreGridReview(client, review).then(
+        () => true,
+        (error) => {
+          window.api.logError(String(error))
+          return false
+        },
+      )
+
 // The way back stays while the track did not go back, so a failed save can be tried again.
 // Not so for a track skipped: it no longer holds what Auto saved, so this way back will never
 // apply, and kept it would leave the undo doing nothing for ever.
@@ -121,7 +133,7 @@ export async function undoAutoSavedGrid(
     const put = await putGridsBack(client, settings, savable, [saved])
     const back = put.back.includes(saved.contentId)
     const review = back && saved.review ? await reviewNow(client, saved.review) : undefined
-    if (back && saved.review) await restoreGridReview(client, saved.review)
+    const listed = !back || (await listAgain(client, saved.review))
     // Cuadrar may have saved another track meanwhile: the way back is that one's now, and a
     // redo left here beside it would never be forgotten.
     const last = kept === saved
@@ -130,7 +142,7 @@ export async function undoAutoSavedGrid(
       undone = { saved, redo: redoOf(saved), review, at: nextStepAt() }
       tell()
     }
-    return put
+    return listed ? put : { ...put, notListed: true }
   } finally {
     undoing = null
     done()
@@ -156,7 +168,7 @@ export async function redoAutoSavedGrid(
       // Kept before the entry is given back: the track holds Cuadrar's grid by now, whatever
       // comes of To review.
       if (last) keepAutoSavedGrid(was.saved, at)
-      if (was.review) await restoreGridReview(client, was.review)
+      if (!(await listAgain(client, was.review))) return { ...put, notListed: true }
     } else if (last && put.skipped.includes(contentId)) forgetAutoSavedGrid(contentId)
     return put
   } finally {

@@ -368,8 +368,9 @@ export async function undoAdjustedGrids(
         (isAdjusted(e) || undone.has(e.at) || gridAdjusts().get(e.contentId)?.kind === 'review'),
     )
     .map((e) => e.contentId)
-  if (gone.length > 0)
-    await window.api.gridReviews.remove(gone.map((id) => gridRefIn(settings, id)))
+  const closed =
+    gone.length === 0 ||
+    (await window.api.gridReviews.remove(gone.map((id) => gridRefIn(settings, id))))
   undoGridAdjusts(done)
-  return put
+  return closed ? put : { ...put, stillListed: gone.length }
 }

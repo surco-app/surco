@@ -47,6 +47,7 @@ const bar = (over: Partial<Parameters<typeof ReviewRunBar>[0]> = {}) => ({
   accept: 'on' as const,
   undoable: false,
   notBack: undefined,
+  leaveFailed: null,
   onPrev: vi.fn(),
   onNext: vi.fn(),
   onLeave: vi.fn(),
@@ -71,7 +72,7 @@ describe('ReviewRunStart', () => {
     const start = vi.fn()
     render(<ReviewRunStart onStart={start} />)
     const b = screen.getByTestId('review-run-start')
-    expect(b).toHaveTextContent('Repasar')
+    expect(b).toHaveTextContent('Revisar')
     expect(b.querySelector('svg')).not.toBeNull()
     expect(b.className).not.toMatch(/\bborder\b|bg-\[var\(--color-accent\)\]/)
     fireEvent.click(b)
@@ -122,6 +123,18 @@ describe('ReviewRunBar', () => {
     expect(screen.getByTestId('review-run-leave')).toHaveTextContent('DejarD')
   })
 
+  // The hands rest on the button and the eyes on the wave: the mark takes the place of its key, so
+  // nothing moves, and its words rise once without being asked for.
+  it('marks a Leave that failed on its own button, in the place of its key', () => {
+    render(<ReviewRunBar {...bar({ leaveFailed: 'No se ha podido' })} />)
+    const leave = screen.getByTestId('review-run-leave')
+    expect(leave).toHaveTextContent(/^Dejar$/)
+    expect(leave.querySelector('svg')).not.toBeNull()
+    expect(leave).toHaveAccessibleName('No se ha podido Dejarla como está (D)')
+    expect(leave).toBeEnabled()
+    expect(screen.getByRole('tooltip')).toHaveTextContent('No se ha podido')
+  })
+
   // A press answers at once, wherever the pointer lands on the button.
   it('runs each control once per press', () => {
     const p = bar({ undoable: true })
@@ -159,6 +172,11 @@ describe('ReviewRunBar', () => {
     expect(mark).toHaveAccessibleName('1 no se pudo devolver porque cambió después')
   })
 
+  it('speaks of no saved cues when it was a Leave that stayed', () => {
+    render(<ReviewRunBar {...bar({ undoable: true, notBack: 'stillLeft' })} />)
+    expect(screen.getByTestId('review-run-not-back')).toHaveAccessibleName('No se pudo deshacer')
+  })
+
   it('leaves the arrows off at the ends of the queue', () => {
     render(<ReviewRunBar {...bar({ canPrev: false, canNext: false, canLeave: false })} />)
     expect(screen.getByTestId('review-run-prev')).toBeDisabled()
@@ -177,7 +195,7 @@ describe('ReviewRunHeader', () => {
     expect(screen.getByTestId('review-run-position')).toHaveTextContent('3 de 11')
     expect(screen.getByTestId('review-run-pill')).toHaveAccessibleName('Cuádrala en el editor')
     expect(screen.getByTestId('review-run-name')).toHaveTextContent('Track 101')
-    expect(screen.getByTestId('review-run-exit')).toHaveAccessibleName('Salir del repaso (Esc)')
+    expect(screen.getByTestId('review-run-exit')).toHaveAccessibleName('Salir de la revisión (Esc)')
   })
 
   // The pill came out as a mark alone, or a mark and a figure: the sketch says why in words.
@@ -295,9 +313,11 @@ describe('ReviewRunEnd', () => {
       />,
     )
     expect(screen.getByTestId('review-run-end')).toHaveTextContent(
-      '11 repasadas · 8 cuadradas · 3 sin tocar',
+      '11 revisadas · 8 cuadradas · 3 sin tocar',
     )
-    expect(screen.getByTestId('review-run-end-exit')).toHaveAccessibleName('Salir del repaso (Esc)')
+    expect(screen.getByTestId('review-run-end-exit')).toHaveAccessibleName(
+      'Salir de la revisión (Esc)',
+    )
     fireEvent.click(screen.getByTestId('review-run-end-exit'))
     expect(exit).toHaveBeenCalledTimes(1)
   })
@@ -310,11 +330,11 @@ describe('ReviewRunEnd', () => {
       />,
     )
     expect(screen.getByTestId('review-run-end-summary')).toHaveTextContent(
-      '1 repasada · 1 cuadrada · 2 sin repasar',
+      '1 revisada · 1 cuadrada · 2 sin revisar',
     )
   })
 
-  // The end of a run where nothing was decided put the tick over «11 sin repasar»: a tick says
+  // The end of a run where nothing was decided put the tick over «11 sin revisar»: a tick says
   // something was done. Its place is kept, so the lines under it do not move.
   it('shows no tick at an end where nothing was decided', () => {
     const { rerender } = render(

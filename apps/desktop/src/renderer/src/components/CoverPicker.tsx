@@ -18,7 +18,6 @@ import { coverSourceOf } from '../lib/coverSource'
 import { imageUrlsFromDrag } from '../lib/dragImages'
 import { isLowResCover } from '../lib/quality'
 import { stepImageIndex } from '../lib/release'
-import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { CoverLightbox } from './CoverLightbox'
 import { GRADE_MARK } from './LoudnessReadout'
@@ -88,6 +87,9 @@ interface Props {
   onChange: (patch: Partial<TrackItem>, opts?: { group?: string }) => void
   onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
   onRemoveCoverAll?: () => void
+  // An image was dropped, and one that could not be used. The form has the room to say it.
+  onDropped?: () => void
+  onDropFailed?: (text: string) => void
 }
 
 let stepSessions = 0
@@ -106,9 +108,10 @@ export function CoverPicker({
   onChange,
   onApplyCoverAll,
   onRemoveCoverAll,
+  onDropped,
+  onDropFailed,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const { reportError } = useToast()
   // A run of arrow presses is one undo step. The run ends when focus leaves the well or
   // the selection changes (the step would otherwise take in other tracks); another edit
   // in between already closes it, since the undo stack only joins the newest step.
@@ -355,12 +358,16 @@ export function CoverPicker({
     </div>
   )
 
+  // An image from a browser can take seconds, and only the last one dropped counts.
+  const lastDrop = useRef(0)
   function onCoverDrop(e: React.DragEvent): void {
     e.preventDefault()
     e.stopPropagation()
     setCoverDragging(false)
+    onDropped?.()
     const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'))
     if (file) {
+      lastDrop.current++
       applyImageFile(file)
       return
     }
@@ -370,19 +377,24 @@ export function CoverPicker({
     // the first real image; a drag with no usable image leaves the artwork untouched.
     const urls = imageUrlsFromDrag(e.dataTransfer)
     if (urls.length === 0) return
+    const drop = ++lastDrop.current
+    const failed = (): void => {
+      if (drop === lastDrop.current) onDropFailed?.(tr('errors.draggedCover'))
+    }
     window.api
       .resolveDraggedCover(urls)
       .then((resolved) => {
-        if (resolved) applyCover(resolved.coverUrl, resolved.coverPath)
+        if (resolved) {
+          if (drop === lastDrop.current) applyCover(resolved.coverUrl, resolved.coverPath)
+          return
+        }
         // Not an edge case: a hotlink-blocked or dead image URL is the ordinary outcome of
         // dragging from a browser. The drop highlight has already cleared by now, so saying
         // nothing makes a failed drop look exactly like a successful one — the user waits
         // for artwork that is never coming.
-        else if (mounted.current) reportError(tr('errors.draggedCover'))
+        failed()
       })
-      .catch(() => {
-        if (mounted.current) reportError(tr('errors.draggedCover'))
-      })
+      .catch(failed)
   }
 
   // The covers the picker steps through: the file's own artwork first, then the

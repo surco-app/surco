@@ -1,12 +1,14 @@
 import type React from 'react'
-import { Fragment, useId } from 'react'
+import { Fragment, useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Release } from '../../../shared/types'
+import { useFailureHere } from '../hooks/useFailureHere'
 import { commonValue } from '../lib/bulkEdit'
 import { buildFieldSpecs, type FieldSpec } from '../lib/fieldSpecs'
 import type { TrackItem } from '../types'
 import { Checkbox } from './Checkbox'
 import { CoverPicker } from './CoverPicker'
+import { FailureNote } from './FailureNote'
 import { FIELD_GAP_CLASS, FIELD_LABEL_CLASS, FIELD_ROW_CLASS, Field } from './Field'
 import { PlaylistsBulkField, PlaylistsField } from './PlaylistsField'
 import { SectionSubhead } from './SectionSubhead'
@@ -175,6 +177,10 @@ export function MetadataForm({
   fields,
 }: MetadataFormProps): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const coverFailure = useFailureHere()
+  // A cover that got there by another way settles it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the cover is the trigger.
+  useEffect(() => coverFailure.clear(), [item.coverUrl])
   const ratingLabelId = useId()
   const playlistsLabelId = useId()
   const heading = HEADING.flatMap((key) => {
@@ -189,7 +195,7 @@ export function MetadataForm({
       <div
         data-testid="metadata-card"
         data-cover-card
-        className="flex flex-col @[17rem]:flex-row @[17rem]:gap-2.5"
+        className="relative flex flex-col @[17rem]:flex-row @[17rem]:gap-2.5"
       >
         {/* The artwork column: the cover and, under it, the rating, both facts about the
             record rather than fields to type. */}
@@ -204,6 +210,8 @@ export function MetadataForm({
             onChange={onChange}
             onApplyCoverAll={onApplyCoverAll}
             onRemoveCoverAll={onRemoveCoverAll}
+            onDropped={coverFailure.clear}
+            onDropFailed={coverFailure.say}
           />
           <div className="flex items-center">
             <span id={ratingLabelId} className="sr-only">
@@ -242,6 +250,13 @@ export function MetadataForm({
             ))}
           </div>
         )}
+        {/* In the gap that is there anyway between the cover and the fields. */}
+        <div
+          data-testid="cover-failure"
+          className="absolute top-full left-0 flex h-6 max-w-full items-center text-label compact:h-5"
+        >
+          {coverFailure.failure && <FailureNote text={coverFailure.failure} />}
+        </div>
       </div>
 
       {/* One column in the user's order, labels to the left of their boxes the way a macOS
@@ -252,7 +267,7 @@ export function MetadataForm({
           section of the editor ends. */}
       <div
         data-testid="metadata-rows"
-        className={`mt-4 grid grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-3 ${FIELD_GAP_CLASS}`}
+        className={`mt-6 grid grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-5 ${FIELD_GAP_CLASS}`}
       >
         {rows.map(([f, ...rest]) => (
           <Fragment key={f.key}>
