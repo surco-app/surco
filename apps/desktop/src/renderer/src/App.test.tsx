@@ -19350,6 +19350,26 @@ describe('App row playback', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   })
 
+  // The toast covered the list while the card, silent, said nothing of why.
+  it('says on the player which track cannot be opened, reads it aloud and leaves no toast', async () => {
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.doubleClick(rows[1])
+    const player = await screen.findByTestId('player')
+    const title = within(player).getByTestId('player-title').textContent
+    const audio = document.querySelector('audio') as HTMLAudioElement
+    fireEvent.error(audio)
+    expect(within(player).queryByTestId('player-unplayable')).toBeNull()
+    fireEvent.error(audio)
+    expect(within(player).getByTestId('player-unplayable')).toHaveTextContent(
+      i18n.t('player.cannotOpenFile'),
+    )
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+      `${i18n.t('player.cannotOpen', { title })}. ${i18n.t('player.cannotOpenFile')}`,
+    )
+    expect(screen.queryByTestId('app-error')).toBeNull()
+  })
+
   // 700 tracks gone through over several days: what was heard is marked, and the filter
   // keeps what is still to hear.
   it('marks a track heard once it has played a few seconds, and filters it out of the unplayed', async () => {

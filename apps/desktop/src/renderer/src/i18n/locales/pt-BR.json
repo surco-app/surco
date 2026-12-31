@@ -629,7 +629,6 @@
     "onB": "No B",
     "otherPrograms": "Estão em programas diferentes",
     "needsA": "Carregue uma faixa em A",
-    "fileMissing": "Não foi possível abrir {{title}}. Confira se o arquivo ainda está lá.",
     "cannotOpen": "Não foi possível abrir {{title}}",
     "cannotOpenFile": "Confira se o arquivo ainda está lá",
     "cannotOpenApp": "O Surco não conseguiu prepará-la. Carregue de novo",

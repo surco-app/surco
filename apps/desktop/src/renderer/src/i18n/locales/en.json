@@ -629,7 +629,6 @@
     "onB": "On B",
     "otherPrograms": "They are in different programs",
     "needsA": "Load a track on A",
-    "fileMissing": "Cannot open {{title}}. Check the file is still there.",
     "cannotOpen": "Can't open {{title}}",
     "cannotOpenFile": "Check the file is still there",
     "cannotOpenApp": "Surco couldn't get it ready. Load it again",

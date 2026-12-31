@@ -629,7 +629,6 @@
     "onB": "Sul B",
     "otherPrograms": "Sono in programmi diversi",
     "needsA": "Carica un brano su A",
-    "fileMissing": "Impossibile aprire {{title}}. Controlla che il file sia ancora al suo posto.",
     "cannotOpen": "Impossibile aprire {{title}}",
     "cannotOpenFile": "Controlla che il file sia ancora al suo posto",
     "cannotOpenApp": "Surco non è riuscito a prepararlo. Caricalo di nuovo",

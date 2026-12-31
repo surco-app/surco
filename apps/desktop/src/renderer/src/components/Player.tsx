@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  CircleAlert,
   Crosshair,
   Infinity as InfinityIcon,
   LoaderCircle,
@@ -42,6 +43,7 @@ export function LivePlayer({
   onToggleWaveform,
   onReveal,
   onClose,
+  unplayable = false,
   leaving = false,
 }: {
   track: TrackItem
@@ -56,6 +58,8 @@ export function LivePlayer({
   onToggleWaveform: () => void
   onReveal: () => void
   onClose: () => void
+  // Said on the card: nothing Surco tried plays the track.
+  unplayable?: boolean
   leaving?: boolean
 }): React.JSX.Element {
   const [currentTime, setCurrentTime] = useState(0)
@@ -140,6 +144,7 @@ export function LivePlayer({
       onToggleWaveform={onToggleWaveform}
       onReveal={onReveal}
       onClose={onClose}
+      unplayable={unplayable}
       leaving={leaving}
     />
   )
@@ -162,6 +167,7 @@ interface PlayerProps {
   onToggleWaveform: () => void
   onReveal: () => void
   onClose: () => void
+  unplayable?: boolean
   leaving?: boolean
 }
 
@@ -184,6 +190,7 @@ export function Player({
   onToggleWaveform,
   onReveal,
   onClose,
+  unplayable = false,
   leaving = false,
 }: PlayerProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -343,10 +350,23 @@ export function Player({
               data-testid="player-identity"
               className="flex min-w-0 items-baseline gap-2 text-fg-dim text-xs leading-tight"
             >
-              <span className="min-w-0 flex-1 truncate">
-                <Tooltip label={track.meta.artist} />
-                {track.meta.artist}
-              </span>
+              {unplayable ? (
+                <span
+                  data-testid="player-unplayable"
+                  className="flex min-w-0 flex-1 items-center gap-1 text-fg"
+                >
+                  <Tooltip
+                    label={`${t('player.cannotOpen', { title: track.meta.title || track.fileName })}. ${t('player.cannotOpenFile')}`}
+                  />
+                  <CircleAlert className="h-3 w-3 shrink-0 text-danger" aria-hidden="true" />
+                  <span className="truncate">{t('player.cannotOpenFile')}</span>
+                </span>
+              ) : (
+                <span className="min-w-0 flex-1 truncate">
+                  <Tooltip label={track.meta.artist} />
+                  {track.meta.artist}
+                </span>
+              )}
               <span data-testid="player-time" className="shrink-0 text-label tabular-nums">
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>

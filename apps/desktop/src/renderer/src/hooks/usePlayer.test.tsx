@@ -54,7 +54,7 @@ function Harness({
   onStart?: () => void
   onFailed?: (path: string) => void
 }): React.JSX.Element {
-  const { audioRef, togglePlay, playPause, scrub, replay } = usePlayer({
+  const { audioRef, unplayable, togglePlay, playPause, scrub, replay } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
@@ -65,6 +65,7 @@ function Harness({
     <>
       {/* biome-ignore lint/a11y/useMediaCaption: silent test fixture */}
       <audio ref={audioRef} data-testid="audio" />
+      <output data-testid="unplayable">{String(unplayable)}</output>
       <button type="button" data-testid="toggle" onClick={togglePlay} />
       <button type="button" data-testid="play-pause" onClick={playPause} />
       <button type="button" data-testid="scrub-60" onClick={() => scrub(60)} />
@@ -683,6 +684,30 @@ describe('usePlayer decode-failure recovery', () => {
     failWith(audio, MEDIA_ERR_NETWORK)
     failWith(audio, MEDIA_ERR_NETWORK)
     expect(onFailed).toHaveBeenCalledExactlyOnceWith('/m/moved.aiff')
+  })
+
+  // The card says it for as long as it is true: gone at once, the DJ was left before a Play that
+  // had done nothing; kept after another try, it would deny a track that is sounding.
+  it('says the track cannot be played until the DJ starts it, or another, again', () => {
+    const { rerender } = render(<Harness tracks={[track('a', '/m/off.aiff')]} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    audio.play = vi.fn().mockResolvedValue(undefined)
+    audio.pause = vi.fn()
+    audio.load = vi.fn()
+    const said = () => screen.getByTestId('unplayable').textContent
+    fireEvent.click(screen.getByTestId('toggle'))
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('false')
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('true')
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(said()).toBe('false')
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(said()).toBe('true')
+    rerender(<Harness tracks={[track('b', '/m/b.aiff')]} />)
+    expect(said()).toBe('false')
   })
 
   // A track at rest sits on an element that failed, which ignores play(): the card's Play did

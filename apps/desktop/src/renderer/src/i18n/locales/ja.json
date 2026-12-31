@@ -629,7 +629,6 @@
     "onB": "デッキB",
     "otherPrograms": "別々のプログラムの曲です",
     "needsA": "A にトラックを読み込んで",
-    "fileMissing": "{{title}} を開けません。ファイルがまだあるか確認して。",
     "cannotOpen": "{{title}} を開けません",
     "cannotOpenFile": "ファイルがまだあるか確認して",
     "cannotOpenApp": "Surco で準備できませんでした。もう一度読み込んで",

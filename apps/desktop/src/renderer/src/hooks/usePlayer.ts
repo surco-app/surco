@@ -47,6 +47,8 @@ export interface Player {
   playerVisible: boolean
   // The track whose card the player shows: the playing one, or the selection fallback.
   playerTrack: TrackItem | null
+  // The playing track came to rest: nothing Surco tried plays it. Until it is started again.
+  unplayable: boolean
   togglePlay: () => void
   // The card's Play/Pause. On a track at rest it starts it again from where it stopped.
   playPause: () => void
@@ -95,6 +97,7 @@ export function usePlayer({
   // playback on the rebuilt row after its card has already closed.
   const playerVisibleRef = useRef(false)
   playerVisibleRef.current = playerVisible
+  const [unplayable, setUnplayable] = useState(false)
   const [playingId, setPlayingId] = useState<string | null>(null)
   const playingIdRef = useRef<string | null>(null)
   playingIdRef.current = playingId
@@ -154,6 +157,7 @@ export function usePlayer({
     // the in-place-export watcher below restarts the SAME track from its new path.
     if (track.id !== playingIdRef.current) window.api.recordStat('listened')
     episodeRef.current = null
+    setUnplayable(false)
     budgetRef.current.reset()
     // The custom surco:// scheme streams the file from the main process, so the
     // <audio> element seeks through it without buffering the whole track in memory.
@@ -186,6 +190,7 @@ export function usePlayer({
     playerVisibleRef.current = false
     setPlayerVisible(false)
     setPlayingId(null)
+    setUnplayable(false)
   }, [])
 
   // Windows refuses to rename over a file another handle holds open, and the surco://
@@ -352,6 +357,7 @@ export function usePlayer({
           : `playback: recovery stream for ${path} failed too (${detail})`,
       )
       episodeRef.current = { path, at, step: 'rested' }
+      setUnplayable(true)
       onFailedRef.current?.(path)
       // At rest the card shows Play. A failed element is often already marked paused without
       // a pause event, so the event is sent by hand when pause() would send none.
@@ -425,6 +431,7 @@ export function usePlayer({
     const rested = episodeRef.current
     if (path && rested?.path === path && rested.step === 'rested') {
       episodeRef.current = null
+      setUnplayable(false)
       budgetRef.current.reset()
       const at = audio.currentTime
       audio.src = mediaUrl(path)
@@ -512,6 +519,7 @@ export function usePlayer({
     audioRef,
     playerVisible,
     playerTrack,
+    unplayable,
     togglePlay,
     playPause,
     replay,

@@ -3700,6 +3700,7 @@ export default function App(): React.JSX.Element {
     audioRef,
     playerVisible,
     playerTrack,
+    unplayable,
     togglePlay,
     playPause,
     replay,
@@ -3720,8 +3721,8 @@ export default function App(): React.JSX.Element {
     onFailed: (path) => {
       const track = tracksRef.current.find((t) => t.inputPath === path)
       if (track)
-        toastReporter.reportError(
-          tr('player.fileMissing', { title: track.meta.title || track.listLabel }),
+        lineStore.announce(
+          `${tr('player.cannotOpen', { title: track.meta.title || track.listLabel })}. ${tr('player.cannotOpenFile')}`,
         )
     },
     follows: () => !inPlayerRef.current && !leavingPick.current,
@@ -10582,6 +10583,7 @@ export default function App(): React.JSX.Element {
                         }
                         onReveal={() => revealSelection(livePlayerTrack.id)}
                         onClose={closePlayer}
+                        unplayable={unplayable}
                         leaving={player.leaving}
                       />
                     )}

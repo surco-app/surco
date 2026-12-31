@@ -141,6 +141,7 @@ Lo que se dice en una fila, una sección o un deck no lleva región hablada prop
 Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se lee en voz alta con `announce`. Ocupa un hueco que ya estaba o que se reserva, así que nada se mueve al salir ni al irse. Se va al volver a intentarlo.
 
 - **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
+- **El reproductor pequeño** lo dice donde va el artista, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista.
 
 ### Lo que le pasó a una pista
 
