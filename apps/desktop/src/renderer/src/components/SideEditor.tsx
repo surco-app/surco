@@ -230,7 +230,10 @@ export function SideEditor({
                       aria-hidden="true"
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn"
                     />
-                    <span className="min-w-0 truncate" title={leftOut}>
+                    <span
+                      className={gate.mixed ? 'min-w-0' : 'min-w-0 truncate'}
+                      title={gate.mixed ? undefined : leftOut}
+                    >
                       {leftOut}
                     </span>
                   </p>
