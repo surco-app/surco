@@ -540,4 +540,9 @@ describe('taking out of the library the tracks whose file is gone', () => {
     expect(await files.list('engine')).toMatchObject({ removable: true })
     expect(await files.list('rekordbox')).not.toHaveProperty('removable')
   })
+
+  it('does not offer it while the library has nowhere to be written', async () => {
+    const { files } = lost([], { canRemove: () => true, canWrite: () => false })
+    expect(await files.list('traktor')).not.toHaveProperty('removable')
+  })
 })

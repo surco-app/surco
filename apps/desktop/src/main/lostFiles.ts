@@ -239,7 +239,7 @@ export function createLostFiles(deps: LostFilesDeps) {
         ),
         away,
         ...(!deps.canWrite(program) && { readOnly: true as const }),
-        ...(deps.canRemove(program) && { removable: true as const }),
+        ...(deps.canWrite(program) && deps.canRemove(program) && { removable: true as const }),
       }
     },
 
