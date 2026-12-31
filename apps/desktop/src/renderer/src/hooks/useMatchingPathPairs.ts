@@ -6,7 +6,7 @@ import { useRekordboxMatching } from './useRekordboxMatching'
 
 export const MATCHING_PAIRS_QUERY = ['matching-pairs'] as const
 
-export function useMatchingPathPairs(): [string, string][] {
+function usePairSources() {
   const surco = useQuery({
     queryKey: MATCHING_PAIRS_QUERY,
     queryFn: () => window.api.matchingPairs(),
@@ -17,6 +17,20 @@ export function useMatchingPathPairs(): [string, string][] {
     ...sourceCollectionOptions('rekordbox'),
     enabled: (rekordbox.data?.length ?? 0) > 0,
   })
+  return { surco, rekordbox, collection }
+}
+
+// Whether every place a pair can be kept has answered. One that failed says nothing about the
+// track, so it does not count.
+export function useMatchingPathPairsRead(): boolean {
+  const { surco, rekordbox, collection } = usePairSources()
+  return (
+    surco.isSuccess && rekordbox.isSuccess && (rekordbox.data.length === 0 || collection.isSuccess)
+  )
+}
+
+export function useMatchingPathPairs(): [string, string][] {
+  const { surco, rekordbox, collection } = usePairSources()
   return useMemo(
     () =>
       unionPathPairs(

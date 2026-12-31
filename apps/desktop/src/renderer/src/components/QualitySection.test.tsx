@@ -1753,9 +1753,12 @@ describe('a good spectrum with a peak over 0', () => {
 
   it('names the peak in amber, to the eye and to a screen reader', async () => {
     mount(async () => ({ ...LEVELS, truePeakDb: 0.9 }))
-    const badge = await screen.findByTestId('quality-badge')
-    expect(badge).toHaveTextContent('Good quality, high peak')
-    expect(badge).toHaveAttribute('data-tone', 'warn')
+    const peak = await screen.findByTestId('quality-peak-pill')
+    expect(peak).toHaveTextContent(/^High peak$/)
+    expect(peak).toHaveAttribute('data-tone', 'warn')
+    // Amber over the whole phrase warned of the quality too, which is good.
+    expect(screen.getByTestId('quality-badge')).toHaveTextContent(/^Good quality$/)
+    expect(screen.getByTestId('quality-badge')).toHaveAttribute('data-tone', 'neutral')
     expect(screen.getByTestId('quality-status')).toHaveTextContent('Good quality, high peak')
   })
 
@@ -1765,6 +1768,7 @@ describe('a good spectrum with a peak over 0', () => {
     const badge = await screen.findByTestId('quality-badge')
     expect(badge).toHaveTextContent(/^Good quality$/)
     expect(badge).toHaveAttribute('data-tone', 'good')
+    expect(screen.queryByTestId('quality-peak-pill')).toBeNull()
   })
 
   it('waits for the peak, so the green is never said and taken back', async () => {
@@ -1778,7 +1782,7 @@ describe('a good spectrum with a peak over 0', () => {
     await screen.findByTestId('spectrogram-frame')
     expect(screen.queryByTestId('quality-badge')).not.toBeInTheDocument()
     await act(async () => land({ ...LEVELS, truePeakDb: 0.9 }))
-    expect(await screen.findByTestId('quality-badge')).toHaveTextContent('high peak')
+    expect(await screen.findByTestId('quality-peak-pill')).toBeInTheDocument()
   })
 
   it('does not hold the verdict for a volume that could not be measured', async () => {

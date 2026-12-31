@@ -801,7 +801,7 @@ penalizaba a los ficheros de 48 kHz por el mismo audio (`lib/quality.ts:4-11`).
 | Badge | Color | Cuándo |
 |---|---|---|
 | Buena calidad | verde | sin corte de códec bajo ~19,5 kHz, o contenedor con pérdidas |
-| Buena calidad, pico alto | ámbar | lo mismo, con un true peak por encima de 0 y la sonoridad a la vista |
+| Buena calidad, y al lado «Pico alto» | gris, y el pico en ámbar | lo mismo, con un true peak por encima de 0 y la sonoridad a la vista |
 | Dudosa | ámbar | rodilla entre 18 y 19,5 kHz en un contenedor no lossy |
 | Posible reprocesado | ámbar | joroba o sierra medidas (§4.2) |
 | Mala calidad | **rojo** | rodilla por debajo de 18 kHz |
@@ -5213,9 +5213,8 @@ busca, así que el editor no salta al llegar la respuesta (`showLibrary`, `Edito
   tenían). Apple Music cuando es el destino en macOS (`musicRow`, `musicLibraryRow`,
   `Editor.tsx:2048-2083`, `:2145-2153`), y cada programa de DJ con su «Actualizar» o «Actualizar y
   añadir» encendido (`useActiveCollections`, `useProgramCopies.ts:79-117`; `programRows`,
-  `Editor.tsx:2133-2143`). La que no la tiene dice «No la tienes», y si no la tiene ninguna la
-  cabecera dice «No está en tu biblioteca» (`editor.libraryStateAbsent`,
-  `editor.libraryStateAbsentEverywhere`, `LibrarySection.tsx:49`, `:217`, `:442-445`). Mientras busca
+  `Editor.tsx:2133-2143`). La que no la tiene dice «No la tienes», y si no la tiene ninguna
+  lo dice también la cabecera, solo plegada (`editor.libraryStateAbsent`, `LibrarySection.tsx`). Mientras busca
   dice «Buscando», también mientras Discogs aún puede encontrarla con la grafía del lanzamiento,
   para no decir que no la tiene y desdecirse (`discogsSettling`, `Editor.tsx:2130`). Un programa
   que solo la tiene sin archivo dice «No se encuentra», no «No la tienes». En cada programa la

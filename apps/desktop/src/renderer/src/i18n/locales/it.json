@@ -1046,6 +1046,7 @@
     "qualityTitle": "Qualità audio",
     "qualityGood": "Buona qualità",
     "qualityGoodPeakOver": "Buona qualità, picco alto",
+    "qualityPeakOver": "Picco alto",
     "qualityNoAudio": "Nessun audio",
     "qualityFactNoCutoff": "Taglio illeggibile",
     "qualityFactSilent": "Nessun segnale",
@@ -1265,6 +1266,7 @@
     "sectionRestore": "Ripristina la sezione",
     "otherTagsTitle": "Altri metadati",
     "matchingTitle": "Matching",
+    "matchingNone": "Nessuna coppia",
     "matchingRemove": "Rimuovi",
     "matchingQueued": "Si salva quando chiudi rekordbox",
     "matchingPairSelection": "Abbina tra loro",
@@ -1304,6 +1306,7 @@
     "matchingMixPhonesMixValue": "{{cue}}% cue, {{master}}% master",
     "otherTagsSummary_one": "{{count}} tag",
     "otherTagsSummary_other": "{{count}} tag",
+    "otherTagsRemoved": "Rimuove {{count}}",
     "otherTagsRemove": "Elimina {{name}}",
     "otherTagsRestore": "Ripristina {{name}}",
     "loudnessRangeLufs": "Buono tra -16 e -8 LUFS.",
@@ -1806,7 +1809,6 @@
     "libraryStateMeasuring": "Confronto",
     "libraryStateSearching": "Ricerca",
     "libraryStateAbsent": "Non ce l'hai",
-    "libraryStateAbsentEverywhere": "Non è nella tua libreria",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {
@@ -1985,11 +1987,12 @@
       "removeBoth": "Toglie {{start}} all'inizio e {{end}} alla fine",
       "removeStart": "Toglie {{start}} all'inizio",
       "removeEnd": "Toglie {{end}} alla fine",
+      "removeUnmeasured": "Rimuove la fine",
       "foundBoth": "Ci sono {{start}} di silenzio all'inizio e {{end}} alla fine",
       "foundStart": "Ci sono {{start}} di silenzio all'inizio",
       "foundEnd": "Ci sono {{end}} di silenzio alla fine",
       "nothing": "Nessun silenzio da togliere",
-      "unknown": "Taglia il silenzio all'inizio e alla fine"
+      "unknown": "Nessun taglio"
     }
   },
   "splitSide": {
@@ -2102,7 +2105,6 @@
     },
     "row": {
       "none": "Volume originale",
-      "measured": "Suona a {{now}} LUFS, uscirà a {{target}}",
       "target": "Porta a {{target}} LUFS",
       "peak": "Picco a {{db}} dBFS",
       "mixed": "Impostazioni diverse"

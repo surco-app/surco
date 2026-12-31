@@ -371,6 +371,8 @@ describe('NormalizeSection layout', () => {
       format?: OutputFormat
       onChange?: (config: NormalizeConfig) => void
       loudness?: unknown
+      // Measured already, while the section was open.
+      seeded?: unknown
       selectedCount?: number
     } = {},
   ): ReturnType<typeof render> {
@@ -381,6 +383,7 @@ describe('NormalizeSection layout', () => {
       loudness: vi.fn().mockResolvedValue(over.loudness ?? null),
     }
     const client = createQueryClient()
+    if (over.seeded) client.setQueryData(['loudness', track().inputPath], over.seeded)
     return render(
       <QueryClientProvider client={client}>
         <NormalizeSection
@@ -409,12 +412,14 @@ describe('NormalizeSection layout', () => {
   it('reads the off state as the original loudness', () => {
     renderWith({ open: false, value: cfg })
     expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent('Original loudness')
+    expect(screen.getByTestId('normalize-row-sentence')).toHaveAttribute('data-tone', 'muted')
     expect(screen.queryByTestId('normalize-active-badge')).not.toBeInTheDocument()
   })
 
   it('names the target while the measurement is not there', () => {
     renderWith({ open: false, value: loud })
     expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent('Levels to -14 LUFS')
+    expect(screen.getByTestId('normalize-row-sentence')).toHaveAttribute('data-tone', 'accent')
   })
 
   // The folded sentence already names the target in LUFS or dBFS, which says the mode, so
@@ -434,8 +439,16 @@ describe('NormalizeSection layout', () => {
     )
   })
 
+  // As one string it was cut in the middle of the ceiling, "-1 d…", in a common editor width.
+  it('keeps the ceiling apart from the target, so it goes whole when it does not fit', () => {
+    renderWith({ open: false, value: loud })
+    expect(screen.getByTestId('normalize-row-sentence-detail')).toHaveTextContent(
+      `· ${loud.truePeakDb} dBTP`,
+    )
+  })
+
   // "Where it is now and where it will land" is the whole decision; once the measurement
-  // the section already runs has landed, the row says both.
+  // the section already runs has landed, the row says both, and only the second in the accent.
   it('says where the track sounds now and where it will come out once measured', async () => {
     renderWith({
       open: false,
@@ -443,12 +456,26 @@ describe('NormalizeSection layout', () => {
       loudness: { integratedLufs: -21.8, truePeakDb: -3, lra: 6 },
     })
     await waitFor(
-      () =>
-        expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent(
-          'Plays at -21.8 LUFS, comes out at -14',
-        ),
+      () => expect(screen.getByTestId('normalize-found-pill')).toHaveTextContent(/^-21\.8 LUFS$/),
       { timeout: 3000 },
     )
+    const plan = screen.getByTestId('normalize-row-sentence')
+    expect(plan).toHaveTextContent(/^Levels to -14 LUFS/)
+    expect(plan).toHaveAttribute('data-tone', 'accent')
+    expect(
+      screen.getByTestId('normalize-found-pill').compareDocumentPosition(plan) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('says the measured loudness alone with nothing picked, which already tells it stays', () => {
+    renderWith({
+      open: false,
+      value: cfg,
+      seeded: { integratedLufs: -21.8, truePeakDb: -3, lra: 6 },
+    })
+    expect(screen.getByTestId('normalize-found-pill')).toHaveTextContent(/^-21\.8 LUFS$/)
+    expect(screen.queryByTestId('normalize-row-sentence')).toBeNull()
   })
 
   it('names the peak ceiling in peak mode', () => {

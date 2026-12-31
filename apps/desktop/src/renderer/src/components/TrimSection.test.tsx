@@ -1236,6 +1236,7 @@ describe('TrimSection', () => {
     expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(
       'Removes 9.7 s at the start and 9.7 s at the end',
     )
+    expect(screen.getByTestId('trim-row-sentence')).toHaveAttribute('data-tone', 'change')
     expect(screen.queryByTestId('trim-active-badge')).toBeNull()
     // A staged cut is wherever the user put it, often into the music up to the first
     // beat, so it is not called silence: only what the detection found is.
@@ -1244,12 +1245,18 @@ describe('TrimSection', () => {
     expect(screen.getByTestId('trim-row-sentence')).not.toHaveTextContent('silence')
   })
 
-  it('says what it does without decoding while nothing has been measured', () => {
+  // It read as a cut about to happen: a sentence about the section, not about the track.
+  it('says there is no cut without decoding while nothing has been measured', () => {
     render(section({ open: false, durationSec: 100 }))
-    expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(
-      'Trims the silence at the start and end',
-    )
+    expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(/^No cut$/)
     expect(window.api.waveform).not.toHaveBeenCalled()
+  })
+
+  // The length of the track was not read, so the cut cannot be measured, but it is made.
+  it('still says the end is cut when how much cannot be told', () => {
+    render(section({ value: { endSec: 96.4 }, open: false, durationSec: undefined }))
+    expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(/^Cuts the end$/)
+    expect(screen.getByTestId('trim-row-sentence')).toHaveAttribute('data-tone', 'change')
   })
 
   it('says what silence was found once the wave is known, once and not twice when folded', async () => {
@@ -1259,6 +1266,8 @@ describe('TrimSection', () => {
     expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(
       '9.9 s of silence at the start and 9.9 s at the end',
     )
+    // Found but left in: neither the accent of a cut nor the shade of having nothing to say.
+    expect(screen.getByTestId('trim-row-sentence')).not.toHaveAttribute('data-tone')
     expect(screen.queryByTestId('trim-detected-pill')).not.toBeInTheDocument()
   })
 
@@ -1270,6 +1279,7 @@ describe('TrimSection', () => {
     await screen.findByText('No leading or trailing silence detected.')
     rerender(section({ open: false }))
     expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent('No silence to remove')
+    expect(screen.getByTestId('trim-row-sentence')).toHaveAttribute('data-tone', 'muted')
   })
 
   it('marca el handle enfocado aunque el foco haya llegado con el ratón', async () => {

@@ -1046,6 +1046,7 @@
     "qualityTitle": "Audio quality",
     "qualityGood": "Good quality",
     "qualityGoodPeakOver": "Good quality, high peak",
+    "qualityPeakOver": "High peak",
     "qualityNoAudio": "No audio",
     "qualityFactNoCutoff": "Cutoff unreadable",
     "qualityFactSilent": "No signal",
@@ -1265,6 +1266,7 @@
     "sectionRestore": "Restore the section",
     "otherTagsTitle": "Other metadata",
     "matchingTitle": "Matching",
+    "matchingNone": "No pairs",
     "matchingRemove": "Remove",
     "matchingQueued": "Saved when you close rekordbox",
     "matchingPairSelection": "Pair together",
@@ -1304,6 +1306,7 @@
     "matchingMixPhonesMixValue": "{{cue}}% cue, {{master}}% master",
     "otherTagsSummary_one": "{{count}} tag",
     "otherTagsSummary_other": "{{count}} tags",
+    "otherTagsRemoved": "Removes {{count}}",
     "otherTagsRemove": "Remove {{name}}",
     "otherTagsRestore": "Restore {{name}}",
     "loudnessRangeLufs": "Good: -16 to -8 LUFS.",
@@ -1323,7 +1326,7 @@
     "loudnessAfterHeader": "now → after converting",
     "copyThisFile": "The new one",
     "copyRowCutoff": "Cutoff",
-    "copyRowPeakCount": "Samples at ceiling",
+    "copyRowPeakCount": "Pinned peaks",
     "copyLimited": "The {{loser}} copy is {{db}} dB louder, with {{count}} samples pinned at its ceiling, the mark of a limiter.",
     "copyLimitedNotLouder": "The {{loser}} copy has {{count}} samples pinned at its ceiling, the mark of a limiter.",
     "copyLimitedHere": "The new one is {{db}} dB louder, with {{count}} samples pinned at its ceiling, the mark of a limiter.",
@@ -1806,7 +1809,6 @@
     "libraryStateMeasuring": "Comparing",
     "libraryStateSearching": "Searching",
     "libraryStateAbsent": "You don't have it",
-    "libraryStateAbsentEverywhere": "Not in your library",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {
@@ -1985,11 +1987,12 @@
       "removeBoth": "Removes {{start}} at the start and {{end}} at the end",
       "removeStart": "Removes {{start}} at the start",
       "removeEnd": "Removes {{end}} at the end",
+      "removeUnmeasured": "Cuts the end",
       "foundBoth": "{{start}} of silence at the start and {{end}} at the end",
       "foundStart": "{{start}} of silence at the start",
       "foundEnd": "{{end}} of silence at the end",
       "nothing": "No silence to remove",
-      "unknown": "Trims the silence at the start and end"
+      "unknown": "No cut"
     }
   },
   "splitSide": {
@@ -2102,7 +2105,6 @@
     },
     "row": {
       "none": "Original loudness",
-      "measured": "Plays at {{now}} LUFS, comes out at {{target}}",
       "target": "Levels to {{target}} LUFS",
       "peak": "Peak at {{db}} dBFS",
       "mixed": "Mixed settings"

@@ -11,7 +11,7 @@ import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { useWaveform } from '../hooks/useWaveform'
 import { normalizeChanged } from '../lib/dirty'
-import { normalizeSentence } from '../lib/normalizeSentence'
+import { normalizeAim, normalizeCeiling } from '../lib/normalizeSentence'
 import {
   type ConversionLevels,
   formatDb,
@@ -29,6 +29,7 @@ import { NormalizePicker } from './NormalizePicker'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SECTION_ROOT } from './SectionStrip'
+import { SectionVerdict } from './SectionVerdict'
 import { Tooltip } from './Tooltip'
 import { type CompareView, WaveformCompare, WaveformSolo } from './WaveformCompare'
 
@@ -266,6 +267,18 @@ export function NormalizeSection({
       <Tooltip label={tr('normalize.cueWarning')} />
     </p>
   )
+  // Beside a peak target the loudness would be another scale.
+  const found =
+    !isMulti && !mixed && value.mode !== 'peak' && loudness?.integratedLufs != null
+      ? `${formatDb(loudness.integratedLufs, i18n.language)} LUFS`
+      : undefined
+  // Settings that differ change at least one of the tracks.
+  const plan = mixed
+    ? tr('normalize.row.mixed')
+    : value.mode === 'none'
+      ? undefined
+      : normalizeAim(value, tr, i18n.language)
+  const ceiling = mixed ? undefined : normalizeCeiling(value, i18n.language)
   const fullWindow = full ? { figuresSlot } : undefined
   const wave = compare ? (
     <WaveformCompare
@@ -362,18 +375,21 @@ export function NormalizeSection({
         sectionId="normalize"
         maximizable
         help={tr('normalize.editorHint')}
-        summary={
-          mixed
-            ? tr('normalize.row.mixed')
-            : normalizeSentence(
-                value,
-                tr,
-                i18n.language,
-                isMulti ? undefined : loudness?.integratedLufs,
-              )
-        }
+        summary={found || plan ? undefined : tr('normalize.row.none')}
         summaryTestId="normalize-row-sentence"
-        summaryMuted={mixed || value.mode === 'none'}
+        summaryTone="muted"
+        state={
+          !open && (found || plan) ? (
+            <SectionVerdict
+              found={found}
+              foundTestid="normalize-found-pill"
+              plan={plan}
+              planDetail={ceiling}
+              planTestid="normalize-row-sentence"
+            />
+          ) : null
+        }
+        stateLabel={[found, plan, ceiling].filter(Boolean).join(' · ')}
         right={
           single && (
             <span

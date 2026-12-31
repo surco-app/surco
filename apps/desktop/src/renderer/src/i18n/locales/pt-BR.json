@@ -1046,6 +1046,7 @@
     "qualityTitle": "Qualidade de áudio",
     "qualityGood": "Boa qualidade",
     "qualityGoodPeakOver": "Boa qualidade, pico alto",
+    "qualityPeakOver": "Pico alto",
     "qualityNoAudio": "Sem áudio",
     "qualityFactNoCutoff": "Corte ilegível",
     "qualityFactSilent": "Sem sinal",
@@ -1265,6 +1266,7 @@
     "sectionRestore": "Restaurar a seção",
     "otherTagsTitle": "Outros metadados",
     "matchingTitle": "Matching",
+    "matchingNone": "Nenhum par",
     "matchingRemove": "Remover",
     "matchingQueued": "Salvo quando você fechar o rekordbox",
     "matchingPairSelection": "Parear entre si",
@@ -1304,6 +1306,7 @@
     "matchingMixPhonesMixValue": "{{cue}}% cue, {{master}}% master",
     "otherTagsSummary_one": "{{count}} tag",
     "otherTagsSummary_other": "{{count}} tags",
+    "otherTagsRemoved": "Remove {{count}}",
     "otherTagsRemove": "Remover {{name}}",
     "otherTagsRestore": "Restaurar {{name}}",
     "loudnessRangeLufs": "Bom: entre -16 e -8 LUFS.",
@@ -1806,7 +1809,6 @@
     "libraryStateMeasuring": "Comparando",
     "libraryStateSearching": "Buscando",
     "libraryStateAbsent": "Você não tem",
-    "libraryStateAbsentEverywhere": "Não está na sua biblioteca",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {
@@ -1985,11 +1987,12 @@
       "removeBoth": "Remove {{start}} no início e {{end}} no final",
       "removeStart": "Remove {{start}} no início",
       "removeEnd": "Remove {{end}} no final",
+      "removeUnmeasured": "Remove o final",
       "foundBoth": "Há {{start}} de silêncio no início e {{end}} no final",
       "foundStart": "Há {{start}} de silêncio no início",
       "foundEnd": "Há {{end}} de silêncio no final",
       "nothing": "Nenhum silêncio a remover",
-      "unknown": "Corta o silêncio do início e do final"
+      "unknown": "Sem corte"
     }
   },
   "splitSide": {
@@ -2102,7 +2105,6 @@
     },
     "row": {
       "none": "Volume original",
-      "measured": "Soa a {{now}} LUFS, sairá a {{target}}",
       "target": "Iguala a {{target}} LUFS",
       "peak": "Pico em {{db}} dBFS",
       "mixed": "Ajustes diferentes"

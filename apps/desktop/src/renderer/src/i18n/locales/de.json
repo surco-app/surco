@@ -1046,6 +1046,7 @@
     "qualityTitle": "Audioqualität",
     "qualityGood": "Gute Qualität",
     "qualityGoodPeakOver": "Gute Qualität, hoher Peak",
+    "qualityPeakOver": "Hoher Peak",
     "qualityNoAudio": "Kein Audio",
     "qualityFactNoCutoff": "Cutoff nicht lesbar",
     "qualityFactSilent": "Kein Signal",
@@ -1265,6 +1266,7 @@
     "sectionRestore": "Abschnitt wiederherstellen",
     "otherTagsTitle": "Weitere Metadaten",
     "matchingTitle": "Matching",
+    "matchingNone": "Keine Paare",
     "matchingRemove": "Entfernen",
     "matchingQueued": "Wird gespeichert, wenn du rekordbox schließt",
     "matchingPairSelection": "Miteinander paaren",
@@ -1304,6 +1306,7 @@
     "matchingMixPhonesMixValue": "{{cue}} % Cue, {{master}} % Master",
     "otherTagsSummary_one": "{{count}} Tag",
     "otherTagsSummary_other": "{{count}} Tags",
+    "otherTagsRemoved": "Entfernt {{count}}",
     "otherTagsRemove": "{{name}} entfernen",
     "otherTagsRestore": "{{name}} wiederherstellen",
     "loudnessRangeLufs": "Gut: -16 bis -8 LUFS.",
@@ -1323,7 +1326,7 @@
     "loudnessAfterHeader": "jetzt → nach dem Konvertieren",
     "copyThisFile": "Die neue",
     "copyRowCutoff": "Cutoff",
-    "copyRowPeakCount": "Samples an der Obergrenze",
+    "copyRowPeakCount": "Samples am Limit",
     "copyLimited": "Die {{loser}}-Kopie ist {{db}} dB lauter, mit {{count}} Samples an ihrer Obergrenze, die Spur eines Limiters.",
     "copyLimitedNotLouder": "Die {{loser}}-Kopie hat {{count}} Samples an ihrer Obergrenze, die Spur eines Limiters.",
     "copyLimitedHere": "Die neue ist {{db}} dB lauter, mit {{count}} Samples an ihrer Obergrenze, die Spur eines Limiters.",
@@ -1806,7 +1809,6 @@
     "libraryStateMeasuring": "Wird verglichen",
     "libraryStateSearching": "Wird gesucht",
     "libraryStateAbsent": "Hast du nicht",
-    "libraryStateAbsentEverywhere": "Nicht in deiner Bibliothek",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {
@@ -1985,11 +1987,12 @@
       "removeBoth": "Entfernt {{start}} am Anfang und {{end}} am Ende",
       "removeStart": "Entfernt {{start}} am Anfang",
       "removeEnd": "Entfernt {{end}} am Ende",
+      "removeUnmeasured": "Entfernt das Ende",
       "foundBoth": "{{start}} Stille am Anfang und {{end}} am Ende",
       "foundStart": "{{start}} Stille am Anfang",
       "foundEnd": "{{end}} Stille am Ende",
       "nothing": "Keine Stille zu entfernen",
-      "unknown": "Schneidet die Stille am Anfang und Ende ab"
+      "unknown": "Kein Schnitt"
     }
   },
   "splitSide": {
@@ -2102,7 +2105,6 @@
     },
     "row": {
       "none": "Originale Lautheit",
-      "measured": "Jetzt {{now}} LUFS, danach {{target}}",
       "target": "Gleicht auf {{target}} LUFS an",
       "peak": "Peak bei {{db}} dBFS",
       "mixed": "Unterschiedlich"

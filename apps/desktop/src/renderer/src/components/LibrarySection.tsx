@@ -7,6 +7,7 @@ import type { PlaylistSource } from '../../../shared/types'
 import { formatTime } from '../lib/duration'
 import { aggregateLibraryVerdict } from '../lib/libraryVerdict'
 import { formatUpTo } from '../lib/numberFormat'
+import { GRADE_MARK } from './LoudnessReadout'
 import { SOURCE_ICON } from './rail/Rail'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
@@ -33,13 +34,20 @@ export type LibraryVerdict =
 // Each copy's relation to this file in a short word: a glyph alone did not read as "the same
 // copy". Plain text, not a pill: only a verdict that asks the DJ to act takes a colour, and its
 // dot says it twice so the amber is never carried by colour alone. The rest stay quiet.
-const STATE: Record<LibraryVerdict, { label: string; tone: string; mark?: boolean }> = {
+const STATE: Record<
+  LibraryVerdict,
+  { label: string; tone: string; mark?: { shape: string; className: string } }
+> = {
   same: { label: 'editor.libraryStateSame', tone: 'text-fg-faint' },
-  here: { label: 'editor.libraryStateHere', tone: 'text-[var(--color-good-label)]', mark: true },
+  here: {
+    label: 'editor.libraryStateHere',
+    tone: 'text-[var(--color-good-label)]',
+    mark: { shape: 'circle', className: 'h-1.5 w-1.5 rounded-full bg-current' },
+  },
   library: {
     label: 'editor.libraryStateLibrary',
     tone: 'text-[var(--color-warn-label)]',
-    mark: true,
+    mark: GRADE_MARK.warn,
   },
   different: { label: 'editor.libraryStateDifferentBare', tone: 'text-fg-dim' },
   missing: { label: 'editor.libraryStateMissing', tone: 'text-fg-faint' },
@@ -115,12 +123,15 @@ function StateContent({
       />
     )
   }
+  const { mark } = STATE[verdict]
   return (
     <>
-      {STATE[verdict].mark && (
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
+      {mark && (
+        <span data-shape={mark.shape} className={`shrink-0 ${mark.className}`} aria-hidden="true" />
       )}
-      {words}
+      <span data-state-text className="min-w-0 truncate">
+        {words}
+      </span>
     </>
   )
 }
@@ -147,7 +158,7 @@ function StatePill({
       data-state={verdict}
       role="img"
       aria-label={label}
-      className={`relative col-start-1 row-start-1 ${STATE_TEXT} ${STATE[verdict].tone}`}
+      className={`relative col-start-1 row-start-1 min-w-0 ${STATE_TEXT} ${STATE[verdict].tone}`}
     >
       <StateContent verdict={verdict} words={words} />
       {label !== words && <Tooltip label={label} />}
@@ -172,59 +183,29 @@ const RESERVED_STATES = [
   'unread',
 ] as const
 
-// Every state a place can take, unseen in one cell: the place is as wide as the widest in
-// this language, so nothing beside it moves when the state lands. In a row that keeps the name
-// and the format from truncating anew; in the header it keeps the title's line from breaking
-// again, and it also holds the longest «better copy in <program>». The header says another
-// version with its length when folded, the row never does.
-function StateSizers({ program, testid }: { program?: string; testid: string }) {
+// Every state a row can take, unseen in one cell: the place is as wide as the widest in this
+// language, which keeps the name and the format from truncating anew when the state lands.
+function StateSizers({ testid }: { testid: string }) {
   const { t: tr } = useTranslation()
-  const reserved = RESERVED_STATES.map((key) => ({
-    key,
-    words:
-      key === 'different' && program
-        ? tr('editor.libraryStateDifferent', { duration: '0:00:00' })
-        : key === 'several'
-          ? tr(STATE[key].label, { count: 9 })
-          : tr(STATE[key].label),
-  }))
   return (
     <>
-      {reserved.map(({ key, words }) => (
+      {RESERVED_STATES.map((key) => (
         <span
           key={key}
           data-testid={testid}
           aria-hidden="true"
           className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}
         >
-          <StateContent verdict={key} words={words} still />
+          <StateContent
+            verdict={key}
+            words={tr(STATE[key].label, key === 'several' ? { count: 9 } : undefined)}
+            still
+          />
         </span>
       ))}
-      {program && (
-        <>
-          <span aria-hidden="true" className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}>
-            <StateContent
-              verdict="library"
-              words={tr('editor.libraryStateLibraryIn', { program })}
-              still
-            />
-          </span>
-          <span
-            data-testid={testid}
-            aria-hidden="true"
-            className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}
-          >
-            {tr(ABSENT_EVERYWHERE)}
-          </span>
-        </>
-      )}
     </>
   )
 }
-
-// Said by the header only, when no library has the track: one row lacking it says nothing
-// about the copies the others hold.
-const ABSENT_EVERYWHERE = 'editor.libraryStateAbsentEverywhere'
 
 // The longest formats a copy shows, a lossless one behind the length of another version and a
 // lossy one, unseen in the format's place so it is as wide in every row and the states beside
@@ -600,37 +581,18 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
       undefined
     : leading?.detail
   const canCarryState = rows.some((row) => row.comparable || waitsOrLacks(row.verdict))
-  // Open with settled rows in different states, no state will ever go up to the header, and
-  // the place kept for it showed as an empty gap under the title in a narrow panel. While a
-  // row is still pending and the settled ones agree, the rows may yet agree, so the place
-  // stays and nothing grows later.
-  const pending = (row: LibraryRow): boolean =>
-    row.verdict === null || row.verdict === 'measuring' || row.verdict === 'searching'
-  const settled = new Set(rows.filter((row) => !pending(row)).map((row) => row.verdict))
-  const headerMayCarryState =
-    shared !== null ||
-    absentEverywhere ||
-    !open ||
-    (settled.size <= 1 &&
-      rows.some((row) => (row.comparable || row.verdict === 'searching') && pending(row)))
   // Every program's name, set unseen in each row's name so all rows leave the format the same
   // width. A tied copy can carry a file name, so it is only as wide as its own.
   const names = [...new Set(rows.map((row) => row.name))]
-  const longestName = rows.reduce(
-    (long, row) => (row.name.length > long.length ? row.name : long),
-    '',
-  )
   // A state every copy shares is said once, here, open or folded. Otherwise each row says its
   // own and, folded, the header says the state that most needs the reader.
-  const headerWords = absentEverywhere
-    ? tr(ABSENT_EVERYWHERE)
-    : shared
-      ? headerWordsOf(shared, shared.verdict as LibraryVerdict, open, tr)
-      : verdict === 'library' && leading
-        ? tr('editor.libraryStateLibraryIn', { program: leading.name })
-        : verdict
-          ? tr(STATE[verdict].label)
-          : ''
+  const headerWords = shared
+    ? headerWordsOf(shared, shared.verdict as LibraryVerdict, open, tr)
+    : verdict === 'library' && leading
+      ? tr('editor.libraryStateLibraryIn', { program: leading.name })
+      : verdict
+        ? tr(STATE[verdict].label)
+        : ''
   return (
     <div data-testid="library-section" className={`relative ${SECTION_ROOT}`}>
       <SectionHeader
@@ -638,22 +600,18 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
         title={tr('editor.librarySectionTitle')}
         open={open}
         onToggle={onToggle}
-        status={
-          canCarryState &&
-          headerMayCarryState && (
-            <span data-testid="library-verdict-slot" className="grid justify-items-start">
-              <StateSizers testid="library-verdict-sizer" program={longestName} />
-              {(shared || absentEverywhere || !open) && verdict && (
-                <StatePill
-                  testid="library-verdict"
-                  verdict={verdict}
-                  words={headerWords}
-                  detail={detail}
-                />
-              )}
-            </span>
-          )
+        state={
+          canCarryState && (shared || !open) && verdict ? (
+            <StatePill
+              testid="library-verdict"
+              verdict={verdict}
+              words={headerWords}
+              detail={detail}
+            />
+          ) : null
         }
+        // With a reason to give, the pill has a tooltip of its own.
+        stateLabel={detail ? undefined : headerWords}
       />
       <SectionBody open={open}>
         <div className="mt-2">

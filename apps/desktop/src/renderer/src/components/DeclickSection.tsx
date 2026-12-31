@@ -24,8 +24,8 @@ import { FollowSide, type SideFollow } from './FollowSide'
 import { MaximizedSection } from './MaximizedSection'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
-import { SectionPill } from './SectionPill'
 import { SECTION_ROOT } from './SectionStrip'
+import { SectionVerdict } from './SectionVerdict'
 import { Tooltip } from './Tooltip'
 import { Strip, useWaveColors, ZOOM_MAX, zoomLabel } from './WaveformCompare'
 import { WaveOverview } from './WaveOverview'
@@ -413,6 +413,9 @@ export function DeclickSection({
         ? tr('declick.estimatePill', { count })
         : tr('declick.estimateNonePill')
       : undefined
+
+  // Settings that differ repair at least one of the tracks.
+  const plan = mixed ? tr('declick.row.mixed') : repairs ? rowSentence : undefined
 
   const finding = clicks ? clickFinding(clicks.marks) : null
   const findingText = !finding
@@ -849,18 +852,21 @@ export function DeclickSection({
         maximizable
         help={help}
         helpDescription={tr('declick.hint')}
-        summary={mixed ? tr('declick.row.mixed') : rowSentence}
+        summary={estimate || plan ? undefined : rowSentence}
         summaryTestId="declick-row-sentence"
-        summaryMuted={mixed || !repairs}
+        summaryTone="muted"
         // Open, the finding right under the header says it.
         state={
-          estimate && !open ? (
-            <SectionPill tone="neutral" testid="declick-estimate-pill" numeric>
-              {estimate}
-            </SectionPill>
+          !open && (estimate || plan) ? (
+            <SectionVerdict
+              found={estimate}
+              foundTestid="declick-estimate-pill"
+              plan={plan}
+              planTestid="declick-row-sentence"
+            />
           ) : null
         }
-        stateLabel={estimate}
+        stateLabel={[estimate, plan].filter(Boolean).join(' · ')}
       />
       <SectionBody open={open}>
         <div className="mt-4 @container">

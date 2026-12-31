@@ -1,3 +1,4 @@
+import './fileThreads'
 import { randomUUID } from 'node:crypto'
 import {
   existsSync,

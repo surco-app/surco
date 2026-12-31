@@ -8,6 +8,7 @@ import '../i18n'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
+import { SectionStripContext } from './SectionStrip'
 import { SectionSubhead } from './SectionSubhead'
 
 afterEach(() => {
@@ -27,10 +28,10 @@ describe('SectionHeader folded summary', () => {
         onToggle={() => {}}
         summary="None"
         summaryTestId="s"
-        summaryMuted
+        summaryTone="muted"
       />,
     )
-    expect(screen.getByTestId('s')).toHaveAttribute('data-muted', 'true')
+    expect(screen.getByTestId('s')).toHaveAttribute('data-tone', 'muted')
 
     rerender(
       <SectionHeader
@@ -41,7 +42,7 @@ describe('SectionHeader folded summary', () => {
         summaryTestId="s"
       />,
     )
-    expect(screen.getByTestId('s')).not.toHaveAttribute('data-muted')
+    expect(screen.getByTestId('s')).not.toHaveAttribute('data-tone')
   })
 
   it('shows no summary while the section is open', () => {
@@ -52,10 +53,45 @@ describe('SectionHeader folded summary', () => {
         onToggle={() => {}}
         summary="None"
         summaryTestId="s"
-        summaryMuted
+        summaryTone="muted"
       />,
     )
     expect(screen.queryByTestId('s')).toBeNull()
+  })
+})
+
+// Read down the folded editor, the verdicts are a column. A section with no maximize button
+// ended its own 32 px further right than the rest.
+describe('SectionHeader place of the maximize', () => {
+  function inEditor(over: Partial<React.ComponentProps<typeof SectionHeader>>): void {
+    render(
+      <SectionStripContext value="around">
+        <SectionHeader title="Metadata" open={false} onToggle={() => {}} {...over} />
+      </SectionStripContext>,
+    )
+  }
+
+  it.each([
+    ['a digest', { summary: 'Tony H' }],
+    ['a state', { state: <i /> }],
+  ])('is kept after %s in a section that has none', (_, over) => {
+    inEditor(over)
+    expect(screen.getByTestId('section-maximize-place')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['has the button', { summary: 'x', maximizable: true, sectionId: 'trim' as const }],
+    ['ends in actions of its own', { summary: 'x', right: <i /> }],
+    ['has nothing to say', {}],
+    ['is open', { summary: 'x', open: true }],
+  ])('is not kept in a section that %s', (_, over) => {
+    inEditor(over)
+    expect(screen.queryByTestId('section-maximize-place')).toBeNull()
+  })
+
+  it('is not kept outside the editor, where no neighbour has one', () => {
+    render(<SectionHeader title="Options" open={false} onToggle={() => {}} summary="x" />)
+    expect(screen.queryByTestId('section-maximize-place')).toBeNull()
   })
 })
 
@@ -86,8 +122,8 @@ describe('SectionHeader folded row', () => {
 
   // In Spanish a long state ("Sin guardar", a flow's name, "Auto marcar") outgrew a narrow
   // panel and the row's wrap dropped the maximize button alone onto a second line. Only the
-  // state control may wrap now; the help and maximize keep their place on the title's line.
-  it('wraps only the state control, never the help or the maximize', () => {
+  // state control may wrap now; the maximize keeps its place on the title's line.
+  it('wraps only the state control, never the maximize', () => {
     header({
       maximizable: true,
       sectionId: 'cues',
@@ -98,7 +134,6 @@ describe('SectionHeader folded row', () => {
     expect(lead).toContainElement(screen.getByRole('heading', { level: 3 }))
     expect(lead).toContainElement(screen.getByTestId('state'))
     expect(lead).not.toContainElement(screen.getByTestId('section-maximize'))
-    expect(lead).not.toContainElement(screen.getByTestId('section-help'))
     const row = lead.parentElement as HTMLElement
     expect(row).not.toHaveAttribute('data-wrap')
     expect(row).toContainElement(screen.getByTestId('section-maximize'))
@@ -145,12 +180,31 @@ describe('SectionHeader folded row', () => {
     const lead = screen.getByTestId('section-header-lead')
     const aside = screen.getByTestId('section-title-aside')
     expect(aside.parentElement).toBe(lead)
-    expect(aside.previousElementSibling).toBe(screen.getByRole('heading', { level: 3 }))
+    expect(aside.previousElementSibling).toBe(screen.getByTestId('section-title-group'))
     expect(aside.nextElementSibling).toBe(screen.getByTestId('section-header-status'))
     expect(aside).toContainElement(screen.getByTestId('aside'))
     expect(aside).toHaveClass('min-w-7', 'basis-7', 'grow', 'shrink-0')
     expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(aside)
     expect(screen.getByTestId('section-header-status')).toHaveClass('grow-[999]')
+  })
+
+  // At the end of the row the note stood between the verdict and the edge in some sections and
+  // not in others, so no two verdicts ended on the same line.
+  it('sets the help right after the title, before what the section found', () => {
+    header()
+    const help = screen.getByTestId('section-help')
+    expect(help.previousElementSibling).toBe(screen.getByRole('heading', { level: 3 }))
+    expect(
+      help.compareDocumentPosition(screen.getByTestId('trim-row-sentence')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('still folds from the digest and the free width beside it', () => {
+    const onToggle = vi.fn()
+    header({ onToggle })
+    fireEvent.click(screen.getByTestId('trim-row-sentence'))
+    expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
   it('keeps no place for a pill in a header that has none', () => {
@@ -240,6 +294,24 @@ describe('SectionHeader status placement', () => {
     expect(screen.getByRole('button', { name: 'Metadata' })).toHaveAccessibleDescription(
       'Apple Music · WAV 16/48 · better than this one',
     )
+  })
+
+  // The help shares the title's line. Left out of the sum, a status that fitted only without it
+  // stayed there and pushed the help over the maximize button.
+  it('counts the help beside the title in the room the status needs', () => {
+    mockWidths(400, 70, 300)
+    render(
+      <SectionHeader
+        title="Cues"
+        open
+        onToggle={() => {}}
+        status={<span>Surco grid · 140.04 BPM</span>}
+        statusAction={<button type="button">Auto-mark</button>}
+        titleMark={<i />}
+        help="What it is for"
+      />,
+    )
+    expect(screen.getByTestId('section-status')).toHaveAttribute('data-under', 'controls')
   })
 
   // With controls of its own on rows between the title and the status, lining up with the title

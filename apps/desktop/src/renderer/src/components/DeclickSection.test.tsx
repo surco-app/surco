@@ -180,6 +180,13 @@ describe('DeclickSection', () => {
     expect(screen.getByTestId('declick-row-sentence')).toHaveTextContent('Off')
   })
 
+  // Settings that differ change at least one of the tracks, so they are no off state.
+  it('says mixed settings in the accent', () => {
+    render(section({ value: { mode: 'off', noise: 'off' }, open: false, mixed: true }))
+    expect(screen.getByTestId('declick-row-sentence')).toHaveTextContent('Mixed settings')
+    expect(screen.getByTestId('declick-row-sentence')).toHaveAttribute('data-tone', 'accent')
+  })
+
   // The estimate is a full scan; the folded row must never start one just to fill a
   // pill. The pill joins the folded row only once the open section has measured it, and
   // the sentence stays the mode alone so the figure is said once.
@@ -190,11 +197,22 @@ describe('DeclickSection', () => {
     rerender(section({ value: { mode: 'off', noise: 'off' }, open: true }))
     await screen.findByTestId('declick-hear', undefined, { timeout: 3000 })
     rerender(section({ value: { mode: 'off', noise: 'off' }, open: false }))
-    expect(screen.getByTestId('declick-row-sentence')).toHaveTextContent(/^Off$/)
+    // The count alone says nothing is repaired, as the silence found does in Trim.
+    expect(screen.queryByTestId('declick-row-sentence')).toBeNull()
     expect(screen.getByTestId('declick-estimate-pill')).toHaveTextContent('~23 clicks')
     expect(
       screen.getByRole('button', { name: i18n.t('declick.title') }),
     ).toHaveAccessibleDescription(/~23 clicks/)
+  })
+
+  it('says what was found and then, in the accent, what converting will do about it', async () => {
+    const { rerender } = render(section({ value: { mode: 'standard', noise: 'off' }, open: true }))
+    await screen.findByTestId('declick-hear', undefined, { timeout: 3000 })
+    rerender(section({ value: { mode: 'standard', noise: 'off' }, open: false }))
+    const found = screen.getByTestId('declick-estimate-pill')
+    const plan = screen.getByTestId('declick-row-sentence')
+    expect(plan).toHaveAttribute('data-tone', 'accent')
+    expect(found.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   // Open, the finding right under the header gives the same count.

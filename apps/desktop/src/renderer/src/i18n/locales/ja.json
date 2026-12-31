@@ -1046,6 +1046,7 @@
     "qualityTitle": "音質",
     "qualityGood": "高音質",
     "qualityGoodPeakOver": "高音質、ピーク高め",
+    "qualityPeakOver": "ピーク高め",
     "qualityNoAudio": "音声なし",
     "qualityFactNoCutoff": "カットオフ読み取り不可",
     "qualityFactSilent": "信号なし",
@@ -1265,6 +1266,7 @@
     "sectionRestore": "セクションを復元",
     "otherTagsTitle": "その他のメタデータ",
     "matchingTitle": "Matching",
+    "matchingNone": "ペアなし",
     "matchingRemove": "解除",
     "matchingQueued": "rekordboxを閉じると保存されます",
     "matchingPairSelection": "互いにペアにする",
@@ -1304,6 +1306,7 @@
     "matchingMixPhonesMixValue": "キュー {{cue}}%、マスター {{master}}%",
     "otherTagsSummary_one": "{{count}} 件のタグ",
     "otherTagsSummary_other": "{{count}} 件のタグ",
+    "otherTagsRemoved": "{{count}} 件を削除",
     "otherTagsRemove": "{{name}} を削除",
     "otherTagsRestore": "{{name}} を復元",
     "loudnessRangeLufs": "良好：-16 から -8 LUFS。",
@@ -1323,7 +1326,7 @@
     "loudnessAfterHeader": "現在 → 変換後",
     "copyThisFile": "新しい方",
     "copyRowCutoff": "カットオフ",
-    "copyRowPeakCount": "上限でのサンプル数",
+    "copyRowPeakCount": "上限サンプル数",
     "copyLimited": "{{loser}} コピーは {{db}} dB 大きく、{{count}} サンプルが上限に固定されており、リミッターの印です。",
     "copyLimitedNotLouder": "{{loser}} コピーは {{count}} サンプルが上限に固定されており、リミッターの印です。",
     "copyLimitedHere": "新しい方は{{db}} dB大きく、{{count}} サンプルが上限に固定されており、リミッターの痕跡です。",
@@ -1806,7 +1809,6 @@
     "libraryStateMeasuring": "比較中",
     "libraryStateSearching": "検索中",
     "libraryStateAbsent": "持っていません",
-    "libraryStateAbsentEverywhere": "ライブラリにありません",
     "libraryVerdictWithReason": "{{verdict}}。{{reason}}"
   },
   "fields": {
@@ -1985,11 +1987,12 @@
       "removeBoth": "先頭の {{start}} と末尾の {{end}} を削除",
       "removeStart": "先頭の {{start}} を削除",
       "removeEnd": "末尾の {{end}} を削除",
+      "removeUnmeasured": "終了部分を削除",
       "foundBoth": "先頭に {{start}}、末尾に {{end}} の無音",
       "foundStart": "先頭に {{start}} の無音",
       "foundEnd": "末尾に {{end}} の無音",
       "nothing": "削除する無音はありません",
-      "unknown": "開始と終了の無音をトリミング"
+      "unknown": "カットなし"
     }
   },
   "splitSide": {
@@ -2102,7 +2105,6 @@
     },
     "row": {
       "none": "元の音量",
-      "measured": "{{now}} LUFS で再生され、{{target}} で出力されます",
       "target": "{{target}} LUFS にレベル合わせ",
       "peak": "{{db}} dBFS のピーク",
       "mixed": "設定が混在"

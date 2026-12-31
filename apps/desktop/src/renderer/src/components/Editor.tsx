@@ -228,6 +228,7 @@ import { PropertiesSection } from './PropertiesSection'
 import { QualitySection } from './QualitySection'
 import { SectionBody } from './SectionBody'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
+import { SectionPill } from './SectionPill'
 import { EDITOR_SCROLL, SECTION_ROOT, SectionStripContext } from './SectionStrip'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
 import { LIFT_MOVED } from './ToastStack'
@@ -2870,30 +2871,37 @@ export const Editor = memo(function Editor({
                 onToggle={() => setSectionOpen('form', !formOpen)}
                 bodyId={formBodyId}
                 // Folded, the header still says whose tags these are; multi-select's
-                // title already counts the selection, so no digest is added there.
+                // title already counts the selection, so no digest is added there. A required
+                // field still empty takes its place: it is what keeps the track from converting.
                 summary={
-                  !isMulti
+                  !isMulti && !incomplete
                     ? [item.meta.artist, item.meta.title].filter(Boolean).join(' — ') || undefined
                     : undefined
                 }
                 summaryTestId="form-summary"
+                state={
+                  !isMulti && !formOpen && incomplete ? (
+                    <SectionPill tone="warn" testid="form-missing">
+                      {otherSummary}
+                    </SectionPill>
+                  ) : undefined
+                }
+                stateLabel={otherSummary}
                 right={
                   // Fill and Clear stay in the header with their names; every other glyph that
                   // used to ride this line waits in the menu, which closes the row. Clear is set
                   // apart from Fill by a divider, so a reach for fill never lands on it.
-                  <div className="flex items-center gap-1">
-                    {formOpen && deriveButton}
-                    {formOpen && (
-                      <>
-                        <div
-                          aria-hidden="true"
-                          className="mx-1 h-4 w-px self-center bg-[var(--color-line)]"
-                        />
-                        {clearButton}
-                      </>
-                    )}
-                    {formOpen && <MetaMoreMenu items={moreItemsList} />}
-                  </div>
+                  formOpen && (
+                    <div className="flex items-center gap-1">
+                      {deriveButton}
+                      <div
+                        aria-hidden="true"
+                        className="mx-1 h-4 w-px self-center bg-[var(--color-line)]"
+                      />
+                      {clearButton}
+                      <MetaMoreMenu items={moreItemsList} />
+                    </div>
+                  )
                 }
               />
               <SectionBody open={formOpen} id={formBodyId}>
@@ -3231,9 +3239,11 @@ export const Editor = memo(function Editor({
                             mixed={
                               isMulti &&
                               configsDiffer(
-                                (selectedTracks ?? []).map((t) =>
-                                  normalizeFor(t, normalizeCfg, normalize),
-                                ),
+                                (selectedTracks ?? []).map((t) => {
+                                  const config = normalizeFor(t, normalizeCfg, normalize)
+                                  // Off, the targets it keeps do nothing to the file.
+                                  return config?.mode === 'none' ? { mode: config.mode } : config
+                                }),
                               )
                             }
                             open={normalizeOpen}

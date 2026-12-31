@@ -1046,6 +1046,7 @@
     "qualityTitle": "Qualitat d'àudio",
     "qualityGood": "Bona qualitat",
     "qualityGoodPeakOver": "Bona qualitat, pic alt",
+    "qualityPeakOver": "Pic alt",
     "qualityNoAudio": "Sense àudio",
     "qualityFactNoCutoff": "Tall il·legible",
     "qualityFactSilent": "Sense senyal",
@@ -1265,6 +1266,7 @@
     "sectionRestore": "Restaurar la secció",
     "otherTagsTitle": "Altres metadades",
     "matchingTitle": "Matching",
+    "matchingNone": "Sense parelles",
     "matchingRemove": "Treu",
     "matchingQueued": "Es desa en tancar rekordbox",
     "matchingPairSelection": "Emparellar entre si",
@@ -1304,6 +1306,7 @@
     "matchingMixPhonesMixValue": "{{cue}} % cue, {{master}} % master",
     "otherTagsSummary_one": "{{count}} etiqueta",
     "otherTagsSummary_other": "{{count}} etiquetes",
+    "otherTagsRemoved": "Treu {{count}}",
     "otherTagsRemove": "Esborrar {{name}}",
     "otherTagsRestore": "Restaurar {{name}}",
     "loudnessRangeLufs": "Bé si és entre -16 i -8 LUFS.",
@@ -1323,7 +1326,7 @@
     "loudnessAfterHeader": "ara → després de convertir",
     "copyThisFile": "La nova",
     "copyRowCutoff": "Tall",
-    "copyRowPeakCount": "Mostres al sostre",
+    "copyRowPeakCount": "Mostres al límit",
     "copyLimited": "La còpia de {{loser}} està {{db}} dB més alta, amb {{count}} mostres clavades al sostre, la petjada d'un limitador.",
     "copyLimitedNotLouder": "La còpia de {{loser}} té {{count}} mostres clavades al sostre, la petjada d'un limitador.",
     "copyLimitedHere": "La nova està {{db}} dB més alta, amb {{count}} mostres clavades al sostre, la petjada d'un limitador.",
@@ -1806,7 +1809,6 @@
     "libraryStateMeasuring": "Comparant",
     "libraryStateSearching": "Cercant",
     "libraryStateAbsent": "No la tens",
-    "libraryStateAbsentEverywhere": "No és a la teva biblioteca",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {
@@ -1985,11 +1987,12 @@
       "removeBoth": "Treu {{start}} a l'inici i {{end}} al final",
       "removeStart": "Treu {{start}} a l'inici",
       "removeEnd": "Treu {{end}} al final",
+      "removeUnmeasured": "Treu el final",
       "foundBoth": "Hi ha {{start}} de silenci a l'inici i {{end}} al final",
       "foundStart": "Hi ha {{start}} de silenci a l'inici",
       "foundEnd": "Hi ha {{end}} de silenci al final",
       "nothing": "No hi ha silenci per treure",
-      "unknown": "Retalla el silenci de l'inici i del final"
+      "unknown": "Sense retall"
     }
   },
   "splitSide": {
@@ -2102,7 +2105,6 @@
     },
     "row": {
       "none": "Volum original",
-      "measured": "Sona a {{now}} LUFS, sortirà a {{target}}",
       "target": "Iguala a {{target}} LUFS",
       "peak": "Pic a {{db}} dBFS",
       "mixed": "Ajustos diferents"

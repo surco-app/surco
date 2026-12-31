@@ -84,6 +84,29 @@ describe('CopyComparison', () => {
     expect(screen.queryByText(/Apple Music/)).toBeNull()
   })
 
+  // The heading broke in the middle of "44.1 kHz". Each figure is a piece of its own, so in a
+  // narrow panel one goes whole instead of leaving half a number.
+  it('keeps every figure of the heading in one piece', () => {
+    render(
+      <CopyComparison
+        libraryName="Apple Music"
+        verdict={{ winner: 'tie' }}
+        here={aif}
+        library={wav}
+        hereLabel="FLAC"
+        libraryLabel="AAC · 262 kbps · 44.1 kHz"
+      />,
+    )
+    const heading = screen.getByRole('columnheader', {
+      name: 'Apple Music · AAC · 262 kbps · 44.1 kHz',
+    })
+    expect(
+      within(heading)
+        .getAllByTestId('copy-heading-figure')
+        .map((figure) => figure.textContent),
+    ).toEqual(['Apple Music', ' · AAC', ' · 262 kbps', ' · 44.1 kHz'])
+  })
+
   // Only the figure that carried the verdict is marked, and only on the side that won, in the
   // verdict's own colour: the louder loudness reading (shown, never deciding) must not be
   // mistaken for the reason, and a coloured loser read as a second verdict.

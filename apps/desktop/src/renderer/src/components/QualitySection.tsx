@@ -400,17 +400,20 @@ export function QualitySection({
     ? { tone: 'danger' as const, testid: 'quality-damaged', label: tr('editor.qualityDamaged') }
     : verdictLabel && !awaitsPeak
       ? {
+          // Beside a peak that asks for a look the mark is the peak's: the quality is fine.
           tone: highPeak
-            ? 'warn'
+            ? ('neutral' as const)
             : transcoded
               ? 'danger'
               : verdict
                 ? qualityBadge[verdict].tone
                 : ('neutral' as const),
           testid: 'quality-badge',
-          label: highPeak ? tr('editor.qualityGoodPeakOver') : verdictLabel,
+          label: verdictLabel,
         }
       : null
+  const peakPill =
+    badge?.testid === 'quality-badge' && highPeak ? tr('editor.qualityPeakOver') : null
   const bitsPill = spectrum?.bitsUsage === 'padded16' ? tr('editor.qualityBitsPill') : null
   // Composes the shareable PNG (the verdict's proof for a "is this file fake?" thread)
   // and hands it to the save dialog. Guarded against double-clicks while composing.
@@ -531,6 +534,11 @@ export function QualitySection({
           {badge.label}
         </SectionPill>
       )}
+      {peakPill && (
+        <SectionPill tone="warn" testid="quality-peak-pill">
+          {peakPill}
+        </SectionPill>
+      )}
       {bitsPill && (
         <SectionPill tone="neutral" testid="quality-bits-pill">
           {bitsPill}
@@ -629,7 +637,7 @@ export function QualitySection({
         open={open}
         onToggle={onToggle}
         state={badge || bitsPill ? pills : null}
-        stateLabel={[badge?.label, bitsPill].filter(Boolean).join(' · ')}
+        stateLabel={[badge?.label, peakPill, bitsPill].filter(Boolean).join(' · ')}
         // A rare action as a quiet header icon: on its own bordered row it cost a full row of
         // height under an already-tall spectrogram. There from the moment the section opens and
         // off until a verdict exists: popping in when the analysis landed shifted the header

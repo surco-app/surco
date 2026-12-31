@@ -1046,6 +1046,7 @@
     "qualityTitle": "Qualité audio",
     "qualityGood": "Bonne qualité",
     "qualityGoodPeakOver": "Bonne qualité, pic élevé",
+    "qualityPeakOver": "Pic élevé",
     "qualityNoAudio": "Pas d’audio",
     "qualityFactNoCutoff": "Coupure illisible",
     "qualityFactSilent": "Pas de signal",
@@ -1265,6 +1266,7 @@
     "sectionRestore": "Restaurer la section",
     "otherTagsTitle": "Autres métadonnées",
     "matchingTitle": "Matching",
+    "matchingNone": "Aucune paire",
     "matchingRemove": "Retirer",
     "matchingQueued": "Enregistré quand tu fermes rekordbox",
     "matchingPairSelection": "Associer entre eux",
@@ -1304,6 +1306,7 @@
     "matchingMixPhonesMixValue": "{{cue}} % cue, {{master}} % master",
     "otherTagsSummary_one": "{{count}} tag",
     "otherTagsSummary_other": "{{count}} tags",
+    "otherTagsRemoved": "Retire {{count}}",
     "otherTagsRemove": "Supprimer {{name}}",
     "otherTagsRestore": "Restaurer {{name}}",
     "loudnessRangeLufs": "Bon : entre -16 et -8 LUFS.",
@@ -1323,7 +1326,7 @@
     "loudnessAfterHeader": "avant → après conversion",
     "copyThisFile": "La nouvelle",
     "copyRowCutoff": "Coupure",
-    "copyRowPeakCount": "Échantillons au plafond",
+    "copyRowPeakCount": "Pics au plafond",
     "copyLimited": "La copie de {{loser}} est {{db}} dB plus forte, avec {{count}} échantillons collés à son plafond, la marque d’un limiteur.",
     "copyLimitedNotLouder": "La copie de {{loser}} a {{count}} échantillons collés à son plafond, la marque d’un limiteur.",
     "copyLimitedHere": "La nouvelle est {{db}} dB plus forte, avec {{count}} échantillons collés à son plafond, la marque d’un limiteur.",
@@ -1806,7 +1809,6 @@
     "libraryStateMeasuring": "Comparaison",
     "libraryStateSearching": "Recherche",
     "libraryStateAbsent": "Tu ne l'as pas",
-    "libraryStateAbsentEverywhere": "Pas dans ta bibliothèque",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {
@@ -1985,11 +1987,12 @@
       "removeBoth": "Retire {{start}} au début et {{end}} à la fin",
       "removeStart": "Retire {{start}} au début",
       "removeEnd": "Retire {{end}} à la fin",
+      "removeUnmeasured": "Retire la fin",
       "foundBoth": "{{start}} de silence au début et {{end}} à la fin",
       "foundStart": "{{start}} de silence au début",
       "foundEnd": "{{end}} de silence à la fin",
       "nothing": "Aucun silence à retirer",
-      "unknown": "Coupe le silence au début et à la fin"
+      "unknown": "Aucune coupe"
     }
   },
   "splitSide": {
@@ -2102,7 +2105,6 @@
     },
     "row": {
       "none": "Loudness d’origine",
-      "measured": "Sonne à {{now}} LUFS, sortira à {{target}}",
       "target": "Égalise à {{target}} LUFS",
       "peak": "Pic à {{db}} dBFS",
       "mixed": "Réglages différents"

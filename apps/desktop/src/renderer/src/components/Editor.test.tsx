@@ -3515,6 +3515,18 @@ describe('Editor multi-select', () => {
       )
     })
 
+    // Switched off, each keeps the target it had: nothing of it reaches the file.
+    it('does not call the loudness mixed when no track changes its volume', () => {
+      renderMulti({
+        normalizeA: { ...club, mode: 'none', targetLufs: -9 },
+        normalizeB: { ...club, mode: 'none' },
+        settings: folded('normalize'),
+      })
+      expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent(
+        i18n.t('normalize.row.none'),
+      )
+    })
+
     it('says the tracks carry different click repair settings instead of one of them', () => {
       renderMulti({
         declickA: { mode: 'soft', noise: 'off' },
@@ -5146,6 +5158,19 @@ describe('Editor export control', () => {
     })
     expect(screen.getByTestId('form-summary')).toHaveTextContent('Critical Mass — In Your Eyes')
     expect(screen.queryByTestId('field-title')).not.toBeInTheDocument()
+  })
+
+  // The footer refuses to convert a track with a required field empty; folded, the section
+  // that holds the field is the one to say which.
+  it('says the required field that is missing in the folded metadata header', () => {
+    const folded = [{ id: 'form' as const, open: false }]
+    renderEditor({ id: 'a', meta: { artist: 'Critical Mass', title: '' } }, 'wav', {
+      requiredFields: ['title'],
+      editorSections: folded,
+    })
+    expect(screen.getByTestId('form-missing')).toHaveTextContent(/^Missing Title$/)
+    expect(screen.getByTestId('form-missing')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.queryByTestId('form-summary')).toBeNull()
   })
 
   // Other Metadata is now a section of its own — it shows for a single track that carries
@@ -7331,7 +7356,7 @@ describe('Editor Apple Music library section', () => {
     expect(within(row).getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
     expect(within(row).queryByTestId('library-row-format')).toBeNull()
     expect(row.tagName).not.toBe('BUTTON')
-    expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Not in your library$/)
+    expect(screen.queryByTestId('library-verdict')).toBeNull()
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace|Update/)
   })
 
@@ -7671,7 +7696,7 @@ describe('Editor Apple Music library section', () => {
     fireEvent.click(screen.getByRole('button', { name: 'In your library' }))
     const headerRow = screen
       .getByRole('button', { name: 'In your library' })
-      .closest('h3')?.parentElement
+      .closest('[data-testid="section-strip"]')
     expect(screen.getByRole('button', { name: 'In your library' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -8881,7 +8906,6 @@ describe('Editor Apple Music library section', () => {
       })
       await settle()
       expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
-      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'absent')
       expect(api.comparePair).not.toHaveBeenCalled()
     })
 
@@ -9413,7 +9437,9 @@ describe('Editor Apple Music library section', () => {
       const dj = api.dj as { collection: ReturnType<typeof vi.fn> }
       await waitFor(() => expect(dj.collection).toHaveBeenCalledWith('rekordbox'))
       await waitFor(() =>
-        expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Not in your library$/),
+        expect(
+          screen.getAllByTestId('library-row-state').map((state) => state.dataset.state),
+        ).toEqual(['absent', 'absent']),
       )
       const rows = screen.getAllByTestId('library-row')
       expect(rows.map((row) => row.getAttribute('data-row'))).toEqual(['appleMusic', 'rekordbox'])
