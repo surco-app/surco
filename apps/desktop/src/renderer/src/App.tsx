@@ -5874,8 +5874,9 @@ export default function App(): React.JSX.Element {
       }
       setFilterSelection(filter)
       setSearch('')
-      // Asked for after the files were added, it stays though it hides them.
-      setArrivals([])
+      // Asked for after the files were added, it stays though it hides them. In a library it hides
+      // none, and they still wait for the search that Tracks was left with.
+      if (viewOwner.current === null) setArrivals([])
       if (place === 'began' || browser.entriesFetching || browser.treeFetching)
         countLanding.current = {
           summary,

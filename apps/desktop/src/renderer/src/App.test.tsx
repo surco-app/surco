@@ -22331,6 +22331,36 @@ describe('App conversion failure notice', () => {
       await row()
     })
 
+    it('leaves the files being added to Tracks to show there, when it leads to a library', async () => {
+      let answer = (): void => {}
+      await oneFailed({
+        ...inPlaylist,
+        readTags: vi.fn(async (path: string) => {
+          if (path === '/music/c.wav')
+            await new Promise<void>((resolve) => {
+              answer = resolve
+            })
+          return ownTitles(path)
+        }),
+      })
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      await goTo('tracks')
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: '/music/a' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      vi.mocked(window.api.pickFiles).mockResolvedValue(['/music/c.wav'])
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledWith('/music/c.wav'))
+      fireEvent.click(failedCount())
+      await waitFor(() =>
+        expect(screen.getByTestId('source-rail-virtualdj')).toHaveAttribute('aria-pressed', 'true'),
+      )
+      await act(async () => answer())
+      await goTo('tracks')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      expect(screen.getByTestId('track-search')).toHaveValue('')
+    })
+
     it('stays in the library when the run was of its playlist', async () => {
       await oneFailed(inPlaylist)
       await convertPlaylist()
