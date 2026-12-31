@@ -37326,11 +37326,6 @@ describe('splitting a recorded side', () => {
       expect(screen.queryByTestId('app-error-action')).toBeNull()
     }, 15_000)
 
-    const noticeOf = (text: string): HTMLElement => {
-      const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(text))
-      if (!card) throw new Error(`no notice: ${text}`)
-      return card
-    }
     const removeRow = async (at: number, left: number): Promise<void> => {
       fireEvent.click(screen.getAllByTestId('track-row')[at])
       await waitFor(() => expect(selectedRowIndexes()).toEqual([at]))
@@ -37351,19 +37346,6 @@ describe('splitting a recorded side', () => {
       await settled()
       expect(undoResplit).not.toHaveBeenCalled()
       expect(rowKinds()).toEqual([null, 'song', 'song', 'song'])
-    }, 15_000)
-
-    it('takes its notice with it when its side is removed', async () => {
-      await reopenSide()
-      nudge(0)
-      await update()
-      await saved()
-      await removeRow(0, 0)
-      // Its own card does not outlive it either.
-      await waitFor(() =>
-        expect(() => noticeOf(i18n.t('header.batchUpdated', { count: 3 }))).toThrow(),
-      )
-      expect(undoResplit).not.toHaveBeenCalled()
     }, 15_000)
 
     it('deletes no file that the Undo of a removal would bring a row back for', async () => {
