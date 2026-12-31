@@ -595,6 +595,35 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     },
   )
 
+  // One press, one failure: the same words on both notices, and read aloud twice, spoke of two.
+  it('says once a Reviewed of the grid that closed neither the grid nor the conversion', async () => {
+    const entry: ReplacedEntry = {
+      newPath: '/m/g.wav',
+      oldPath: '/m/g.mp3',
+      replacedAt: 1,
+      shift: { moved: 120 },
+      pending: ['rekordbox'],
+    }
+    const { line, gridReviews } = setup({
+      entries: [ASIDE],
+      api: {
+        replacedTracks: async () => [entry],
+        reviewReplaced: async () => {
+          throw new Error('disk full')
+        },
+      },
+    })
+    gridReviews.accept.mockResolvedValue(false)
+    await ready()
+    await notice()
+    await screen.findByTestId('cues-reviewed')
+    fireEvent.click(inNotice('grid-review-done'))
+    expect(await findInNotice('grid-review-not-reviewed')).toBeInTheDocument()
+    await settled()
+    expect(line.getState().announcements).toHaveLength(1)
+    expect(screen.getByTestId('cues-reviewed')).toHaveAccessibleName('Reviewed')
+  })
+
   // Either Reviewed is the DJ saying they have looked at the track. The grid's closed the
   // grid alone, and the track stayed in To review for a conversion already looked at.
   it('closes the conversion entry with the Reviewed of the grid notice', async () => {

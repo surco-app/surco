@@ -3408,16 +3408,14 @@ function Editing({
           : relocatable && programGrid
             ? 'measured'
             : 'unsure'
-  const toldIfNot = (reviewed: Promise<boolean>) => {
+  const toldIfNot = async (reviewed: Promise<boolean>): Promise<boolean> => {
     onReviewTried()
-    reviewed
-      .catch((error) => {
-        window.api.logError(String(error))
-        return false
-      })
-      .then((taken) => {
-        if (!taken) onNotReviewed()
-      })
+    const taken = await reviewed.catch((error) => {
+      window.api.logError(String(error))
+      return false
+    })
+    if (!taken) onNotReviewed()
+    return taken
   }
   const pressNotice = () => {
     focusEditor()
@@ -3440,7 +3438,7 @@ function Editing({
       }}
       onReviewed={() => {
         focusEditor()
-        toldIfNot(reviewShiftedAudio(queryClient, gridRefIn(settings, cue.contentId), read))
+        void toldIfNot(reviewShiftedAudio(queryClient, gridRefIn(settings, cue.contentId), read))
       }}
     />
   )
@@ -3472,13 +3470,13 @@ function Editing({
             },
             onDone: () => {
               focusEditor()
-              toldIfNot(reviewGrid(queryClient, gridReview, read.gridFingerprint))
+              const taken = toldIfNot(reviewGrid(queryClient, gridReview, read.gridFingerprint))
               // The DJ has looked at the track, so what Surco had to say of its conversion is
               // answered with it, as the Reviewed of that notice answers this one.
               if (replaced)
-                review(replaced.newPath).catch((error) => {
+                review(replaced.newPath).catch(async (error) => {
                   window.api.logError(String(error))
-                  onConversionKept()
+                  if (await taken) onConversionKept()
                 })
             },
           }
