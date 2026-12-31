@@ -11,6 +11,8 @@ export interface LineMessage {
   text: LineText
   tone: 'done' | 'plain' | 'warn'
   action?: LineAction
+  // It left, by its time, by another message in its place or taken back.
+  onGone?: () => void
   testid?: string
 }
 
@@ -60,8 +62,13 @@ export function createActionLineStore(): ActionLineStore {
     state = { ...state, ...patch }
     for (const listener of listeners) listener()
   }
+  const show = (message: Identified<LineMessage> | null): void => {
+    const was = state.message
+    set({ message })
+    was?.onGone?.()
+  }
   const leave = (id: number): void => {
-    if (state.message?.id === id) set({ message: null })
+    if (state.message?.id === id) show(null)
   }
   const without = (key: string): Identified<LineFailure>[] =>
     state.failures.filter((f) => f.key !== key)
@@ -79,7 +86,7 @@ export function createActionLineStore(): ActionLineStore {
     },
     say: (message) => {
       const id = ++lastId
-      set({ message: { ...message, id } })
+      show({ ...message, id })
       return () => leave(id)
     },
     leave,

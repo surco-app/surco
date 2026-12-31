@@ -268,7 +268,7 @@ describe('useRekordboxEdits', () => {
       await result.current.edit({ kind: 'add', playlistId: 'h', tracks: [] }, 'House')
     })
     expect(notify).toHaveBeenCalledWith(
-      '1 track added to “House”. 1 is not in the rekordbox collection',
+      '1 added to “House”. 1 is not in the rekordbox collection',
       'neutral',
     )
   })
@@ -569,7 +569,7 @@ describe('useRekordboxEdits on Traktor', () => {
     expect(editTraktorPlaylist).toHaveBeenCalled()
     expect(editRekordboxPlaylist).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledWith(
-      '1 track added to “Friday”. 1 is not in the Traktor collection',
+      '1 added to “Friday”. 1 is not in the Traktor collection',
       'neutral',
     )
   })
@@ -649,7 +649,7 @@ describe('useRekordboxEdits on Serato', () => {
     expect(editSeratoPlaylist).toHaveBeenCalled()
     expect(editRekordboxPlaylist).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledWith(
-      '1 track added to “Friday”. 1 is on another drive or no longer exists',
+      '1 added to “Friday”. 1 is on another drive or no longer exists',
       'neutral',
     )
   })

@@ -7,5 +7,5 @@ import type { ToastReporter } from '../lib/toastContext'
 export const UNDO_REPORTER: ToastReporter = {
   reportError: vi.fn(),
   reportNotice: vi.fn(),
-  reportUndo: (_message, undo) => void pushActionUndo({ undo }),
+  reportUndo: (_message, undo) => pushActionUndo({ undo }).drop,
 }

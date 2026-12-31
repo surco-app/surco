@@ -9,7 +9,9 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 
 function setup(copiedMeta: CopiedTags | null = null) {
   const patchTracks = vi.fn()
-  const recordMetaUndo = vi.fn()
+  const step = { undo: () => 0, onGone: () => {} }
+  const recordMetaUndo = vi.fn(() => step)
+  const offerUndo = vi.fn()
   const { result } = renderHook(() =>
     useMetadataClipboard({
       copiedMeta,
@@ -23,9 +25,10 @@ function setup(copiedMeta: CopiedTags | null = null) {
       updateTracksMeta: vi.fn(),
       patchTracks,
       setNotice: vi.fn(),
+      offerUndo,
     }),
   )
-  return { ...result.current, patchTracks, recordMetaUndo }
+  return { ...result.current, patchTracks, recordMetaUndo, offerUndo, step }
 }
 
 const copied: CopiedTags = {
@@ -82,5 +85,16 @@ describe('useMetadataClipboard and the DJ cover choice', () => {
       ['a', 'b'],
       expect.objectContaining({ coverPicked: true }),
     )
+  })
+})
+
+// Pasting was the one edit of many tags that said so with no way back beside it.
+describe('useMetadataClipboard and its Undo', () => {
+  it('offers to undo the paste on one track and on a selection, with how many it wrote', () => {
+    const { onPasteMeta, onPasteMetaAll, offerUndo, step } = setup(copied)
+    onPasteMeta({ id: 'a' } as never)
+    expect(offerUndo).toHaveBeenLastCalledWith('notices.pastedMeta', step)
+    onPasteMetaAll(['a', 'b'])
+    expect(offerUndo).toHaveBeenCalledTimes(2)
   })
 })

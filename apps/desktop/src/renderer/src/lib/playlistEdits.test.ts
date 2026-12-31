@@ -146,7 +146,7 @@ describe('editMessage', () => {
         'House',
       ),
     ).toEqual({
-      text: "2 tracks added to “House”. 1 was already in the playlist. 1 is not in the rekordbox collection. 1 is in the collection twice and Surco can't tell which to use",
+      text: "2 added to “House”. 1 was already in the playlist. 1 is not in the rekordbox collection. 1 is in the collection twice and Surco can't tell which to use",
       tone: 'neutral',
     })
   })

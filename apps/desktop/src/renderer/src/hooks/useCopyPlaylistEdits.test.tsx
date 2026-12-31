@@ -51,7 +51,7 @@ function setup({
   playlist.mockResolvedValue([])
   const dj = djReads({ [library as DjProgram]: { editPlaylist, playlist } })
   installApi({ dj })
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => {})
+  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
   const reportNotice = vi.fn()
   const reportError = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -85,7 +85,7 @@ describe('useCopyPlaylistEdits', () => {
       'Verano',
     )
     expect(reportUndo).toHaveBeenCalledWith(
-      expect.stringContaining('1 track added'),
+      expect.stringContaining('1 added'),
       expect.any(Function),
     )
   })
@@ -299,7 +299,7 @@ describe('useCopyPlaylistEdits', () => {
       { kind: 'remove', playlistId: 'p1', linkIds: ['L2', 'L4'] },
       'Verano',
     )
-    expect(reportUndo.mock.calls[0][0]).toBe('1 track removed from “Verano”')
+    expect(reportUndo.mock.calls[0][0]).toBe('1 removed from “Verano”')
     await act(async () => {
       reportUndo.mock.calls[0][1]()
     })

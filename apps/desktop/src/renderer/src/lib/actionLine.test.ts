@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { createActionLineStore, lineDuration, useActionLine } from './actionLine'
+import {
+  type ActionLineStore,
+  createActionLineStore,
+  lineDuration,
+  useActionLine,
+} from './actionLine'
 
 describe('actionLine', () => {
   it('holds one message, the last one, so the line always says the last thing done', () => {
@@ -20,6 +25,23 @@ describe('actionLine', () => {
     expect(store.getState().message?.text).toBe('second')
     takeSecond()
     expect(store.getState().message).toBeNull()
+  })
+
+  // What only the message leads to is let go with it, whichever way it leaves.
+  it.each([
+    ['its time is up', (store: ActionLineStore) => store.leave(store.getState().message?.id ?? 0)],
+    [
+      'another takes its place',
+      (store: ActionLineStore) => void store.say({ text: 'b', tone: 'done' }),
+    ],
+  ])('tells the message it is gone once when %s', (_, go) => {
+    const store = createActionLineStore()
+    const onGone = vi.fn()
+    const takeBack = store.say({ text: 'a', tone: 'done', onGone })
+    expect(onGone).not.toHaveBeenCalled()
+    go(store)
+    takeBack()
+    expect(onGone).toHaveBeenCalledOnce()
   })
 
   it('replaces a failure raised again under its key, so one broken thing is one entry', () => {

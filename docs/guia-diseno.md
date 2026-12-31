@@ -116,9 +116,9 @@ Se aplica la primera regla que encaje.
 4. **Queda pendiente.** Una pastilla de la barra. La de la cola enseña solo su icono y un número a cualquier ancho, y deja el sitio a la línea.
 5. **Lo demás.** La línea de la barra, `ActionLine`.
 
-La línea dice una sola cosa, la última. El texto cede el ancho y se lee entero en su `Tooltip`. La acción nunca se corta y nada de la barra se mueve al llegar un mensaje.
+La línea dice una sola cosa, la última, en pocas palabras y con el nombre al final, que es lo que se corta. Lo que ya dice una sección con `BatchDoneLine` no se repite aquí. El texto cede el ancho y se lee entero en su `Tooltip`. La acción nunca se corta y nada de la barra se mueve al llegar un mensaje.
 
-- **Con acción**, se queda hasta que llega otro mensaje o se usa.
+- **Con acción**, se queda hasta que llega otro mensaje o se usa. Un Deshacer se dice con `reportUndo`, que deja también el paso para ⌘Z, y los dos gastan el mismo.
 - **Sin acción**, se va a los 6 s, a los 8 si pasa de 60 letras. El reloj se para con el puntero o el foco encima y mientras la tapa una ventana.
 - **Un aviso sin acción** se queda hasta cerrarlo.
 - **Un fallo** se queda hasta cerrarlo o hasta que la misma operación sale bien. Con un mensaje en la línea se encoge a su marca, que abre un menú con el texto entero, el detalle y Copiar.

@@ -762,7 +762,10 @@ interface RowFlight {
 
 // A step of ⌘Z with its notice, for the actions that gather a run into one Undo.
 interface OfferedUndo {
-  toastId: string
+  // Until when the next one of its run still gathers with it.
+  until: number
+  // Whether the line still says it.
+  standing: () => boolean
   // None for a step ⌘Z leaves alone.
   at: number | undefined
   // Takes the step off the pile for the one that carries on its run, letting go of nothing.
@@ -786,6 +789,9 @@ interface TakenRows {
   seq: number
 }
 
+// How long a run of the same action goes on gathering into one Undo.
+const RUN_GATHERS_MS = 6_000
+
 // The list's own actions are a loose word in the accent, as the secondary actions of Settings.
 const LIST_ACTION =
   'press rounded-md px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
@@ -796,6 +802,11 @@ const ARRIVAL_SEARCH_WAIT_MS = 1_000
 // The same for a filter left on, longer: stars or a BPM are never in a name, and the reads of
 // an import land a second at a time (decided with Vicent on 09/12).
 const ARRIVAL_FILTER_WAIT_MS = 5_000
+
+// The section of the editor that acts on a whole selection. It may not be there: the action also
+// runs from ⌘K, in views with no editor.
+const bulkSectionShown = (testid: 'trim-multi' | 'output-multi'): boolean =>
+  document.querySelector(`[data-testid="${testid}"]`) !== null
 
 // The two ways a component deep in the tree has to say how something went.
 function Reporters({
@@ -930,53 +941,56 @@ export default function App(): React.JSX.Element {
     [store, tr],
   )
   const raiseUndo = useCallback(
-    (message: string, onUndo: () => void, key?: string, onGone?: () => void): string => {
-      const id = pushToast(store, {
-        key,
-        tone: 'neutral',
-        message,
-        done: true,
-        duration: 6000,
-        testid: 'app-notice',
-        action: {
-          label: { key: 'notices.undo' },
-          onAction: () => {
-            dismissToast(store, id)
-            onUndo()
-          },
-        },
-        onDismiss: onGone,
-        onExpire: onGone,
-      })
-      return id
-    },
-    [store],
+    (
+      text: string,
+      onUndo: () => void,
+      { testid = 'app-notice', onGone }: { testid?: string; onGone?: () => void } = {},
+    ): (() => void) =>
+      lineStore.say({
+        text,
+        tone: 'done',
+        testid,
+        action: { label: { key: 'notices.undo' }, run: onUndo },
+        onGone,
+      }),
+    [lineStore],
   )
   const offerStep = useCallback(
-    (message: string, step: ActionStep, key?: string): OfferedUndo => {
+    (message: string, step: ActionStep, testid?: string): OfferedUndo => {
       let joined = false
+      let used = false
+      let standing = true
       const pushed = pushActionUndo({
         ...step,
         undo: () => {
-          dismissToast(store, toastId)
+          takeBack()
           return step.undo()
         },
         onSettle: () => {
           if (joined) return
-          dismissToast(store, toastId)
+          takeBack()
           step.onSettle?.()
         },
       })
-      // The notice is the only way to a step ⌘Z skips: without it the step would hold its rows
-      // and covers for nothing.
-      const toastId = raiseUndo(
+      const takeBack = raiseUndo(
         message,
-        pushed.run,
-        key,
-        step.shortcut === false ? pushed.drop : undefined,
+        () => {
+          used = true
+          pushed.run()
+        },
+        {
+          testid,
+          onGone: () => {
+            standing = false
+            // The line is the only way to a step ⌘Z skips: without it the step would hold its
+            // rows and covers for nothing.
+            if (step.shortcut === false && !used) pushed.drop()
+          },
+        },
       )
       return {
-        toastId,
+        until: Date.now() + RUN_GATHERS_MS,
+        standing: () => standing,
         at: step.shortcut === false ? undefined : topActionAt(),
         join: () => {
           joined = true
@@ -985,7 +999,7 @@ export default function App(): React.JSX.Element {
         drop: pushed.drop,
       }
     },
-    [store, raiseUndo],
+    [raiseUndo],
   )
   useEffect(() => clearActionUndo, [])
   // The route out for a failure raised deep in the tree — the quality report, the stats
@@ -1006,7 +1020,8 @@ export default function App(): React.JSX.Element {
           duration: 5000,
           testid: 'rekordbox-edit-notice',
         }),
-      reportUndo: (message, undo) => void offerStep(message, { undo }),
+      reportUndo: (message, undo, { testid, ...opts } = {}) =>
+        offerStep(message, { ...opts, undo }, testid).drop,
     }),
     [store, offerStep],
   )
@@ -2655,23 +2670,23 @@ export default function App(): React.JSX.Element {
   // The notice of a tag edit is of that edit alone, and goes with its step.
   const raiseTagUndo = useStableCallback((message: string, step: TagStep | undefined): void => {
     if (!step) return
-    const id = raiseUndo(message, () => queueUndo(() => sayRestored(step.undo())))
-    step.onGone(() => dismissToast(store, id))
+    step.onGone(raiseUndo(message, () => queueUndo(() => sayRestored(step.undo()))))
   })
   // Says how many rows came back: silence would leave the DJ unsure whether anything did.
   const sayRestored = (count: number): void => {
     if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
   }
-  // A run gathers into one Undo while its notice is up and the DJ has done nothing else: past
+  // A run gathers into one Undo while it is recent and the DJ has done nothing else: past
   // that, ⌘Z would take back what lies in between out of its turn. Nor does it while a press
   // waits that may be for it.
   const goesOn = (offered: OfferedUndo | undefined): boolean =>
     offered !== undefined &&
-    store.getState().toasts.some((t) => t.id === offered.toastId) &&
-    (offered.at === undefined ||
-      (topActionAt() === offered.at &&
+    Date.now() < offered.until &&
+    (offered.at === undefined
+      ? offered.standing()
+      : topActionAt() === offered.at &&
         (metaUndo.topAt() ?? 0) < offered.at &&
-        !awaited(offered.at)))
+        !awaited(offered.at))
 
   // The Discogs auto-match sweep: queue, visibility gating, pump and progress live in
   // the hook; App only wires enqueue/cancel into the import flow, toolbar and commands.
@@ -3092,7 +3107,6 @@ export default function App(): React.JSX.Element {
           count: withoutRecordings(pending.targets, sides).length,
         }),
         { undo, onSettle: release, shortcut: !automatic },
-        automatic ? 'list-cleared' : 'list-removed',
       )
     },
   )
@@ -3244,11 +3258,10 @@ export default function App(): React.JSX.Element {
         )
       })
     }
-    pending.offered = offerStep(
-      tr('notices.movedToBackups', { count: pending.kept.length }),
-      { undo, onSettle: release },
-      'trash-kept',
-    )
+    pending.offered = offerStep(tr('notices.movedToBackups', { count: pending.kept.length }), {
+      undo,
+      onSettle: release,
+    })
   })
 
   // Every tag change the user makes passes here before it lands, so no auto-match overwrites
@@ -3271,11 +3284,14 @@ export default function App(): React.JSX.Element {
   // the Tag buttons), so recording the undo snapshot at this seam covers them all. The
   // per-field bulk edit records its own in onChangeAllMeta, one step per field focus.
   const deriveTracksUndoable = useStableCallback(
-    (patches: { id: string; meta: Partial<TrackMetadata> }[]) => {
+    (
+      patches: { id: string; meta: Partial<TrackMetadata> }[],
+      message: string = tr('notices.updatedMeta', { count: patches.length }),
+    ) => {
       const step = recordTagSnapshot(patches.map((p) => p.id))
       markHandEdited(patches)
       deriveTracks(patches)
-      raiseTagUndo(tr('notices.updatedMeta', { count: patches.length }), step)
+      raiseTagUndo(message, step)
     },
   )
   // The editor's own per-track writes (a field typed over the selection, one step per
@@ -5203,12 +5219,7 @@ export default function App(): React.JSX.Element {
       })
     void refreshTrash()
     const count = plan.filter((piece) => piece.kind !== 'gone').length
-    const id = raiseUndo(
-      tr('header.batchUpdated', { count }),
-      () => undoFilesOf(files),
-      'side-recut',
-    )
-    dismiss = () => dismissToast(store, id)
+    dismiss = raiseUndo(tr('header.batchUpdated', { count }), () => undoFilesOf(files))
   })
   const recutOf = ({ track, side: opened }: SplitSideOpening) => {
     if (!opened) return undefined
@@ -5433,6 +5444,7 @@ export default function App(): React.JSX.Element {
     updateTracksMeta: editTracksMeta,
     patchTracks,
     setNotice,
+    offerUndo: raiseTagUndo,
   })
   const onCopySelectedMeta = useStableCallback(() => {
     if (selected) onCopyMeta(selected)
@@ -5690,6 +5702,15 @@ export default function App(): React.JSX.Element {
     done && done.forIds === selectedIds.join('\n') && trimsIntact(done.trims)
       ? { text: done.text, onUndo: done.undo, empty: done.empty }
       : undefined
+  // One of the two says it: back on the selection the bar trimmed, its section has the line.
+  const trimSaid = useRef<(() => void) | undefined>(undefined)
+  const trimDone = shownBulk(bulkDone.trim)
+  const trimDoneText = trimDone?.text
+  useEffect(() => {
+    if (!trimDoneText || !bulkSectionShown('trim-multi')) return
+    trimSaid.current?.()
+    trimSaid.current = undefined
+  }, [trimDoneText])
   const selectionNow = useRef('')
   selectionNow.current = selectedIds.join('\n')
   // Rebuilds file names from the Settings pattern over the whole selection when there
@@ -5776,7 +5797,7 @@ export default function App(): React.JSX.Element {
     }
     const trims = new Map([...(joined ?? []), ...set])
     if (joined) last?.drop?.()
-    let notice: string | undefined
+    let takeBack: (() => void) | undefined
     const step = pushActionUndo({
       undo: () => {
         // A cut the DJ has set by hand since then is theirs, and stays.
@@ -5789,7 +5810,7 @@ export default function App(): React.JSX.Element {
       },
       // Gone without being undone, the count still stands but there is nothing to press.
       onSettle: () => {
-        if (notice) dismissToast(store, notice)
+        takeBack?.()
         setBulkDone((now) =>
           now.trim?.trims === trims
             ? { ...now, trim: { ...now.trim, undo: undefined, drop: undefined } }
@@ -5814,20 +5835,12 @@ export default function App(): React.JSX.Element {
           drop: step.drop,
         },
       }))
-      // The line shows only with its selection: the DJ who moved on meanwhile gets the notice.
-      if (selectionNow.current === forIds) return
+      // The section says it only with its selection: the DJ who moved on meanwhile reads it in
+      // the bar.
+      if (selectionNow.current === forIds && bulkSectionShown('trim-multi')) return
     }
-    notice = pushToast(store, {
-      tone: 'neutral',
-      message: tr('notices.trimApplied', { count: trims.size }),
-      done: true,
-      duration: 4000,
-      testid: 'app-notice',
-      action: {
-        label: tr('notices.trimUndo'),
-        onAction: step.run,
-      },
-    })
+    takeBack = raiseUndo(tr('notices.trimApplied', { count: trims.size }), step.run)
+    trimSaid.current = takeBack
   })
   // The fire-and-forget face of the sweep above, identity-stable like every other
   // Editor/command prop so the memoized editor never re-renders for it.
@@ -6341,7 +6354,6 @@ export default function App(): React.JSX.Element {
               if (!(await step.takeBack())) toastReporter.reportError(tr('notices.prepareFailed'))
           },
         },
-        'prepare',
       )
     },
   )
@@ -6426,7 +6438,6 @@ export default function App(): React.JSX.Element {
               toastReporter.reportError(tr('notices.prepareFailed'))
           },
         },
-        'prepare-emptied',
       )
     },
   )
@@ -8302,8 +8313,8 @@ export default function App(): React.JSX.Element {
     if (targets.length < 2) return
     deriveTracksUndoable(
       targets.map((t, i) => ({ id: t.id, meta: { trackNumber: String(i + 1) } })),
+      tr('notices.numberedTracks', { count: targets.length }),
     )
-    setNotice(tr('notices.numberedTracks', { count: targets.length }))
   })
   // Rewrites each selected title from the settings' title format — the same one-shot
   // rebuild the title field's ⋯ menu offers, over the whole selection. Tracks whose
@@ -8333,8 +8344,8 @@ export default function App(): React.JSX.Element {
       )
       return
     }
-    deriveTracksUndoable(patches)
-    setNotice(
+    deriveTracksUndoable(
+      patches,
       skipped > 0
         ? tr('notices.titleFormattedPartial', { count: patches.length, skipped })
         : tr('notices.titleFormatted', { count: patches.length }),
@@ -10003,7 +10014,7 @@ export default function App(): React.JSX.Element {
                                 onRegenerateName={onRegenerateName}
                                 onTrimDetectedAll={onTrimDetectedAll}
                                 onBatchDone={reportActivity}
-                                trimDone={shownBulk(bulkDone.trim)}
+                                trimDone={trimDone}
                                 renameDone={shownBulk(bulkDone.output)}
                                 onCopyFilename={onCopyFilename}
                                 onCopyPath={onCopyPath}

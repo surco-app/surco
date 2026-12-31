@@ -9,10 +9,10 @@ import type { ReplacedEntry } from '../../../shared/toReview'
 import type { TrackCues } from '../../../shared/types'
 import { REPLACED_QUERY } from '../hooks/useReplacedTracks'
 import '../i18n'
-import { createAppStore } from '../lib/appStore'
+import { takeActionUndo, topActionAt } from '../lib/actionUndo'
 import { ToastProvider } from '../lib/toastContext'
-import { pushToast } from '../lib/toastQueue'
 import { installApi } from '../test/api'
+import { UNDO_REPORTER } from '../test/undoReporter'
 import { ReviewedButton } from './ReplacedReview'
 
 const ENTRY: ReplacedEntry = {
@@ -79,7 +79,7 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
     gridReviews,
     cues: { trackCues: vi.fn<Api['cues']['trackCues']>(async () => read) },
   })
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => {})
+  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
   const client = new QueryClient()
   render(
     <QueryClientProvider client={client}>
@@ -203,22 +203,18 @@ describe('ReviewedButton', () => {
     expect(gridReviews.add).not.toHaveBeenCalled()
   })
 
-  // Two tracks closed one after the other are two steps: the second notice must not
-  // replace the first, or the first track could no longer be put back.
-  it('keeps one notice per Reviewed, so the first can still be undone after a second', async () => {
+  // Two tracks closed one after the other are two steps: the bar says only the second, and the
+  // first track must still be one more undo away.
+  it('leaves one step per Reviewed, so the first can still be undone after a second', async () => {
     const other: ReplacedEntry = { ...ENTRY, newPath: '/m/other.flac', oldPath: '/m/other.mp3' }
     const restoreReplaced = vi.fn(async () => {})
     installApi({
       reviewReplaced: vi.fn(async (path: string) => (path === ENTRY.newPath ? ENTRY : other)),
       restoreReplaced,
     })
-    const store = createAppStore()
-    const reportUndo = (message: string, onUndo: () => void) => {
-      pushToast(store, { tone: 'neutral', message, action: { label: '', onAction: onUndo } })
-    }
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
+        <ToastProvider value={UNDO_REPORTER}>
           <ReviewedButton path={ENTRY.newPath} name="One" />
           <ReviewedButton path={other.newPath} name="Two" />
         </ToastProvider>
@@ -226,10 +222,13 @@ describe('ReviewedButton', () => {
     )
     const [one, two] = screen.getAllByTestId('cues-reviewed')
     fireEvent.click(one)
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    await waitFor(() => expect(topActionAt()).toBeDefined())
+    const first = topActionAt()
     fireEvent.click(two)
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(2))
-    store.getState().toasts[0].action?.onAction()
-    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
+    await waitFor(() => expect(topActionAt()).not.toBe(first))
+    await takeActionUndo()?.()
+    expect(restoreReplaced).toHaveBeenLastCalledWith(other)
+    await takeActionUndo()?.()
+    expect(restoreReplaced).toHaveBeenLastCalledWith(ENTRY)
   })
 })

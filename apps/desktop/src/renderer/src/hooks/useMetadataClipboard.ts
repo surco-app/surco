@@ -4,6 +4,7 @@ import type { CustomField } from '../../../shared/types'
 import { BULK_FIELDS } from '../lib/bulkEdit'
 import { renderOutputName } from '../lib/outputName'
 import type { CopiedTags, TrackItem } from '../types'
+import type { TagStep } from './useMetaUndo'
 import { useStableCallback } from './useStableCallback'
 
 const PASTE_ALL_FIELDS = BULK_FIELDS.filter((key) => key !== 'comment')
@@ -20,10 +21,11 @@ interface Params {
   selected: TrackItem | null
   filenameFormat: string
   customFields: readonly CustomField[]
-  recordMetaUndo: (ids: string[], opts?: { cover?: boolean; group?: string }) => void
+  recordMetaUndo: (ids: string[], opts?: { cover?: boolean; group?: string }) => TagStep | undefined
   updateTracksMeta: (ids: string[], meta: Partial<CopiedTags['meta']>) => void
   patchTracks: (ids: string[], patch: Partial<TrackItem>) => void
   setNotice: (message: string) => void
+  offerUndo: (message: string, step: TagStep | undefined) => void
 }
 
 interface MetadataClipboard {
@@ -52,6 +54,7 @@ export function useMetadataClipboard({
   updateTracksMeta,
   patchTracks,
   setNotice,
+  offerUndo,
 }: Params): MetadataClipboard {
   const { t: tr } = useTranslation()
   // Copy a track's whole tag set, then stamp it onto whichever track the user pastes
@@ -72,13 +75,13 @@ export function useMetadataClipboard({
   }
   const onPasteMeta = useStableCallback((track: TrackItem) => {
     if (!copiedMeta) return
-    recordMetaUndo([track.id], { cover: true })
+    const step = recordMetaUndo([track.id], { cover: true })
     updateTracksMeta([track.id], copiedMeta.meta)
     const cover = aliveCover(copiedMeta)
     // The displaced cover is NOT revoked here: the undo snapshot above may restore
     // it, and revoking would hand ⌘Z a dead blob URL.
     if (cover) patchTracks([track.id], cover)
-    setNotice(tr('notices.pastedMeta'))
+    offerUndo(tr('notices.pastedMeta', { count: 1 }), step)
   })
   // On a selection only the release-level fields travel: a title or track number
   // stamped on every row would flatten the album into copies of one song. The comment
@@ -86,14 +89,14 @@ export function useMetadataClipboard({
   // confirmation, because one ⌘Z gives every row back.
   const onPasteMetaAll = useStableCallback((ids: string[]) => {
     if (!copiedMeta) return
-    recordMetaUndo(ids, { cover: true })
+    const step = recordMetaUndo(ids, { cover: true })
     const release: Partial<CopiedTags['meta']> = {}
     for (const key of PASTE_ALL_FIELDS)
       if (key in copiedMeta.meta) release[key] = copiedMeta.meta[key]
     updateTracksMeta(ids, release)
     const cover = aliveCover(copiedMeta)
     if (cover) patchTracks(ids, cover)
-    setNotice(tr('notices.pastedMeta'))
+    offerUndo(tr('notices.pastedMeta', { count: ids.length }), step)
   })
   // Copies the source path to the clipboard. Routed through here (rather than the menu's
   // own window.api call) so it can confirm with the same toast the other copies show.

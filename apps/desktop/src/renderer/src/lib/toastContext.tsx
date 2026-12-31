@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { ActionStep } from './actionUndo'
 
 // The one way a component deep in the tree can say "this failed" out loud.
 //
@@ -18,9 +19,13 @@ export interface ToastReporter {
   reportError: (message: string) => void
   // The same line an edit to the library leaves, for the cases that have no Undo to offer.
   reportNotice: (message: string) => void
-  // A quiet notice for something the user just did, with Undo to take it back. ⌘Z takes it
-  // back too, in its turn, long after the notice is gone.
-  reportUndo: (message: string, onUndo: () => void | Promise<void>) => void
+  // What the user just did, said in the bar with Undo to take it back. ⌘Z takes it back too, in
+  // its turn, long after another message took its place. Returns the way to drop both.
+  reportUndo: (
+    message: string,
+    onUndo: ActionStep['undo'],
+    opts?: Pick<ActionStep, 'onSettle' | 'shortcut'> & { testid?: string },
+  ) => () => void
 }
 
 // Outside a provider the report still goes SOMEWHERE — the console — rather than throwing.
@@ -31,7 +36,7 @@ export interface ToastReporter {
 const FALLBACK: ToastReporter = {
   reportError: (message) => console.error(message),
   reportNotice: () => {},
-  reportUndo: () => {},
+  reportUndo: () => () => {},
 }
 
 const ToastContext = createContext<ToastReporter>(FALLBACK)

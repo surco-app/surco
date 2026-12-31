@@ -223,8 +223,9 @@ function Line({
             <ActionButton
               action={message.action}
               onRun={() => {
-                store.leave(message.id)
+                // First, while what the message holds for its action is still held.
                 message.action?.run()
+                store.leave(message.id)
               }}
             />
           )}
