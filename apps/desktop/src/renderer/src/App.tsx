@@ -2844,6 +2844,28 @@ export default function App(): React.JSX.Element {
   // as they are asked for, since a ⌘Z pressed during the write means this and nothing older.
   const editOrder = useStableCallback(
     (edit: OrderEdit, name: string, nudge?: boolean): Promise<RekordboxEditResult> => {
+      const pressedAt = nextStepAt()
+      const from = viewOwner.current
+      // It waits for an undo on its way, which has read the playlist already and would write that
+      // over this move. By then the DJ may be in another program, whose playlists have other ids.
+      return new Promise((resolve) =>
+        queueUndo(() =>
+          resolve(
+            viewOwner.current === from
+              ? writeOrder(edit, name, nudge === true, pressedAt)
+              : { applied: false, reason: 'stale' },
+          ),
+        ),
+      )
+    },
+  )
+  const writeOrder = useStableCallback(
+    (
+      edit: OrderEdit,
+      name: string,
+      nudge: boolean,
+      pressedAt: number,
+    ): Promise<RekordboxEditResult> => {
       const before = queryClient.getQueryData<SourcePlaylistEntry[]>([
         'source-playlist',
         editProgram,
@@ -2863,7 +2885,7 @@ export default function App(): React.JSX.Element {
       // A held ⌥⌘↑ is one gesture: step by step it would take as many ⌘Z to come back, and
       // push every older edit out of the history.
       const goesOn =
-        nudge === true &&
+        nudge &&
         last?.nudge === true &&
         last.playlistId === edit.playlistId &&
         metaUndo.isLastOrder(last.step)
@@ -2882,14 +2904,14 @@ export default function App(): React.JSX.Element {
         }
         made = {
           change,
-          nudge: nudge === true,
+          nudge,
           playlistId: edit.playlistId,
           step,
           written,
           writes: 1,
           waiting: [],
         }
-        metaUndo.recordOrder(step)
+        metaUndo.recordOrder(step, pressedAt)
       }
       lastOrder.current = made
       const refused = (): void => {

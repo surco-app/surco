@@ -145,7 +145,8 @@ interface MetaUndo {
     targets: TrackItem[],
     opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
   ) => TagStep | undefined
-  recordOrder: (step: OrderStep) => void
+  // It counts as taken at `at`, when the DJ pressed.
+  recordOrder: (step: OrderStep, at?: number) => void
   // Takes a step out of the history, as when its write was refused.
   dropOrder: (step: OrderStep) => void
   // Whether the DJ did nothing else since, nor pressed a ⌘Z that waits and may be for it.
@@ -298,7 +299,7 @@ export function useMetaUndo(
   }, [held, leave])
 
   const recordOrder = useCallback(
-    (order: OrderStep): void => {
+    (order: OrderStep, at = nextStepAt()): void => {
       letGo()
       topGroup.current = undefined
       const undone = redoStack.current
@@ -307,7 +308,7 @@ export function useMetaUndo(
       const entry: MetaSnapshot[] = []
       orderSteps.current.set(entry, order)
       stack.current.push(entry)
-      stamps.current.set(entry, nextStepAt())
+      stamps.current.set(entry, at)
       trim()
     },
     [held, letGo, trim],

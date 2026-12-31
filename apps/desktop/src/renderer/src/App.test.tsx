@@ -13688,6 +13688,29 @@ describe('App source playlists', () => {
         expect(links()).toBe('l1,s1,l3,l2')
       })
 
+      // Written while the undo reads the playlist, the move was wiped by what the undo wrote.
+      it('keeps a move made while the one before is being put back, as a step of its own', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        undo()
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(links()).toBe('l1,l3,s1,l2'))
+        await frames()
+        expect(links()).toBe('l1,l3,s1,l2')
+        fireEvent.keyDown(window, { key: 'z', metaKey: true })
+        await putBack(links)
+      })
+
+      it('takes that move back with a ⌘Z pressed before it was written', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        undo()
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        fireEvent.keyDown(window, { key: 'z', metaKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(4))
+        await putBack(links)
+      })
+
       it('says so when Copies covers the list by then', async () => {
         const { links } = await openLive()
         await moved(links)
