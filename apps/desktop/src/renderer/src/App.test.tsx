@@ -27462,6 +27462,15 @@ describe('App Music review', () => {
     expect(await screen.findByTestId('music-review-empty')).toBeInTheDocument()
   })
 
+  it('switches the palette button off while the review is open', async () => {
+    reviewApi()
+    await renderApp()
+    expect(screen.getByTestId('open-palette')).toBeEnabled()
+    runMenu('music-review')
+    await screen.findByTestId('music-review-empty')
+    expect(screen.getByTestId('open-palette')).toBeDisabled()
+  })
+
   it('opens on the duplicates filter from its own command', async () => {
     reviewApi()
     await renderApp()

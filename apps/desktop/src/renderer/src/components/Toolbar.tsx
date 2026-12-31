@@ -63,6 +63,8 @@ interface Props {
   onReview: () => void
   canReview: boolean
   onPalette: () => void
+  // A review or another panel is over the list: the palette's commands would act on it unseen.
+  paletteOff?: boolean
   onActivity: () => void
   // True while background work the sweeps pill does not count (a search, a cover download, a
   // conversion) is in flight, for the dot on the activity button.
@@ -117,6 +119,7 @@ export const Toolbar = memo(function Toolbar({
   onReview,
   canReview,
   onPalette,
+  paletteOff = false,
   onActivity,
   activityRunning,
   onSettings,
@@ -318,7 +321,8 @@ export const Toolbar = memo(function Toolbar({
           type="button"
           data-testid="open-palette"
           onClick={onPalette}
-          className="press group relative flex h-8 items-center gap-1.5 rounded-lg pr-[7px] pl-[11px] text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+          disabled={paletteOff}
+          className="press group relative flex h-8 items-center gap-1.5 rounded-lg pr-[7px] pl-[11px] text-xs font-medium text-fg-muted enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
           aria-label={tr('header.palette')}
         >
           <span>{tr('header.paletteLabel')}</span>

@@ -9404,6 +9404,7 @@ export default function App(): React.JSX.Element {
                   onReview={onReviewAll}
                   canReview={canReviewBulk}
                   onPalette={onOpenPalette}
+                  paletteOff={overlayOpen && activeModal === null}
                   onActivity={onToggleActivity}
                   activityRunning={activityRunning}
                   onSettings={onOpenSettings}
