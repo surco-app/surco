@@ -6386,6 +6386,24 @@ describe('App source rail', () => {
       expect(await screen.findByTestId('lost-row-x')).toHaveTextContent('/nas/a.wav')
     })
 
+    // Streaming tracks have no path: there is no file to look for, nor a drive to connect.
+    it('offers no list of missing files on a playlist of only streaming tracks', async () => {
+      rekordboxWithFactory({
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([{ path: null, separator: false, meta: {} }]),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      expect(await screen.findByTestId('source-playlist-away')).toBeInTheDocument()
+      expect(screen.queryByTestId('source-playlist-away-list')).not.toBeInTheDocument()
+    })
+
     it('keeps "No tracks match" and its reset for a search that hides every row', async () => {
       rekordboxWithFactory({
         dj: djReads({

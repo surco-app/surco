@@ -7621,6 +7621,9 @@ export default function App(): React.JSX.Element {
   })
   const showsLost = sourceProgram !== null && filterSelection.attention === 'lostFiles'
   const lostRead = useLostFiles(sourceProgram, showsLost)
+  // A streaming track has no path: a playlist of only those misses no file.
+  const filesUnplugged =
+    filesAway && (browser.entries?.some((e) => !e.separator && e.path) ?? false)
   const lostTracks = useMemo(() => {
     // The entries of a playlist on its way are not known yet, and all the library is not them.
     if (!lostRead.data || (browser.playlist && !browser.entries)) return undefined
@@ -9812,7 +9815,7 @@ export default function App(): React.JSX.Element {
                               key={openList}
                               tracks={lostTracks}
                               failed={lostRead.isError}
-                              unplugged={filesAway && search === ''}
+                              unplugged={filesUnplugged && search === ''}
                               // Counted over the whole library, not over the open playlist.
                               away={
                                 !browser.playlist || browser.playlist.id === ALL_TRACKS_ID
@@ -9842,7 +9845,7 @@ export default function App(): React.JSX.Element {
                                 >
                                   {tr('sidebar.search.away')}
                                 </p>
-                                {sourceProgram && (
+                                {sourceProgram && filesUnplugged && (
                                   <button
                                     type="button"
                                     data-testid="source-playlist-away-list"
