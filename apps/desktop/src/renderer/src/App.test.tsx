@@ -20619,6 +20619,42 @@ describe('App multi-select convert', () => {
     await act(async () => finish())
   })
 
+  // Those rows have no other way back, and the run may be long.
+  it('keeps the summary with an Undo while the next run goes, and changes it for the new one', async () => {
+    let finish: () => void = () => {}
+    const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+      if (inputPath === '/music/b.wav') throw new Error('disk full')
+      return { outputPath: '/out/x', inPlace: false }
+    })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack,
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('process-all')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const undo = () => within(lineMessage('batch-summary')).queryByTestId('action-line-action')
+    expect(undo()).toBeInTheDocument()
+
+    processTrack.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          finish = () => reject(new Error('disk full'))
+        }),
+    )
+    runMenu('process-all')
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+    expect(undo()).toBeInTheDocument()
+
+    await act(async () => finish())
+    await waitFor(() => expect(undo()).toBeNull())
+    expect(lineMessage('batch-summary')).toHaveTextContent(
+      i18n.t('header.batchConverted', { count: 0 }),
+    )
+  })
+
   // A check that ends after the summary left has a removal of its own to tell.
   it('says how many left the list when their check ends after the summary is gone', async () => {
     let push: Parameters<Api['onVerifyUpdate']>[0] = () => {}
