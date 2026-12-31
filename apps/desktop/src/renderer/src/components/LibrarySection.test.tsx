@@ -340,6 +340,21 @@ describe('LibrarySection', () => {
     },
   )
 
+  // Worse and better were the same dot in two colours, against the triangle of every warning.
+  it('marks a worse file with the shape of a warning', () => {
+    mount({ open: false }, { verdict: 'library' })
+    expect(screen.getByTestId('library-verdict').querySelector('[data-shape]')).toHaveAttribute(
+      'data-shape',
+      'triangle',
+    )
+    cleanup()
+    mount({ open: false }, { verdict: 'here' })
+    expect(screen.getByTestId('library-verdict').querySelector('[data-shape]')).toHaveAttribute(
+      'data-shape',
+      'circle',
+    )
+  })
+
   it('says the file is worse plainly when folded over one row', () => {
     mount({ open: false }, { verdict: 'library' })
     expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^La nueva es peor$/)

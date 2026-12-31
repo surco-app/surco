@@ -7,6 +7,7 @@ import type { PlaylistSource } from '../../../shared/types'
 import { formatTime } from '../lib/duration'
 import { aggregateLibraryVerdict } from '../lib/libraryVerdict'
 import { formatUpTo } from '../lib/numberFormat'
+import { GRADE_MARK } from './LoudnessReadout'
 import { SOURCE_ICON } from './rail/Rail'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
@@ -31,13 +32,20 @@ export type LibraryVerdict =
 // Each copy's relation to this file in a short word: a glyph alone did not read as "the same
 // copy". Plain text, not a pill: only a verdict that asks the DJ to act takes a colour, and its
 // dot says it twice so the amber is never carried by colour alone. The rest stay quiet.
-const STATE: Record<LibraryVerdict, { label: string; tone: string; mark?: boolean }> = {
+const STATE: Record<
+  LibraryVerdict,
+  { label: string; tone: string; mark?: { shape: string; className: string } }
+> = {
   same: { label: 'editor.libraryStateSame', tone: 'text-fg-faint' },
-  here: { label: 'editor.libraryStateHere', tone: 'text-[var(--color-good-label)]', mark: true },
+  here: {
+    label: 'editor.libraryStateHere',
+    tone: 'text-[var(--color-good-label)]',
+    mark: { shape: 'circle', className: 'h-1.5 w-1.5 rounded-full bg-current' },
+  },
   library: {
     label: 'editor.libraryStateLibrary',
     tone: 'text-[var(--color-warn-label)]',
-    mark: true,
+    mark: GRADE_MARK.warn,
   },
   different: { label: 'editor.libraryStateDifferentBare', tone: 'text-fg-dim' },
   missing: { label: 'editor.libraryStateMissing', tone: 'text-fg-faint' },
@@ -108,10 +116,11 @@ function StateContent({
       />
     )
   }
+  const { mark } = STATE[verdict]
   return (
     <>
-      {STATE[verdict].mark && (
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
+      {mark && (
+        <span data-shape={mark.shape} className={`shrink-0 ${mark.className}`} aria-hidden="true" />
       )}
       <span data-state-text className="min-w-0 truncate">
         {words}
