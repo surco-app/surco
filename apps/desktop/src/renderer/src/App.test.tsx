@@ -32533,6 +32533,35 @@ describe('App Copias music files', () => {
     expect(processTrack.mock.calls[0][0].normalize.mode).toBe('none')
   })
 
+  // It stays in the list looking like any other, and the line goes with the next thing said.
+  it('says a file was not removed in the line, until it is closed, and in its row', async () => {
+    setApi({
+      readTags: ownTitles,
+      trashRestore: vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' }),
+      trashFiles: vi.fn<Api['trashFiles']>(async (files) =>
+        files.map(({ path }) =>
+          path.endsWith('a.wav')
+            ? { where: 'surco', id: 'backup-a' }
+            : { where: 'kept', held: 'listed' },
+        ),
+      ),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('select-all')
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('track-menu-trash'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await inLine('A DJ program uses it')
+    expect(screen.getByTestId('action-line-close')).toBeInTheDocument()
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(screen.getByTestId('track-outcome')).toHaveTextContent('A DJ program uses')
+    // The one that went still comes back with the keys, though its button gave way.
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(window.api.trashRestore).toHaveBeenCalledWith('backup-a', 'undo'))
+  })
+
   // Deleting a backup for good that fails (the file is locked, the disk went away) used to
   // close the confirm and do nothing, so the user believed the copy was gone.
   it('says so when deleting one backup for good fails', async () => {

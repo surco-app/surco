@@ -19,6 +19,19 @@ export const OLD_COPY_LEFT = {
   carry: 'removeOldCopyCarry',
 } as const
 
+// A file of the track that was asked to go to the Trash and stayed.
+export interface KeptFile {
+  id: string
+  name: string
+  held: 'listed' | 'music' | 'unverified'
+}
+
+export const TRASH_KEPT: Record<KeptFile['held'], string> = {
+  listed: 'trashKeptListed',
+  music: 'trashKeptMusic',
+  unverified: 'trashKeptUnverified',
+}
+
 const WEIGHT: Record<OutcomeTone, number> = { bad: 0, warn: 1, neutral: 2 }
 
 export function sortedOutcomes(outcomes: TrackOutcome[] | undefined): TrackOutcome[] {

@@ -13,7 +13,7 @@ import type { TrackItem } from '../types'
 import { sameNormalize, signatureTrim, trackSignature, withoutSignatureTrim } from './dirty'
 import { parseFileName } from './filename'
 import { declickForJob, normalizeForJob } from './reapply'
-import { withoutOutcomes } from './trackOutcomes'
+import { TRASH_KEPT, withoutOutcomes } from './trackOutcomes'
 
 function bake<T>(
   had: BakedDial<T> | undefined,
@@ -190,7 +190,12 @@ export function exportedPatch(
 }
 
 // What says the original is still there.
-const ORIGINAL_LEFT = ['originalKept', 'originalHeld', 'originalHeldRenamed']
+const ORIGINAL_LEFT = [
+  'originalKept',
+  'originalHeld',
+  'originalHeldRenamed',
+  ...Object.values(TRASH_KEPT),
+]
 
 // The row's source went to the Trash: with a converted copy elsewhere the row follows it, as an
 // in-place export follows its rewritten file, so nothing keeps asking for the file that is gone.

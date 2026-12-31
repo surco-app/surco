@@ -458,7 +458,14 @@ describe('sourceTrashedPatch', () => {
   // Left on the row, it would go on saying the original is there after it was trashed.
   it('takes back that the original is still in its folder, and nothing else', () => {
     const level: TrackOutcome = { key: 'normalizeSkipped', tone: 'warn' }
-    for (const key of ['originalKept', 'originalHeld', 'originalHeldRenamed'])
+    for (const key of [
+      'originalKept',
+      'originalHeld',
+      'originalHeldRenamed',
+      'trashKeptListed',
+      'trashKeptMusic',
+      'trashKeptUnverified',
+    ])
       for (const outputPath of ['/out/a.aiff', undefined])
         expect(
           sourceTrashedPatch(

@@ -40,7 +40,7 @@ import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
 import { jobAudio } from '../lib/reapply'
 import type { SupersededFile } from '../lib/selectionStatus'
-import { OLD_COPY_LEFT, withoutOutcomes } from '../lib/trackOutcomes'
+import { type KeptFile, OLD_COPY_LEFT, TRASH_KEPT, withoutOutcomes } from '../lib/trackOutcomes'
 import type { TrackItem } from '../types'
 import type { ConfirmModal } from './useOverlays'
 
@@ -192,7 +192,9 @@ interface Params {
   removeTracks: (ids: string[], everywhere?: boolean) => void
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
   deriveTracks: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
-  notify: (message: string) => void
+  // The files the Trash did not take, and what there is still to say of them: nothing for one
+  // its dialog already named.
+  onTrashKept: (kept: KeptFile[], line: string) => void
   sayResult: (message: string) => void
   onTrimDropped: (id: string) => void
   // The row follows a file that starts at this cut.
@@ -326,11 +328,9 @@ const TRASH_COPY = {
   },
 }
 
-type Kept = { name: string; held: Exclude<TrashHold, false> }
-
 const KEPT_REASONS = ['listed', 'music', 'unverified'] as const
 
-const KEPT_KEY: Record<Kept['held'], string> = {
+const KEPT_KEY: Record<KeptFile['held'], string> = {
   listed: 'confirm.trashKeptListed',
   music: 'confirm.trashKeptMusic',
   unverified: 'confirm.trashKeptUnverified',
@@ -374,7 +374,7 @@ export function useConfirmFlows({
   removeTracks,
   updateTrack,
   deriveTracks,
-  notify,
+  onTrashKept,
   sayResult,
   onTrimDropped,
   onTrimBaked,
@@ -410,15 +410,14 @@ export function useConfirmFlows({
   // One line for the files main kept because a DJ program or Apple Music uses them or a
   // library could not be read, one sentence per reason: the rest of the batch went, and
   // nothing needs undoing.
-  function keptLine(kept: Kept[]): string {
+  function keptLine(kept: KeptFile[]): string {
     return KEPT_REASONS.map((held) => kept.filter((k) => k.held === held))
       .filter((group) => group.length > 0)
       .map((group) => tr(KEPT_KEY[group[0].held], { count: group.length, name: group[0].name }))
       .join(' ')
   }
-  function reportKept(kept: Kept[]): void {
-    const line = keptLine(kept)
-    if (line) notify(line)
+  function reportKept(kept: KeptFile[], told: KeptFile[] = []): void {
+    if (kept.length > 0) onTrashKept(kept, keptLine(kept.filter((k) => !told.includes(k))))
   }
 
   // What main would keep, asked once for the whole selection (Apple Music included) so the
@@ -448,9 +447,9 @@ export function useConfirmFlows({
     // libraries before trashing it, and keeps the file only if one of them refuses.
     const loose = selected.filter((t) => !musicEntryOf(t, musicTab))
     const holds = loose.length > 0 ? await trashHolds(loose.map((t) => t.inputPath)) : []
-    const keptAhead: Kept[] = loose.flatMap((t, i) => {
+    const keptAhead: KeptFile[] = loose.flatMap((t, i) => {
       const held = holds[i]
-      return held ? [{ name: t.fileName, held }] : []
+      return held ? [{ id: t.id, name: t.fileName, held }] : []
     })
     const heldAhead = new Set(loose.filter((_, i) => holds[i]))
     const targets = selected.filter((t) => !heldAhead.has(t))
@@ -463,7 +462,7 @@ export function useConfirmFlows({
     const keeps = await Promise.all(targets.map((t) => window.api.keepsTrash(t.inputPath)))
     let asked = false
     const moveToTrash = (): void => {
-      const held: Kept[] = asked ? [] : [...keptAhead]
+      const held = [...keptAhead]
       const trashed = trashAll(
         targets.map((track, i) => {
           const music = musicEntryOf(track, musicTab)
@@ -488,7 +487,7 @@ export function useConfirmFlows({
           // A row whose entry already left Music goes even where its file stays: in the Music
           // tab it would stand for a track Music no longer has.
           if (result.where === 'kept') {
-            held.push({ name: track.fileName, held: result.held })
+            held.push({ id: track.id, name: track.fileName, held: result.held })
             return result.musicGone ? [{ track, backupId: undefined }] : []
           }
           if (result.where === 'failed') {
@@ -499,7 +498,6 @@ export function useConfirmFlows({
           const undoable = result.where === 'surco' && !musicEntryOf(track, musicTab)
           return [{ track, backupId: undoable ? result.id : undefined }]
         })
-        reportKept(held)
         const kept = gone.flatMap(({ track, backupId }) =>
           backupId
             ? [{ track: tracksRef.current.find((t) => t.id === track.id) ?? track, backupId }]
@@ -512,6 +510,8 @@ export function useConfirmFlows({
         )
         if (gone.length > 0) onRemoved?.()
         if (musicLeft) onMusicEntriesRemoved()
+        // Last, or the Undo of what went would take its place in the line.
+        reportKept(held, asked ? keptAhead : [])
       })
     }
     const recoverable = keeps.every(
@@ -591,7 +591,11 @@ export function useConfirmFlows({
       ...superseded.map(({ path }) => tr('confirm.cleanUpSuperseded', { name: baseName(path) })),
       ...(staleMusicCopy ? [tr('confirm.cleanUpMusicCopy', { copy: staleMusicCopy.label })] : []),
     ]
-    const held: Kept[] = []
+    const held: KeptFile[] = []
+    const rowOf = new Map(superseded.map(({ path, trackId }) => [path, trackId]))
+    const keep = (path: string, by: KeptFile['held']): void => {
+      held.push({ id: rowOf.get(path) ?? track.id, name: baseName(path), held: by })
+    }
     // Asked once the stale Music copy is gone: its entry may be the very one playing the
     // original, and asked before, Music still played it.
     const trashFiles = async (alreadyGone: string | undefined): Promise<void> => {
@@ -600,14 +604,23 @@ export function useConfirmFlows({
       const kept = new Set(left.filter((_, i) => holds[i]))
       left.forEach((path, i) => {
         const hold = holds[i]
-        if (hold) held.push({ name: baseName(path), held: hold })
+        if (hold) keep(path, hold)
       })
       const going: { path: string; gone: () => void }[] = []
       if (originalPath && left.includes(originalPath) && !kept.has(originalPath))
         going.push({ path: originalPath, gone: () => void followCopy(track) })
       for (const { path, trackId } of superseded) {
         if (!left.includes(path) || kept.has(path)) continue
-        going.push({ path, gone: () => updateTrack(trackId, { supersededTrashed: true }) })
+        going.push({
+          path,
+          gone: () => {
+            const outcomes = tracksRef.current.find((t) => t.id === trackId)?.outcomes
+            updateTrack(trackId, {
+              supersededTrashed: true,
+              ...(outcomes && { outcomes: withoutOutcomes(outcomes, Object.values(TRASH_KEPT)) }),
+            })
+          },
+        })
       }
       const results =
         going.length === 0
@@ -620,7 +633,7 @@ export function useConfirmFlows({
             )
       going.forEach(({ path, gone }, i) => {
         const result = results[i]
-        if (result.where === 'kept') held.push({ name: baseName(path), held: result.held })
+        if (result.where === 'kept') keep(path, result.held)
         else if (result.where === 'failed') reportTrashFailure(baseName(path), result.missing)
         else gone()
       })

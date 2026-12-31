@@ -4773,6 +4773,18 @@
     },
     "libraryCopyFailed": {
       "what": "La còpia de la teva biblioteca no s'ha actualitzat"
+    },
+    "trashKeptListed": {
+      "what": "El seu fitxer no s'ha tret",
+      "why": "Un programa DJ fa servir «{{name}}»"
+    },
+    "trashKeptMusic": {
+      "what": "El seu fitxer no s'ha tret",
+      "why": "Apple Music fa servir «{{name}}»"
+    },
+    "trashKeptUnverified": {
+      "what": "El seu fitxer no s'ha tret",
+      "why": "No s'ha pogut comprovar si un programa DJ fa servir «{{name}}»"
     }
   }
 }

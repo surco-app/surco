@@ -4773,6 +4773,18 @@
     },
     "libraryCopyFailed": {
       "what": "The copy in your library was not updated"
+    },
+    "trashKeptListed": {
+      "what": "Its file was not removed",
+      "why": "A DJ program uses “{{name}}”"
+    },
+    "trashKeptMusic": {
+      "what": "Its file was not removed",
+      "why": "Apple Music uses “{{name}}”"
+    },
+    "trashKeptUnverified": {
+      "what": "Its file was not removed",
+      "why": "The DJ programs that may use “{{name}}” could not be checked"
     }
   }
 }

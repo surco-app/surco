@@ -4773,6 +4773,18 @@
     },
     "libraryCopyFailed": {
       "what": "ライブラリのコピーは更新されていません"
+    },
+    "trashKeptListed": {
+      "what": "ファイルは削除されていません",
+      "why": "DJ ソフトが「{{name}}」を使用中です"
+    },
+    "trashKeptMusic": {
+      "what": "ファイルは削除されていません",
+      "why": "Apple Music が「{{name}}」を使用中です"
+    },
+    "trashKeptUnverified": {
+      "what": "ファイルは削除されていません",
+      "why": "DJ ソフトが「{{name}}」を使っているか確認できませんでした"
     }
   }
 }

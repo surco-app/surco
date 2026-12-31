@@ -6,7 +6,7 @@ import { emptyMetadata } from '../../../shared/metadata'
 import type { Settings, TrimRange } from '../../../shared/types'
 import i18n from '../i18n'
 import { trackSignature } from '../lib/dirty'
-import type { TrackOutcome } from '../lib/trackOutcomes'
+import type { KeptFile, TrackOutcome } from '../lib/trackOutcomes'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
 import { trackRun, useConfirmFlows } from './useConfirmFlows'
@@ -39,7 +39,7 @@ function setup(
     >
     settings?: Settings | null
     deriveTracks?: ReturnType<typeof vi.fn<(patches: unknown[]) => void>>
-    notify?: ReturnType<typeof vi.fn<(message: string) => void>>
+    onTrashKept?: ReturnType<typeof vi.fn<(kept: KeptFile[], line: string) => void>>
     sayResult?: ReturnType<typeof vi.fn<(message: string) => void>>
     onTrimDropped?: ReturnType<typeof vi.fn<(id: string) => void>>
     onTrimBaked?: ReturnType<typeof vi.fn<(id: string, trim: TrimRange) => void>>
@@ -56,7 +56,7 @@ function setup(
       removeTracks,
       updateTrack: extra.updateTrack ?? vi.fn(),
       deriveTracks: extra.deriveTracks ?? vi.fn(),
-      notify: extra.notify ?? vi.fn(),
+      onTrashKept: extra.onTrashKept ?? vi.fn(),
       sayResult: extra.sayResult ?? vi.fn(),
       onTrimDropped: extra.onTrimDropped ?? vi.fn(),
       onTrimBaked: extra.onTrimBaked ?? vi.fn(),
@@ -1557,11 +1557,14 @@ describe('useConfirmFlows a file a program still uses', () => {
       trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue(kept('listed'))),
     })
     const a = track('a')
-    const notify = vi.fn()
-    const { flows, removeTracks } = setup([a], { notify })
+    const onTrashKept = vi.fn()
+    const { flows, removeTracks } = setup([a], { onTrashKept })
     await flows.askTrash([a])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
-    expect(notify).toHaveBeenCalledWith('“Artist - a.wav” stays. A DJ program uses it.')
+    expect(onTrashKept).toHaveBeenCalledWith(
+      expect.anything(),
+      '“Artist - a.wav” stays. A DJ program uses it.',
+    )
   })
 
   it('trashes the files nobody uses and counts the ones kept, by reason', async () => {
@@ -1574,12 +1577,91 @@ describe('useConfirmFlows a file a program still uses', () => {
     )
     installApi({ keepsTrash: vi.fn().mockResolvedValue(true), trashFiles: oneByOne(trashFile) })
     const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => track(id))
-    const notify = vi.fn()
-    const { flows, removeTracks } = setup([a, b, c, d], { notify })
+    const onTrashKept = vi.fn()
+    const { flows, removeTracks } = setup([a, b, c, d], { onTrashKept })
     await flows.askTrash([a, b, c, d])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['a'], true))
-    expect(notify).toHaveBeenCalledWith(
+    expect(onTrashKept).toHaveBeenCalledWith(
+      expect.anything(),
       '2 files stay. A DJ program uses them. “Artist - d.wav” stays. Surco couldn’t check your DJ programs.',
+    )
+  })
+
+  // The line goes and the rows stay, so each keeps its own reason.
+  it('gives the row and the reason of each file kept, once what went is said', async () => {
+    const trashFile = vi.fn<TrashOne>(async (path) =>
+      path === '/a.wav' ? { where: 'surco', id: 'backup-a' } : kept('unverified'),
+    )
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles: oneByOne(trashFile),
+      trashHolds: vi.fn(async (paths: string[]) =>
+        paths.map((p) => (p === '/c.wav' ? ('music' as const) : false)),
+      ),
+    })
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => track(id))
+    const onTrashKept = vi.fn()
+    const offerTrashUndo = vi.fn()
+    const { flows } = setup([a, b, c], { onTrashKept, offerTrashUndo })
+    await flows.askTrash([a, b, c])
+    await waitFor(() => expect(onTrashKept).toHaveBeenCalledTimes(1))
+    expect(onTrashKept.mock.calls[0][0]).toEqual([
+      { id: 'c', name: 'Artist - c.wav', held: 'music' },
+      { id: 'b', name: 'Artist - b.wav', held: 'unverified' },
+    ])
+    // The Undo of what went would take its place in the line.
+    expect(offerTrashUndo.mock.invocationCallOrder[0]).toBeLessThan(
+      onTrashKept.mock.invocationCallOrder[0],
+    )
+  })
+
+  // Read in the dialog a moment ago, the line would say it twice. The row still has it after.
+  it('notes on its row a file the dialog already said would stay, with nothing in the line', async () => {
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      trashHolds: vi.fn(async (paths: string[]) =>
+        paths.map((p) => (p === '/a.wav' ? ('listed' as const) : false)),
+      ),
+    })
+    const [a, b] = ['a', 'b'].map((id) => track(id))
+    const onTrashKept = vi.fn()
+    const { flows, opened } = setup([a, b], { onTrashKept })
+    await flows.askTrash([a, b], { alwaysAsk: true })
+    opened[0].onConfirm()
+    await waitFor(() =>
+      expect(onTrashKept).toHaveBeenCalledWith(
+        [{ id: 'a', name: 'Artist - a.wav', held: 'listed' }],
+        '',
+      ),
+    )
+  })
+
+  // Its row would go on saying the file is there after a second try took it.
+  it('takes the note back once a second try removes the previous file', async () => {
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
+    const level: TrackOutcome = { key: 'normalizeSkipped', tone: 'warn' }
+    const a = track('a', {
+      status: 'done',
+      replacesPath: '/old/a.mp3',
+      outcomes: [{ key: 'trashKeptListed', tone: 'warn', params: { name: 'a.mp3' } }, level],
+    })
+    const updateTrack = vi.fn()
+    const { flows, opened } = setup([a], { updateTrack })
+    await flows.askCleanUp(a, {
+      originalPath: null,
+      superseded: [{ trackId: 'a', path: '/old/a.mp3' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith('a', {
+        supersededTrashed: true,
+        outcomes: [level],
+      }),
     )
   })
 
@@ -1589,11 +1671,11 @@ describe('useConfirmFlows a file a program still uses', () => {
       trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
     })
     const a = track('a')
-    const notify = vi.fn()
-    const { flows, removeTracks } = setup([a], { notify })
+    const onTrashKept = vi.fn()
+    const { flows, removeTracks } = setup([a], { onTrashKept })
     await flows.askTrash([a])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['a'], true))
-    expect(notify).not.toHaveBeenCalled()
+    expect(onTrashKept).not.toHaveBeenCalled()
   })
 
   // The dialog weighs what goes: counting a file main will keep promised a trash that does not
@@ -1628,13 +1710,16 @@ describe('useConfirmFlows a file a program still uses', () => {
       trashHolds,
     })
     const a = track('a')
-    const notify = vi.fn()
-    const { flows, opened } = setup([a], { notify })
+    const onTrashKept = vi.fn()
+    const { flows, opened } = setup([a], { onTrashKept })
     await flows.askTrash([a])
     expect(opened).toHaveLength(0)
     expect(trashFile).not.toHaveBeenCalled()
     expect(trashHolds).toHaveBeenCalledTimes(1)
-    expect(notify).toHaveBeenCalledWith('“Artist - a.wav” stays. Apple Music uses it.')
+    expect(onTrashKept).toHaveBeenCalledWith(
+      expect.anything(),
+      '“Artist - a.wav” stays. Apple Music uses it.',
+    )
   })
 
   it('leaves a previous file Apple Music plays out of the clean-up', async () => {
@@ -1649,15 +1734,20 @@ describe('useConfirmFlows a file a program still uses', () => {
     })
     const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
     const updateTrack = vi.fn()
-    const notify = vi.fn()
-    const { flows, opened } = setup([a], { updateTrack, notify })
+    const onTrashKept = vi.fn()
+    const { flows, opened } = setup([a], { updateTrack, onTrashKept })
     await flows.askCleanUp(a, {
       originalPath: '/a.wav',
       superseded: [{ trackId: 'a', path: '/old/a.mp3' }],
       staleMusicCopy: null,
     })
     opened[0].onConfirm()
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('“a.wav” stays. Apple Music uses it.'))
+    await waitFor(() =>
+      expect(onTrashKept).toHaveBeenCalledWith(
+        expect.anything(),
+        '“a.wav” stays. Apple Music uses it.',
+      ),
+    )
     expect(trashFile.mock.calls.map(([path]) => path)).toEqual(['/old/a.mp3'])
     expect(trashHolds).toHaveBeenCalledTimes(1)
     expect(updateTrack).toHaveBeenCalledWith('a', { supersededTrashed: true })
@@ -1670,8 +1760,8 @@ describe('useConfirmFlows a file a program still uses', () => {
     installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
     const updateTrack = vi.fn()
-    const notify = vi.fn()
-    const { flows, opened } = setup([a], { updateTrack, notify })
+    const onTrashKept = vi.fn()
+    const { flows, opened } = setup([a], { updateTrack, onTrashKept })
     await flows.askCleanUp(a, {
       originalPath: '/a.wav',
       superseded: [{ trackId: 'a', path: '/old/a.mp3' }],
@@ -1679,7 +1769,10 @@ describe('useConfirmFlows a file a program still uses', () => {
     })
     opened[0].onConfirm()
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith('“a.wav” stays. Surco couldn’t check your DJ programs.'),
+      expect(onTrashKept).toHaveBeenCalledWith(
+        expect.anything(),
+        '“a.wav” stays. Surco couldn’t check your DJ programs.',
+      ),
     )
     expect(updateTrack).toHaveBeenCalledWith('a', { supersededTrashed: true })
     expect(updateTrack).not.toHaveBeenCalledWith('a', { originalTrashed: true })
@@ -1733,12 +1826,15 @@ describe('useConfirmFlows a Music tab row', () => {
       ),
     })
     const m = musicRow('m')
-    const notify = vi.fn()
-    const { flows, opened, removeTracks } = setup([m], { notify })
+    const onTrashKept = vi.fn()
+    const { flows, opened, removeTracks } = setup([m], { onTrashKept })
     await flows.askTrash([m], { musicTab: true })
     opened[0].onConfirm()
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
-    expect(notify).toHaveBeenCalledWith('“Artist - m.wav” stays. A DJ program uses it.')
+    expect(onTrashKept).toHaveBeenCalledWith(
+      expect.anything(),
+      '“Artist - m.wav” stays. A DJ program uses it.',
+    )
   })
 
   // rekordbox and Engine keep their row, so the daily case ends here: the entry left Music and
@@ -1755,13 +1851,16 @@ describe('useConfirmFlows a Music tab row', () => {
       ),
     })
     const m = musicRow('m')
-    const notify = vi.fn()
+    const onTrashKept = vi.fn()
     const onMusicEntriesRemoved = vi.fn()
-    const { flows, opened, removeTracks } = setup([m], { notify, onMusicEntriesRemoved })
+    const { flows, opened, removeTracks } = setup([m], { onTrashKept, onMusicEntriesRemoved })
     await flows.askTrash([m], { musicTab: true })
     opened[0].onConfirm()
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
-    expect(notify).toHaveBeenCalledWith('“Artist - m.wav” stays. A DJ program uses it.')
+    expect(onTrashKept).toHaveBeenCalledWith(
+      expect.anything(),
+      '“Artist - m.wav” stays. A DJ program uses it.',
+    )
     expect(onMusicEntriesRemoved).toHaveBeenCalledTimes(1)
   })
 
@@ -1937,12 +2036,15 @@ describe('useConfirmFlows a Music tab row', () => {
     })
     const m = musicRow('m')
     const n = musicRow('n')
-    const notify = vi.fn()
-    const { flows, opened, removeTracks } = setup([m, n], { notify })
+    const onTrashKept = vi.fn()
+    const { flows, opened, removeTracks } = setup([m, n], { onTrashKept })
     await flows.askTrash([m, n], { musicTab: true })
     expect(opened[0].title).toBe('Delete 2 tracks?')
     opened[0].onConfirm()
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
-    expect(notify).toHaveBeenCalledWith('“Artist - n.wav” stays. A DJ program uses it.')
+    expect(onTrashKept).toHaveBeenCalledWith(
+      expect.anything(),
+      '“Artist - n.wav” stays. A DJ program uses it.',
+    )
   })
 })

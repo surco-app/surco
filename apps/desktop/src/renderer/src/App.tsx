@@ -540,7 +540,14 @@ import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, reviewableByPath, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
-import { noted, outcomeWhat, outcomeWhy, type TrackOutcome } from './lib/trackOutcomes'
+import {
+  type KeptFile,
+  noted,
+  outcomeWhat,
+  outcomeWhy,
+  TRASH_KEPT,
+  type TrackOutcome,
+} from './lib/trackOutcomes'
 import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
 import {
@@ -1014,6 +1021,28 @@ export default function App(): React.JSX.Element {
   const reportTrimReplaced = useStableCallback((id: string) =>
     noteOutcome(id, { key: 'trimReplaced', tone: 'warn' }),
   )
+  const reportTrashKept = useStableCallback((kept: KeptFile[], line: string): void => {
+    const outcomeOf = ({ name, held }: KeptFile): TrackOutcome => ({
+      key: TRASH_KEPT[held],
+      tone: 'warn',
+      params: { name },
+    })
+    for (const file of kept) {
+      const row = tracksRef.current.find((t) => t.id === file.id)
+      if (row) updateTrack(file.id, { outcomes: noted(row.outcomes, outcomeOf(file)) })
+    }
+    reportActivity({
+      kind: 'batch',
+      labelKey: 'outcomes.trashKeptListed.what',
+      status: 'warn',
+      leftOut: kept.map((file) => ({
+        label: file.name,
+        detail: outcomeWhy(outcomeOf(file), tr),
+        status: 'warn',
+      })),
+    })
+    if (line) sayResult(line, 'warn')
+  })
   // A surfaced background failure: red, keyed so a repeat collapses onto one card, and
   // persistent (no duration) since the user should see it before it goes.
   const setAppError = useCallback(
@@ -3518,7 +3547,7 @@ export default function App(): React.JSX.Element {
     removeTracks: removeTrashed,
     updateTrack,
     deriveTracks: deriveTracksUndoable,
-    notify: setNotice,
+    onTrashKept: reportTrashKept,
     sayResult,
     onTrimDropped: reportTrimDropped,
     onTrimBaked: bakeSideTrim,
