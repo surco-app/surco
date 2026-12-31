@@ -8,6 +8,7 @@ import { NAME_LEFT_MARKED } from '../../../shared/errorKeys'
 import type { ProcessResult, Settings, TrackMetadata } from '../../../shared/types'
 import i18n from '../i18n'
 import type { BatchSummary } from '../lib/batch'
+import type { TrackOutcome } from '../lib/trackOutcomes'
 import type { TrackItem } from '../types'
 import { useTrackProcessing } from './useTrackProcessing'
 
@@ -256,11 +257,50 @@ describe('what a conversion leaves to tell of its track', () => {
     await act(async () => {
       again = result.current.processOne('a')
     })
-    expect(row()).toMatchObject({ status: 'processing', outcomes: undefined })
+    // Until it has a result, the file is the one they are about.
+    expect(row().status).toBe('processing')
+    expect(row().outcomes).toHaveLength(1)
     await act(async () => {
       release({ outputPath: '/out/a.aiff', inPlace: false })
       await again
     })
+    expect(row().outcomes).toBeUndefined()
+  })
+})
+
+// The old copy is as much in Music as before a run that wrote nothing.
+describe('the notes of the run before', () => {
+  const before: TrackOutcome = { key: 'removeOldCopyError', tone: 'warn' }
+  const noted = { status: 'done', outcomes: [before] } as const
+
+  it.each([
+    ['cancelled', new Error('SURCO_ERR:conversionCancelled')],
+    ['declined over a file already there', { skipped: true, outputPath: '' }],
+  ] as [string, Partial<ProcessResult> | Error][])('stand after a run %s', async (_, answer) => {
+    const { row, convert } = crate({ ...noted, outcomes: [before] })
+    await convert(answer)
+    expect(row().outcomes).toEqual([before])
+  })
+
+  it('stand after one that did not start for a field left empty, which is all it tells', async () => {
+    const { row, convert, onOneLeftOut } = crate(
+      { ...noted, outcomes: [before], meta: { ...META, title: '' } },
+      { requiredFields: ['title'] } as Settings,
+    )
+    await convert({})
+    expect(row()).toMatchObject({ status: 'error', outcomes: [before] })
+    expect(onOneLeftOut.mock.calls[0][0].leftOut[0].reason).toBe(row().error)
+  })
+
+  it('stand beside the name a cancelled run left marked in Music', async () => {
+    const { row, convert } = crate({ ...noted, outcomes: [before] })
+    await convert(new Error(`SURCO_ERR:conversionCancelled${NAME_LEFT_MARKED}`))
+    expect(row().outcomes).toEqual([before, { key: 'musicNameLeftMarked', tone: 'warn' }])
+  })
+
+  it('go with the reason of a conversion that failed', async () => {
+    const { row, convert } = crate({ ...noted, outcomes: [before] })
+    await convert(new Error('disk full'))
     expect(row().outcomes).toBeUndefined()
   })
 })
@@ -400,6 +440,31 @@ describe('what updating the copy of a library leaves to tell', () => {
     expect(c.row().outcomes).toEqual([
       { key: 'libraryCopyFailed', tone: 'bad', detail: 'the database is locked' },
     ])
+  })
+
+  // The update writes to the copy, and what the conversion left is about other files.
+  it('leaves the notes of the conversion', async () => {
+    const before: TrackOutcome = { key: 'originalHeld', tone: 'warn' }
+    const c = crate({ status: 'done', outcomes: [before] })
+    c.processTrack.mockRejectedValueOnce(new Error('disk full'))
+    await update(c)
+    expect(c.row().outcomes).toEqual([
+      before,
+      expect.objectContaining({ key: 'libraryCopyFailed', detail: 'disk full' }),
+    ])
+    c.processTrack.mockRejectedValueOnce(new Error('SURCO_ERR:conversionCancelled'))
+    await update(c)
+    expect(c.row().outcomes).toHaveLength(2)
+    c.processTrack.mockResolvedValueOnce({ outputPath: '/r/Song.aif', inPlace: true })
+    await update(c)
+    expect(c.row().outcomes).toEqual([before])
+  })
+
+  it('takes back that Apple Music was not updated once it is', async () => {
+    const c = crate({ outcomes: [{ key: 'appleMusicFailedAfterConvert', tone: 'warn' }] })
+    c.processTrack.mockResolvedValueOnce({ outputPath: '/r/Song.aif', inPlace: true })
+    await update(c)
+    expect(c.row().outcomes).toBeUndefined()
   })
 
   it('keeps that Apple Music was not updated with it', async () => {

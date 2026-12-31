@@ -73,6 +73,7 @@ import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import {
   flagsRow,
   listedText,
+  noted,
   OLD_COPY_LEFT,
   type TrackOutcome,
   withoutOutcomes,
@@ -434,6 +435,21 @@ export function useTrackProcessing({
     })
   }
 
+  // What a run that wrote nothing to the track leaves to tell stands beside what was already
+  // there, which is as true as before it.
+  const addNotes = (
+    track: TrackItem,
+    notes: TrackOutcome[],
+    patch: Partial<TrackItem>,
+    over: readonly string[] = [],
+  ): void => {
+    const { id } = track
+    const before = (tracksRef.current.find((t) => t.id === id) ?? track).outcomes
+    const outcomes = notes.reduce(noted, withoutOutcomes(before, over) ?? [])
+    updateTrack(id, { ...patch, outcomes: outcomes.length > 0 ? outcomes : undefined })
+    ends.current.set(id, { ...ends.current.get(id), outcomes: notes })
+  }
+
   const refuseHeld = (id: string): 'skipped' => {
     endWith(id, { skipReason: tr('errors.writtenByAnotherJob') })
     return 'skipped'
@@ -449,7 +465,6 @@ export function useTrackProcessing({
         status: 'error',
         error: tr(`errors.${unreadFileKey(row) ?? 'sourceTagsUnread'}`),
         skipReason: undefined,
-        outcomes: undefined,
         stage: undefined,
       })
       return 'failed'
@@ -502,7 +517,6 @@ export function useTrackProcessing({
         status: 'error',
         error: tr('editor.missingRequired', { fields: names }),
         skipReason: undefined,
-        outcomes: undefined,
         stage: undefined,
       })
       return 'failed'
@@ -644,7 +658,6 @@ export function useTrackProcessing({
         musicStatus: undefined,
         musicError: undefined,
         keptInPlace: undefined,
-        outcomes: undefined,
       })
       const outcomes: TrackOutcome[] = []
       let level = normalizeFor(track, normalizeOverride)
@@ -862,11 +875,10 @@ export function useTrackProcessing({
         return 'converted'
       } catch (e) {
         const marked = splitNameLeftMarked(e instanceof Error ? cleanIpcError(e.message) : '')
-        const left = marked.left ? { outcomes: [NAME_LEFT] } : {}
         const raw = marked.message
         if (errorKeyOf(raw) === 'conversionCancelled') {
+          if (marked.left) addNotes(track, [NAME_LEFT], {})
           endWith(id, {
-            ...left,
             status: 'idle',
             stage: undefined,
             skipReason: tr('trackList.skipReason.cancelled'),
@@ -880,7 +892,7 @@ export function useTrackProcessing({
           ? tr('editor.fileInUseError')
           : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
         endWith(id, {
-          ...left,
+          outcomes: marked.left ? [NAME_LEFT] : undefined,
           status: 'error',
           error: message,
           errorDetail: raw,
@@ -955,7 +967,7 @@ export function useTrackProcessing({
       ]
     })
     const written = ids.filter((_, i) => results[i] === 'converted')
-    const noted = written.flatMap((id) => {
+    const notes = written.flatMap((id) => {
       const end = ends.current.get(id)
       const reason = listedText(end?.outcomes, tr)
       if (!reason || flagsRow(end?.outcomes)) return []
@@ -966,7 +978,7 @@ export function useTrackProcessing({
       warned: leftOut.filter((left) => left.outcome === 'warned').length,
       leftOut,
       written,
-      ...(noted.length > 0 && { noted }),
+      ...(notes.length > 0 && { noted: notes }),
       list,
       ...(written.length > 0 &&
         written.every((id) => tagsOnlyRuns.current.has(id)) && { updatedOnly: true }),
@@ -1058,13 +1070,13 @@ export function useTrackProcessing({
       if (typeof ready === 'string') return ready
       const track = ready
       const { status, stage } = track
-      const restore = (outcomes: TrackOutcome[]): void =>
-        endWith(id, {
-          status,
-          stage,
-          outcomes: outcomes.length > 0 ? outcomes : undefined,
-        })
-      updateTrack(id, { status: 'processing', stage: undefined, outcomes: undefined })
+      const own = { status, stage }
+      // A new try of the update settles what the last one left, and nothing of the conversion.
+      const settled = [
+        'libraryCopyFailed',
+        ...(copy.musicPersistentId ? ['appleMusicFailedAfterConvert'] : []),
+      ]
+      updateTrack(id, { status: 'processing', stage: undefined })
       try {
         await releaseFile?.(copy.path)
         const withCover = await withMusicCover(track, updateTrack)
@@ -1098,15 +1110,18 @@ export function useTrackProcessing({
           },
           !!settings?.addToAppleMusic,
         )
-        const outcomes = result.skipped ? [] : resultOutcomes(result, tr)
+        const outcomes = resultOutcomes(result, tr)
         if (result.engineDjError)
           outcomes.push(
             libraryCopyFailed(
               mainErrorMessage(new Error(result.engineDjError), tr, tr('editor.processError')),
             ),
           )
-        restore(outcomes)
-        if (result.skipped) return 'skipped'
+        if (result.skipped) {
+          updateTrack(id, own)
+          return 'skipped'
+        }
+        addNotes(track, outcomes, own, settled)
         wroteRef.current += 1
         return result.engineDjError ? 'failed' : 'converted'
       } catch (e) {
@@ -1114,13 +1129,13 @@ export function useTrackProcessing({
         const left = marked.left ? [NAME_LEFT] : []
         const raw = marked.message
         if (errorKeyOf(raw) === 'conversionCancelled') {
-          restore(left)
+          addNotes(track, left, own)
           return 'skipped'
         }
         const message = isFileInUseMessage(raw)
           ? tr('editor.fileInUseError')
           : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
-        restore([libraryCopyFailed(message), ...left])
+        addNotes(track, [libraryCopyFailed(message), ...left], own, ['libraryCopyFailed'])
         return 'failed'
       } finally {
         reclaimFile?.(copy.path)

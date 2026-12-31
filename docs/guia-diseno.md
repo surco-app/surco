@@ -138,7 +138,7 @@ Lo que se dice en una fila, una sección o un deck no lleva región hablada prop
 
 ### Lo que le pasó a una pista
 
-Son notas de su última conversión, o de un archivo suyo que no se quitó, en `outcomes` (`lib/trackOutcomes.ts`). La siguiente conversión las borra y la sesión no las guarda. Cada una tiene dos partes, qué ha pasado, en menos de 60 letras, y por qué.
+Son notas de su última conversión, o de un archivo suyo que no se quitó, en `outcomes` (`lib/trackOutcomes.ts`). La siguiente conversión las borra al tener su propio resultado, no si se cancela o no llega a empezar, y la sesión no las guarda. Cada una tiene dos partes, qué ha pasado, en menos de 60 letras, y por qué.
 
 - **En la fila** solo marcan un aviso (`TriangleAlert` en `warn`) y un fallo (`CircleAlert` en `danger`), con el motivo en el `Tooltip`. Una nota neutra no marca la fila. Con «Vaciar la lista al terminar un lote», una pista con aviso se queda en la lista y una con notas neutras se va.
 - **En el pie** va una, la que más importa, en la misma línea del resultado, que sigue siendo una. Manda lo que la comprobación encontró mal, luego un aviso, luego un programa por cerrar y al final una nota neutra. Un fallo va en la fila de error del pie.
