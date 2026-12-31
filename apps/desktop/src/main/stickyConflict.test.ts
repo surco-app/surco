@@ -37,4 +37,35 @@ describe('createStickyConflict', () => {
     await sticky.resolve(ask)
     expect(ask).toHaveBeenCalledTimes(2)
   })
+
+  // A batch converts several tracks at once. Asking for all of them together stacked one box
+  // per track, each already past the point where another's "apply to the rest" could spare it.
+  it('asks one conflict at a time, so the first answer can spare the rest', async () => {
+    const sticky = createStickyConflict()
+    const answers: ((a: { decision: 'skip'; remember: boolean }) => void)[] = []
+    const ask = vi.fn(
+      () =>
+        new Promise<{ decision: 'skip'; remember: boolean }>((resolve) => answers.push(resolve)),
+    )
+
+    const all = Promise.all([sticky.resolve(ask), sticky.resolve(ask), sticky.resolve(ask)])
+    await vi.waitFor(() => expect(ask).toHaveBeenCalled())
+    expect(ask).toHaveBeenCalledOnce()
+
+    answers[0]({ decision: 'skip', remember: true })
+    expect(await all).toEqual(['skip', 'skip', 'skip'])
+    expect(ask).toHaveBeenCalledOnce()
+  })
+
+  // A box that fails to open fails its own track; the ones waiting behind it still get asked.
+  it('goes on to the next conflict when asking about one fails', async () => {
+    const sticky = createStickyConflict()
+    const failed = sticky.resolve(async () => {
+      throw new Error('window closed')
+    })
+    const next = sticky.resolve(async () => ({ decision: 'keepBoth', remember: false }))
+
+    await expect(failed).rejects.toThrow('window closed')
+    expect(await next).toBe('keepBoth')
+  })
 })

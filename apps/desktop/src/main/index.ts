@@ -3282,6 +3282,8 @@ function registerIpc(): void {
         // spanning two runs. Otherwise it shows the box and remembers the choice only when
         // the "apply to the rest" checkbox was ticked.
         stickyConflict.resolve(async () => {
+          // Its turn can come after the run was cancelled: nobody is left to ask for.
+          if (activeConversions.isCancelled(job.id)) return { decision: 'skip', remember: false }
           const t = createMenuT(menuLocale())
           const win = BrowserWindow.fromWebContents(e.sender)
           const opts = {

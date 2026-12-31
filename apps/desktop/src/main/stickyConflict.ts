@@ -17,15 +17,25 @@ export interface StickyConflict {
 
 export function createStickyConflict(): StickyConflict {
   let remembered: ConflictDecision | null = null
+  let run = 0
+  // A batch converts several tracks at once, so their conflicts arrive together. Each waits
+  // for the answer before it: asked all at once, no box could answer for the others.
+  let last: Promise<unknown> = Promise.resolve()
   return {
-    resolve: async (ask) => {
-      if (remembered) return remembered
-      const { decision, remember } = await ask()
-      if (remember) remembered = decision
-      return decision
+    resolve: (ask) => {
+      const turn = last.then(async () => {
+        if (remembered) return remembered
+        const askedIn = run
+        const { decision, remember } = await ask()
+        if (remember && askedIn === run) remembered = decision
+        return decision
+      })
+      last = turn.catch(() => {})
+      return turn
     },
     reset: () => {
       remembered = null
+      run++
     },
   }
 }
