@@ -32762,7 +32762,7 @@ describe('App Copias music files', () => {
     fireEvent.click(await screen.findByTestId('track-menu-trash'))
     const ok = screen.queryByTestId('confirm-ok')
     if (ok) fireEvent.click(ok)
-    await inLine('A DJ program uses it')
+    await inLine('File kept, a DJ program uses it · b')
     expect(screen.getByTestId('action-line-close')).toBeInTheDocument()
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
     expect(screen.getByTestId('track-outcome')).toHaveTextContent('A DJ program uses')

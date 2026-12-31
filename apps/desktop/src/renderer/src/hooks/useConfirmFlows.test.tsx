@@ -1563,11 +1563,11 @@ describe('useConfirmFlows a file a program still uses', () => {
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
     expect(onTrashKept).toHaveBeenCalledWith(
       expect.anything(),
-      '“Artist - a.wav” stays. A DJ program uses it.',
+      'File kept, a DJ program uses it · Artist - a.wav',
     )
   })
 
-  it('trashes the files nobody uses and counts the ones kept, by reason', async () => {
+  it('trashes the files nobody uses and says only how many were kept, whose rows have the reasons', async () => {
     const trashFile = vi.fn<TrashOne>(async (path) =>
       path === '/a.wav'
         ? { where: 'trash' }
@@ -1581,10 +1581,7 @@ describe('useConfirmFlows a file a program still uses', () => {
     const { flows, removeTracks } = setup([a, b, c, d], { onTrashKept })
     await flows.askTrash([a, b, c, d])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['a'], true))
-    expect(onTrashKept).toHaveBeenCalledWith(
-      expect.anything(),
-      '2 files stay. A DJ program uses them. “Artist - d.wav” stays. Surco couldn’t check your DJ programs.',
-    )
+    expect(onTrashKept).toHaveBeenCalledWith(expect.anything(), '3 files are still in their folder')
   })
 
   // The line goes and the rows stay, so each keeps its own reason.
@@ -1755,7 +1752,7 @@ describe('useConfirmFlows a file a program still uses', () => {
     expect(trashHolds).toHaveBeenCalledTimes(1)
     expect(onTrashKept).toHaveBeenCalledWith(
       expect.anything(),
-      '“Artist - a.wav” stays. Apple Music uses it.',
+      'File kept, Apple Music uses it · Artist - a.wav',
     )
   })
 
@@ -1782,7 +1779,7 @@ describe('useConfirmFlows a file a program still uses', () => {
     await waitFor(() =>
       expect(onTrashKept).toHaveBeenCalledWith(
         expect.anything(),
-        '“a.wav” stays. Apple Music uses it.',
+        'File kept, Apple Music uses it · a.wav',
       ),
     )
     expect(trashFile.mock.calls.map(([path]) => path)).toEqual(['/old/a.mp3'])
@@ -1808,7 +1805,7 @@ describe('useConfirmFlows a file a program still uses', () => {
     await waitFor(() =>
       expect(onTrashKept).toHaveBeenCalledWith(
         expect.anything(),
-        '“a.wav” stays. Surco couldn’t check your DJ programs.',
+        'File kept, DJ programs not checked · a.wav',
       ),
     )
     expect(updateTrack).toHaveBeenCalledWith('a', { supersededTrashed: true })
@@ -1870,7 +1867,7 @@ describe('useConfirmFlows a Music tab row', () => {
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
     expect(onTrashKept).toHaveBeenCalledWith(
       expect.anything(),
-      '“Artist - m.wav” stays. A DJ program uses it.',
+      'File kept, a DJ program uses it · Artist - m.wav',
     )
   })
 
@@ -1896,7 +1893,7 @@ describe('useConfirmFlows a Music tab row', () => {
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
     expect(onTrashKept).toHaveBeenCalledWith(
       expect.anything(),
-      '“Artist - m.wav” stays. A DJ program uses it.',
+      'File kept, a DJ program uses it · Artist - m.wav',
     )
     expect(onMusicEntriesRemoved).toHaveBeenCalledTimes(1)
   })
@@ -2081,7 +2078,7 @@ describe('useConfirmFlows a Music tab row', () => {
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
     expect(onTrashKept).toHaveBeenCalledWith(
       expect.anything(),
-      '“Artist - n.wav” stays. A DJ program uses it.',
+      'File kept, a DJ program uses it · Artist - n.wav',
     )
   })
 })

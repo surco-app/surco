@@ -580,7 +580,14 @@
     "prepareEmptied": "Prepare emptied",
     "prepareSaved": "Saved to “{{name}}”",
     "undone": "Undone · {{what}}",
-    "undoUnanswered": "Not undone · the program is not answering"
+    "undoUnanswered": "Not undone · the program is not answering",
+    "fileKept": {
+      "listed": "File kept, a DJ program uses it · {{name}}",
+      "music": "File kept, Apple Music uses it · {{name}}",
+      "unverified": "File kept, DJ programs not checked · {{name}}"
+    },
+    "filesKept_one": "{{count}} file is still in its folder",
+    "filesKept_other": "{{count}} files are still in their folder"
   },
   "newTracks": {
     "prompt_one": "{{count}} new track in “{{folder}}”",

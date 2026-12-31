@@ -580,7 +580,14 @@
     "prepareEmptied": "準備を空にしました",
     "prepareSaved": "「{{name}}」に保存しました",
     "undone": "元に戻しました · {{what}}",
-    "undoUnanswered": "元に戻せませんでした · ソフトが応答しません"
+    "undoUnanswered": "元に戻せませんでした · ソフトが応答しません",
+    "fileKept": {
+      "listed": "ファイルは残しました。DJソフトが使用中です · {{name}}",
+      "music": "ファイルは残しました。Apple Music が使用中です · {{name}}",
+      "unverified": "ファイルは残しました。DJソフトを確認できません · {{name}}"
+    },
+    "filesKept_one": "{{count}} 個のファイルは元のフォルダにあります",
+    "filesKept_other": "{{count}} 個のファイルは元のフォルダにあります"
   },
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",

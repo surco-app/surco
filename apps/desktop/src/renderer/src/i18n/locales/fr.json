@@ -580,7 +580,14 @@
     "prepareEmptied": "Préparation vidée",
     "prepareSaved": "Enregistrée dans « {{name}} »",
     "undone": "Annulé · {{what}}",
-    "undoUnanswered": "Pas annulé · le programme ne répond pas"
+    "undoUnanswered": "Pas annulé · le programme ne répond pas",
+    "fileKept": {
+      "listed": "Fichier conservé, un logiciel DJ l’utilise · {{name}}",
+      "music": "Fichier conservé, Apple Music l’utilise · {{name}}",
+      "unverified": "Fichier conservé, logiciels DJ non vérifiés · {{name}}"
+    },
+    "filesKept_one": "{{count}} fichier est encore dans son dossier",
+    "filesKept_other": "{{count}} fichiers sont encore dans leur dossier"
   },
   "newTracks": {
     "prompt_one": "{{count}} nouveau morceau dans « {{folder}} »",

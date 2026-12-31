@@ -580,7 +580,14 @@
     "prepareEmptied": "Preparación vacía",
     "prepareSaved": "Guardada en «{{name}}»",
     "undone": "Deshecho · {{what}}",
-    "undoUnanswered": "No se ha deshecho · el programa no responde"
+    "undoUnanswered": "No se ha deshecho · el programa no responde",
+    "fileKept": {
+      "listed": "Archivo conservado, lo usa un programa de DJ · {{name}}",
+      "music": "Archivo conservado, lo usa Apple Music · {{name}}",
+      "unverified": "Archivo conservado, programas de DJ sin comprobar · {{name}}"
+    },
+    "filesKept_one": "{{count}} archivo sigue en su carpeta",
+    "filesKept_other": "{{count}} archivos siguen en su carpeta"
   },
   "newTracks": {
     "prompt_one": "{{count}} pista nueva en «{{folder}}»",

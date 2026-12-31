@@ -407,9 +407,8 @@ export function useConfirmFlows({
   // count so a multi-selection reads "N files" instead of naming just one. A disk with no
   // Trash (a NAS, every Windows drive) keeps the file in Surco's backups instead, and any
   // dialog shown says so: promising the Trash there is how a file was lost on 15/09.
-  // One line for the files main kept because a DJ program or Apple Music uses them or a
-  // library could not be read, one sentence per reason: the rest of the batch went, and
-  // nothing needs undoing.
+  // For a dialog, the files main keeps because a DJ program or Apple Music uses them or a
+  // library could not be read, one sentence per reason.
   function keptLine(kept: KeptFile[]): string {
     return KEPT_REASONS.map((held) => kept.filter((k) => k.held === held))
       .filter((group) => group.length > 0)
@@ -417,7 +416,15 @@ export function useConfirmFlows({
       .join(' ')
   }
   function reportKept(kept: KeptFile[], told: KeptFile[] = []): void {
-    if (kept.length > 0) onTrashKept(kept, keptLine(kept.filter((k) => !told.includes(k))))
+    if (kept.length === 0) return
+    const untold = kept.filter((k) => !told.includes(k))
+    const [only] = untold
+    // Several do not fit in the line with their reasons, which their rows and Activity have.
+    const several = untold.length > 1 && tr('notices.filesKept', { count: untold.length })
+    onTrashKept(
+      kept,
+      several || (only ? tr(`notices.fileKept.${only.held}`, { name: only.name }) : ''),
+    )
   }
 
   // What main would keep, asked once for the whole selection (Apple Music included) so the
