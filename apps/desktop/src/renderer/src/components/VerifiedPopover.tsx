@@ -141,7 +141,7 @@ export function VerifiedPopover({
             <ul>
               {sortedOutcomes(outcomes).map((o) => (
                 <li
-                  key={o.key}
+                  key={`${o.key} ${o.params?.path ?? ''}`}
                   data-testid="outcome-line"
                   className="flex items-start gap-2 px-3 py-1.5 text-xs"
                 >

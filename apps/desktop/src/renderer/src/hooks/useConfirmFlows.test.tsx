@@ -1606,8 +1606,8 @@ describe('useConfirmFlows a file a program still uses', () => {
     await flows.askTrash([a, b, c])
     await waitFor(() => expect(onTrashKept).toHaveBeenCalledTimes(1))
     expect(onTrashKept.mock.calls[0][0]).toEqual([
-      { id: 'c', name: 'Artist - c.wav', held: 'music' },
-      { id: 'b', name: 'Artist - b.wav', held: 'unverified' },
+      { id: 'c', path: '/c.wav', name: 'Artist - c.wav', held: 'music' },
+      { id: 'b', path: '/b.wav', name: 'Artist - b.wav', held: 'unverified' },
     ])
     // The Undo of what went would take its place in the line.
     expect(offerTrashUndo.mock.invocationCallOrder[0]).toBeLessThan(
@@ -1631,10 +1631,44 @@ describe('useConfirmFlows a file a program still uses', () => {
     opened[0].onConfirm()
     await waitFor(() =>
       expect(onTrashKept).toHaveBeenCalledWith(
-        [{ id: 'a', name: 'Artist - a.wav', held: 'listed' }],
+        [{ id: 'a', path: '/a.wav', name: 'Artist - a.wav', held: 'listed' }],
         '',
       ),
     )
+  })
+
+  // Following the copy asks the disk, so it lands after the note of the file that stayed.
+  it('leaves the note of the file that stayed when the original beside it goes', async () => {
+    const stayed: TrackOutcome = {
+      key: 'trashKeptListed',
+      tone: 'warn',
+      params: { name: 'a.wav', path: '/old/a.wav' },
+    }
+    const rows = [
+      track('a', { status: 'done', outputPath: '/out/a.aiff', replacesPath: '/old/a.wav' }),
+    ]
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles: oneByOne(
+        vi.fn<TrashOne>(async (path) =>
+          path === '/old/a.wav' ? kept('listed') : { where: 'trash' },
+        ),
+      ),
+    })
+    const updateTrack = vi.fn((id: string, patch: Partial<TrackItem>) => {
+      const at = rows.findIndex((t) => t.id === id)
+      rows[at] = { ...rows[at], ...patch }
+    })
+    const onTrashKept = vi.fn(() => updateTrack('a', { outcomes: [stayed] }))
+    const { flows, opened } = setup(rows, { updateTrack, onTrashKept })
+    await flows.askCleanUp(rows[0], {
+      originalPath: '/a.wav',
+      superseded: [{ trackId: 'a', path: '/old/a.wav' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() => expect(rows[0].inputPath).toBe('/out/a.aiff'))
+    expect(rows[0].outcomes).toEqual([stayed])
   })
 
   // Its row would go on saying the file is there after a second try took it.
@@ -1647,7 +1681,10 @@ describe('useConfirmFlows a file a program still uses', () => {
     const a = track('a', {
       status: 'done',
       replacesPath: '/old/a.mp3',
-      outcomes: [{ key: 'trashKeptListed', tone: 'warn', params: { name: 'a.mp3' } }, level],
+      outcomes: [
+        { key: 'trashKeptListed', tone: 'warn', params: { name: 'a.mp3', path: '/old/a.mp3' } },
+        level,
+      ],
     })
     const updateTrack = vi.fn()
     const { flows, opened } = setup([a], { updateTrack })

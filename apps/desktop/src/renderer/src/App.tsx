@@ -545,8 +545,9 @@ import {
   noted,
   outcomeWhat,
   outcomeWhy,
-  TRASH_KEPT,
+  stayedNote,
   type TrackOutcome,
+  withStayed,
 } from './lib/trackOutcomes'
 import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
@@ -1030,14 +1031,9 @@ export default function App(): React.JSX.Element {
     noteOutcome(id, { key: 'trimReplaced', tone: 'warn' }),
   )
   const reportTrashKept = useStableCallback((kept: KeptFile[], line: string): void => {
-    const outcomeOf = ({ name, held }: KeptFile): TrackOutcome => ({
-      key: TRASH_KEPT[held],
-      tone: 'warn',
-      params: { name },
-    })
     for (const file of kept) {
       const row = tracksRef.current.find((t) => t.id === file.id)
-      if (row) updateTrack(file.id, { outcomes: noted(row.outcomes, outcomeOf(file)) })
+      if (row) updateTrack(file.id, { outcomes: withStayed(row.outcomes, file) })
     }
     reportActivity({
       kind: 'batch',
@@ -1045,7 +1041,7 @@ export default function App(): React.JSX.Element {
       status: 'warn',
       leftOut: kept.map((file) => ({
         label: file.name,
-        detail: outcomeWhy(outcomeOf(file), tr),
+        detail: outcomeWhy(stayedNote(file), tr),
         status: 'warn',
       })),
     })

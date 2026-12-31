@@ -22,6 +22,7 @@ export const OLD_COPY_LEFT = {
 // A file of the track that was asked to go to the Trash and stayed.
 export interface KeptFile {
   id: string
+  path: string
   name: string
   held: 'listed' | 'music' | 'unverified'
 }
@@ -57,6 +58,27 @@ export function withoutOutcomes(
 export function noted(outcomes: TrackOutcome[] | undefined, outcome: TrackOutcome): TrackOutcome[] {
   return [...(withoutOutcomes(outcomes, [outcome.key]) ?? []), outcome]
 }
+
+// That a file of the track stayed is over once it goes, and the track may have another.
+export function withoutStayed(
+  outcomes: TrackOutcome[] | undefined,
+  path: string,
+): TrackOutcome[] | undefined {
+  const kept = Object.values(TRASH_KEPT)
+  const left = outcomes?.filter((o) => !kept.includes(o.key) || o.params?.path !== path)
+  return left?.length ? left : undefined
+}
+
+export const stayedNote = ({ held, name, path }: KeptFile): TrackOutcome => ({
+  key: TRASH_KEPT[held],
+  tone: 'warn',
+  params: { name, path },
+})
+
+export const withStayed = (
+  outcomes: TrackOutcome[] | undefined,
+  file: KeptFile,
+): TrackOutcome[] => [...(withoutStayed(outcomes, file.path) ?? []), stayedNote(file)]
 
 export const outcomeWhat = ({ key, params }: TrackOutcome, tr: TFunction): string =>
   tr(`outcomes.${key}.what`, params)

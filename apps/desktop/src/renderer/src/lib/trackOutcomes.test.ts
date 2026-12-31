@@ -3,10 +3,12 @@ import i18n from '../i18n'
 import {
   flaggedText,
   flagsRow,
+  type KeptFile,
   noted,
   sortedOutcomes,
   type TrackOutcome,
   withoutOutcomes,
+  withStayed,
   worstOutcome,
 } from './trackOutcomes'
 
@@ -79,5 +81,24 @@ describe('flaggedText', () => {
 
   it('has nothing to tell of neutral notes alone', () => {
     expect(flaggedText([clicks], tr)).toBeUndefined()
+  })
+})
+
+describe('withStayed', () => {
+  // The original and the file it replaced can both stay, and only one would be told.
+  it('keeps a note for each file of a track that stayed, and one for a file asked twice', () => {
+    const file = (path: string, held: KeptFile['held']): KeptFile => ({
+      id: 'a',
+      path,
+      name: 'a.wav',
+      held,
+    })
+    const both = [file('/a.wav', 'listed'), file('/old/a.wav', 'listed')].reduce(withStayed, [
+      level,
+    ] as TrackOutcome[] | undefined)
+    expect(both).toHaveLength(3)
+    const again = withStayed(both, file('/a.wav', 'music'))
+    expect(again).toHaveLength(3)
+    expect(again?.at(-1)?.key).toBe('trashKeptMusic')
   })
 })

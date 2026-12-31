@@ -458,6 +458,7 @@ describe('sourceTrashedPatch', () => {
   // Left on the row, it would go on saying the original is there after it was trashed.
   it('takes back that the original is still in its folder, and nothing else', () => {
     const level: TrackOutcome = { key: 'normalizeSkipped', tone: 'warn' }
+    const params = { path: '/music/old name.wav' }
     for (const key of [
       'originalKept',
       'originalHeld',
@@ -469,9 +470,21 @@ describe('sourceTrashedPatch', () => {
       for (const outputPath of ['/out/a.aiff', undefined])
         expect(
           sourceTrashedPatch(
-            track({ status: 'done', outputPath, outcomes: [{ key, tone: 'warn' }, level] }),
+            track({ status: 'done', outputPath, outcomes: [{ key, tone: 'warn', params }, level] }),
           ).outcomes,
         ).toEqual([level])
+  })
+
+  // A replaced file is often called the same, in another folder.
+  it('leaves the note of another file of the track that stayed', () => {
+    const other: TrackOutcome = {
+      key: 'trashKeptListed',
+      tone: 'warn',
+      params: { path: '/old/old name.wav' },
+    }
+    expect(sourceTrashedPatch(track({ status: 'done', outcomes: [other] })).outcomes).toEqual([
+      other,
+    ])
   })
 
   // Someone put another file where the copy was. What Surco wrote is not in it, and taken as if

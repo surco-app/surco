@@ -40,7 +40,7 @@ import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
 import { jobAudio } from '../lib/reapply'
 import type { SupersededFile } from '../lib/selectionStatus'
-import { type KeptFile, OLD_COPY_LEFT, TRASH_KEPT, withoutOutcomes } from '../lib/trackOutcomes'
+import { type KeptFile, OLD_COPY_LEFT, withoutOutcomes, withoutStayed } from '../lib/trackOutcomes'
 import type { TrackItem } from '../types'
 import type { ConfirmModal } from './useOverlays'
 
@@ -449,7 +449,7 @@ export function useConfirmFlows({
     const holds = loose.length > 0 ? await trashHolds(loose.map((t) => t.inputPath)) : []
     const keptAhead: KeptFile[] = loose.flatMap((t, i) => {
       const held = holds[i]
-      return held ? [{ id: t.id, name: t.fileName, held }] : []
+      return held ? [{ id: t.id, path: t.inputPath, name: t.fileName, held }] : []
     })
     const heldAhead = new Set(loose.filter((_, i) => holds[i]))
     const targets = selected.filter((t) => !heldAhead.has(t))
@@ -487,7 +487,12 @@ export function useConfirmFlows({
           // A row whose entry already left Music goes even where its file stays: in the Music
           // tab it would stand for a track Music no longer has.
           if (result.where === 'kept') {
-            held.push({ id: track.id, name: track.fileName, held: result.held })
+            held.push({
+              id: track.id,
+              path: track.inputPath,
+              name: track.fileName,
+              held: result.held,
+            })
             return result.musicGone ? [{ track, backupId: undefined }] : []
           }
           if (result.where === 'failed') {
@@ -594,7 +599,7 @@ export function useConfirmFlows({
     const held: KeptFile[] = []
     const rowOf = new Map(superseded.map(({ path, trackId }) => [path, trackId]))
     const keep = (path: string, by: KeptFile['held']): void => {
-      held.push({ id: rowOf.get(path) ?? track.id, name: baseName(path), held: by })
+      held.push({ id: rowOf.get(path) ?? track.id, path, name: baseName(path), held: by })
     }
     // Asked once the stale Music copy is gone: its entry may be the very one playing the
     // original, and asked before, Music still played it.
@@ -617,7 +622,7 @@ export function useConfirmFlows({
             const outcomes = tracksRef.current.find((t) => t.id === trackId)?.outcomes
             updateTrack(trackId, {
               supersededTrashed: true,
-              ...(outcomes && { outcomes: withoutOutcomes(outcomes, Object.values(TRASH_KEPT)) }),
+              ...(outcomes && { outcomes: withoutStayed(outcomes, path) }),
             })
           },
         })
