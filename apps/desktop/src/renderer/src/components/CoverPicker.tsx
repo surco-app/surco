@@ -345,6 +345,8 @@ export function CoverPicker({
     </div>
   )
 
+  // An image from a browser can take seconds, and only the last one dropped counts.
+  const lastDrop = useRef(0)
   function onCoverDrop(e: React.DragEvent): void {
     e.preventDefault()
     e.stopPropagation()
@@ -352,6 +354,7 @@ export function CoverPicker({
     onDropped?.()
     const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'))
     if (file) {
+      lastDrop.current++
       applyImageFile(file)
       return
     }
@@ -361,17 +364,24 @@ export function CoverPicker({
     // the first real image; a drag with no usable image leaves the artwork untouched.
     const urls = imageUrlsFromDrag(e.dataTransfer)
     if (urls.length === 0) return
+    const drop = ++lastDrop.current
+    const failed = (): void => {
+      if (drop === lastDrop.current) onDropFailed?.(tr('errors.draggedCover'))
+    }
     window.api
       .resolveDraggedCover(urls)
       .then((resolved) => {
-        if (resolved) applyCover(resolved.coverUrl, resolved.coverPath)
+        if (resolved) {
+          if (drop === lastDrop.current) applyCover(resolved.coverUrl, resolved.coverPath)
+          return
+        }
         // Not an edge case: a hotlink-blocked or dead image URL is the ordinary outcome of
         // dragging from a browser. The drop highlight has already cleared by now, so saying
         // nothing makes a failed drop look exactly like a successful one — the user waits
         // for artwork that is never coming.
-        else onDropFailed?.(tr('errors.draggedCover'))
+        failed()
       })
-      .catch(() => onDropFailed?.(tr('errors.draggedCover')))
+      .catch(failed)
   }
 
   // The covers the picker steps through: the file's own artwork first, then the
