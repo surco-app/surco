@@ -16,6 +16,8 @@ interface Params {
   onListened?: (path: string) => void
   // Called whenever the DJ starts it, so App stops the mix decks: the two never sound at once.
   onStart?: () => void
+  // Called when a track cannot be played at all, its repaired stream included.
+  onFailed?: (path: string) => void
   // False while picking a row is about something else (the mix decks are in view or playing),
   // so the open card stays on its track instead of starting the picked one. Opening the card
   // is still a start.
@@ -81,6 +83,7 @@ export function usePlayer({
   selectedId,
   onListened,
   onStart,
+  onFailed,
   follows,
 }: Params): Player {
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -106,6 +109,8 @@ export function usePlayer({
   onListenedRef.current = onListened
   const onStartRef = useRef(onStart)
   onStartRef.current = onStart
+  const onFailedRef = useRef(onFailed)
+  onFailedRef.current = onFailed
   const followsRef = useRef(follows)
   followsRef.current = follows
   // The error episode in course and the reload budget (see the error effect below). A start
@@ -347,6 +352,7 @@ export function usePlayer({
           : `playback: recovery stream for ${path} failed too (${detail})`,
       )
       episodeRef.current = { path, at, step: 'rested' }
+      onFailedRef.current?.(path)
       // At rest the card shows Play. A failed element is often already marked paused without
       // a pause event, so the event is sent by hand when pause() would send none.
       if (audio.paused) audio.dispatchEvent(new Event('pause'))

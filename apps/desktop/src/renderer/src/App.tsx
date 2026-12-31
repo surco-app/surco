@@ -3400,6 +3400,13 @@ export default function App(): React.JSX.Element {
     selectedId,
     onListened: markListened,
     onStart: () => stopDecksRef.current(),
+    onFailed: (path) => {
+      const track = tracksRef.current.find((t) => t.inputPath === path)
+      if (track)
+        toastReporter.reportError(
+          tr('player.fileMissing', { title: track.meta.title || track.listLabel }),
+        )
+    },
     follows: () => !inPlayerRef.current && !leavingPick.current,
   })
   useEffect(() => {

@@ -48,15 +48,18 @@ function track(id: string, inputPath: string): TrackItem {
 function Harness({
   tracks,
   onStart,
+  onFailed,
 }: {
   tracks: TrackItem[]
   onStart?: () => void
+  onFailed?: (path: string) => void
 }): React.JSX.Element {
   const { audioRef, togglePlay, playPause, scrub, replay } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
     onStart,
+    onFailed,
   })
   return (
     <>
@@ -544,8 +547,8 @@ describe('usePlayer releaseFile off Windows', () => {
 const MEDIA_ERR_NETWORK = 2
 
 describe('usePlayer decode-failure recovery', () => {
-  function playedTrack(inputPath: string): HTMLAudioElement {
-    render(<Harness tracks={[track('a', inputPath)]} />)
+  function playedTrack(inputPath: string, onFailed?: (path: string) => void): HTMLAudioElement {
+    render(<Harness tracks={[track('a', inputPath)]} onFailed={onFailed} />)
     const audio = screen.getByTestId('audio') as HTMLAudioElement
     audio.play = vi.fn().mockResolvedValue(undefined)
     audio.pause = vi.fn()
@@ -668,6 +671,18 @@ describe('usePlayer decode-failure recovery', () => {
     failWith(audio, MEDIA_ERR_NETWORK)
     expect(audio.src).toBe(recovery)
     expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
+  // A card at 0:00 with a flat wave looks like Surco stuck. It speaks once, and only when
+  // nothing is left to try: the repaired stream may still play a damaged file.
+  it('reports a file that never plays once its repaired stream fails too, and only once', () => {
+    const onFailed = vi.fn()
+    const audio = playedTrack('/m/moved.aiff', onFailed)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(onFailed).not.toHaveBeenCalled()
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith('/m/moved.aiff')
   })
 
   // A track at rest sits on an element that failed, which ignores play(): the card's Play did
