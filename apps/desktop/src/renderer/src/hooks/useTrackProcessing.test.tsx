@@ -4879,6 +4879,7 @@ describe('useTrackProcessing updateLibraryCopy', () => {
           key: 'libraryCopyFailed',
           tone: 'bad',
           detail: i18n.t('errors.libraryCopyAudioWouldChange'),
+          technical: expect.stringContaining('libraryCopyAudioWouldChange'),
         },
       ],
     })

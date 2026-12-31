@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { cloneElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { FormatSetting } from '../../../shared/types'
 import {
   type PlaceCheck,
@@ -12,6 +12,7 @@ import {
 } from '../../../shared/verification'
 import i18n from '../i18n'
 import type { Destination } from '../lib/destination'
+import { onFeedbackRequested } from '../lib/feedback'
 import type { LibraryCopyOffer } from '../lib/libraryCopy'
 import type { BatchVerification, SelectionStatus } from '../lib/selectionStatus'
 import type { TrackOutcome } from '../lib/trackOutcomes'
@@ -1928,5 +1929,46 @@ describe('ConvertFooter notes of the last conversion', () => {
       'The copy in your library was not updated · Music is not running',
     )
     expect(screen.getByTestId('process-btn')).toBeInTheDocument()
+  })
+
+  // Without it a report says only what the DJ could already read, and the cause is lost.
+  it('reports the technical detail of a library copy that failed', () => {
+    const technical = "EACCES: permission denied, rename '/r/Song.aif'"
+    const opened = vi.fn()
+    const stop = onFeedbackRequested(opened)
+    onTestFinished(stop)
+    render(
+      cloneElement(footer(false), {
+        item: {
+          id: 't1',
+          status: 'idle',
+          inputPath: '/a.wav',
+          meta: {},
+          outcomes: [{ key: 'libraryCopyFailed', tone: 'bad', detail: 'No permission', technical }],
+        } as TrackItem,
+      }),
+    )
+    expect(screen.getByTestId('footer-error')).not.toHaveTextContent('EACCES')
+    fireEvent.click(screen.getByTestId('report-error'))
+    expect(opened.mock.calls[0][0]).toBe(technical)
+  })
+
+  // The note stands when a conversion does not start, whose own reason is why it did not.
+  it('gives the error of the row beside the failure of its library copy', () => {
+    render(
+      cloneElement(footer(false), {
+        item: {
+          id: 't1',
+          status: 'error',
+          error: 'Title is missing',
+          inputPath: '/a.wav',
+          meta: {},
+          outcomes: [{ key: 'libraryCopyFailed', tone: 'bad', detail: 'No permission' }],
+        } as TrackItem,
+      }),
+    )
+    const error = screen.getByTestId('footer-error')
+    expect(error).toHaveTextContent('Title is missing')
+    expect(error).toHaveTextContent('No permission')
   })
 })

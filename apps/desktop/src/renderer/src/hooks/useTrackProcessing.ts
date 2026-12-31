@@ -222,10 +222,11 @@ async function convertTouchingMusic(
 
 const NAME_LEFT: TrackOutcome = { key: 'musicNameLeftMarked', tone: 'warn' }
 
-const libraryCopyFailed = (detail: string): TrackOutcome => ({
+const libraryCopyFailed = (detail: string, raw: string): TrackOutcome => ({
   key: 'libraryCopyFailed',
   tone: 'bad',
   detail,
+  ...(raw !== detail && { technical: raw }),
 })
 
 // What a run leaves to tell of a track, whether its row is still there or not.
@@ -1115,6 +1116,7 @@ export function useTrackProcessing({
           outcomes.push(
             libraryCopyFailed(
               mainErrorMessage(new Error(result.engineDjError), tr, tr('editor.processError')),
+              result.engineDjError,
             ),
           )
         if (result.skipped) {
@@ -1135,7 +1137,7 @@ export function useTrackProcessing({
         const message = isFileInUseMessage(raw)
           ? tr('editor.fileInUseError')
           : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
-        addNotes(track, [libraryCopyFailed(message), ...left], own, ['libraryCopyFailed'])
+        addNotes(track, [libraryCopyFailed(message, raw), ...left], own, ['libraryCopyFailed'])
         return 'failed'
       } finally {
         reclaimFile?.(copy.path)

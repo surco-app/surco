@@ -10,6 +10,8 @@ export interface TrackOutcome {
   params?: Record<string, unknown>
   // The reason when it is only known as it happens, in place of the one its key has.
   detail?: string
+  // What the failure said as it came, for a report.
+  technical?: string
 }
 
 // Why the old copy of a replacement is still in Music.

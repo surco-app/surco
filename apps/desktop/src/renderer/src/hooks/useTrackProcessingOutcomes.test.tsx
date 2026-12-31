@@ -424,6 +424,22 @@ describe('what updating the copy of a library leaves to tell', () => {
         key: 'libraryCopyFailed',
         tone: 'bad',
         detail: i18n.t('errors.libraryCopyAudioWouldChange'),
+        technical: 'SURCO_ERR:libraryCopyAudioWouldChange: /r/Song.aif',
+      },
+    ])
+  })
+
+  it('keeps the technical detail apart, for a report', async () => {
+    const c = crate()
+    const raw = "ENOSPC: no space left on device, write '/r/Song.aif'"
+    c.processTrack.mockRejectedValueOnce(new Error(raw))
+    await update(c)
+    expect(c.row().outcomes).toEqual([
+      {
+        key: 'libraryCopyFailed',
+        tone: 'bad',
+        detail: i18n.t('errors.diskFull'),
+        technical: raw,
       },
     ])
   })

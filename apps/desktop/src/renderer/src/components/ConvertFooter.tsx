@@ -315,9 +315,15 @@ export function ConvertFooter({
   const worstNote = worstOutcome(outcomes)
   // A program still to be closed waits on the DJ, which a neutral note does not.
   const lineNote = flagsRow(outcomes) || !pendingPrograms ? worstNote : undefined
-  // Noted after the row's own error, as every conversion clears the notes.
-  const failedNote = worstNote?.tone === 'bad' ? outcomeText(worstNote, tr) : undefined
-  const failure = failedNote ?? (item.status === 'error' ? item.error : undefined)
+  // The copy of a library and the track itself can each have failed at something.
+  const failedNote = worstNote?.tone === 'bad' ? worstNote : undefined
+  const failures = [
+    ...(item.status === 'error' ? [{ text: item.error, technical: item.errorDetail }] : []),
+    ...(failedNote ? [{ text: outcomeText(failedNote, tr), technical: failedNote.technical }] : []),
+  ]
+  const joined = (parts: (string | undefined)[]): string | undefined =>
+    parts.filter(Boolean).join(' · ') || undefined
+  const failure = joined(failures.map(({ text }) => text))
   const worst = verifyMismatch ? worstCheck(verification.checks) : undefined
   // Offered while some failed place is one a retry can change.
   const canRetry =
@@ -557,7 +563,7 @@ export function ConvertFooter({
   )
   return (
     <div ref={footerRef} className={FOOTER_BAR}>
-      {(failedNote || item.status === 'error') && (
+      {failures.length > 0 && (
         <div data-testid="footer-error" className="mb-2 flex items-center justify-between gap-3">
           <p role="alert" className="line-clamp-3 min-w-0 text-xs text-danger">
             {failure && <Tooltip label={failure} />}
@@ -566,7 +572,7 @@ export function ConvertFooter({
           <button
             type="button"
             data-testid="report-error"
-            onClick={() => openFeedback((!failedNote && item.errorDetail) || failure)}
+            onClick={() => openFeedback(joined(failures.map((f) => f.technical || f.text)))}
             className="press shrink-0 text-xs text-fg-dim underline-offset-2 hover:text-fg hover:underline"
           >
             {tr('editor.reportError')}
