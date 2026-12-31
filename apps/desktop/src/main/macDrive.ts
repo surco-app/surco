@@ -107,7 +107,7 @@ export function diskOfPath(path: string): string {
 const waiting = new Map<string, Promise<unknown>>()
 
 // One question at a time per disk, across plans and batches: a question a hung disk never
-// answers holds one of libuv's four threads, and asking it again would soon hold them all,
+// answers holds one of libuv's threads, and asking it again would soon hold them all,
 // with every file read in Surco waiting behind them. A disk whose question still waits is
 // told as not answering, unasked.
 export async function askDisk<T>(
