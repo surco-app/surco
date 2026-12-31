@@ -1245,11 +1245,10 @@ describe('TrimSection', () => {
     expect(screen.getByTestId('trim-row-sentence')).not.toHaveTextContent('silence')
   })
 
-  it('says what it does without decoding while nothing has been measured', () => {
+  // It read as a cut about to happen: a sentence about the section, not about the track.
+  it('says there is no cut without decoding while nothing has been measured', () => {
     render(section({ open: false, durationSec: 100 }))
-    expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(
-      'Trims the silence at the start and end',
-    )
+    expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(/^No cut$/)
     expect(window.api.waveform).not.toHaveBeenCalled()
   })
 

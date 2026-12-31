@@ -1973,7 +1973,7 @@
       "foundStart": "先頭に {{start}} の無音",
       "foundEnd": "末尾に {{end}} の無音",
       "nothing": "削除する無音はありません",
-      "unknown": "開始と終了の無音をトリミング"
+      "unknown": "カットなし"
     }
   },
   "splitSide": {

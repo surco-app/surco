@@ -1973,7 +1973,7 @@
       "foundStart": "Hi ha {{start}} de silenci a l'inici",
       "foundEnd": "Hi ha {{end}} de silenci al final",
       "nothing": "No hi ha silenci per treure",
-      "unknown": "Retalla el silenci de l'inici i del final"
+      "unknown": "Sense retall"
     }
   },
   "splitSide": {

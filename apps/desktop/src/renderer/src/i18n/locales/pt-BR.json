@@ -1973,7 +1973,7 @@
       "foundStart": "Há {{start}} de silêncio no início",
       "foundEnd": "Há {{end}} de silêncio no final",
       "nothing": "Nenhum silêncio a remover",
-      "unknown": "Corta o silêncio do início e do final"
+      "unknown": "Sem corte"
     }
   },
   "splitSide": {

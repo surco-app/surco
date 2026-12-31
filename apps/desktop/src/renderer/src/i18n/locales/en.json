@@ -1973,7 +1973,7 @@
       "foundStart": "{{start}} of silence at the start",
       "foundEnd": "{{end}} of silence at the end",
       "nothing": "No silence to remove",
-      "unknown": "Trims the silence at the start and end"
+      "unknown": "No cut"
     }
   },
   "splitSide": {

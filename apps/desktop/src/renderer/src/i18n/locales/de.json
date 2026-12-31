@@ -1973,7 +1973,7 @@
       "foundStart": "{{start}} Stille am Anfang",
       "foundEnd": "{{end}} Stille am Ende",
       "nothing": "Keine Stille zu entfernen",
-      "unknown": "Schneidet die Stille am Anfang und Ende ab"
+      "unknown": "Kein Schnitt"
     }
   },
   "splitSide": {
