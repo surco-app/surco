@@ -149,7 +149,7 @@ Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se l
 - **Una copia que no se restaura o no se elimina**, en Copias, lo dice en su fila, en el sitio de la línea que cuenta por qué está ahí. Si la fila ya no está, y si lo que falla es vaciarlas, en la cabecera de Archivos de música, en el sitio de sus cifras. Si viene de un Deshacer, en la línea.
 - **Una biblioteca que no se ha podido leer** lo dice en «En tu biblioteca», en el sitio del estado de su programa, con la marca de aviso, también plegada. Como atañe a toda la lista, es además un fallo en la línea (`useLibraryCheckFailure`). Los dos se van solos cuando se vuelve a leer bien, y no antes.
 - **Una carpeta sin audio** lo dice en la pantalla vacía, en el sitio de su segunda línea, hasta que se prueba otra. Si ya hay pistas en la lista, lo dice la línea.
-- **Una Revisada que no se ha podido guardar** lo dice en el aviso de la rejilla, en el sitio de su frase, y con el editor plegado lo dice su píldora en `warn`, con las palabras debajo una vez (`useRaisedWords`). Con varias pistas, cuántas han quedado, debajo de sus dos respuestas, en una línea que siempre guarda su alto.
+- **Una Revisada que no se ha podido guardar** lo dice en el aviso de la rejilla, en el sitio de su frase, y con el editor plegado lo dice su píldora en `warn`, con las palabras debajo una vez (`useRaisedWords`). La de una conversión lo dice en su botón, con la marca en el sitio de su ✓. Con varias pistas, cuántas han quedado, debajo de sus dos respuestas, en una línea que siempre guarda su alto.
 
 `useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, o ya enseña otra pista, lo dice la línea.
 

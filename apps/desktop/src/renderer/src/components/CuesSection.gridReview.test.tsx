@@ -554,6 +554,47 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(await findInNotice('grid-review-not-reviewed')).toBeInTheDocument()
   })
 
+  // Only the log knew: the button stayed, as if the press had not landed.
+  it.each([
+    ['its own Reviewed', 'cues-reviewed'],
+    ['the Reviewed of the grid', 'grid-review-done'],
+  ])(
+    'says on the conversion that %s could not close it, until the next try',
+    async (_, pressed) => {
+      const entry: ReplacedEntry = {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      }
+      let listed = [entry]
+      const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => {
+        listed = []
+        return entry
+      })
+      reviewReplaced.mockRejectedValueOnce(new Error('disk full'))
+      const { line } = setup({
+        entries: [ASIDE],
+        api: { replacedTracks: async () => listed, reviewReplaced },
+      })
+      await ready()
+      await notice()
+      const own = await screen.findByTestId('cues-reviewed')
+      fireEvent.click(pressed === 'cues-reviewed' ? own : inNotice('grid-review-done'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-reviewed')).toHaveAccessibleName(
+          "Couldn't mark it as reviewed Reviewed",
+        ),
+      )
+      expect(line.getState().announcements.map((a) => a.text)).toEqual([
+        "Couldn't mark it as reviewed · Gowan",
+      ])
+      fireEvent.click(screen.getByTestId('cues-reviewed'))
+      await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
+    },
+  )
+
   // Either Reviewed is the DJ saying they have looked at the track. The grid's closed the
   // grid alone, and the track stayed in To review for a conversion already looked at.
   it('closes the conversion entry with the Reviewed of the grid notice', async () => {

@@ -902,6 +902,8 @@ function Editing({
   gridReview,
   notReviewed,
   onNotReviewed,
+  conversionKept,
+  onConversionKept,
   onReviewTried,
   otherAudioBack,
   lengthPending = false,
@@ -949,6 +951,8 @@ function Editing({
   // The Reviewed or the Leave of this track did not go through.
   notReviewed: string | null
   onNotReviewed: () => void
+  conversionKept: string | null
+  onConversionKept: () => void
   onReviewTried: () => void
   // A grid Surco saved inside the analysis of another audio, which can still be put back.
   otherAudioBack?: GridReviewEntry
@@ -3436,6 +3440,10 @@ function Editing({
       }}
     />
   )
+  const pressReviewed = () => {
+    focusEditor()
+    onReviewTried()
+  }
   // The notice goes with its entry, so the editor takes the focus back while it still can.
   const reviewNotice: GridReviewProps | null = shiftNotice
     ? null
@@ -3468,7 +3476,10 @@ function Editing({
               // The DJ has looked at the track, so what Surco had to say of its conversion is
               // answered with it, as the Reviewed of that notice answers this one.
               if (replaced)
-                review(replaced.newPath).catch((error) => window.api.logError(String(error)))
+                review(replaced.newPath).catch((error) => {
+                  window.api.logError(String(error))
+                  onConversionKept()
+                })
             },
           }
         : null
@@ -4441,10 +4452,12 @@ function Editing({
                   <ReviewedButton
                     path={replaced.newPath}
                     name={track?.title || cue.label}
-                    onPress={focusEditor}
+                    onPress={pressReviewed}
                     inNotice
                     grid={gridReview}
                     onGridKept={onNotReviewed}
+                    failed={conversionKept}
+                    onFailed={onConversionKept}
                   />
                 </div>
               ) : (
@@ -4453,10 +4466,12 @@ function Editing({
                     <ReviewedButton
                       path={replaced.newPath}
                       name={track?.title || cue.label}
-                      onPress={focusEditor}
+                      onPress={pressReviewed}
                       inNotice
                       grid={gridReview}
                       onGridKept={onNotReviewed}
+                      failed={conversionKept}
+                      onFailed={onConversionKept}
                     />
                   </ReplacedNotice>
                 </div>
@@ -5123,9 +5138,17 @@ export function CuesSection({
   const arriving = runOn && run !== null && !runEnd && run.queue[run.at].contentId !== cue.contentId
   // Spoken of the track on screen: at the run's summary, or while the next one arrives, there is none.
   const notReviewed = useFailureHere(arriving || runEnd ? null : cue.contentId)
-  const onNotReviewed = () => {
+  // Apart, as each is said on its own notice and the other may be gone by then.
+  const conversionKept = useFailureHere(arriving || runEnd ? null : cue.contentId)
+  const sayNotReviewed = (where: typeof notReviewed) => {
     const short = tr('editor.cues.gridReview.notReviewed')
-    notReviewed.say(`${short} · ${track?.title || cue.label}`, { short })
+    where.say(`${short} · ${track?.title || cue.label}`, { short })
+  }
+  const onNotReviewed = () => sayNotReviewed(notReviewed)
+  const onConversionKept = () => sayNotReviewed(conversionKept)
+  const onReviewTried = () => {
+    notReviewed.clear()
+    conversionKept.clear()
   }
   // Read ahead once the track under review is the one on screen and heard, so «next» opens at
   // once and its reading never takes a turn the track on screen waits for. A read ahead of a
@@ -5458,7 +5481,9 @@ export function CuesSection({
         gridReview={gridReview}
         notReviewed={notReviewed.failure}
         onNotReviewed={onNotReviewed}
-        onReviewTried={() => notReviewed.clear()}
+        conversionKept={conversionKept.failure}
+        onConversionKept={onConversionKept}
+        onReviewTried={onReviewTried}
         otherAudioBack={otherAudioBack}
         lengthPending={lengthPending}
         queued={queued}
@@ -5581,13 +5606,16 @@ export function CuesSection({
                 <ReviewedButton
                   path={replaced.newPath}
                   name={track?.title || cue.label}
-                  onPress={() =>
+                  onPress={() => {
                     sectionRef.current
                       ?.querySelector<HTMLElement>('fieldset')
                       ?.focus({ preventScroll: true })
-                  }
+                    onReviewTried()
+                  }}
                   grid={gridReview}
                   onGridKept={onNotReviewed}
+                  failed={conversionKept.failure}
+                  onFailed={onConversionKept}
                 />
               </div>
             )}

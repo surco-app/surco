@@ -109,6 +109,19 @@ describe('ReviewedButton', () => {
     expect(reportUndo.mock.calls[0][0]).toBe('Reviewed · Name')
   })
 
+  // The mark takes the place of the button's own, so nothing beside it moves.
+  it('marks on the button a Reviewed that failed, and raises its words', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReviewedButton path="/m/new.flac" name="Name" failed="Not marked" />
+      </QueryClientProvider>,
+    )
+    const button = screen.getByTestId('cues-reviewed')
+    expect(button).toHaveAccessibleName('Not marked Reviewed')
+    expect(button.querySelectorAll('svg')).toHaveLength(1)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Not marked')
+  })
+
   // A misclick must cost nothing: Undo brings back the entry with the programs it was
   // still pending in, not a fresh one that would list it everywhere again.
   it('puts the track back exactly as it was when the DJ presses Undo', async () => {
