@@ -2318,7 +2318,7 @@
     },
     "outputFormatHint": "「ソースと同じ」は各ファイルを元のフォーマットのまま保持するため、混在バッチが再エンコードされることはありません。AIFF/WAV/FLAC/ALACはロスレス（FLACとALACは圧縮）で、MP3はサイズが小さいです。すでにそのフォーマットのファイルは再エンコードせずにコピーされます。",
     "clearListAfterConvert": "バッチ完了後にリストを空にする",
-    "clearListAfterConvertHint": "変換できたトラックはリストから外れ、取り消せます。失敗したものは残ります。",
+    "clearListAfterConvertHint": "変換できたトラックはリストから外れ、取り消せます。失敗や警告のあるものは残ります。",
     "removeSourceAfterOutput": "元のファイルを取り除く",
     "removeSourceAfterOutputHint": "コピーを確認できたら、元のファイルは「バックアップ」かゴミ箱へ移動します。",
     "removeSourceAfterOutputHintWin": "コピーを確認できたら、元のファイルは「バックアップ」かごみ箱へ移動します。",

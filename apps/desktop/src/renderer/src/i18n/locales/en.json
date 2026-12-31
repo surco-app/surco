@@ -2318,7 +2318,7 @@
     },
     "outputFormatHint": "“Same as source” keeps each file in its own format, so a mixed batch is never re-encoded. AIFF/WAV/FLAC/ALAC are lossless (FLAC and ALAC compressed); MP3 is smaller. A file already in the format is copied without re-encoding.",
     "clearListAfterConvert": "Clear the list when a batch finishes",
-    "clearListAfterConvertHint": "The tracks that converted leave the list, with Undo. Any that failed stay.",
+    "clearListAfterConvertHint": "The tracks that converted leave the list, with Undo. A failure or a warning keeps them.",
     "removeSourceAfterOutput": "Remove the source file",
     "removeSourceAfterOutputHint": "Once its copy is checked, it moves to Backups or the Trash.",
     "removeSourceAfterOutputHintWin": "Once its copy is checked, it moves to Backups or the Recycle Bin.",

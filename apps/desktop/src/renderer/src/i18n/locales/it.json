@@ -2318,7 +2318,7 @@
     },
     "outputFormatHint": "«Come l'originale» mantiene ogni file nel suo formato, così un lotto misto non viene mai riconvertito. AIFF/WAV/FLAC/ALAC sono lossless (FLAC e ALAC compressi). MP3 occupa meno. Un file già in quel formato viene copiato senza ricodifica.",
     "clearListAfterConvert": "Svuota l'elenco al termine di un lotto",
-    "clearListAfterConvertHint": "I brani convertiti escono dall'elenco, con Annulla. Quelli non riusciti restano.",
+    "clearListAfterConvertHint": "I brani convertiti escono dall'elenco, con Annulla. Con un errore o un avviso restano.",
     "removeSourceAfterOutput": "Rimuovi il file di origine",
     "removeSourceAfterOutputHint": "Con la copia verificata, passa in Copie o nel Cestino.",
     "removeSourceAfterOutputHintWin": "Con la copia verificata, passa in Copie o nel Cestino.",

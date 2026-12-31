@@ -2318,7 +2318,7 @@
     },
     "outputFormatHint": "„Wie die Quelle“ behält jede Datei in ihrem eigenen Format, sodass ein gemischter Stapel nie neu kodiert wird. AIFF/WAV/FLAC/ALAC sind verlustfrei (FLAC und ALAC komprimiert); MP3 ist kleiner. Eine Datei, die schon im Format vorliegt, wird ohne Neukodierung kopiert.",
     "clearListAfterConvert": "Liste leeren, wenn ein Stapel fertig ist",
-    "clearListAfterConvertHint": "Die konvertierten Tracks verlassen die Liste, mit Rückgängig. Fehlgeschlagene bleiben.",
+    "clearListAfterConvertHint": "Die konvertierten Tracks verlassen die Liste, mit Rückgängig. Mit Fehler oder Hinweis bleiben sie.",
     "removeSourceAfterOutput": "Quelldatei entfernen",
     "removeSourceAfterOutputHint": "Ist die Kopie geprüft, wandert sie in Backups oder in den Papierkorb.",
     "removeSourceAfterOutputHintWin": "Ist die Kopie geprüft, wandert sie in Backups oder in den Papierkorb.",

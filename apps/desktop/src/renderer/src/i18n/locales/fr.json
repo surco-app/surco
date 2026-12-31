@@ -2318,7 +2318,7 @@
     },
     "outputFormatHint": "« Comme la source » garde chaque fichier dans son propre format, donc un lot mixte n’est jamais réencodé. AIFF/WAV/FLAC/ALAC sont sans perte (FLAC et ALAC compressés) ; le MP3 est plus léger. Un fichier déjà dans le format est copié sans réencodage.",
     "clearListAfterConvert": "Vider la liste à la fin d’un lot",
-    "clearListAfterConvertHint": "Les morceaux convertis quittent la liste, avec Annuler. Ceux qui échouent restent.",
+    "clearListAfterConvertHint": "Les morceaux convertis quittent la liste, avec Annuler. Avec un échec ou un avertissement, ils restent.",
     "removeSourceAfterOutput": "Retirer le fichier source",
     "removeSourceAfterOutputHint": "Une fois la copie vérifiée, il passe dans Sauvegardes ou à la corbeille.",
     "removeSourceAfterOutputHintWin": "Une fois la copie vérifiée, il passe dans Sauvegardes ou à la corbeille.",

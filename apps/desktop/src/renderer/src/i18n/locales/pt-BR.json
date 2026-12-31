@@ -2318,7 +2318,7 @@
     },
     "outputFormatHint": "“Igual à origem” mantém cada arquivo em seu próprio formato, então um lote misto nunca é recodificado. AIFF/WAV/FLAC/ALAC são sem perdas (FLAC e ALAC comprimidos); MP3 ocupa menos. Um arquivo que já está no formato é copiado sem recodificar.",
     "clearListAfterConvert": "Esvaziar a lista ao terminar um lote",
-    "clearListAfterConvertHint": "As faixas convertidas saem da lista, com Desfazer. As que falharem ficam.",
+    "clearListAfterConvertHint": "As faixas convertidas saem da lista, com Desfazer. Com erro ou aviso, ficam.",
     "removeSourceAfterOutput": "Retirar o arquivo de origem",
     "removeSourceAfterOutputHint": "Com a cópia verificada, ele vai para Cópias ou para a Lixeira.",
     "removeSourceAfterOutputHintWin": "Com a cópia verificada, ele vai para Cópias ou para a Lixeira.",
