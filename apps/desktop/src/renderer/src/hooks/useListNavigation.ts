@@ -6,6 +6,7 @@ import { scrollBehavior } from '../lib/motion'
 import { trackIdOfKey } from '../lib/playlistView'
 import { pageScrollTop } from '../lib/scroll'
 import type { Selection } from '../lib/selection'
+import { sectionMaximized } from './useEditorSections'
 import { useStableCallback } from './useStableCallback'
 
 // A row's height plus the gap the list leaves under it, read off the list so a change to its
@@ -86,7 +87,7 @@ export function useListNavigation({
   // Select the row at `next`, follow it with DOM focus, and page the scroll pane to keep
   // it in view. `delta` is the travel direction (sign) so paging lands the row at
   // the right edge. Shared by step (arrows/j-k), jump (Home/End) and page (PageUp/Down).
-  function selectIndex(next: number, delta: number): void {
+  function selectIndex(next: number, delta: number, takesFocus = true): void {
     if (next === -1) return
     setSelection({ ids: [visibleKeys[next]], anchor: visibleKeys[next] })
     // Move DOM focus with the selection so the native focus ring follows the
@@ -95,8 +96,9 @@ export function useListNavigation({
     // rather than let the browser nudge the row flush to the margin.
     // A section that plays the track itself (the cue editor) keeps the focus through a step:
     // the DJ is still working there, and Space on the row would start the mini-player instead.
+    // Behind a section at full window the DJ would not see the row the next ⌫ takes out.
     const id = visibleKeys[next]
-    const held = focusHeld()
+    const held = !takesFocus || focusHeld() || sectionMaximized()
     const row = rowEls.current.get(id)
     if (!row) {
       revealRowRef?.current?.(id)
@@ -125,7 +127,7 @@ export function useListNavigation({
 
   // The key of the row landed on tells continuous playback whether it is another copy of
   // the track that just ended, which the selected track alone cannot say.
-  function stepSelection(delta: number): string | undefined {
+  function stepSelection(delta: number, takesFocus = true): string | undefined {
     // Step through the rows the user can actually see (after the quality filter and the
     // search), so arrow/j-k navigation never lands on a track hidden by the current view —
     // and so the index lines up with the rendered rows queried below.
@@ -141,7 +143,7 @@ export function useListNavigation({
     const from = focused && shownSelected(focused) ? focused : selectedId
     const current = from ? visibleKeys.indexOf(from) : -1
     const next = moveIndex(visibleKeys.length, current, delta)
-    selectIndex(next, delta)
+    selectIndex(next, delta, takesFocus)
     return visibleKeys[next]
   }
 
@@ -212,7 +214,11 @@ export function useListNavigation({
   function onTrackEnded(): void {
     const idx = selectedId ? visibleKeys.indexOf(selectedId) : -1
     if (continuousPlayback && idx >= 0 && idx + 1 < visibleKeys.length) {
-      const landed = stepSelection(1)
+      // Nobody pressed a key: the focus goes along the list, and stays anywhere else.
+      const focused = document.activeElement
+      const onList =
+        focused === document.body || [...rowEls.current.values()].some((row) => row === focused)
+      const landed = stepSelection(1, onList)
       // The row below is another copy of the track that just ended: the selection moves and
       // its track does not, so that effect starts nothing.
       if (landed && selectedId && trackIdOfKey(landed) === trackIdOfKey(selectedId)) replay()

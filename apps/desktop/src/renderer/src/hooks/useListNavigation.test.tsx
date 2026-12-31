@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { holdFocus, releaseHeldFocus } from '../lib/focusHold'
+import { useMaximizedSection } from './useEditorSections'
 import { useListNavigation } from './useListNavigation'
 
 const keys = Array.from({ length: 1000 }, (_, i) => `t${i}`)
@@ -493,6 +494,44 @@ describe('useListNavigation over a playlist that holds a track twice', () => {
     )
     return { result, rowEls, setSelection, replay, closePlayer }
   }
+
+  // ⌫ on a row takes it out, and the DJ was not on one.
+  describe('where the focus goes when another track comes', () => {
+    const focusIn = (html: string): HTMLElement => {
+      const place = document.createElement('div')
+      place.innerHTML = html
+      document.body.append(place)
+      const el = place.querySelector<HTMLElement>('input, button') as HTMLElement
+      el.focus()
+      return el
+    }
+
+    it('leaves it in the field the DJ is writing in when the next track plays by itself', () => {
+      const { result, setSelection } = rowsSetup('c~1', { continuousPlayback: true })
+      const field = focusIn('<input />')
+      act(() => result.current.onTrackEnded())
+      expect(setSelection).toHaveBeenCalledWith({ ids: ['d'], anchor: 'd' })
+      expect(field).toHaveFocus()
+    })
+
+    it('goes along the list when the DJ was on it and the next track plays by itself', () => {
+      const { result, rowEls } = rowsSetup('c~1', { continuousPlayback: true })
+      rowEls.current.get('c~1')?.focus()
+      act(() => result.current.onTrackEnded())
+      expect(rowEls.current.get('d')).toHaveFocus()
+    })
+
+    it('leaves it in a section at full window, which hides the list', () => {
+      const { result, setSelection } = rowsSetup('c~1')
+      const control = focusIn('<button type="button"></button>')
+      const section = renderHook(() => useMaximizedSection())
+      act(() => section.result.current.setMaximized('quality'))
+      act(() => result.current.moveSelection(1))
+      expect(setSelection).toHaveBeenCalledWith({ ids: ['d'], anchor: 'd' })
+      expect(control).toHaveFocus()
+      act(() => section.result.current.setMaximized(null))
+    })
+  })
 
   it('steps Down from the first copy onto the second one right below it, and focuses it', () => {
     const { result, rowEls, setSelection } = rowsSetup('c')

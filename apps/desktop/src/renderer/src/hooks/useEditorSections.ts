@@ -111,6 +111,9 @@ export function useEditorSections(): {
   return { open, setOpen }
 }
 
+// It hides the list, for what would take the focus there.
+export const sectionMaximized = (): boolean => maximized !== null
+
 // The maximized-section state, shared by every SectionHeader (the toggle) and
 // the Editor (the overlay). Maximizing implies opening: a folded section blown
 // up to the window would be an empty header, and the analysis gating reads
