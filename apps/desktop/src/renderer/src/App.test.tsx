@@ -18280,7 +18280,9 @@ describe('App import skeleton', () => {
     expandPaths.mockResolvedValue([])
     fireEvent.click(screen.getByTestId('add-files'))
     await inLine(i18n.t('notices.noAudioFound'), 'import-notice')
-    expect(lineMessage('import-notice').querySelector('svg')).toBeNull()
+    // The DJ asked for those files and got none: it waits to be closed.
+    expect(lineMessage('import-notice')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('action-line-close')).toBeInTheDocument()
     expect(screen.queryByTestId('empty-no-audio')).toBeNull()
   })
 
@@ -19854,7 +19856,26 @@ describe('App non-audio notice', () => {
       dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
     })
 
-    await inLine(i18n.t('notices.notAudioSkipped', { count: 1 }), 'import-notice')
+    expect(await screen.findByTestId('empty-no-audio')).toHaveTextContent(
+      i18n.t('notices.noAudioFound'),
+    )
+    // Counting it in the bar as well would say the same twice.
+    expect(screen.queryByTestId('import-notice')).toBeNull()
+  })
+
+  it('says once in the line that nothing dropped on the list was audio', async () => {
+    notAudioApi()
+    await renderApp()
+    fireEvent.drop(await screen.findByTestId('empty-dropzone'), {
+      dataTransfer: fakeDataTransfer([new File([''], 'a.wav')]),
+    })
+    await screen.findByTestId('track-row')
+    fireEvent.drop(screen.getByTestId('sidebar'), {
+      dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
+    })
+    await waitFor(() =>
+      expect(lineMessage('import-notice').textContent).toBe(i18n.t('notices.noAudioFound')),
+    )
   })
 
   // Said together, the text file of the drop would read as one of the files just opened.

@@ -1666,8 +1666,9 @@ export default function App(): React.JSX.Element {
     const text = tr('notices.noAudioFound')
     if (emptyScreenRef.current) {
       setNoAudioHere(true)
+      importLine.noAudio()
       lineStore.announce(text)
-    } else importLine.say('no-audio-found', text)
+    } else importLine.noAudio(text)
   }
   // The track collection (import pipeline, write paths, removal) lives in the hook;
   // App supplies the per-track registry cleanup and the auto-match opt-in, which is

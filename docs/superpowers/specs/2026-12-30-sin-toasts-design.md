@@ -153,7 +153,7 @@ Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los
 | `errors.statsImage` | Junto al botón, en Ajustes |
 | `trash.restoreFailed`, `removeFailed` | La fila de esa copia, en Copias. Si viene de un Deshacer, la línea de la barra |
 | `trash.emptyFailed` | La cabecera de Copias |
-| `noAudioFound` | La pantalla vacía si no hay pistas. Si las hay, la línea |
+| `noAudioFound` | La pantalla vacía si no hay pistas. Si las hay, la línea, como aviso y sin contar además los archivos que no son audio |
 
 ### Pastillas de la barra
 
