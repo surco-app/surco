@@ -1586,6 +1586,8 @@
         "on": "Auf den Beats",
         "notBack_one": "{{count}} konnte nicht zurückgesetzt werden, weil er sich danach geändert hat",
         "notBack_other": "{{count}} konnten nicht zurückgesetzt werden, weil sie sich danach geändert haben",
+        "notReviewed_one": "{{count}} konnte nicht als geprüft markiert werden",
+        "notReviewed_other": "{{count}} konnten nicht als geprüft markiert werden",
         "notListed_one": "{{count}} gespeicherter konnte nicht in Zu prüfen eingetragen werden",
         "notListed_other": "{{count}} gespeicherte konnten nicht in Zu prüfen eingetragen werden",
         "undo": "Rückgängig",
@@ -1629,7 +1631,8 @@
         "stretches_other": "{{count}} Abschnitte",
         "back": "Zurücksetzen",
         "tempo": "Tempo",
-        "otherAudio": "anderes Audio"
+        "otherAudio": "anderes Audio",
+        "notReviewed": "Konnte nicht als geprüft markiert werden"
       },
       "engine": {
         "save": "In Engine DJ speichern",

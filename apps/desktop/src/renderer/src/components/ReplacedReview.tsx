@@ -15,18 +15,21 @@ import { useToast } from '../lib/toastContext'
 // cue editor takes the focus back while it still can, and its keys stay with the track.
 // Reviewed says the DJ has looked at the track, so what Surco had to say about its grid is
 // answered as the Reviewed of the grid's own notice answers it, and comes back with the Undo.
+// onGridKept: that part did not go through, which is said on the grid's own notice, still there.
 export function ReviewedButton({
   path,
   name,
   onPress,
   inNotice,
   grid,
+  onGridKept,
 }: {
   path: string
   name: string
   onPress?: () => void
   inNotice?: boolean
   grid?: GridReviewEntry
+  onGridKept?: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -43,7 +46,13 @@ export function ReviewedButton({
     onPress?.()
     const before = await review(path)
     if (!before) return
-    const answered = grid !== undefined && (await reviewAsRead(grid))
+    const answered =
+      grid !== undefined &&
+      (await reviewAsRead(grid).catch((error) => {
+        window.api.logError(String(error))
+        return false
+      }))
+    if (grid && !answered) onGridKept?.()
     reportUndo(tr('notices.reviewed', { name }), async () => {
       await Promise.all([restore(before), answered && restoreGridReview(queryClient, grid)])
     })

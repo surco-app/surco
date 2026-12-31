@@ -1586,6 +1586,8 @@
         "on": "On the beats",
         "notBack_one": "{{count}} could not be put back because it changed since",
         "notBack_other": "{{count}} could not be put back because they changed since",
+        "notReviewed_one": "Couldn't mark {{count}} as reviewed",
+        "notReviewed_other": "Couldn't mark {{count}} as reviewed",
         "notListed_one": "{{count}} saved could not be listed in To review",
         "notListed_other": "{{count}} saved could not be listed in To review",
         "undo": "Undo",
@@ -1629,7 +1631,8 @@
         "stretches_other": "{{count}} stretches",
         "back": "Put back",
         "tempo": "tempo",
-        "otherAudio": "other audio"
+        "otherAudio": "other audio",
+        "notReviewed": "Couldn't mark it as reviewed"
       },
       "engine": {
         "save": "Save to Engine DJ",

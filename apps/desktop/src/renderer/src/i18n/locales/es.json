@@ -1586,6 +1586,8 @@
         "on": "Con los golpes",
         "notBack_one": "{{count}} no se pudo devolver porque cambió después",
         "notBack_other": "{{count}} no se pudieron devolver porque cambiaron después",
+        "notReviewed_one": "No se ha podido dar por revisada {{count}}",
+        "notReviewed_other": "No se han podido dar por revisadas {{count}}",
         "notListed_one": "{{count}} guardada no se pudo anotar en Para revisar",
         "notListed_other": "{{count}} guardadas no se pudieron anotar en Para revisar",
         "undo": "Deshacer",
@@ -1629,7 +1631,8 @@
         "stretches_other": "{{count}} tramos",
         "back": "Volver a la anterior",
         "tempo": "tempo",
-        "otherAudio": "otro audio"
+        "otherAudio": "otro audio",
+        "notReviewed": "No se ha podido dar por revisada"
       },
       "engine": {
         "save": "Guardar en Engine DJ",

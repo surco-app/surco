@@ -94,6 +94,7 @@ import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from '../hooks/useCueAudition'
 import { useCueUndo } from '../hooks/useCueUndo'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import { useFailureHere } from '../hooks/useFailureHere'
 import { gridReviewsQuery, useGridReviews } from '../hooks/useGridReviews'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useLatest } from '../hooks/useLatest'
@@ -898,6 +899,9 @@ function Editing({
   ownWords,
   replaced,
   gridReview,
+  notReviewed,
+  onNotReviewed,
+  onReviewTried,
   otherAudioBack,
   lengthPending = false,
   actionsRef,
@@ -941,6 +945,10 @@ function Editing({
   ownWords?: Uint16Array | null
   replaced?: ToReviewEntry
   gridReview?: GridReviewEntry
+  // The Reviewed or the Leave of this track did not go through.
+  notReviewed: string | null
+  onNotReviewed: () => void
+  onReviewTried: () => void
   // A grid Surco saved inside the analysis of another audio, which can still be put back.
   otherAudioBack?: GridReviewEntry
   // Surco is reading the file the program analysed, whose length tells whether that analysis
@@ -3223,15 +3231,18 @@ function Editing({
       return
     const { contentId, entry } = reviewing
     if (unansweredSave(contentId)) return
+    onReviewTried()
     const at = nextStepAt()
     const leave = async () => {
       try {
         if (!(await reviewGrid(queryClient, entry, read.gridFingerprint))) {
           window.api.logError(`grid of ${contentId} left to review: no read of its audio`)
+          onNotReviewed()
           return
         }
       } catch (error) {
         window.api.logError(String(error))
+        onNotReviewed()
         return
       }
       dispatchRun({ type: 'decided', step: { at, contentId, kind: 'left' } })
@@ -3379,6 +3390,7 @@ function Editing({
       contentId={cue.contentId}
       compact={!maximized}
       busy={saving}
+      failed={notReviewed}
       onRelocate={() => {
         focusEditor()
         // The pieces are on the timeline of the analysis rekordbox holds, the one its grid was
@@ -3388,9 +3400,11 @@ function Editing({
       }}
       onReviewed={() => {
         focusEditor()
-        reviewShiftedAudio(queryClient, gridRefIn(settings, cue.contentId), read).catch((error) =>
-          window.api.logError(String(error)),
-        )
+        onReviewTried()
+        reviewShiftedAudio(queryClient, gridRefIn(settings, cue.contentId), read).catch((error) => {
+          window.api.logError(String(error))
+          onNotReviewed()
+        })
       }}
     />
   )
@@ -3414,15 +3428,23 @@ function Editing({
             entry: gridReview,
             busy: saving,
             notBack: gridNotBack,
+            notReviewed: notReviewed !== null,
             onBack: () => {
               focusEditor()
+              onReviewTried()
               void putReviewedGridBack()
             },
             onDone: () => {
               focusEditor()
-              reviewGrid(queryClient, gridReview, read.gridFingerprint).catch((error) =>
-                window.api.logError(String(error)),
-              )
+              onReviewTried()
+              reviewGrid(queryClient, gridReview, read.gridFingerprint)
+                .catch((error) => {
+                  window.api.logError(String(error))
+                  return false
+                })
+                .then((taken) => {
+                  if (!taken) onNotReviewed()
+                })
               // The DJ has looked at the track, so what Surco had to say of its conversion is
               // answered with it, as the Reviewed of that notice answers this one.
               if (replaced)
@@ -4402,6 +4424,7 @@ function Editing({
                     onPress={focusEditor}
                     inNotice
                     grid={gridReview}
+                    onGridKept={onNotReviewed}
                   />
                 </div>
               ) : (
@@ -4413,6 +4436,7 @@ function Editing({
                       onPress={focusEditor}
                       inNotice
                       grid={gridReview}
+                      onGridKept={onNotReviewed}
                     />
                   </ReplacedNotice>
                 </div>
@@ -4484,6 +4508,7 @@ function Editing({
               }
               undoable={reviewRun.history.length > 0}
               notBack={reviewRun.notBack}
+              leaveFailed={notReviewed}
               onPrev={() => dispatchRun({ type: 'step', dir: -1 })}
               onNext={() => dispatchRun({ type: 'step', dir: 1 })}
               onLeave={() => void leaveReviewed()}
@@ -5076,6 +5101,12 @@ export function CuesSection({
   // The run moved to a track the list has not put on screen yet: what this editor would show is
   // the track left, as it stood when the run moved on. The next one is arriving.
   const arriving = runOn && run !== null && !runEnd && run.queue[run.at].contentId !== cue.contentId
+  // Spoken of the track on screen: at the run's summary, or while the next one arrives, there is none.
+  const notReviewed = useFailureHere(arriving || runEnd ? null : cue.contentId)
+  const onNotReviewed = () => {
+    const short = tr('editor.cues.gridReview.notReviewed')
+    notReviewed.say(`${short} · ${track?.title || cue.label}`, { short })
+  }
   // Read ahead once the track under review is the one on screen and heard, so «next» opens at
   // once and its reading never takes a turn the track on screen waits for. A read ahead of a
   // track that is no longer next, nor on screen, gives up what still waits its turn.
@@ -5379,6 +5410,7 @@ export function CuesSection({
                     accept={runEnd ? 'off' : 'busy'}
                     undoable={run.history.length > 0}
                     notBack={run.notBack}
+                    leaveFailed={null}
                     onPrev={() => dispatchRun({ type: 'step', dir: -1 })}
                     onNext={() => dispatchRun({ type: 'step', dir: 1 })}
                     onLeave={() => {}}
@@ -5404,6 +5436,9 @@ export function CuesSection({
         ownWords={otherAudio ? (surco?.words ?? null) : undefined}
         replaced={replaced}
         gridReview={gridReview}
+        notReviewed={notReviewed.failure}
+        onNotReviewed={onNotReviewed}
+        onReviewTried={() => notReviewed.clear()}
         otherAudioBack={otherAudioBack}
         lengthPending={lengthPending}
         queued={queued}
@@ -5530,6 +5565,7 @@ export function CuesSection({
                     sectionRef.current?.querySelector<HTMLElement>('fieldset')?.focus()
                   }
                   grid={gridReview}
+                  onGridKept={onNotReviewed}
                 />
               </div>
             )}

@@ -36,6 +36,7 @@ export function AnalysisShiftNotice({
   contentId,
   compact,
   busy,
+  failed,
   onRelocate,
   onReviewed,
 }: {
@@ -45,16 +46,20 @@ export function AnalysisShiftNotice({
   // The folded editor, too narrow for the figure, the sentence and the action on one line.
   compact: boolean
   busy: boolean
+  // What did not go through, in the place of what the notice says.
+  failed: string | null
   onRelocate: () => void
   onReviewed: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const good = state === 'relocated'
-  const line = good
-    ? tr('editor.cues.analysisShift.relocated')
-    : tr('editor.cues.gridBatch.shiftedAudio', { program: LIBRARY_NAME[programOf(contentId)] })
+  const line = failed
+    ? failed
+    : good
+      ? tr('editor.cues.analysisShift.relocated')
+      : tr('editor.cues.gridBatch.shiftedAudio', { program: LIBRARY_NAME[programOf(contentId)] })
   const figure =
-    state === 'measured'
+    state === 'measured' && !failed
       ? figureOf(pieces, (shift, time) => tr('editor.cues.analysisShift.from', { shift, time }))
       : null
   // A figure cut short in the folded editor is still read whole, on hover and aloud.
@@ -74,7 +79,7 @@ export function AnalysisShiftNotice({
         aria-hidden="true"
         className={`h-1.5 w-1.5 shrink-0 rounded-full ${good ? 'bg-good' : 'bg-warn'}`}
       />
-      {figure && <Tooltip label={name} />}
+      {(figure || failed) && <Tooltip label={name} />}
       {figure && (
         <span
           data-testid="cues-analysis-shift-figure"
@@ -83,8 +88,11 @@ export function AnalysisShiftNotice({
           {figure}
         </span>
       )}
-      {!(compact && state === 'measured') && (
-        <span data-testid="cues-analysis-shift-line" className="min-w-0 truncate text-fg">
+      {!(compact && figure) && (
+        <span
+          data-testid="cues-analysis-shift-line"
+          className={`min-w-0 truncate ${failed ? 'text-warn' : 'text-fg'}`}
+        >
           {line}
         </span>
       )}

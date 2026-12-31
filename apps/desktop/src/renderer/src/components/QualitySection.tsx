@@ -1,6 +1,6 @@
 import { CircleAlert, ImageDown, TriangleAlert } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODEC_WALL_FINE_STEP_DB } from '../../../shared/spectrum'
 import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
@@ -8,10 +8,10 @@ import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useFailureHere } from '../hooks/useFailureHere'
+import { useRaisedWords } from '../hooks/useRaisedWords'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
-import { lineDuration } from '../lib/actionLine'
 import { cleanIpcError, errorKeyOf } from '../lib/ipcError'
 import {
   awaitsSignal,
@@ -538,14 +538,7 @@ export function QualitySection({
       )}
     </>
   )
-  // The words come up by themselves, once and long enough to read; the mark stays.
-  const [failureRaised, setFailureRaised] = useState(false)
-  useEffect(() => {
-    setFailureRaised(failure !== null)
-    if (failure === null) return
-    const down = setTimeout(() => setFailureRaised(false), lineDuration(failure))
-    return () => clearTimeout(down)
-  }, [failure])
+  const failureRaised = useRaisedWords(failure)
   const saveLabel = tr('editor.saveQualityReport')
   const saveButton = (
     <button

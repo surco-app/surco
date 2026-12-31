@@ -650,7 +650,7 @@ describe('QualitySection verdict caption', () => {
       const button = await screen.findByTestId('quality-save-report')
       await waitFor(() => expect(button).toHaveAttribute('data-failed', 'true'))
       expect(button).toHaveAccessibleName(`${message} ${i18n.t('editor.saveQualityReport')}`)
-      expect(screen.getByRole('tooltip')).toHaveTextContent(message)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(message)
       expect(announced()).toBe(message)
 
       fireEvent.click(await enabledReport())

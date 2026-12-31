@@ -40,7 +40,10 @@ const aside: GridReviewEntry = {
   state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 126, programBpm: 63 } },
 }
 
-function show(entry: GridReviewEntry, over: { busy?: boolean; notBack?: boolean } = {}) {
+function show(
+  entry: GridReviewEntry,
+  over: { busy?: boolean; notBack?: boolean; notReviewed?: boolean } = {},
+) {
   const onBack = vi.fn()
   const onDone = vi.fn()
   render(
@@ -48,6 +51,7 @@ function show(entry: GridReviewEntry, over: { busy?: boolean; notBack?: boolean 
       entry={entry}
       busy={over.busy ?? false}
       notBack={over.notBack ?? false}
+      notReviewed={over.notReviewed}
       onBack={onBack}
       onDone={onDone}
     />,
@@ -129,6 +133,15 @@ describe('GridReviewNotice', () => {
       '1 could not be put back because it changed since',
     )
     expect(screen.queryByTestId('grid-review-line')).toBeNull()
+  })
+
+  it('says the track could not be reviewed in the place of its line', () => {
+    show(aside, { notReviewed: true })
+    expect(screen.getByTestId('grid-review-not-reviewed')).toHaveTextContent(
+      "Couldn't mark it as reviewed",
+    )
+    expect(screen.queryByTestId('grid-review-line')).toBeNull()
+    expect(screen.getByTestId('grid-review-done')).toBeEnabled()
   })
 
   // Another audio's notice wraps its line under the pill, and the way back can still fail

@@ -4,6 +4,7 @@ import type React from 'react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
+import { useFailureHere } from '../hooks/useFailureHere'
 import { gridFingerprintOf, readGridsAgain } from '../hooks/useGridChecks'
 import { useGridReviews } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
@@ -28,6 +29,7 @@ import { reviewQueueOf, startReviewRun } from '../lib/reviewRun'
 import { surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { ACTION, BatchRow, DOT, LINED } from './BatchRow'
+import { FailureNote } from './FailureNote'
 import { Tooltip } from './Tooltip'
 
 export function GridBatchBlock({
@@ -65,6 +67,7 @@ export function GridBatchBlock({
   const reviews = useGridReviews(settings)
   const busy = useGridBatchBusy()
   const notBack = useGridNotBack()
+  const notReviewed = useFailureHere(ids.join())
   if (targets.every((t) => cueProgramOf(t.contentId).fixedGrid !== null)) return null
   const checks = targets.map((t) => checkOf(t.contentId))
   const done = checks.filter((c) => c !== undefined).length
@@ -145,8 +148,9 @@ export function GridBatchBlock({
       const put = await undoAdjustedGrids(queryClient, ids, settings)
       return { failed: put.failed, skipped: put.skipped.length }
     })
-  const back = () =>
-    runGridAction(async () => {
+  const back = () => {
+    notReviewed.clear()
+    return runGridAction(async () => {
       const put = await putGridBack(
         queryClient,
         settings,
@@ -155,19 +159,29 @@ export function GridBatchBlock({
       )
       return { failed: put.failed, skipped: put.skipped.length }
     })
-  const review = () =>
-    runGridAction(async () => {
+  }
+  const review = () => {
+    notReviewed.clear()
+    return runGridAction(async () => {
+      let kept = 0
       for (const entry of reviewable) {
         const fingerprint =
           gridFingerprintOf(entry.contentId) ??
           (await queryClient.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null))
             ?.gridFingerprint
         // Taking a grid as it is needs to know which grid: unread, the track stays to review.
-        if (fingerprint === undefined && !isAdjusted(entry)) continue
-        await reviewGrid(queryClient, entry, fingerprint ?? '')
+        const taken =
+          (fingerprint !== undefined || isAdjusted(entry)) &&
+          (await reviewGrid(queryClient, entry, fingerprint ?? '').catch((error) => {
+            window.api.logError(String(error))
+            return false
+          }))
+        if (!taken) kept++
       }
+      if (kept > 0) notReviewed.say(tr('editor.cues.gridBatch.notReviewed', { count: kept }))
       return { failed: false }
     })
+  }
   return (
     <div
       data-testid="grid-batch"
@@ -366,6 +380,11 @@ export function GridBatchBlock({
             >
               {tr('editor.cues.gridBatch.done', { count: reviewable.length })}
             </button>
+          )}
+          {notReviewed.failure && (
+            <span className="min-w-0 text-xs">
+              <FailureNote testid="grid-batch-not-reviewed" text={notReviewed.failure} />
+            </span>
           )}
         </div>
       )}

@@ -143,14 +143,15 @@ Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se l
 
 - **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
 - **El reproductor pequeño** lo dice donde va el artista, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista.
-- **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `shown`, y luego al pasar por encima.
+- **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `useRaisedWords`, y luego al pasar por encima. Dejar, en el repaso de una en una, pone la marca en el sitio de su tecla.
 - **Compartir**, en Ajustes › Estadísticas, lo dice debajo de sus botones, en una línea que siempre guarda su alto.
 - **Una imagen arrastrada que no sirve de carátula** lo dice debajo de ella, en el espacio que ya la separa de los campos, hasta que se prueba otra o cambia la carátula.
 - **Una copia que no se restaura o no se elimina**, en Copias, lo dice en su fila, en el sitio de la línea que cuenta por qué está ahí. Si la fila ya no está, y si lo que falla es vaciarlas, en la cabecera de Archivos de música, en el sitio de sus cifras. Si viene de un Deshacer, en la línea.
 - **Una biblioteca que no se ha podido leer** lo dice en «En tu biblioteca», en el sitio del estado de su programa, con la marca de aviso, también plegada. Como atañe a toda la lista, es además un fallo en la línea (`useLibraryCheckFailure`). Los dos se van solos cuando se vuelve a leer bien, y no antes.
 - **Una carpeta sin audio** lo dice en la pantalla vacía, en el sitio de su segunda línea, hasta que se prueba otra. Si ya hay pistas en la lista, lo dice la línea.
+- **Una Revisada que no se ha podido guardar** lo dice en el aviso de la rejilla, en el sitio de su frase, y con el editor plegado lo dice su píldora en `warn`. Con varias pistas, cuántas han quedado, a la derecha de sus dos respuestas.
 
-`useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, lo dice la línea.
+`useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, o ya enseña otra pista, lo dice la línea.
 
 ### Lo que le pasó a una pista
 

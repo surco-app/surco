@@ -476,6 +476,51 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(reviews).toEqual({ entries: [ASIDE], accepted: {} })
   })
 
+  // Pressed, the notice stayed as it was: as if the press had not landed.
+  it('says on the notice that its Reviewed failed, until the next try', async () => {
+    const { gridReviews } = setup({ entries: [ASIDE] })
+    gridReviews.accept.mockRejectedValueOnce(new Error('store is locked'))
+    await ready()
+    await notice()
+    fireEvent.click(inNotice('grid-review-done'))
+    expect(await findInNotice('grid-review-not-reviewed')).toHaveTextContent(
+      "Couldn't mark it as reviewed",
+    )
+    fireEvent.click(inNotice('grid-review-done'))
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+  })
+
+  // The conversion is answered and its button goes with it, so what is left of that press, a grid
+  // nobody could take, is said where the grid still is.
+  it('says on the grid notice that the Reviewed of a conversion could not take the grid', async () => {
+    let listed: ReplacedEntry[] = [
+      {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      },
+    ]
+    const { gridReviews } = setup({
+      entries: [ASIDE],
+      api: {
+        replacedTracks: async () => listed,
+        reviewReplaced: async () => {
+          const [was] = listed
+          listed = []
+          return was
+        },
+      },
+    })
+    gridReviews.accept.mockRejectedValueOnce(new Error('store is locked'))
+    await ready()
+    await notice()
+    fireEvent.click(await screen.findByTestId('cues-reviewed'))
+    await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
+    expect(await findInNotice('grid-review-not-reviewed')).toBeInTheDocument()
+  })
+
   // Either Reviewed is the DJ saying they have looked at the track. The grid's closed the
   // grid alone, and the track stayed in To review for a conversion already looked at.
   it('closes the conversion entry with the Reviewed of the grid notice', async () => {

@@ -1304,6 +1304,7 @@ describe('the screen of a quick review', () => {
       expect(reviewRunNow()?.decided).toEqual({})
       expect(logError).toHaveBeenCalled()
       expect(screen.getByTestId('review-run-position')).toHaveTextContent('1 de 2')
+      expect(screen.getByTestId('review-run-leave')).toHaveAttribute('data-failed', 'true')
     })
 
     // The decision is told once To review has it, and ⌘Z right after D is for it already.

@@ -10,6 +10,8 @@ export type GridReviewProps = {
   entry: Pick<GridReviewEntry, 'contentId' | 'at' | 'state'>
   busy: boolean
   notBack: boolean
+  // Its Reviewed could not be written, or its grid not read.
+  notReviewed?: boolean
   // A grid Surco saved goes back from here even when the notice tells another reason.
   canGoBack?: boolean
   onBack: () => void
@@ -19,8 +21,10 @@ export type GridReviewProps = {
 // What the notice says and offers, the same in its row and in the folded editor's pill.
 export function useGridReviewWords({
   entry,
+  notBack,
+  notReviewed,
   canGoBack,
-}: Pick<GridReviewProps, 'entry' | 'canGoBack'>) {
+}: Pick<GridReviewProps, 'entry' | 'notBack' | 'notReviewed' | 'canGoBack'>) {
   const { t: tr, i18n } = useTranslation()
   const { state } = entry
   const adjusted = state.kind === 'adjusted'
@@ -49,7 +53,18 @@ export function useGridReviewWords({
     named,
     // The whole of what Surco says, for where the line itself is not on screen.
     whole: adjusted ? [named, ...stretches].join(' · ') : line,
-    notBackLine: tr('editor.cues.gridBatch.notBack', { count: 1 }),
+    // What did not go through takes the place of what the notice says.
+    failed: notReviewed
+      ? {
+          testid: 'grid-review-not-reviewed',
+          line: tr('editor.cues.gridReview.notReviewed'),
+        }
+      : notBack
+        ? {
+            testid: 'grid-review-not-back',
+            line: tr('editor.cues.gridBatch.notBack', { count: 1 }),
+          }
+        : null,
     goesBack: adjusted || !!canGoBack,
     backLabel: tr('editor.cues.gridReview.back'),
     doneLabel: tr('editor.cues.replaced.reviewed'),
@@ -64,13 +79,14 @@ export function GridReviewNotice({
   entry,
   busy,
   notBack,
+  notReviewed,
   canGoBack,
   onBack,
   onDone,
 }: GridReviewProps): React.JSX.Element {
   const { state } = entry
-  const { adjusted, reviewable, line, named, whole, notBackLine, goesBack, backLabel, doneLabel } =
-    useGridReviewWords({ entry, canGoBack })
+  const { adjusted, reviewable, line, named, whole, failed, goesBack, backLabel, doneLabel } =
+    useGridReviewWords({ entry, notBack, notReviewed, canGoBack })
   // The line is the only thing the DJ can act on for another audio, so it is never cut: where
   // pill and line do not fit side by side the line goes under the pill, whole. The width is the
   // panel's, so the notice keeps one height on a track whatever happens there.
@@ -83,15 +99,15 @@ export function GridReviewNotice({
   const said = wraps
     ? undefined
     : {
-        label: notBack ? notBackLine : whole,
+        label: failed ? failed.line : whole,
         hidden: () => {
           const room = roomRef.current
           return !!room && room.scrollHeight > room.clientHeight
         },
       }
-  const text = notBack ? (
-    <span data-testid="grid-review-not-back" className="text-warn">
-      {notBackLine}
+  const text = failed ? (
+    <span data-testid={failed.testid} className="text-warn">
+      {failed.line}
     </span>
   ) : (
     <span data-testid="grid-review-line" className="whitespace-nowrap text-fg">
@@ -111,12 +127,9 @@ export function GridReviewNotice({
       <GridReviewPill state={state} said={said} />
       {wraps ? (
         <>
-          {notBack ? (
-            <span
-              data-testid="grid-review-not-back"
-              className="min-w-0 whitespace-normal text-warn"
-            >
-              {notBackLine}
+          {failed ? (
+            <span data-testid={failed.testid} className="min-w-0 whitespace-normal text-warn">
+              {failed.line}
             </span>
           ) : (
             <span data-testid="grid-review-line" className="min-w-0 whitespace-normal text-fg">

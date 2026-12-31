@@ -1586,6 +1586,8 @@
         "on": "拍に合っている",
         "notBack_one": "{{count}} トラックは後で変更されたため元に戻せませんでした",
         "notBack_other": "{{count}} トラックは後で変更されたため元に戻せませんでした",
+        "notReviewed_one": null,
+        "notReviewed_other": "{{count}} 件を確認済みにできませんでした",
         "notListed_one": "保存した {{count}} トラックを「要確認」に記録できませんでした",
         "notListed_other": "保存した {{count}} トラックを「要確認」に記録できませんでした",
         "undo": "元に戻す",
@@ -1629,7 +1631,8 @@
         "stretches_other": "{{count}} 区間",
         "back": "元に戻す",
         "tempo": "テンポ",
-        "otherAudio": "別の音声"
+        "otherAudio": "別の音声",
+        "notReviewed": "確認済みにできませんでした"
       },
       "engine": {
         "save": "Engine DJ に保存",

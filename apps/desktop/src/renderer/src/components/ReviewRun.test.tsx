@@ -47,6 +47,7 @@ const bar = (over: Partial<Parameters<typeof ReviewRunBar>[0]> = {}) => ({
   accept: 'on' as const,
   undoable: false,
   notBack: undefined,
+  leaveFailed: null,
   onPrev: vi.fn(),
   onNext: vi.fn(),
   onLeave: vi.fn(),
@@ -120,6 +121,18 @@ describe('ReviewRunBar', () => {
     expect(screen.getByTestId('review-run-next')).toHaveAccessibleName('Siguiente pista (→)')
     expect(screen.getByTestId('review-run-accept')).toHaveTextContent('AceptarA')
     expect(screen.getByTestId('review-run-leave')).toHaveTextContent('DejarD')
+  })
+
+  // The hands rest on the button and the eyes on the wave: the mark takes the place of its key, so
+  // nothing moves, and its words rise once without being asked for.
+  it('marks a Leave that failed on its own button, in the place of its key', () => {
+    render(<ReviewRunBar {...bar({ leaveFailed: 'No se ha podido' })} />)
+    const leave = screen.getByTestId('review-run-leave')
+    expect(leave).toHaveTextContent(/^Dejar$/)
+    expect(leave.querySelector('svg')).not.toBeNull()
+    expect(leave).toHaveAccessibleName('No se ha podido Dejarla como está (D)')
+    expect(leave).toBeEnabled()
+    expect(screen.getByRole('tooltip')).toHaveTextContent('No se ha podido')
   })
 
   // A press answers at once, wherever the pointer lands on the button.

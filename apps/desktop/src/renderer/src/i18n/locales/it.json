@@ -1586,6 +1586,8 @@
         "on": "Sui beat",
         "notBack_one": "{{count}} non è stato ripristinato perché è cambiato dopo",
         "notBack_other": "{{count}} non sono stati ripristinati perché sono cambiati dopo",
+        "notReviewed_one": "Non è stato possibile segnarne {{count}} come rivisto",
+        "notReviewed_other": "Non è stato possibile segnarne {{count}} come rivisti",
         "notListed_one": "{{count}} salvato non è stato annotato in Da rivedere",
         "notListed_other": "{{count}} salvati non sono stati annotati in Da rivedere",
         "undo": "Annulla",
@@ -1629,7 +1631,8 @@
         "stretches_other": "{{count}} tratti",
         "back": "Ripristina",
         "tempo": "tempo",
-        "otherAudio": "altro audio"
+        "otherAudio": "altro audio",
+        "notReviewed": "Non è stato possibile segnarlo come rivisto"
       },
       "engine": {
         "save": "Salva in Engine DJ",

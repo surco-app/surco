@@ -1586,6 +1586,8 @@
         "on": "Sur les temps",
         "notBack_one": "{{count}} n’a pas pu être rétabli car il a changé ensuite",
         "notBack_other": "{{count}} n’ont pas pu être rétablis car ils ont changé ensuite",
+        "notReviewed_one": "Impossible d'en marquer {{count}} comme vérifié",
+        "notReviewed_other": "Impossible d'en marquer {{count}} comme vérifiés",
         "notListed_one": "{{count}} enregistré n’a pas pu être noté dans À vérifier",
         "notListed_other": "{{count}} enregistrés n’ont pas pu être notés dans À vérifier",
         "undo": "Annuler",
@@ -1629,7 +1631,8 @@
         "stretches_other": "{{count}} tronçons",
         "back": "Rétablir",
         "tempo": "tempo",
-        "otherAudio": "autre audio"
+        "otherAudio": "autre audio",
+        "notReviewed": "Impossible de le marquer comme vérifié"
       },
       "engine": {
         "save": "Enregistrer dans Engine DJ",

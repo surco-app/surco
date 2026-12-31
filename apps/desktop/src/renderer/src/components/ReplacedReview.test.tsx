@@ -191,6 +191,18 @@ describe('ReviewedButton', () => {
     expect(gridReviews.add).not.toHaveBeenCalled()
   })
 
+  // The conversion was already closed by then: with the error let through, the DJ was left with no
+  // way back from that half.
+  it('still offers the Undo of the conversion when the grid could not be written', async () => {
+    const { reportUndo, restoreReplaced, gridReviews } = setup(ASIDE)
+    gridReviews.accept.mockRejectedValue(new Error('store is locked'))
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    reportUndo.mock.calls[0][1]()
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
+    expect(gridReviews.add).not.toHaveBeenCalled()
+  })
+
   it('puts no grid entry back with Undo when the lengths of the audio were not known, as it never left', async () => {
     const { reportUndo, restoreReplaced, gridReviews } = setup({
       ...ASIDE,

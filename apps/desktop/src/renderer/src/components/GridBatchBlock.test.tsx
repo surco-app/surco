@@ -1199,6 +1199,32 @@ describe('Grid over several tracks selected in To review', () => {
     expect(reviewGrid).not.toHaveBeenCalled()
   })
 
+  // Pressed, the button lit up again and nothing said why some of them were still there.
+  it('says beside the answers how many could not be reviewed, until the next one', async () => {
+    fingerprints.set('201', 'g-201')
+    fingerprints.set('202', 'g-202')
+    setup(IN_REVIEW)
+    reviewGrid.mockImplementation(async () => {
+      throw new Error('store is locked')
+    })
+    fireEvent.click(await screen.findByTestId('grid-batch-done'))
+    const said = await screen.findByTestId('grid-batch-not-reviewed')
+    expect(said).toHaveTextContent('No se han podido dar por revisadas 2')
+    expect(screen.getByTestId('grid-batch-done').parentElement).toContainElement(said)
+    expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
+
+    reviewGrid.mockImplementation(async (_client, entry) => entry.contentId === '201')
+    fireEvent.click(screen.getByTestId('grid-batch-done'))
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-batch-not-reviewed')).toHaveTextContent(
+        'No se ha podido dar por revisada 1',
+      ),
+    )
+    reviewGrid.mockImplementation(async () => true)
+    fireEvent.click(screen.getByTestId('grid-batch-done'))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-not-reviewed')).toBeNull())
+  })
+
   // 2,424 tracks selected and «Adjust 121»: the run walked all of them, twenty times longer,
   // with the bar counting over the whole selection.
   describe('the tracks the run receives', () => {
