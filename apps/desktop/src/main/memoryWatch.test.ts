@@ -71,6 +71,13 @@ describe('memory watch', () => {
     expect(logger.warn).toHaveBeenCalledTimes(2)
   })
 
+  it('says what was open when the page crossed, the one clue to what filled it', () => {
+    const { watch, logger } = setup(20, 3200)
+    watch.window(snapshot(12000))
+    watch.sample()
+    expect(logger.warn).toHaveBeenCalledWith(expect.any(String), snapshot(12000))
+  })
+
   it('stamps every sample with the last window snapshot so a dump after a crash shows what the window held', () => {
     const { watch, logger } = setup()
     watch.window(snapshot(8001))

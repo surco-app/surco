@@ -33,7 +33,12 @@ export function createMemoryWatch(deps: MemoryWatchDeps): MemoryWatch {
           above.delete(p.pid)
         } else if (!above.has(p.pid)) {
           above.add(p.pid)
-          deps.logger.warn(`memory high ${p.type} pid ${p.pid} ${p.workingSetMb} MB`)
+          // The number alone never said what filled it: what was open and how much of it the
+          // page's own heap holds does.
+          deps.logger.warn(
+            `memory high ${p.type} pid ${p.pid} ${p.workingSetMb} MB`,
+            ...(p.type === 'Tab' && lastWindow ? [lastWindow] : []),
+          )
         }
       }
     },
