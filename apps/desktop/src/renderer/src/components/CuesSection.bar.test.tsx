@@ -207,13 +207,14 @@ describe('the cue editor at full window says what the toolbar it covers would', 
   )
 
   // The run has moved on and its next track is not here yet. The one left has no beats to edit,
-  // so the section had its own heading over the one of the run.
+  // so the section had its own heading over the one of the run, and its queue came and went.
   it('once when a review leaves a track its program has not analysed', async () => {
     review(['101', '102'])
     mount({ read: async () => ({ ...READ, analysed: false, grid: [] }) })
     await screen.findByTestId('cues-unanalysed')
     undo()
     expect(screen.getAllByTestId('action-line')).toHaveLength(1)
+    expect(screen.getAllByTestId('queue-pill')).toHaveLength(1)
     act(() => dispatchRun({ type: 'step', dir: 1 }))
     expect(screen.getByTestId('review-run-bar')).toBeInTheDocument()
     expect(screen.getAllByTestId('action-line')).toHaveLength(1)

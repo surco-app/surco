@@ -5456,6 +5456,7 @@ export function CuesSection({
             <SectionHeader
               sectionId="cues"
               maximizable
+              barProgram={programOf(cue.contentId)}
               title={tr('editor.cues.title')}
               open={open}
               onToggle={onToggle}

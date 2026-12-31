@@ -3,6 +3,7 @@ import type React from 'react'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import type { CueProgram } from '../../../shared/djProgram'
 import { type EditorSection, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { holdStripOnFold } from '../lib/sectionStrip'
@@ -41,6 +42,8 @@ interface SectionHeaderProps {
   // wires itself to the shared maximized-section store, so the Editor's overlay and every
   // header stay one state.
   maximizable?: boolean
+  // The DJ program the section works on, whose queue is shown beside the line at full window.
+  barProgram?: CueProgram
   // The id of the SectionBody this header folds, so aria-controls can say which region
   // the expanded state belongs to.
   bodyId?: string
@@ -140,6 +143,7 @@ export function SectionHeader({
   helpDescription,
   sectionId,
   maximizable,
+  barProgram,
   bodyId,
   status,
   statusAction,
@@ -264,7 +268,7 @@ export function SectionHeader({
   )
   return (
     <SectionStrip>
-      {isMaximized && topBar && createPortal(<MaximizedBarSlot />, topBar)}
+      {isMaximized && topBar && createPortal(<MaximizedBarSlot program={barProgram} />, topBar)}
       <div className={statusAction ? undefined : '@container'}>
         {/* With a state, everything is on one row for the state to shrink against. It stands
         before the actions, so its coming moves none of them. The narrowest editor closes the
