@@ -1036,6 +1036,7 @@
     "qualityTitle": "Qualité audio",
     "qualityGood": "Bonne qualité",
     "qualityGoodPeakOver": "Bonne qualité, pic élevé",
+    "qualityPeakOver": "Pic élevé",
     "qualityNoAudio": "Pas d’audio",
     "qualityFactNoCutoff": "Coupure illisible",
     "qualityFactSilent": "Pas de signal",

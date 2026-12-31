@@ -1036,6 +1036,7 @@
     "qualityTitle": "音質",
     "qualityGood": "高音質",
     "qualityGoodPeakOver": "高音質、ピーク高め",
+    "qualityPeakOver": "ピーク高め",
     "qualityNoAudio": "音声なし",
     "qualityFactNoCutoff": "カットオフ読み取り不可",
     "qualityFactSilent": "信号なし",
