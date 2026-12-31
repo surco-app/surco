@@ -57,6 +57,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
   return {
     track: track ? onDeck(track) : null,
     playing: false,
+    unopened: null,
     cues: track ? cues : [],
     grid: track ? GRID : [],
     durationMs: track ? 300_000 : 0,
@@ -830,6 +831,26 @@ describe('the two decks', () => {
     expect(
       within(deck('b').getByTestId('mix-deck-lane-b')).getByTestId('mix-deck-empty'),
     ).toBeInTheDocument()
+  })
+
+  // The deck emptied under the DJ's hands: how to load one tells them nothing of the track they
+  // had there. Which one and what to look at goes in that place, and only on that deck.
+  it.each([
+    ['file', 'player.cannotOpenFile'],
+    ['app', 'player.cannotOpenApp'],
+  ] as const)('says on an empty deck which track did not open and why (%s)', (why, key) => {
+    renderDecks(
+      mixOf({
+        a: { ...deckOf(undefined), unopened: { title: 'Alpha Night', why } },
+        b: deckOf(undefined),
+      }),
+    )
+    const said = within(deck('a').getByTestId('mix-deck-lane-a')).getByTestId('mix-deck-unopened')
+    expect(said).toHaveTextContent(i18n.t('player.cannotOpen', { title: 'Alpha Night' }))
+    expect(said).toHaveTextContent(i18n.t(key))
+    expect(deck('a').queryByTestId('mix-deck-empty')).toBeNull()
+    expect(deck('b').queryByTestId('mix-deck-unopened')).toBeNull()
+    expect(deck('b').getByTestId('mix-deck-empty')).toBeInTheDocument()
   })
 
   // A button in the mix keeps its own Return.

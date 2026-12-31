@@ -136,6 +136,12 @@ La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana ta
 
 Lo que se dice en una fila, una sección o un deck no lleva región hablada propia. Lo lee `ActionLineAnnouncer`, la única.
 
+### Lo que falla en una sección, un deck o una ventana
+
+Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se lee en voz alta con `announce`. Ocupa un hueco que ya estaba o que se reserva, así que nada se mueve al salir ni al irse. Se va al volver a intentarlo.
+
+- **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
+
 ### Lo que le pasó a una pista
 
 Son notas de su última conversión, o de un archivo suyo que no se quitó, en `outcomes` (`lib/trackOutcomes.ts`). La siguiente conversión las borra al tener su propio resultado, no si se cancela o no llega a empezar, y la sesión no las guarda. Cada una tiene dos partes, qué ha pasado, en menos de 60 letras, y por qué.

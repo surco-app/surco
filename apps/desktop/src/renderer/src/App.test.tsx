@@ -283,6 +283,8 @@ const deckEngine = vi.hoisted(() => {
   return {
     voices: [] as ReturnType<typeof voice>[],
     landings: [] as (() => void)[],
+    // The files that do not open.
+    gone: new Set<string>(),
     voice,
     async land() {
       for (const land of this.landings.splice(0)) land()
@@ -290,9 +292,11 @@ const deckEngine = vi.hoisted(() => {
     },
   }
 })
-vi.mock('./lib/deckEngine/loadDeckPcm', () => ({
-  loadDeckPcm: (_path: string, _rate: number, signal: AbortSignal) =>
+vi.mock('./lib/deckEngine/loadDeckPcm', async (original) => ({
+  ...(await original<typeof import('./lib/deckEngine/loadDeckPcm')>()),
+  loadDeckPcm: (path: string, _rate: number, signal: AbortSignal) =>
     new Promise((resolve, reject) => {
+      if (deckEngine.gone.has(path)) reject(new Error('answered 404'))
       const voice = deckEngine.voice()
       deckEngine.voices.push(voice)
       deckEngine.landings.push(() => resolve({ voice }))
@@ -24268,6 +24272,28 @@ describe('App player mode', () => {
       fireEvent.dragOver(deck, { dataTransfer: fakeDataTransfer() })
       fireEvent.drop(deck, { dataTransfer: fakeDataTransfer() })
     }
+
+    // The toast said it over the list, at the other end of the window from the deck that had just
+    // gone quiet. The deck says it, and it is read aloud, as nothing else tells of it.
+    it('says on the deck which track did not open, reads it aloud and leaves no toast', async () => {
+      deckEngine.gone.add('/m/b.wav')
+      onTestFinished(() => deckEngine.gone.clear())
+      openTraktor()
+      await openPlaylist()
+      toPlayer()
+      dragRow(0)
+      dropOn('a')
+      dragRow(1)
+      dropOn('b')
+      const said = await within(screen.getByTestId('mix-deck-b')).findByTestId('mix-deck-unopened')
+      const sentence = i18n.t('player.cannotOpen', { title: 'b.wav' })
+      expect(said).toHaveTextContent(sentence)
+      expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+        `${sentence}. ${i18n.t('player.cannotOpenFile')}`,
+      )
+      expect(screen.queryByTestId('app-error')).toBeNull()
+      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav')
+    })
 
     // Vicent asked for it testing the player: grabbing the row he sees and letting go on a deck
     // is the direct way to put it there, the same load ⇧← does. The OS drag may

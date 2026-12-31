@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  CircleAlert,
   FoldHorizontal,
   Headphones,
   Minus,
@@ -31,12 +32,13 @@ import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, padLetterColor } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
 import { THUMB_PX, useGrabbedRange } from '../hooks/useGrabbedRange'
-import type {
-  Beats,
-  MixDecks as Decks,
-  DeckTrack,
-  MixDeckControls,
-  TempoRange,
+import {
+  type Beats,
+  type MixDecks as Decks,
+  type DeckTrack,
+  type MixDeckControls,
+  type TempoRange,
+  UNOPENED_WHY,
 } from '../hooks/useMixDecks'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
@@ -1464,12 +1466,27 @@ function DeckPanel({
           beside the time and the key, the French hint was cut at 1080 px. */}
       {!track && (
         <span className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center px-3">
-          <span
-            data-testid="mix-deck-empty"
-            className="rounded-md bg-[var(--color-field)] px-2 py-1 text-center text-xs text-fg-faint"
-          >
-            {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
-          </span>
+          {deck.unopened ? (
+            <span
+              data-testid="mix-deck-unopened"
+              className="flex min-w-0 items-start gap-1.5 rounded-md bg-[var(--color-field)] px-2 py-1 text-xs text-fg-dim"
+            >
+              <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="line-clamp-2 break-words text-fg">
+                  {tr('player.cannotOpen', { title: deck.unopened.title })}
+                </span>
+                {tr(UNOPENED_WHY[deck.unopened.why])}
+              </span>
+            </span>
+          ) : (
+            <span
+              data-testid="mix-deck-empty"
+              className="rounded-md bg-[var(--color-field)] px-2 py-1 text-center text-xs text-fg-faint"
+            >
+              {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
+            </span>
+          )}
         </span>
       )}
     </div>

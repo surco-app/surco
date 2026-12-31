@@ -197,7 +197,7 @@ import {
   useMetaUndo,
 } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
-import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
+import { type DeckTrack, UNOPENED_WHY, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
@@ -3956,8 +3956,8 @@ export default function App(): React.JSX.Element {
     )
   }, [recordings, forgetAnalysisTracks, unforgetAnalysisTracks, tracksRef])
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
-  const mix = useMixDecks(pausePlayer, (track) =>
-    toastReporter.reportError(tr('player.fileMissing', { title: track.title })),
+  const mix = useMixDecks(pausePlayer, ({ title, why }) =>
+    lineStore.announce(`${tr('player.cannotOpen', { title })}. ${tr(UNOPENED_WHY[why])}`),
   )
   const stopDecks = useStableCallback(() => {
     mix.a.pause()
