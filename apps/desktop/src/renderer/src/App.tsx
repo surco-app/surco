@@ -838,6 +838,10 @@ function Reporters({
 
 const UNDO_LABEL = { key: 'notices.undo' }
 
+// How many rows the list would show under one of the counts of a run.
+const countOf = (rows: TrackItem[], conversion: 'failed' | 'skipped'): number =>
+  rows.filter((t) => matchesFilter(t, { ...EMPTY_FILTER, conversion })).length
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -3149,9 +3153,10 @@ export default function App(): React.JSX.Element {
         )
       }
       // The run that took them off is what the DJ knows about, and the line has one sentence.
+      const said = lineStore.getState().message
       const ofBatch =
-        automatic && batchSummary && lineStore.getState().message?.testid === 'batch-summary'
-          ? batchMessageOf(batchSummary)
+        automatic && batchSummary && said?.testid === 'batch-summary'
+          ? { ...batchMessageOf(batchSummary), counts: said.counts }
           : undefined
       // ⌘Z leaves a clear the DJ did not ask for alone and goes to their own last step.
       const removed = tr('notices.removedFromList', {
@@ -3202,14 +3207,14 @@ export default function App(): React.JSX.Element {
         count: skipped,
         text: tr('header.batchSkipped', { count: skipped }),
         grade: 'warn',
-        run: onShowSkipped,
+        run: () => showConversion('skipped'),
         testid: 'batch-skipped-count',
       },
       {
         count: failed,
         text: tr('header.batchFailed', { count: failed }),
         grade: 'bad',
-        run: onShowFailed,
+        run: () => showConversion('failed'),
         testid: 'batch-failed-count',
       },
     ]
@@ -5585,15 +5590,18 @@ export default function App(): React.JSX.Element {
   // EMPTY_FILTER rather than the live selection so the failures can't come back empty
   // behind a quality or format filter the user left on from earlier work — the click has
   // to show what it promises. Search is cleared for the same reason.
-  const onShowFailed = useStableCallback(() => {
-    setFilterSelection({ ...EMPTY_FILTER, conversion: 'failed' })
+  // The run was of Tracks or of the playlist on screen, and the list with more of them is the one.
+  const showConversion = useStableCallback((conversion: 'failed' | 'skipped') => {
+    if (countOf(filesView, conversion) >= countOf(scopeTracks, conversion)) selectSource(null)
+    setFilterSelection({ ...EMPTY_FILTER, conversion })
     setSearch('')
   })
-
-  const onShowSkipped = useStableCallback(() => {
-    setFilterSelection({ ...EMPTY_FILTER, conversion: 'skipped' })
-    setSearch('')
-  })
+  // A row converted again on its own no longer counts, and pressing would lead to an empty list.
+  useEffect(() => {
+    for (const conversion of ['failed', 'skipped'] as const)
+      if (countOf(filesView, conversion) + countOf(scopeTracks, conversion) === 0)
+        lineStore.dropCount(`batch-${conversion}-count`)
+  }, [filesView, scopeTracks, lineStore])
 
   // Stable like the other editor props so a search keystroke doesn't re-render the
   // memoized Editor: records which tracks' field has focus for the sweep's edit guard.

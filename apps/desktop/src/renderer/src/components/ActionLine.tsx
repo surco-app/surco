@@ -169,13 +169,17 @@ function Line({
       timeLeft.set(passing, left - (Date.now() - started))
     }
   }, [passing, duration, paused, store])
-  const [before] = useState<object[]>(() =>
-    [message, newest].filter((said) => said != null).filter((said) => drawn.has(said)),
+  // By id, as a message that loses one of its counts is still the same one.
+  const [before] = useState<number[]>(() =>
+    [message, newest]
+      .filter((said) => said != null)
+      .filter((said) => drawn.has(said))
+      .map(({ id }) => id),
   )
   useEffect(() => {
     for (const said of [message, newest]) if (said) drawn.add(said)
   }, [message, newest])
-  const fadeOf = (said: object): string => (before.includes(said) ? '' : 'animate-overlay')
+  const fadeOf = ({ id }: { id: number }): string => (before.includes(id) ? '' : 'animate-overlay')
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only learns that the line is being read; every control in it is a real button.

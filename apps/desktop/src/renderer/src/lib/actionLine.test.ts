@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   type ActionLineStore,
   createActionLineStore,
+  type LineCount,
   lineDuration,
   useActionLine,
 } from './actionLine'
@@ -168,6 +169,33 @@ describe('actionLine', () => {
     store.say({ text: 'removed 1', tone: 'done', action: { label: 'Undo', run: () => {} } })
     store.arrive({ text: 'done in rekordbox', tone: 'done' })
     expect(store.getState().message?.text).toBe('done in rekordbox')
+  })
+
+  // Its rows may be gone while the message stays for its Undo.
+  it('drops one count of the message and leaves the message where it is', () => {
+    const store = createActionLineStore()
+    const onGone = vi.fn()
+    const count = (testid: string): LineCount => ({
+      count: 1,
+      text: testid,
+      grade: 'bad',
+      run: () => {},
+      testid,
+    })
+    store.say({
+      text: 'converted 2',
+      tone: 'plain',
+      counts: [count('skipped'), count('failed')],
+      onGone,
+    })
+    const id = store.getState().message?.id
+    store.dropCount('failed')
+    expect(store.getState().message?.counts?.map((c) => c.testid)).toEqual(['skipped'])
+    // With none left it is a message like any other, which leaves in its time.
+    store.dropCount('skipped')
+    expect(store.getState().message?.counts).toBeUndefined()
+    expect(store.getState().message?.id).toBe(id)
+    expect(onGone).not.toHaveBeenCalled()
   })
 
   it('announces without touching the line, for what is said in a row or a deck', () => {

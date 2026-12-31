@@ -20954,6 +20954,77 @@ describe('App conversion failure notice', () => {
     expect(screen.getByTestId('track-row')).toHaveTextContent('Second')
   })
 
+  describe('the count of a run, which leads to its rows', () => {
+    const oneFailed = async (over: ApiOverrides = {}) => {
+      const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+        if (inputPath.endsWith('b.wav')) throw new Error('disk full')
+        return { outputPath: '/out/x.aiff', inPlace: false }
+      })
+      setApi({ readTags: ownTitles, processTrack, ...over })
+      await renderApp()
+      await addTwoTracks()
+      return processTrack
+    }
+    const inPlaylist = {
+      cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+      dj: djReads({
+        virtualdj: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'p', name: 'Techno', kind: 'playlist', count: 2 }]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/a.wav', separator: false, meta: {}, contentId: 'virtualdj:/m/a.wav' },
+            { path: '/m/b.wav', separator: false, meta: {}, contentId: 'virtualdj:/m/b.wav' },
+          ]),
+        },
+      }),
+    }
+    const openPlaylist = async () => {
+      fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+      fireEvent.click(await screen.findByTestId('source-node-p'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveTextContent('/m/a'))
+    }
+
+    it('goes back to Tracks from a library, whose list does not have them', async () => {
+      await oneFailed(inPlaylist)
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      await openPlaylist()
+      fireEvent.click(screen.getByTestId('batch-failed-count'))
+      await waitFor(() =>
+        expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true'),
+      )
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
+    })
+
+    it('stays in the library when the run was of its playlist', async () => {
+      await oneFailed(inPlaylist)
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+      fireEvent.click(await screen.findByTestId('batch-failed-count'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav')
+    })
+
+    it('goes once the last of them came out well on its own, and the rest is still said', async () => {
+      const processTrack = await oneFailed()
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      processTrack.mockResolvedValue({ outputPath: '/out/x.aiff', inPlace: false })
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+      await waitFor(() => expect(screen.queryByTestId('batch-failed-count')).toBeNull())
+      expect(lineMessage('batch-summary')).toHaveTextContent(
+        i18n.t('header.batchConverted', { count: 1 }),
+      )
+    })
+  })
+
   it('filters the list to the skipped tracks when the run summary skip count is clicked, each saying why it was skipped', async () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
