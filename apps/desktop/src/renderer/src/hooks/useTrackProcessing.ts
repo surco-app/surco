@@ -232,7 +232,11 @@ interface RunEnd extends Pick<TrackItem, 'error' | 'skipReason' | 'outcomes'> {
 }
 
 // What a written file leaves to tell of its track.
-function resultOutcomes(result: ProcessResult, tr: TFunction): TrackOutcome[] {
+function resultOutcomes(
+  result: ProcessResult,
+  tr: TFunction,
+  removeSource = false,
+): TrackOutcome[] {
   const warn = (key: string, over: Partial<TrackOutcome> = {}): TrackOutcome => ({
     key,
     tone: 'warn',
@@ -261,7 +265,15 @@ function resultOutcomes(result: ProcessResult, tr: TFunction): TrackOutcome[] {
       ? [nameHeldBy.length > 0 ? warn('nameHeld', named(nameHeldBy)) : warn('nameHeldUnread')]
       : []),
     ...(result.musicNameLeftMarked ? [NAME_LEFT] : []),
-    ...(result.originalKept ? [{ key: 'originalKept', tone: 'neutral' as const }] : []),
+    // «Remove the source file» is only for a copy written elsewhere.
+    ...(result.originalKept
+      ? [
+          {
+            key: 'originalKept',
+            tone: removeSource && !result.inPlace ? ('warn' as const) : ('neutral' as const),
+          },
+        ]
+      : []),
     ...(result.declickedSamples
       ? [
           {
@@ -751,7 +763,7 @@ export function useTrackProcessing({
         else tagsOnlyRuns.current.delete(id)
         // Main was asked for no gain, so it has none to report missing.
         if (sideUnmeasured) result.normalizeSkipped = true
-        outcomes.push(...resultOutcomes(result, tr))
+        outcomes.push(...resultOutcomes(result, tr, settings?.removeSourceAfterOutput))
         // The link that offers to remove that copy reads a snapshot that named another track.
         if (result.oldMusicCopyKept === 'mismatch')
           queryClient.invalidateQueries({ queryKey: ['library-membership'] })

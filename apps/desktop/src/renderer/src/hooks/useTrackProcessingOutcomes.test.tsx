@@ -168,6 +168,21 @@ describe('what a conversion leaves to tell of its track', () => {
     expect(row().outcomes).toEqual([outcome])
   })
 
+  // With «Remove the source file» on, silence says it went to Backups. In its own folder, or with
+  // that setting off, nobody asked for it to go.
+  it.each([
+    [true, false, 'warn'],
+    [false, false, 'neutral'],
+    [true, true, 'neutral'],
+  ])(
+    'warns of an original still there only when the DJ asked to remove it (asked %o, in place %o)',
+    async (removeSourceAfterOutput, inPlace, tone) => {
+      const { row, convert } = crate({}, { removeSourceAfterOutput } as Settings)
+      await convert({ originalKept: true, inPlace })
+      expect(row().outcomes).toEqual([{ key: 'originalKept', tone }])
+    },
+  )
+
   // Asked to replace another file, or to list the track, the copy did neither: a finished row
   // alone reads as if it had.
   it.each([
