@@ -646,7 +646,7 @@ describe('a settings file that exists but cannot be read', () => {
 
 describe('the settings folder the renderer may move to', () => {
   it('is only one the folder dialog in main returned, or the default', () => {
-    const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
+    const source = readFileSync(join(__dirname, 'settingsFolderIpc.ts'), 'utf-8')
     const handler = source.slice(source.indexOf("ipcMain.handle('settings:setConfigDir'"))
     expect(handler.slice(0, 300)).toContain(
       "if (dir !== null && !pickedConfigDirs.has(dir)) throw errorWithKey('pathNotAllowed')",
