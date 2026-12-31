@@ -583,8 +583,8 @@
     "prepareFailed": "Vorbereitung konnte nicht gespeichert werden",
     "prepareEmptied": "Vorbereitung geleert",
     "prepareSaved": "In „{{name}}“ gespeichert",
-    "undone": "Rückgängig · {{what}}",
-    "undoUnanswered": "Nicht rückgängig · das Programm antwortet nicht"
+    "undone": "Zurückgenommen · {{what}}",
+    "undoUnanswered": "Nicht zurückgenommen · das Programm antwortet nicht"
   },
   "newTracks": {
     "prompt_one": "{{count}} neuer Track in „{{folder}}“",
