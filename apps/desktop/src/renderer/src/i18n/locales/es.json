@@ -1313,7 +1313,7 @@
     "loudnessAfterHeader": "ahora → tras convertir",
     "copyThisFile": "La nueva",
     "copyRowCutoff": "Corte",
-    "copyRowPeakCount": "Muestras en el techo",
+    "copyRowPeakCount": "Muestras al tope",
     "copyLimited": "La copia de {{loser}} está {{db}} dB más alta, con {{count}} muestras clavadas en su techo, la huella de un limitador.",
     "copyLimitedNotLouder": "La copia de {{loser}} tiene {{count}} muestras clavadas en su techo, la huella de un limitador.",
     "copyLimitedHere": "La nueva está {{db}} dB más alta, con {{count}} muestras clavadas en su techo, la huella de un limitador.",

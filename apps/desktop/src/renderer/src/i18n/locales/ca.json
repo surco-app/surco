@@ -1313,7 +1313,7 @@
     "loudnessAfterHeader": "ara → després de convertir",
     "copyThisFile": "La nova",
     "copyRowCutoff": "Tall",
-    "copyRowPeakCount": "Mostres al sostre",
+    "copyRowPeakCount": "Mostres al límit",
     "copyLimited": "La còpia de {{loser}} està {{db}} dB més alta, amb {{count}} mostres clavades al sostre, la petjada d'un limitador.",
     "copyLimitedNotLouder": "La còpia de {{loser}} té {{count}} mostres clavades al sostre, la petjada d'un limitador.",
     "copyLimitedHere": "La nova està {{db}} dB més alta, amb {{count}} mostres clavades al sostre, la petjada d'un limitador.",

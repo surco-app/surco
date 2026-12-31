@@ -1313,7 +1313,7 @@
     "loudnessAfterHeader": "now → after converting",
     "copyThisFile": "The new one",
     "copyRowCutoff": "Cutoff",
-    "copyRowPeakCount": "Samples at ceiling",
+    "copyRowPeakCount": "Pinned peaks",
     "copyLimited": "The {{loser}} copy is {{db}} dB louder, with {{count}} samples pinned at its ceiling, the mark of a limiter.",
     "copyLimitedNotLouder": "The {{loser}} copy has {{count}} samples pinned at its ceiling, the mark of a limiter.",
     "copyLimitedHere": "The new one is {{db}} dB louder, with {{count}} samples pinned at its ceiling, the mark of a limiter.",
