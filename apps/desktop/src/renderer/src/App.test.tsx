@@ -13821,6 +13821,99 @@ describe('App source playlists', () => {
         expect(edit.mock.calls.filter(([e]) => e.kind === 'move')).toHaveLength(1)
       })
 
+      // The order is written and drawn, and the read of the playlist that comes after it is still
+      // on its way, as over a slow volume. The first read is the one of the undo itself.
+      const writtenNotReread = async (edit: { mock: { calls: unknown[] } }) => {
+        const read = vi.mocked(window.api.dj.playlist)
+        const real = read.getMockImplementation() as Api['dj']['playlist']
+        const sent = edit.mock.calls.length
+        const asked = read.mock.calls.length
+        let arrive = (): void => {}
+        read.mockImplementationOnce(real).mockImplementationOnce(
+          (...args) =>
+            new Promise((resolve) => {
+              arrive = () => resolve(real(...args))
+            }),
+        )
+        undo()
+        await waitFor(() => expect(edit.mock.calls.length).toBe(sent + 1))
+        await waitFor(() => expect(read.mock.calls.length).toBe(asked + 2))
+        await frames()
+        return () => act(async () => arrive())
+      }
+      const moveTo = async (row: number, place: string) => {
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[row])
+        fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+        const input = await screen.findByTestId('move-to-input')
+        fireEvent.change(input, { target: { value: place } })
+        fireEvent.keyDown(input, { key: 'Enter' })
+        await frames()
+      }
+
+      it('moves the row over the order an undo has just left, before the playlist is read again', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        const arrive = await writtenNotReread(edit)
+        up()
+        await waitFor(() => expect(links()).toBe('l1,s1,l3,l2'))
+        await arrive()
+        await frames()
+        expect(links()).toBe('l1,s1,l3,l2')
+        expect(titles()[1]).toContain('Charlie')
+        undo()
+        await putBack(links)
+      })
+
+      it('takes back two moves with the read after the first undo still on its way', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        await moveTo(0, '99')
+        await waitFor(() => expect(links()).toBe('s1,l3,l2,l1'))
+        await frames()
+        const arrive = await writtenNotReread(edit)
+        expect(links()).toBe('l1,s1,l3,l2')
+        undo()
+        await putBack(links)
+        await arrive()
+        await frames()
+        expect(titles().map((t) => t.match(/Alpha|Bravo|Charlie/)?.[0])).toEqual([
+          'Alpha',
+          'Bravo',
+          'Charlie',
+        ])
+      })
+
+      it('makes the move again with the read after its undo still on its way', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        const arrive = await writtenNotReread(edit)
+        press({ key: 'Z', metaKey: true, shiftKey: true })
+        await waitFor(() => expect(links()).toBe('l1,s1,l3,l2'))
+        await arrive()
+        await frames()
+        expect(links()).toBe('l1,s1,l3,l2')
+        expect(titles()[1]).toContain('Charlie')
+      })
+
+      it('takes out the copy that is selected before the playlist is read again after an undo', async () => {
+        const { edit, links } = await openLive([
+          linked('/m/_.mp3', 's1', true),
+          linked('/m/b.wav', 'l2'),
+          linked('/m/a.wav', 'l1'),
+          linked('/m/a.wav', 'l3'),
+        ])
+        up()
+        await waitFor(() => expect(links()).toBe('s1,l2,l3,l1'))
+        await frames()
+        const arrive = await writtenNotReread(edit)
+        expect(links()).toBe('s1,l2,l1,l3')
+        expect(selectedRowIndexes()).toEqual([2])
+        press({ key: 'Backspace', metaKey: true })
+        await frames()
+        await arrive()
+        expect(edit.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'remove', linkIds: ['l3'] })
+      })
+
       it('takes that move back with a ⌘Z pressed before it was written', async () => {
         const { edit, links } = await openLive()
         await moved(links)

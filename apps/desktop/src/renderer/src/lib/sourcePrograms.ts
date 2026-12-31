@@ -86,6 +86,9 @@ export interface SourceProgram {
   // Whether a playlist can hold a track twice. Engine DJ keys a playlist's rows by track and
   // a Serato crate lists a file once: their writers skip a repeat, so no gesture asks for one.
   repeats: boolean
+  // Whether a row is named by its place in the playlist, so that its linkId is another row's once
+  // an order is written, until the playlist is read again.
+  linksByPlace: boolean
   idJoin: string | null
   stagesChanges: boolean
 }
@@ -111,6 +114,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     repeats: true,
+    linksByPlace: false,
     idJoin: null,
     stagesChanges: true,
   },
@@ -137,6 +141,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     repeats: true,
+    linksByPlace: true,
     idJoin: null,
     stagesChanges: false,
   },
@@ -170,6 +175,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     repeats: false,
+    linksByPlace: false,
     idJoin: null,
     stagesChanges: false,
   },
@@ -191,6 +197,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: true,
     repeats: false,
+    linksByPlace: true,
     idJoin: '%%',
     stagesChanges: false,
   },
@@ -212,6 +219,7 @@ export const SOURCE_PROGRAMS: {
     invalidatesOnEdit: true,
     crates: false,
     repeats: true,
+    linksByPlace: true,
     idJoin: '/',
     stagesChanges: false,
   },

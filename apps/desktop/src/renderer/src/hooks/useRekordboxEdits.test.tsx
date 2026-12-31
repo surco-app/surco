@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DjProgram } from '../../../shared/djProgram'
 import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import '../i18n'
 import { onAppliesLater } from '../lib/appliesLater'
@@ -25,12 +26,16 @@ const TREE: SourceNode[] = [
   playlist('b'),
 ]
 
-function setup(answer: Promise<RekordboxEditResult>, beforeWrite?: () => Promise<unknown>) {
+function setup(
+  answer: Promise<RekordboxEditResult>,
+  beforeWrite?: () => Promise<unknown>,
+  program: DjProgram = 'rekordbox',
+) {
   const loadRekordboxPlaylist = vi.fn().mockResolvedValue(ORDER)
   const loadRekordboxTree = vi.fn().mockResolvedValue(TREE)
   ;(window as unknown as { api: unknown }).api = {
     dj: djReads({
-      rekordbox: {
+      [program]: {
         playlist: loadRekordboxPlaylist,
         tree: loadRekordboxTree,
         editPlaylist: vi.fn(() => answer),
@@ -44,15 +49,15 @@ function setup(answer: Promise<RekordboxEditResult>, beforeWrite?: () => Promise
   )
   const hook = renderHook(
     () => ({
-      edit: useRekordboxEdits(notify, 'rekordbox', beforeWrite),
+      edit: useRekordboxEdits(notify, program, beforeWrite),
       entries: useQuery({
-        queryKey: ['source-playlist', 'rekordbox', 'f'],
-        queryFn: () => window.api.dj.playlist('rekordbox', 'f'),
+        queryKey: ['source-playlist', program, 'f'],
+        queryFn: () => window.api.dj.playlist(program, 'f'),
         staleTime: Number.POSITIVE_INFINITY,
       }).data,
       tree: useQuery({
-        queryKey: ['source-tree', 'rekordbox'],
-        queryFn: () => window.api.dj.tree('rekordbox'),
+        queryKey: ['source-tree', program],
+        queryFn: () => window.api.dj.tree(program),
         staleTime: Number.POSITIVE_INFINITY,
       }).data,
     }),
@@ -500,6 +505,49 @@ describe('useRekordboxEdits drawing the tree', () => {
     await act(async () => arrive([TREE[0]]))
     await waitFor(() => expect(takeOwnRemoval('b')).toBe(false))
   })
+
+  // The next move of the DJ goes over what is drawn. A row named by its place is another one until
+  // the playlist is read again, and an order that was not taken is not the one there.
+  it.each<[string, DjProgram, RekordboxEditResult, boolean]>([
+    ['at once in rekordbox', 'rekordbox', { applied: true }, false],
+    ['at once in Engine DJ', 'engine', { applied: true }, false],
+    ['with the playlist read in Traktor', 'traktor', { applied: true }, true],
+    ['with the playlist read in Serato', 'serato', { applied: true }, true],
+    ['with the playlist read in VirtualDJ', 'virtualdj', { applied: true }, true],
+    ['with it read when refused', 'rekordbox', { applied: false, reason: 'stale' }, true],
+  ])(
+    'ends the undo of an order %s, and never waits for the tree',
+    async (_, program, answer, waits) => {
+      const { result, loadRekordboxPlaylist, loadRekordboxTree } = setup(
+        Promise.resolve(answer),
+        undefined,
+        program,
+      )
+      await waitFor(() => expect(result.current.entries).toHaveLength(3))
+      await waitFor(() => expect(result.current.tree).toHaveLength(2))
+      loadRekordboxTree.mockImplementation(() => new Promise(() => {}))
+      let arrive = (): void => {}
+      loadRekordboxPlaylist.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            arrive = () => resolve(ORDER)
+          }),
+      )
+      const ended = vi.fn()
+      await act(async () => {
+        void result.current
+          .edit({ kind: 'reorder', playlistId: 'f', linkIds: ['c', 'a', 'b'] }, 'Factory', {
+            waitsForReread: false,
+          })
+          .then(ended)
+      })
+      await waitFor(() => expect(loadRekordboxPlaylist).toHaveBeenCalledTimes(2))
+      await act(async () => new Promise((next) => setTimeout(next, 20)))
+      expect(ended).toHaveBeenCalledTimes(waits ? 0 : 1)
+      await act(async () => arrive())
+      await waitFor(() => expect(ended).toHaveBeenCalledOnce())
+    },
+  )
 
   it('marks nothing for a move in rekordbox, whose ids survive it, so the moved open playlist stays open', async () => {
     const { result } = setup(new Promise(() => {}))

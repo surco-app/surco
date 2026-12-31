@@ -2288,8 +2288,8 @@ export default function App(): React.JSX.Element {
     },
   )
   const editRekordbox = useStableCallback(
-    async (edit: Parameters<typeof editRekordboxRaw>[0], name: string) => {
-      const result = await editRekordboxAsking(edit, name)
+    async (...[edit, name, opts]: Parameters<typeof editRekordboxRaw>) => {
+      const result = await editRekordboxAsking(edit, name, opts)
       if (result.applied && 'playlistId' in edit) sessionRun.noteEdit(edit.playlistId)
       return result
     },
@@ -8497,9 +8497,9 @@ export default function App(): React.JSX.Element {
         drawn && selectedKey !== null && moved.indexOf(selectedKey) !== order.indexOf(selectedKey)
           ? { undoing: true, row: focused }
           : null
-      const result = await (drawn
-        ? sendNewOrder(moved, () => editRekordbox(edit, name))
-        : editRekordbox(edit, name))
+      const write = (): Promise<RekordboxEditResult> =>
+        editRekordbox(edit, name, { waitsForReread: false })
+      const result = await (drawn ? sendNewOrder(moved, write) : write())
       if (!result) return 'kept'
       if ('reason' in result) return result.reason === 'stale' ? 'gone' : 'kept'
       made.writes = 1

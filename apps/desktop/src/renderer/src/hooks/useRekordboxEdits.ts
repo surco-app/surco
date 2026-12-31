@@ -38,7 +38,9 @@ function movesOf(client: QueryClient): Map<string, number> {
 // whatever the answer. A move and the tree edits (create, rename, delete, moveNode) are drawn
 // before the answer (the dragged row must not snap back during the write); the re-read
 // corrects them if the write was refused. An undo does not wait for the re-read: the ones after it
-// wait for it, and a collection on a volume that hangs would hold them all.
+// wait for it, and a collection on a volume that hangs would hold them all. The undo of an order
+// still waits for its playlist where the rows drawn are not the ones there: an order not taken,
+// or a program that names a row by its place.
 export function useRekordboxEdits(
   notify: (text: string, tone: EditTone) => void,
   source: DjProgram = 'rekordbox',
@@ -115,12 +117,13 @@ export function useRekordboxEdits(
       // brings them all. A refused write re-reads at once, so its row does not sit where
       // the playlist no longer has it.
       const refused = 'reason' in result
+      const rereadRows = queryClient.invalidateQueries({
+        queryKey: ['source-playlist'],
+        predicate: (q) => refused || !moving.has(q.queryHash),
+      })
       const reread = Promise.all([
         queryClient.invalidateQueries({ queryKey: ['source-tree'] }),
-        queryClient.invalidateQueries({
-          queryKey: ['source-playlist'],
-          predicate: (q) => refused || !moving.has(q.queryHash),
-        }),
+        rereadRows,
         queryClient.invalidateQueries({ queryKey: ['source-separator'] }),
         ...DJ_PROGRAMS.filter((p) => SOURCE_PROGRAMS[p].invalidatesOnEdit).map((p) =>
           queryClient.invalidateQueries({ queryKey: [SOURCE_PROGRAMS[p].membershipKey] }),
@@ -129,6 +132,8 @@ export function useRekordboxEdits(
         for (const id of markedIds) takeOwnRemoval(id)
       })
       if (waitsForReread) await reread
+      else if (movingKey !== null && (!result.applied || SOURCE_PROGRAMS[source].linksByPlace))
+        await rereadRows
       // The ask before the write already says so, but the program can open between the two.
       if (!result.applied && 'queued' in result) announceAppliesLater(source)
       const message = editMessage(tr, edit, result, playlistName, sourceEdit?.messagePrefix)
