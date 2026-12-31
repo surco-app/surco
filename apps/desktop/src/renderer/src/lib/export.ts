@@ -13,6 +13,7 @@ import type { TrackItem } from '../types'
 import { sameNormalize, signatureTrim, trackSignature, withoutSignatureTrim } from './dirty'
 import { parseFileName } from './filename'
 import { declickForJob, normalizeForJob } from './reapply'
+import { withoutOutcomes } from './trackOutcomes'
 
 function bake<T>(
   had: BakedDial<T> | undefined,
@@ -188,18 +189,23 @@ export function exportedPatch(
   }
 }
 
+// What says the original is still there.
+const ORIGINAL_LEFT = ['originalKept', 'originalHeld', 'originalHeldRenamed']
+
 // The row's source went to the Trash: with a converted copy elsewhere the row follows it, as an
 // in-place export follows its rewritten file, so nothing keeps asking for the file that is gone.
 // `replaced` is copyReplaced's answer: what Surco wrote is not in a file put there since.
 export function sourceTrashedPatch(track: TrackItem, replaced = false): Partial<TrackItem> {
   const output = track.outputPath
-  if (!output || output === track.inputPath) return { originalTrashed: true }
+  const outcomes = withoutOutcomes(track.outcomes, ORIGINAL_LEFT)
+  if (!output || output === track.inputPath) return { originalTrashed: true, outcomes }
   // What was cut into the copy is what it was converted with, not what is staged now: a trim
   // staged since a copy that was not cut still fits it.
   const { processedSignature, diskSignature } = track
   const cut = processedSignature && signatureTrim(processedSignature)
   return {
     originalTrashed: true,
+    outcomes,
     inputPath: output,
     fileName: parseFileName(output).fileName,
     movedFrom: [...(track.movedFrom ?? []), track.inputPath],

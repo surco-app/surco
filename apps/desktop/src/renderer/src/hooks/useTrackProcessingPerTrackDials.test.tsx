@@ -10,6 +10,7 @@ import type {
   ProcessResult,
   TrackMetadata,
 } from '../../../shared/types'
+import type { TrackOutcome } from '../lib/trackOutcomes'
 import type { TrackItem } from '../types'
 import '../i18n'
 import { useTrackProcessing } from './useTrackProcessing'
@@ -190,7 +191,6 @@ describe('a song raised with its whole side', () => {
       sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
     })
     const updateTrack = vi.fn()
-    const onNormalizeSkipped = vi.fn()
     const onTrimBaked = vi.fn()
     const tracks = [track({ id: 'song', normalize: STAND_IN, ...over })]
     const { result } = renderHook(
@@ -200,18 +200,21 @@ describe('a song raised with its whole side', () => {
           settings: null,
           updateTrack,
           settleDial,
-          onNormalizeSkipped,
           onTrimBaked,
         }),
       { wrapper: withClient() },
     )
-    return { result, tracks, processTrack, updateTrack, onNormalizeSkipped, onTrimBaked }
+    const levelMissed = (): boolean =>
+      updateTrack.mock.calls.some(([, patch]) =>
+        patch.outcomes?.some((o: TrackOutcome) => o.key === 'normalizeSkipped'),
+      )
+    return { result, tracks, processTrack, updateTrack, levelMissed, onTrimBaked }
   }
 
   // Sent with the stand-in, the song would peak at −1 dBFS however quiet it is on the record.
   it('measures before a conversion that came first', async () => {
     let answer: (dial: NormalizeConfig) => void = () => {}
-    const { result, tracks, processTrack, updateTrack, onNormalizeSkipped } = convertSong(
+    const { result, tracks, processTrack, updateTrack, levelMissed } = convertSong(
       () =>
         new Promise((resolve) => {
           answer = resolve
@@ -236,18 +239,16 @@ describe('a song raised with its whole side', () => {
       'song',
       expect.objectContaining({ status: 'done', processedNormalize: TARGET }),
     )
-    expect(onNormalizeSkipped).not.toHaveBeenCalled()
+    expect(levelMissed()).toBe(false)
   })
 
   it('converts it with no gain and says so when its side could not be measured', async () => {
-    const { result, processTrack, updateTrack, onNormalizeSkipped } = convertSong(
-      async () => undefined,
-    )
+    const { result, processTrack, updateTrack, levelMissed } = convertSong(async () => undefined)
     await act(async () => {
       await result.current.processOne('song')
     })
     expect(processTrack.mock.calls[0][0].normalize?.mode).toBe('none')
-    expect(onNormalizeSkipped).toHaveBeenCalledWith('song.wav')
+    expect(levelMissed()).toBe(true)
     // Still owed, but not tried again on its own.
     expect(updateTrack).toHaveBeenCalledWith(
       'song',
@@ -259,11 +260,11 @@ describe('a song raised with its whole side', () => {
   })
 
   it('says nothing of a silent song, which has no gain to miss', async () => {
-    const { result, onNormalizeSkipped } = convertSong(async () => ({ ...STAND_IN, mode: 'none' }))
+    const { result, levelMissed } = convertSong(async () => ({ ...STAND_IN, mode: 'none' }))
     await act(async () => {
       await result.current.processOne('song')
     })
-    expect(onNormalizeSkipped).not.toHaveBeenCalled()
+    expect(levelMissed()).toBe(false)
   })
 
   it('sends no gain for a file that already carries its target', async () => {

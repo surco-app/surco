@@ -514,26 +514,8 @@
     "notAudioSkipped_one": "{{count}} ignoré, pas un fichier audio",
     "notAudioSkipped_other": "{{count}} ignorés, pas des fichiers audio",
     "noAudioFound": "Aucun audio que Surco puisse lire",
-    "trimDropped": "Ta dernière coupe sur « {{name}} » a été abandonnée. La copie garde celle de la conversion.",
-    "trimDroppedMany": "Ta dernière coupe sur {{count}} morceaux a été abandonnée. Les copies gardent celle de la conversion.",
-    "trimReplaced": "La coupe sur « {{name}} » a été abandonnée car son fichier a changé.",
-    "trimReplacedMany": "La coupe sur {{count}} morceaux a été abandonnée car leurs fichiers ont changé.",
-    "normalizeSkipped": "Impossible de mesurer le loudness de « {{name}} », il a été converti sans normalisation.",
-    "normalizeSkippedMany": "Impossible de mesurer le loudness de {{count}} morceaux, ils ont été convertis sans normalisation.",
     "keptAsIs": "« {{name}} » reste tel quel car « Conserver les MP3 et M4A tels quels » est activé avec « À côté de l’original ».",
-    "libraryCopied": "« {{name}} » est utilisé par un programme DJ, alors Surco en a fait une copie et a laissé le reste tel quel.",
-    "originalKept": "« {{name}} » a été converti et l’original reste dans son dossier.",
-    "originalHeld": "« {{name}} » a été converti, mais l’original reste dans son dossier car {{programs}} l’utilise encore.",
-    "originalHeldRenamed": "« {{name}} » a son nouveau nom, mais l’original reste dans son dossier car {{programs}} l’utilise encore.",
-    "nameHeld": "« {{name}} » garde son nom car {{programs}} l’utilise et ne peut pas suivre un nouveau nom.",
-    "nameHeldUnread": "« {{name}} » garde son nom car une bibliothèque DJ qui l’utilise peut-être n’a pas pu être lue.",
-    "musicNameLeftMarked": "Dans Music, l’ancienne entrée de « {{name}} » porte encore « [surco-replacing] » à la fin de son nom. Retire-le à la main dans Music.",
     "formatSkipped": "« {{name}} » n’a pas de format de sortie équivalent pour Comme la source, il a été ignoré.",
-    "appleMusicFailedAfterConvert": "« {{name}} » a été converti, mais Apple Music n’a pas pu être mis à jour. Essaie de l’ajouter à nouveau à Apple Music.",
-    "convertFailed": "Impossible de convertir « {{name}} » : {{reason}}",
-    "convertFailedMany": "Impossible de convertir « {{name}} » et {{count}} autres : {{reason}}",
-    "declicked": "Clics réparés dans {{count}} échantillons de « {{name}} ».",
-    "declickedMany": "Clics réparés dans {{count}} morceaux.",
     "qualityErrors": "Impossible d’analyser {{count}} fichier(s), laissés sans mesure.",
     "pastedMeta_one": "Collé sur {{count}} morceau",
     "pastedMeta_other": "Collé sur {{count}} morceaux",
@@ -1208,9 +1190,6 @@
     "showInLibrary": "Voir dans {{app}}",
     "appleMusicError": "Impossible d’ajouter à Apple Music",
     "oldCopyRemoved": "Ancienne copie retirée · son fichier est dans la corbeille",
-    "removeOldCopyError": "Impossible de supprimer l’ancienne copie d’Apple Music",
-    "removeOldCopyMismatch": "La copie dans Apple Music ne correspond plus à celle attendue, donc rien n’a été supprimé",
-    "removeOldCopyCarry": "Impossible de transférer les playlists, les lectures et la note vers la nouvelle copie, l’ancienne reste donc dans Apple Music. Les deux y sont et rien n’est perdu",
     "searchError": "Échec de la recherche",
     "sourcesFailed": "{{providers}} n’a pas répondu.",
     "retry": "Réessayer",
@@ -4475,7 +4454,8 @@
     "retry": "Réessayer",
     "sourceGoneKeptLine": "L’original n’est plus là, une copie est dans <0>{{panel}}</0>",
     "heldOriginalLine": "Quelque chose ne correspond pas, donc l’original a été gardé dans <0>{{panel}}</0> même si les copies des originaux sont sur « Jamais »",
-    "heldOriginalNoRoomLine": "Quelque chose ne correspond pas et il n’y avait plus de place dans {{panel}} pour garder l’original"
+    "heldOriginalNoRoomLine": "Quelque chose ne correspond pas et il n’y avait plus de place dans {{panel}} pour garder l’original",
+    "notesTitle": "Ce qui s’est passé"
   },
   "damage": {
     "kind": {
@@ -4726,5 +4706,70 @@
       "rest": "Le reste n'a pas pu être enregistré"
     },
     "undoFailed": "Impossible d’annuler"
+  },
+  "outcomes": {
+    "appleMusicFailedAfterConvert": {
+      "what": "Apple Music n’a pas été mis à jour",
+      "why": "Essaie d’ajouter le morceau à nouveau"
+    },
+    "removeOldCopyError": {
+      "what": "L’ancienne copie est encore dans Apple Music",
+      "why": "Impossible de la supprimer"
+    },
+    "removeOldCopyMismatch": {
+      "what": "L’ancienne copie est encore dans Apple Music",
+      "why": "Elle ne correspond plus à celle attendue, donc rien n’a été supprimé"
+    },
+    "removeOldCopyCarry": {
+      "what": "L’ancienne copie est encore dans Apple Music",
+      "why": "Ses playlists, ses lectures et sa note n’ont pas pu passer à la nouvelle. Les deux y sont et rien n’est perdu"
+    },
+    "originalHeld": {
+      "what": "L’original reste dans son dossier",
+      "why": "{{programs}} l’utilise encore"
+    },
+    "originalHeldRenamed": {
+      "what": "Nouveau nom, mais l’original reste dans son dossier",
+      "why": "{{programs}} l’utilise encore"
+    },
+    "nameHeld": {
+      "what": "Le fichier garde son nom",
+      "why": "{{programs}} l’utilise et ne peut pas en suivre un nouveau"
+    },
+    "nameHeldUnread": {
+      "what": "Le fichier garde son nom",
+      "why": "Une bibliothèque DJ qui l’utilise peut-être n’a pas pu être lue"
+    },
+    "musicNameLeftMarked": {
+      "what": "L’ancien nom dans Music est à corriger",
+      "why": "Son ancienne entrée finit encore par « [surco-replacing] ». Retire-le à la main dans Music"
+    },
+    "normalizeSkipped": {
+      "what": "Converti sans normalisation",
+      "why": "Son loudness n’a pas pu être mesuré"
+    },
+    "trimDropped": {
+      "what": "Ta dernière coupe a été abandonnée",
+      "why": "La copie garde celle de la conversion"
+    },
+    "trimReplaced": {
+      "what": "La coupe a été abandonnée",
+      "why": "Son fichier a changé"
+    },
+    "libraryCopied": {
+      "what": "Surco a fait une copie et laissé le reste tel quel",
+      "why": "Un programme DJ utilise ce fichier"
+    },
+    "originalKept": {
+      "what": "L’original reste dans son dossier",
+      "why": "Il n’a pas été retiré, tu as donc les deux fichiers"
+    },
+    "declicked": {
+      "what": "Clics réparés",
+      "why": "{{count}} échantillons reconstruits"
+    },
+    "libraryCopyFailed": {
+      "what": "La copie de ta bibliothèque n’a pas été mise à jour"
+    }
   }
 }

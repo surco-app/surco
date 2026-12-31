@@ -63,6 +63,7 @@ import {
   titleMarksIn,
   titleMarksOf,
 } from '../lib/titleMarks'
+import type { TrackOutcome } from '../lib/trackOutcomes'
 import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
@@ -4197,6 +4198,36 @@ describe('TrackList kept-in-place mark', () => {
   })
 })
 
+describe('TrackList mark of what the last conversion left to tell', () => {
+  const held: TrackOutcome = {
+    key: 'originalHeld',
+    tone: 'warn',
+    params: { programs: 'rekordbox' },
+  }
+  const clicks: TrackOutcome = { key: 'declicked', tone: 'neutral', params: { count: 12 } }
+
+  // The row is read with other tracks open in the editor, so it carries the reason too.
+  it('marks a warning with what happened and why', () => {
+    renderList([track({ id: 'a', status: 'done', outcomes: [clicks, held] })])
+    const mark = screen.getByTestId('track-outcome')
+    expect(mark).toHaveAttribute('data-tone', 'warn')
+    expect(mark).toHaveTextContent('The original is still in its folder · rekordbox still uses it')
+  })
+
+  it('tells a failure apart from a warning by more than its colour', () => {
+    const failed: TrackOutcome = { key: 'libraryCopyFailed', tone: 'bad', detail: 'denied' }
+    renderList([track({ id: 'a', outcomes: [held, failed] })])
+    expect(screen.getByTestId('track-outcome')).toHaveAttribute('data-tone', 'bad')
+    expect(screen.getByTestId('track-outcome-failed')).toBeInTheDocument()
+  })
+
+  // Marked for repaired clicks, every row of a vinyl rip would ask to be looked at.
+  it('leaves a row with neutral notes alone', () => {
+    renderList([track({ id: 'a', status: 'done', outcomes: [clicks] })])
+    expect(screen.queryByTestId('track-outcome')).toBeNull()
+  })
+})
+
 describe('TrackList duplicate mark', () => {
   it('marks the best copy and the worse one with the same duplicate icon in two shapes', () => {
     renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
@@ -5808,6 +5839,7 @@ describe('title marks room', () => {
     proposals: ['track-auto-mark'],
     note: ['track-note'],
     readFailed: ['track-audio-failed', 'track-meta-failed'],
+    outcome: ['track-outcome'],
     verifyMismatch: ['verify-dot'],
     unsaved: ['track-unsaved'],
     played: ['track-played'],
@@ -5840,6 +5872,13 @@ describe('title marks room', () => {
     ['matched', { track: track({ id: 'a' }), facts: { ...bare, matched: true } }],
     ['unsaved', { track: unsavedOver(track({ id: 'a', meta: { title: 'Edited' } })), facts: bare }],
     ['note', { track: track({ id: 'a' }), facts: { ...bare, note } }],
+    [
+      'a warning of its last conversion',
+      {
+        track: track({ id: 'a', outcomes: [{ key: 'normalizeSkipped', tone: 'warn' }] }),
+        facts: bare,
+      },
+    ],
     ['reviewSpark', { track: track({ id: 'a', matchReview: true }), facts: bare }],
     ['proposals', { track: track({ id: 'a' }), facts: { ...bare, autoMark: proposed } }],
     ['autoMatched', { track: track({ id: 'a', autoMatched: true }), facts: bare }],
@@ -5863,6 +5902,7 @@ describe('title marks room', () => {
             meta: { title: 'Alpha Mix' },
             cleaned: cleanedTitle,
             analyzeFailed: true,
+            outcomes: [{ key: 'normalizeSkipped', tone: 'warn' }],
             keptInPlace: 'listed',
             matchReview: true,
             verification: { status: 'mismatch', checks: [] } as unknown as Verification,

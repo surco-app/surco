@@ -173,7 +173,7 @@ describe('a file changed under its row', () => {
 
   it('forgets the cut and the filters of audio of another length', async () => {
     const { row, onTrimReplaced } = await changedTo(204)
-    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith('A')
+    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith(row.id)
     expect(row.duration).toBe(204)
     expect(row.trim).toBeUndefined()
     expect(row.inputBaked).toEqual({})
@@ -271,7 +271,7 @@ describe('what a reopened file carries', () => {
     expect(row().inputBaked).toBeUndefined()
     expect(row().trim).toBeUndefined()
     expect(row().meta.title).toBe('Saved')
-    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith('New')
+    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith(row().id)
   })
 
   it('is kept, with the cut, when the length saved had the tags at the end in it', async () => {

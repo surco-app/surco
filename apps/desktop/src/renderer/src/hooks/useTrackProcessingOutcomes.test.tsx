@@ -1,0 +1,290 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook } from '@testing-library/react'
+import type React from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import { NAME_LEFT_MARKED } from '../../../shared/errorKeys'
+import type { ProcessResult, Settings, TrackMetadata } from '../../../shared/types'
+import i18n from '../i18n'
+import type { TrackItem } from '../types'
+import { useTrackProcessing } from './useTrackProcessing'
+
+const META: TrackMetadata = {
+  title: 'Title',
+  artist: 'Artist',
+  album: '',
+  albumArtist: '',
+  year: '',
+  genre: '',
+  grouping: '',
+  comment: '',
+  trackNumber: '',
+  discNumber: '',
+  bpm: '',
+  key: '',
+  publisher: '',
+  catalogNumber: '',
+  remixArtist: '',
+}
+
+// A crate whose rows take each patch, since the notes are read from the row and nowhere else.
+function crate(over: Partial<TrackItem> = {}, settings: Settings | null = null) {
+  const rows = {
+    current: [
+      {
+        id: 'a',
+        inputPath: '/m/a.wav',
+        fileName: 'a.wav',
+        listLabel: 'a.wav',
+        query: '',
+        status: 'idle',
+        meta: META,
+        ...over,
+      } as TrackItem,
+    ],
+  }
+  const processTrack = vi.fn<Api['processTrack']>()
+  ;(window as unknown as { api: unknown }).api = {
+    conversionPrograms: vi.fn<Api['conversionPrograms']>().mockResolvedValue([]),
+    beginConversionBatch: vi.fn(),
+    endConversionBatch: vi.fn(async () => true),
+    sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
+    addToAppleMusic: vi.fn<Api['addToAppleMusic']>().mockResolvedValue('PID2'),
+    processTrack,
+  }
+  const client = new QueryClient()
+  const invalidated = vi.spyOn(client, 'invalidateQueries')
+  const { result } = renderHook(
+    () =>
+      useTrackProcessing({
+        tracks: rows.current,
+        tracksRef: rows,
+        settings,
+        updateTrack: (id, patch) => {
+          rows.current = rows.current.map((t) => (t.id === id ? { ...t, ...patch } : t))
+        },
+      }),
+    {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  )
+  const convert = (answer: Partial<ProcessResult> | Error) => {
+    if (answer instanceof Error) processTrack.mockRejectedValueOnce(answer)
+    else
+      processTrack.mockResolvedValueOnce({ outputPath: '/out/a.aiff', inPlace: false, ...answer })
+    return act(() => result.current.processOne('a'))
+  }
+  return { row: () => rows.current[0], convert, result, processTrack, invalidated }
+}
+
+describe('what a conversion leaves to tell of its track', () => {
+  it.each([
+    [
+      'the original a program still uses',
+      { originalHeldBy: ['rekordbox', 'traktor'] },
+      { key: 'originalHeld', tone: 'warn', params: { programs: 'rekordbox, Traktor' } },
+    ],
+    // An Update that only renamed the file converted nothing, and must not claim it did.
+    [
+      'the original a rename left behind',
+      { originalHeldBy: ['serato'], tagsOnly: true },
+      { key: 'originalHeldRenamed', tone: 'warn', params: { programs: 'Serato' } },
+    ],
+    [
+      'the name a program could not follow',
+      { nameHeldBy: ['serato'] },
+      { key: 'nameHeld', tone: 'warn', params: { programs: 'Serato' } },
+    ],
+    [
+      'the name kept because a library could not be read',
+      { nameHeldBy: [] },
+      { key: 'nameHeldUnread', tone: 'warn' },
+    ],
+    [
+      'the mark left on a name in Music, which only the DJ can take off',
+      { musicNameLeftMarked: true },
+      { key: 'musicNameLeftMarked', tone: 'warn' },
+    ],
+    [
+      'a volume that could not be measured, so the file is as loud as it was',
+      { normalizeSkipped: true },
+      { key: 'normalizeSkipped', tone: 'warn' },
+    ],
+    [
+      'an old Music copy that no longer matched',
+      { oldMusicCopyKept: 'mismatch' },
+      { key: 'removeOldCopyMismatch', tone: 'warn' },
+    ],
+    [
+      'an old Music copy that could not be removed',
+      { oldMusicCopyKept: 'error' },
+      { key: 'removeOldCopyError', tone: 'warn' },
+    ],
+    [
+      'an old Music copy whose playlists could not be carried over',
+      { oldMusicCopyKept: 'carry' },
+      { key: 'removeOldCopyCarry', tone: 'warn' },
+    ],
+    [
+      'the original left beside its copy',
+      { originalKept: true },
+      { key: 'originalKept', tone: 'neutral' },
+    ],
+    [
+      'the clicks repaired, the only sign the repair did something',
+      { declickedSamples: 12 },
+      { key: 'declicked', tone: 'neutral', params: { count: 12 } },
+    ],
+  ] as [string, Partial<ProcessResult>, object][])('keeps %s', async (_, answer, outcome) => {
+    const { row, convert } = crate()
+    await convert(answer)
+    expect(row().status).toBe('done')
+    expect(row().outcomes).toEqual([outcome])
+  })
+
+  // Asked to replace another file, or to list the track, the copy did neither: a finished row
+  // alone reads as if it had.
+  it.each([
+    [{ replacesPath: '/music/old.mp3' }, true],
+    [{ playlists: { rekordbox: { base: [], targets: ['Set'] } } }, true],
+    [{ playlists: { rekordbox: { base: ['Set'] } } }, false],
+    [{}, false],
+  ] as [Partial<TrackItem>, boolean][])(
+    'keeps that main copied a file instead of doing what %o asked',
+    async (over, told) => {
+      const { row, convert } = crate(over)
+      await convert({ outputPath: '/out/a.mp3', libraryHeld: 'listed' })
+      expect(row().outcomes).toEqual(told ? [{ key: 'libraryCopied', tone: 'neutral' }] : undefined)
+    },
+  )
+
+  // The reason goes in the note, not in a line of its own that would make the footer grow.
+  it('keeps that Apple Music was not updated, with the reason when there is one', async () => {
+    const { row, convert } = crate({ musicPersistentId: 'PID1' })
+    await convert({ appleMusicFailed: true, appleMusicErrorKey: 'noRoomBeforeMusicRewrite' })
+    expect(row()).toMatchObject({ status: 'done', musicStatus: 'error' })
+    expect(row().musicError).toBeUndefined()
+    expect(row().outcomes).toEqual([
+      {
+        key: 'appleMusicFailedAfterConvert',
+        tone: 'warn',
+        detail: i18n.t('errors.noRoomBeforeMusicRewrite'),
+      },
+    ])
+    await convert({ appleMusicFailed: true })
+    expect(row().outcomes).toEqual([{ key: 'appleMusicFailedAfterConvert', tone: 'warn' }])
+  })
+
+  // A row that goes on saying Music was not updated once it was would send the DJ to add it twice.
+  it('takes that back once the track is added by hand, and leaves the rest', async () => {
+    const { row, convert, result } = crate()
+    await convert({ appleMusicFailed: true, declickedSamples: 12 })
+    await act(() => result.current.addTrackToAppleMusic('a'))
+    expect(row().musicStatus).toBe('added')
+    expect(row().outcomes).toEqual([{ key: 'declicked', tone: 'neutral', params: { count: 12 } }])
+  })
+
+  // The link that offers to remove the old copy reads a snapshot that named another track.
+  it('reads the library again when the old copy did not match', async () => {
+    const { convert, invalidated } = crate()
+    await convert({ oldMusicCopyKept: 'error' })
+    expect(invalidated).not.toHaveBeenCalledWith({ queryKey: ['library-membership'] })
+    await convert({ oldMusicCopyKept: 'mismatch' })
+    expect(invalidated).toHaveBeenCalledWith({ queryKey: ['library-membership'] })
+  })
+
+  it('keeps the marked name a failed job left, beside its real cause', async () => {
+    const { row, convert } = crate()
+    await convert(new Error(`Music got an error: -2753${NAME_LEFT_MARKED}`))
+    expect(row()).toMatchObject({ status: 'error', error: 'Music got an error: -2753' })
+    expect(row().outcomes).toEqual([{ key: 'musicNameLeftMarked', tone: 'warn' }])
+  })
+
+  // What the last run said is about a file this one writes over.
+  it('the next conversion clears the notes', async () => {
+    const { row, convert, processTrack, result } = crate()
+    await convert({ normalizeSkipped: true })
+    expect(row().outcomes).toHaveLength(1)
+    let release: (answer: ProcessResult) => void = () => {}
+    processTrack.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    let again: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      again = result.current.processOne('a')
+    })
+    expect(row()).toMatchObject({ status: 'processing', outcomes: undefined })
+    await act(async () => {
+      release({ outputPath: '/out/a.aiff', inPlace: false })
+      await again
+    })
+    expect(row().outcomes).toBeUndefined()
+  })
+})
+
+describe('what updating the copy of a library leaves to tell', () => {
+  const copy = { path: '/r/Song.aif', musicPersistentId: 'PID1' } as Parameters<
+    ReturnType<typeof useTrackProcessing>['updateLibraryCopy']
+  >[1]
+  const update = (c: ReturnType<typeof crate>) =>
+    act(() => c.result.current.updateLibraryCopy('a', copy))
+
+  // The row's own file was never in play, so its state comes back and only the note is left to
+  // tell the copy still carries the old tags.
+  it('keeps the failure on a row that goes back to its own state', async () => {
+    const c = crate()
+    c.processTrack.mockRejectedValueOnce(
+      new Error(
+        "Error invoking remote method 'process:track': Error: SURCO_ERR:libraryCopyAudioWouldChange: /r/Song.aif",
+      ),
+    )
+    await update(c)
+    expect(c.row().status).toBe('idle')
+    expect(c.row().outcomes).toEqual([
+      {
+        key: 'libraryCopyFailed',
+        tone: 'bad',
+        detail: i18n.t('errors.libraryCopyAudioWouldChange'),
+      },
+    ])
+  })
+
+  it('keeps the failure of a copy written that Engine DJ did not take', async () => {
+    const c = crate({ status: 'done' })
+    c.processTrack.mockResolvedValueOnce({
+      outputPath: '/r/Song.aif',
+      inPlace: true,
+      engineDjError: 'the database is locked',
+    })
+    await update(c)
+    expect(c.row().status).toBe('done')
+    expect(c.row().outcomes).toEqual([
+      { key: 'libraryCopyFailed', tone: 'bad', detail: 'the database is locked' },
+    ])
+  })
+
+  it('keeps that Apple Music was not updated with it', async () => {
+    const c = crate()
+    c.processTrack.mockResolvedValueOnce({
+      outputPath: '/r/Song.aif',
+      inPlace: true,
+      appleMusicFailed: true,
+    })
+    await update(c)
+    expect(c.row().outcomes).toEqual([{ key: 'appleMusicFailedAfterConvert', tone: 'warn' }])
+  })
+
+  it('keeps the marked name of a cancelled one, which failed at nothing', async () => {
+    const c = crate()
+    c.processTrack.mockRejectedValueOnce(
+      new Error(`SURCO_ERR:conversionCancelled${NAME_LEFT_MARKED}`),
+    )
+    await update(c)
+    expect(c.row().outcomes).toEqual([{ key: 'musicNameLeftMarked', tone: 'warn' }])
+  })
+})

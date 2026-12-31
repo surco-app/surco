@@ -31,6 +31,7 @@ import { formatUpTo } from '../lib/numberFormat'
 import { isMacOS } from '../lib/platform'
 import { gradedExt, isLosslessContainer, isLossyContainer } from '../lib/quality'
 import type { SelectionStatus } from '../lib/selectionStatus'
+import { flagsRow, outcomeText, outcomeWhat, worstOutcome } from '../lib/trackOutcomes'
 import { trackQuality } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { BatchRun } from './BatchRun'
@@ -310,6 +311,13 @@ export function ConvertFooter({
       ? new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(pendingPlaces)
       : null
   const verifyMismatch = verification?.status === 'mismatch'
+  const outcomes = isMulti ? [] : (item.outcomes ?? [])
+  const worstNote = worstOutcome(outcomes)
+  // A program still to be closed waits on the DJ, which a neutral note does not.
+  const lineNote = flagsRow(outcomes) || !pendingPrograms ? worstNote : undefined
+  // Noted after the row's own error, as every conversion clears the notes.
+  const failedNote = worstNote?.tone === 'bad' ? outcomeText(worstNote, tr) : undefined
+  const failure = failedNote ?? (item.status === 'error' ? item.error : undefined)
   const worst = verifyMismatch ? worstCheck(verification.checks) : undefined
   // Offered while some failed place is one a retry can change.
   const canRetry =
@@ -549,16 +557,16 @@ export function ConvertFooter({
   )
   return (
     <div ref={footerRef} className={FOOTER_BAR}>
-      {item.status === 'error' && (
-        <div className="mb-2 flex items-center justify-between gap-3">
+      {(failedNote || item.status === 'error') && (
+        <div data-testid="footer-error" className="mb-2 flex items-center justify-between gap-3">
           <p role="alert" className="line-clamp-3 min-w-0 text-xs text-danger">
-            {item.error && <Tooltip label={item.error} />}
-            {item.error}
+            {failure && <Tooltip label={failure} />}
+            {failure}
           </p>
           <button
             type="button"
             data-testid="report-error"
-            onClick={() => openFeedback(item.errorDetail || item.error)}
+            onClick={() => openFeedback((!failedNote && item.errorDetail) || failure)}
             className="press shrink-0 text-xs text-fg-dim underline-offset-2 hover:text-fg hover:underline"
           >
             {tr('editor.reportError')}
@@ -657,6 +665,19 @@ export function ConvertFooter({
                         )}
                       </span>
                     </p>
+                  ) : lineNote ? (
+                    <p
+                      data-testid="export-note"
+                      data-tone={lineNote.tone}
+                      role="status"
+                      className={`relative flex min-w-0 items-center gap-1 text-xs font-medium ${lineNote.tone === 'neutral' ? 'text-fg-dim' : 'text-warn'}`}
+                    >
+                      {lineNote.tone !== 'neutral' && (
+                        <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="min-w-0 truncate">{outcomeWhat(lineNote, tr)}</span>
+                      <Tooltip label={outcomeText(lineNote, tr)} />
+                    </p>
                   ) : (
                     <p
                       data-testid="export-success"
@@ -724,7 +745,10 @@ export function ConvertFooter({
                   )}
                   {(verification?.status === 'ok' ||
                     verification?.status === 'pending' ||
-                    verifyMismatch) && <VerifiedPopover checks={verification.checks} />}
+                    verifyMismatch ||
+                    (outcomes.length > 0 && !checking)) && (
+                    <VerifiedPopover checks={verification?.checks ?? []} outcomes={outcomes} />
+                  )}
                   {canRetry && (
                     <button
                       type="button"
@@ -737,7 +761,8 @@ export function ConvertFooter({
                     </button>
                   )}
                 </div>
-                {revealsInMusic && !addedToMusic && (
+                {/* The line is the way to the copy in Music, unless a note has taken it. */}
+                {revealsInMusic && (!addedToMusic || lineNote) && (
                   <button
                     type="button"
                     data-testid="add-apple-music"

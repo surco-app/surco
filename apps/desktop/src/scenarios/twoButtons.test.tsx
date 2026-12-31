@@ -227,7 +227,7 @@ describe.skipIf(process.platform !== 'darwin')(
     it('keeps the FLAC a program with its sync off still plays, and says so', () => {
       expect(existsSync(join(root, 'Collection', 'Kept.aiff'))).toBe(true)
       expect(existsSync(kept)).toBe(true)
-      expect(surco.originalsHeld).toEqual(['Kept: traktor'])
+      expect(surco.originalsHeld).toEqual(['Kept: Traktor'])
     })
   },
 )
@@ -475,7 +475,7 @@ describe.skipIf(process.platform !== 'darwin')(
     })
 
     it('keeps both originals while rekordbox is open and its repoints wait', () => {
-      expect(heldWhileOpen).toEqual(['Kept: rekordbox, traktor', 'Show Me Love: rekordbox'])
+      expect(heldWhileOpen).toEqual(['Kept: rekordbox, Traktor', 'Show Me Love: rekordbox'])
     })
 
     // The AIFF is where rekordbox goes once it closes: it is a library file from the start.

@@ -6,6 +6,7 @@ import { isStale } from './dirty'
 import type { DuplicateRank } from './duplicateRanks'
 import type { GridNote } from './gridNote'
 import { hasStagedEdits } from './sessionEdits'
+import { flagsRow } from './trackOutcomes'
 
 // The room a row's title cell draws after its text, worked out from the same facts the row
 // draws its marks from (see lineMarks, noteMark and marks in TrackList's TrackRow), so a
@@ -44,6 +45,7 @@ export type TitleMark =
   | 'proposals'
   | 'note'
   | 'readFailed'
+  | 'outcome'
   | 'verifyMismatch'
   | 'unsaved'
   | 'played'
@@ -67,6 +69,7 @@ export const SPARK_ROOM_PX = 12
 
 const ICONS: ReadonlySet<TitleMark> = new Set<TitleMark>([
   'readFailed',
+  'outcome',
   'played',
   'backup',
   'autoMatched',
@@ -84,6 +87,7 @@ export function titleMarksIn(t: TrackItem, facts: TitleMarkFacts): TitleMark[] {
     ['proposals', facts.autoMark?.kind === 'proposed'],
     ['note', [facts.note ?? []].flat().length > 0],
     ['readFailed', t.analyzeFailed || t.metaFileMissing || t.metaReadFailed],
+    ['outcome', flagsRow(t.outcomes)],
     ['verifyMismatch', t.verification?.status === 'mismatch'],
     ['unsaved', !isStale(t) && hasStagedEdits(t)],
     ['played', facts.played],

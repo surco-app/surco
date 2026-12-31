@@ -25,6 +25,7 @@ import type {
   TrimRange,
 } from '../../shared/types'
 import type { Verification } from '../../shared/verification'
+import type { TrackOutcome } from './lib/trackOutcomes'
 
 // raw is the file's spelling, before the row's value the clean-up replaced, to what it staged.
 export interface FieldCleanup {
@@ -316,4 +317,7 @@ export interface TrackItem extends TrackOrigin {
   // Set when a replacement had to keep the old Apple Music entry, which still plays the
   // superseded file. Cleared by the next export.
   oldMusicCopyKept?: 'mismatch' | 'error' | 'carry'
+  // What there is to tell of the last conversion and of its files since. The next one clears it,
+  // and it is not saved with the session: it speaks of this one.
+  outcomes?: TrackOutcome[]
 }

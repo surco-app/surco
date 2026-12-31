@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { processesAudio } from '../../../shared/audioProcessing'
@@ -19,6 +20,7 @@ import type {
   FormatSetting,
   MusicOp,
   NormalizeConfig,
+  ProcessResult,
   Settings,
   TrackMetadata,
   TrimRange,
@@ -66,7 +68,9 @@ import {
   normalizeFor,
   normalizeForJob,
 } from '../lib/reapply'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
+import { OLD_COPY_LEFT, type TrackOutcome, withoutOutcomes } from '../lib/trackOutcomes'
 import { jobPlaylists } from '../lib/trackPrograms'
 import { unreadFileKey } from '../lib/unreadFile'
 import { settleVerification } from '../lib/verificationBuffer'
@@ -116,28 +120,6 @@ interface Params {
   settleDial?: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>
   // The row follows a file that starts at this cut, no longer staged on it.
   onTrimBaked?: (id: string, trim: TrimRange) => void
-  // Surfaced when a track converted without the requested loudness normalization (its
-  // measurement failed), so the skip doesn't pass silently. Receives the track's label.
-  onNormalizeSkipped?: (name: string) => void
-  // Surfaced when the click repair interpolated samples, with the count — the user's
-  // confirmation that the pass did real work. Not fired on a clean track (0 repaired).
-  onDeclicked?: (name: string, count: number) => void
-  // Surfaced when a replacement converted and went into Music but the copy it superseded
-  // could not be retired, so the library now holds both.
-  onOldMusicCopyKept?: (reason: 'mismatch' | 'error' | 'carry') => void
-  onAppleMusicFailed?: (name: string) => void
-  // Surfaced when the converted file landed but the original is still where it was
-  // (ProcessResult.originalKept): one a format change could not retire, or a source Remove the
-  // source file kept, on purpose or because it could not be removed.
-  onOriginalKept?: (name: string) => void
-  // Main wrote only a copy of a file a library uses, and the rest the job asked for (replacing
-  // another file, its playlists, Apple Music) was left undone.
-  onLibraryCopied?: (name: string) => void
-  onOriginalHeld?: (name: string, programs: DjProgram[], renamed: boolean) => void
-  // The file kept its name because these programs could not follow (ProcessResult.nameHeldBy).
-  onNameHeld?: (name: string, programs: DjProgram[]) => void
-  // The replaced Music entry kept the replacing mark in its name (ProcessResult.musicNameLeftMarked).
-  onMusicNameLeftMarked?: (name: string) => void
   // Surfaced when 'source' skipped a track for having no output format equivalent
   // (.opus/.ogg/.oga/.aac). A batch run shows this through batchSummary's "N
   // skipped" count, but a single-track convert has no summary to show it in — without
@@ -158,12 +140,6 @@ interface Params {
   // moment of value the donate nudge rides. Fires per run, never per track, so a
   // thirty-track batch triggers one evaluation, not thirty.
   onConversion?: () => void
-  // Raised with the (IPC-prefix-free) message when a conversion fails, so the app can
-  // toast it — the footer's one-line error row truncates anything long, and it only
-  // shows for the track the editor happens to have open. The label rides along because
-  // the toast is keyed: a batch raises one card for the whole run, so without a name the
-  // user is told a conversion failed and left to guess which of thirty rows it was.
-  onProcessError?: (message: string, name: string, detail: string) => void
   onBatchConverted?: (ids: string[]) => void
   // The playlist on screen, null in Tracks. Read when a run begins, as the DJ may leave it.
   openList?: () => BatchList | null
@@ -235,6 +211,57 @@ async function convertTouchingMusic(
   }
 }
 
+const NAME_LEFT: TrackOutcome = { key: 'musicNameLeftMarked', tone: 'warn' }
+
+const libraryCopyFailed = (detail: string): TrackOutcome => ({
+  key: 'libraryCopyFailed',
+  tone: 'bad',
+  detail,
+})
+
+// What a written file leaves to tell of its track.
+function resultOutcomes(result: ProcessResult, tr: TFunction): TrackOutcome[] {
+  const warn = (key: string, over: Partial<TrackOutcome> = {}): TrackOutcome => ({
+    key,
+    tone: 'warn',
+    ...over,
+  })
+  const { originalHeldBy = [], nameHeldBy, oldMusicCopyKept, appleMusicErrorKey } = result
+  const named = (programs: DjProgram[]) => ({
+    params: { programs: programs.map((p) => LIBRARY_NAME[p]).join(', ') },
+  })
+  return [
+    ...(result.appleMusicFailed
+      ? [
+          warn(
+            'appleMusicFailedAfterConvert',
+            appleMusicErrorKey && { detail: tr(`errors.${appleMusicErrorKey}`) },
+          ),
+        ]
+      : []),
+    ...(oldMusicCopyKept ? [warn(OLD_COPY_LEFT[oldMusicCopyKept])] : []),
+    ...(result.normalizeSkipped ? [warn('normalizeSkipped')] : []),
+    // A rename converted nothing, and must not claim it did.
+    ...(originalHeldBy.length > 0
+      ? [warn(result.tagsOnly ? 'originalHeldRenamed' : 'originalHeld', named(originalHeldBy))]
+      : []),
+    ...(nameHeldBy
+      ? [nameHeldBy.length > 0 ? warn('nameHeld', named(nameHeldBy)) : warn('nameHeldUnread')]
+      : []),
+    ...(result.musicNameLeftMarked ? [NAME_LEFT] : []),
+    ...(result.originalKept ? [{ key: 'originalKept', tone: 'neutral' as const }] : []),
+    ...(result.declickedSamples
+      ? [
+          {
+            key: 'declicked',
+            tone: 'neutral' as const,
+            params: { count: result.declickedSamples },
+          },
+        ]
+      : []),
+  ]
+}
+
 // The conversion pipeline: convert a single track or a whole selection (with cancel and
 // progress), and add converted tracks to Apple Music by hand. Owns the batch state so
 // App doesn't carry it; reads the live tracks/settings and writes results back through
@@ -253,15 +280,6 @@ export function useTrackProcessing({
   isHeld,
   settleDial,
   onTrimBaked,
-  onNormalizeSkipped,
-  onDeclicked,
-  onOldMusicCopyKept,
-  onAppleMusicFailed,
-  onOriginalKept,
-  onLibraryCopied,
-  onOriginalHeld,
-  onNameHeld,
-  onMusicNameLeftMarked,
   onFormatSkipped,
   onKeptAsIs,
   rereadTrackMeta,
@@ -270,7 +288,6 @@ export function useTrackProcessing({
   onConversion,
   onBatchConverted,
   openList,
-  onProcessError,
   concurrency = CONVERT_CONCURRENCY,
   releaseFile,
   reclaimFile,
@@ -392,6 +409,7 @@ export function useTrackProcessing({
         status: 'error',
         error: tr(`errors.${unreadFileKey(row) ?? 'sourceTagsUnread'}`),
         skipReason: undefined,
+        outcomes: undefined,
         stage: undefined,
       })
       return 'failed'
@@ -443,6 +461,7 @@ export function useTrackProcessing({
         status: 'error',
         error: tr('editor.missingRequired', { fields: names }),
         skipReason: undefined,
+        outcomes: undefined,
         stage: undefined,
       })
       return 'failed'
@@ -584,7 +603,9 @@ export function useTrackProcessing({
         musicStatus: undefined,
         musicError: undefined,
         keptInPlace: undefined,
+        outcomes: undefined,
       })
+      const outcomes: TrackOutcome[] = []
       let level = normalizeFor(track, normalizeOverride)
       let sideUnmeasured = false
       if (settleDial && track.normalize?.wholeSide) {
@@ -697,22 +718,14 @@ export function useTrackProcessing({
           })
           return 'skipped'
         }
-        // Converted, but the requested loudness normalization couldn't be measured, so the
-        // file went out at its original level — tell the user rather than letting it pass.
         if (result.tagsOnly) tagsOnlyRuns.current.add(id)
         else tagsOnlyRuns.current.delete(id)
         // Main was asked for no gain, so it has none to report missing.
         if (sideUnmeasured) result.normalizeSkipped = true
-        if (result.normalizeSkipped) onNormalizeSkipped?.(track.listLabel)
-        // Repaired clicks are the feature's visible proof-of-work, so the count is
-        // surfaced; a clean track stays quiet (see onDeclicked's contract).
-        if (result.declickedSamples) onDeclicked?.(track.listLabel, result.declickedSamples)
-        if (result.oldMusicCopyKept) onOldMusicCopyKept?.(result.oldMusicCopyKept)
-        if (result.originalKept) onOriginalKept?.(track.listLabel)
-        if (result.originalHeldBy?.length)
-          onOriginalHeld?.(track.listLabel, result.originalHeldBy, result.tagsOnly === true)
-        if (result.nameHeldBy) onNameHeld?.(track.listLabel, result.nameHeldBy)
-        if (result.musicNameLeftMarked) onMusicNameLeftMarked?.(track.listLabel)
+        outcomes.push(...resultOutcomes(result, tr))
+        // The link that offers to remove that copy reads a snapshot that named another track.
+        if (result.oldMusicCopyKept === 'mismatch')
+          queryClient.invalidateQueries({ queryKey: ['library-membership'] })
         // Record the config main actually applied — same fallback processTrack uses
         // when the job carries none — so the stale check compares against reality.
         const patch = exportedPatch(
@@ -737,7 +750,7 @@ export function useTrackProcessing({
             (destination?.addToAppleMusic ?? settings?.addToAppleMusic)
           const wantedPlaylists = Object.values(track.playlists ?? {}).some((p) => p?.targets)
           if (replacesPath || track.musicPersistentId || wantedMusic || wantedPlaylists)
-            onLibraryCopied?.(track.listLabel)
+            outcomes.push({ key: 'libraryCopied', tone: 'neutral' })
         }
         // Main found a library using a file the job did not mark and kept it in its folder.
         // The row says so in a state of its own, and from now on wears the library button.
@@ -767,17 +780,10 @@ export function useTrackProcessing({
             result.verification,
             tracksRef.current.find((t) => t.id === id)?.verification,
           ),
+          ...(result.appleMusicFailed && { musicStatus: 'error' }),
+          outcomes: outcomes.length > 0 ? outcomes : undefined,
         })
         if (track.trim && 'trim' in patch) onTrimBaked?.(id, track.trim)
-        if (result.appleMusicFailed) {
-          updateTrack(id, {
-            musicStatus: 'error',
-            musicError: result.appleMusicErrorKey
-              ? tr(`errors.${result.appleMusicErrorKey}`)
-              : tr('editor.appleMusicError'),
-          })
-          onAppleMusicFailed?.(track.listLabel)
-        }
         // Every conversion replaces the file at the output path, so probes cached for
         // it (the before/after comparison's waveform/loudness of a previous export)
         // describe bytes that no longer exist — without eviction a re-export keeps
@@ -810,16 +816,16 @@ export function useTrackProcessing({
             tr('editor.processError'),
           )
           updateTrack(id, { status: 'error', error: message, errorDetail: result.engineDjError })
-          onProcessError?.(message, track.listLabel, result.engineDjError)
           return 'failed'
         }
         return 'converted'
       } catch (e) {
         const marked = splitNameLeftMarked(e instanceof Error ? cleanIpcError(e.message) : '')
-        if (marked.left) onMusicNameLeftMarked?.(track.listLabel)
+        const left = marked.left ? { outcomes: [NAME_LEFT] } : {}
         const raw = marked.message
         if (errorKeyOf(raw) === 'conversionCancelled') {
           updateTrack(id, {
+            ...left,
             status: 'idle',
             stage: undefined,
             skipReason: tr('trackList.skipReason.cancelled'),
@@ -833,6 +839,7 @@ export function useTrackProcessing({
           ? tr('editor.fileInUseError')
           : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
         updateTrack(id, {
+          ...left,
           status: 'error',
           error: message,
           errorDetail: raw,
@@ -841,7 +848,6 @@ export function useTrackProcessing({
           // answer arrived, it now wears the library button and the next press asks first.
           ...(errorKeyOf(raw) === 'lossyReplaceUnconfirmed' && { held: 'listed' as const }),
         })
-        onProcessError?.(message, track.listLabel, raw)
         return 'failed'
       } finally {
         if (!moved) reclaimFile?.(track.inputPath)
@@ -938,8 +944,13 @@ export function useTrackProcessing({
         if (typeof ready === 'string') return ready
         const track = ready
         const { status, stage } = track
-        const restore = (): void => updateTrack(id, { status, stage })
-        updateTrack(id, { status: 'processing', stage: undefined })
+        const restore = (outcomes: TrackOutcome[]): void =>
+          updateTrack(id, {
+            status,
+            stage,
+            outcomes: outcomes.length > 0 ? outcomes : undefined,
+          })
+        updateTrack(id, { status: 'processing', stage: undefined, outcomes: undefined })
         try {
           await releaseFile?.(copy.path)
           const withCover = await withMusicCover(track, updateTrack)
@@ -973,30 +984,29 @@ export function useTrackProcessing({
             },
             !!settings?.addToAppleMusic,
           )
-          restore()
+          const outcomes = result.skipped ? [] : resultOutcomes(result, tr)
+          if (result.engineDjError)
+            outcomes.push(
+              libraryCopyFailed(
+                mainErrorMessage(new Error(result.engineDjError), tr, tr('editor.processError')),
+              ),
+            )
+          restore(outcomes)
           if (result.skipped) return 'skipped'
           wroteRef.current += 1
-          if (result.appleMusicFailed) onAppleMusicFailed?.(track.listLabel)
-          if (result.engineDjError) {
-            const message = mainErrorMessage(
-              new Error(result.engineDjError),
-              tr,
-              tr('editor.processError'),
-            )
-            onProcessError?.(message, track.listLabel, result.engineDjError)
-            return 'failed'
-          }
-          return 'converted'
+          return result.engineDjError ? 'failed' : 'converted'
         } catch (e) {
-          restore()
           const marked = splitNameLeftMarked(e instanceof Error ? cleanIpcError(e.message) : '')
-          if (marked.left) onMusicNameLeftMarked?.(track.listLabel)
+          const left = marked.left ? [NAME_LEFT] : []
           const raw = marked.message
-          if (errorKeyOf(raw) === 'conversionCancelled') return 'skipped'
+          if (errorKeyOf(raw) === 'conversionCancelled') {
+            restore(left)
+            return 'skipped'
+          }
           const message = isFileInUseMessage(raw)
             ? tr('editor.fileInUseError')
             : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
-          onProcessError?.(message, track.listLabel, raw)
+          restore([libraryCopyFailed(message), ...left])
           return 'failed'
         } finally {
           reclaimFile?.(copy.path)
@@ -1022,7 +1032,11 @@ export function useTrackProcessing({
     if (!track || track.musicStatus === 'adding') return
     const { musicPersistentId, outputPath } = track
     if (!musicPersistentId && !outputPath) return
-    updateTrack(id, { musicStatus: 'adding', musicError: undefined })
+    updateTrack(id, {
+      musicStatus: 'adding',
+      musicError: undefined,
+      outcomes: withoutOutcomes(track.outcomes, ['appleMusicFailedAfterConvert']),
+    })
     const meta = sanitizeMeta(track.meta, {
       trim: settings?.trimWhitespace ?? true,
       zeroPad: settings?.zeroPadTrack ?? true,

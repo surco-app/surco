@@ -10,7 +10,9 @@ import ptBR from './locales/pt-BR.json'
 
 const locales = { ca, de, en, es, fr, it: it_, ja, 'pt-BR': ptBR }
 
-// The notice only receives the programs that still use the original, never why. A program that
+const whole = ({ what, why }: { what: string; why: string }): string => `${what} · ${why}`
+
+// The note only receives the programs that still use the original, never why. A program that
 // was open follows the new file once it closes, and a conversion to FLAC changes only the
 // extension, so claiming it "cannot follow" or that the file has "a new name" was false.
 const falseClaims: Record<string, RegExp> = {
@@ -24,18 +26,17 @@ const falseClaims: Record<string, RegExp> = {
   ja: /切り替えられない|新しい名前/,
 }
 
-describe('notices.originalHeld', () => {
+describe('outcomes.originalHeld', () => {
   for (const [code, locale] of Object.entries(locales)) {
     it(`${code} says only that a program still uses the kept original`, () => {
-      const line = locale.notices.originalHeld
-      expect(line).toContain('{{name}}')
+      const line = whole(locale.outcomes.originalHeld)
       expect(line).toContain('{{programs}}')
       expect(line).not.toMatch(falseClaims[code])
     })
   }
 })
 
-// A rename-only Update converted nothing: its notice never says the file was converted.
+// A rename-only Update converted nothing: its note never says the file was converted.
 const converted: Record<string, RegExp> = {
   es: /convirti/i,
   ca: /convert/i,
@@ -47,18 +48,17 @@ const converted: Record<string, RegExp> = {
   ja: /変換/,
 }
 
-describe('notices.originalHeldRenamed', () => {
+describe('outcomes.originalHeldRenamed', () => {
   for (const [code, locale] of Object.entries(locales)) {
     it(`${code} says the file has its new name and a program still uses the original`, () => {
-      const line = (locale.notices as Record<string, string>).originalHeldRenamed
-      expect(line).toContain('{{name}}')
+      const line = whole(locale.outcomes.originalHeldRenamed)
       expect(line).toContain('{{programs}}')
       expect(line).not.toMatch(converted[code])
     })
   }
 })
 
-// The notice also follows a source kept on purpose (Apple Music plays it, a library could not
+// The note also follows a source kept on purpose (Apple Music plays it, a library could not
 // be read), so it never claims the original could not be removed.
 const couldNot: Record<string, RegExp> = {
   es: /no se pudo/i,
@@ -71,11 +71,10 @@ const couldNot: Record<string, RegExp> = {
   ja: /できず/,
 }
 
-describe('notices.originalKept', () => {
+describe('outcomes.originalKept', () => {
   for (const [code, locale] of Object.entries(locales)) {
     it(`${code} says only that the original is still in its folder`, () => {
-      const line = locale.notices.originalKept
-      expect(line).toContain('{{name}}')
+      const line = whole(locale.outcomes.originalKept)
       expect(line).not.toMatch(couldNot[code])
     })
   }

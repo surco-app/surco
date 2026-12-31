@@ -1,6 +1,7 @@
 import {
   Check,
   Clock,
+  Info,
   Loader2,
   Shield,
   ShieldAlert,
@@ -14,6 +15,13 @@ import { useTranslation } from 'react-i18next'
 import { type CheckDetail, PLACE_ORDER, type PlaceCheck } from '../../../shared/verification'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { formatUpTo } from '../lib/numberFormat'
+import {
+  flagsRow,
+  outcomeWhat,
+  outcomeWhy,
+  sortedOutcomes,
+  type TrackOutcome,
+} from '../lib/trackOutcomes'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
 import { useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
@@ -64,7 +72,14 @@ export function detailText(
 // The shield beside the done line: what Surco re-read after the conversion, one line per
 // place it touched, in the order the work happened. Places it never wrote to never show.
 // A place that did not add up (or could not be read) is marked in amber, never checked.
-export function VerifiedPopover({ checks }: { checks: PlaceCheck[] }): React.JSX.Element {
+// What there is to tell of the conversion goes first, as it was not asked for.
+export function VerifiedPopover({
+  checks,
+  outcomes = [],
+}: {
+  checks: PlaceCheck[]
+  outcomes?: TrackOutcome[]
+}): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const [pos, setPos] = useState<MenuPlacement | null>(null)
@@ -76,14 +91,16 @@ export function VerifiedPopover({ checks }: { checks: PlaceCheck[] }): React.JSX
   const lines = [...checks].sort(
     (a, b) => PLACE_ORDER.indexOf(a.place) - PLACE_ORDER.indexOf(b.place),
   )
-  const label = tr('verify.shieldLabel')
+  const title = tr(outcomes.length > 0 ? 'verify.notesTitle' : 'verify.title')
+  const label = outcomes.length > 0 ? title : tr('verify.shieldLabel')
   const failed = (c: PlaceCheck) => c.state === 'mismatch' || c.state === 'unreadable'
   // Checked only once every place came back ok: one still on its way is a plain shield.
-  const icon = checks.some(failed)
-    ? 'alert'
-    : checks.every((c) => c.state === 'ok')
-      ? 'check'
-      : 'plain'
+  const icon =
+    checks.some(failed) || flagsRow(outcomes)
+      ? 'alert'
+      : checks.length > 0 && checks.every((c) => c.state === 'ok')
+        ? 'check'
+        : 'plain'
   const ShieldIcon = { alert: ShieldAlert, check: ShieldCheck, plain: Shield }[icon]
 
   return (
@@ -114,16 +131,34 @@ export function VerifiedPopover({ checks }: { checks: PlaceCheck[] }): React.JSX
             role="dialog"
             data-testid="verify-popover"
             data-bare={keyed}
-            aria-label={tr('verify.title')}
+            aria-label={title}
             tabIndex={-1}
             onKeyDown={onMenuKeyDown}
             style={{ top: pos.top, bottom: pos.bottom, left: pos.left, maxHeight: pos.maxHeight }}
             className={`${MENU_SURFACE} animate-pop-flat fixed z-50 w-72 max-w-[calc(100vw-16px)] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'} outline-none`}
           >
-            <p className="px-3 pt-1.5 pb-1 text-label font-medium text-fg-dim">
-              {tr('verify.title')}
-            </p>
+            <p className="px-3 pt-1.5 pb-1 text-label font-medium text-fg-dim">{title}</p>
             <ul>
+              {sortedOutcomes(outcomes).map((o) => (
+                <li
+                  key={o.key}
+                  data-testid="outcome-line"
+                  className="flex items-start gap-2 px-3 py-1.5 text-xs"
+                >
+                  {o.tone === 'neutral' ? (
+                    <Info className="mt-px h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
+                  ) : (
+                    <TriangleAlert
+                      className={`mt-px h-3.5 w-3.5 shrink-0 ${o.tone === 'bad' ? 'text-danger' : 'text-warn'}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-medium text-fg">{outcomeWhat(o, tr)}</p>
+                    <p className="text-fg-dim">{outcomeWhy(o, tr)}</p>
+                  </div>
+                </li>
+              ))}
               {lines.map((c) => (
                 <li
                   key={c.place}

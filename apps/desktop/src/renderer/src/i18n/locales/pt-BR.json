@@ -514,26 +514,8 @@
     "notAudioSkipped_one": "{{count}} ignorado, não é áudio",
     "notAudioSkipped_other": "{{count}} ignorados, não são áudio",
     "noAudioFound": "Nenhum áudio que o Surco consiga ler",
-    "trimDropped": "Seu último corte em “{{name}}” foi descartado. A cópia mantém o da conversão.",
-    "trimDroppedMany": "Seu último corte em {{count}} faixas foi descartado. As cópias mantêm o da conversão.",
-    "trimReplaced": "O corte em “{{name}}” foi descartado porque o arquivo mudou.",
-    "trimReplacedMany": "O corte em {{count}} faixas foi descartado porque os arquivos mudaram.",
-    "normalizeSkipped": "Não foi possível medir o volume de “{{name}}”: convertida sem normalização.",
-    "normalizeSkippedMany": "Não foi possível medir o volume de {{count}} faixas: convertidas sem normalização.",
     "keptAsIs": "“{{name}}” fica como está porque “Manter arquivos MP3 e M4A como estão” está ativo com “Ao lado do original”.",
-    "libraryCopied": "“{{name}}” é usada por um programa de DJ, então o Surco fez uma cópia e deixou todo o resto como estava.",
-    "originalKept": "“{{name}}” foi convertida e o original continua na pasta.",
-    "originalHeld": "“{{name}}” foi convertida, mas o original continua na pasta porque {{programs}} ainda o usa.",
-    "originalHeldRenamed": "“{{name}}” já tem o nome novo, mas o original continua na pasta porque {{programs}} ainda o usa.",
-    "nameHeld": "“{{name}}” mantém o nome porque {{programs}} a usa e não consegue seguir um novo.",
-    "nameHeldUnread": "“{{name}}” mantém o nome porque não foi possível ler uma biblioteca DJ que talvez a use.",
-    "musicNameLeftMarked": "No Music, a entrada anterior de “{{name}}” ainda tem “[surco-replacing]” no fim do nome. Remova isso à mão no Music.",
     "formatSkipped": "“{{name}}” não tem formato de saída equivalente para Igual à origem, então foi pulada.",
-    "appleMusicFailedAfterConvert": "“{{name}}” foi convertida, mas não foi possível atualizar o Apple Music. Tente adicioná-la ao Apple Music de novo.",
-    "convertFailed": "Não foi possível converter “{{name}}”: {{reason}}",
-    "convertFailedMany": "Não foi possível converter “{{name}}” e mais {{count}}: {{reason}}",
-    "declicked": "Cliques reparados em {{count}} amostras de “{{name}}”.",
-    "declickedMany": "Cliques reparados em {{count}} faixas.",
     "qualityErrors": "Não foi possível analisar {{count}} arquivo(s) e ficaram sem medição.",
     "pastedMeta_one": "Colado em {{count}} faixa",
     "pastedMeta_other": "Colado em {{count}} faixas",
@@ -1208,9 +1190,6 @@
     "showInLibrary": "Mostrar no {{app}}",
     "appleMusicError": "Não foi possível adicionar ao Apple Music",
     "oldCopyRemoved": "Cópia antiga removida · o arquivo está na Lixeira",
-    "removeOldCopyError": "Não foi possível remover a cópia antiga do Apple Music",
-    "removeOldCopyMismatch": "A cópia no Apple Music não corresponde mais à esperada, então nada foi removido",
-    "removeOldCopyCarry": "Não foi possível passar as playlists, as reproduções e a avaliação para a cópia nova, então a antiga continua no Apple Music. As duas estão lá e nada se perdeu",
     "searchError": "Falha na busca",
     "sourcesFailed": "{{providers}} não respondeu.",
     "retry": "Tentar de novo",
@@ -4475,7 +4454,8 @@
     "retry": "Tentar de novo",
     "sourceGoneKeptLine": "O original não existe mais, há uma cópia em <0>{{panel}}</0>",
     "heldOriginalLine": "Algo não bate, então o original foi guardado em <0>{{panel}}</0> mesmo com as cópias dos originais em “Nunca”",
-    "heldOriginalNoRoomLine": "Algo não bate e não havia espaço em {{panel}} para guardar o original"
+    "heldOriginalNoRoomLine": "Algo não bate e não havia espaço em {{panel}} para guardar o original",
+    "notesTitle": "O que aconteceu"
   },
   "damage": {
     "kind": {
@@ -4726,5 +4706,70 @@
       "rest": "O resto não pôde ser salvo"
     },
     "undoFailed": "Não foi possível desfazer"
+  },
+  "outcomes": {
+    "appleMusicFailedAfterConvert": {
+      "what": "O Apple Music não foi atualizado",
+      "why": "Tente adicionar a faixa de novo"
+    },
+    "removeOldCopyError": {
+      "what": "A cópia antiga continua no Apple Music",
+      "why": "Não foi possível removê-la"
+    },
+    "removeOldCopyMismatch": {
+      "what": "A cópia antiga continua no Apple Music",
+      "why": "Ela não corresponde mais à esperada, então nada foi removido"
+    },
+    "removeOldCopyCarry": {
+      "what": "A cópia antiga continua no Apple Music",
+      "why": "As playlists, reproduções e nota dela não passaram para a nova. Você tem as duas e nada se perdeu"
+    },
+    "originalHeld": {
+      "what": "O original continua na pasta",
+      "why": "{{programs}} ainda usa ele"
+    },
+    "originalHeldRenamed": {
+      "what": "Nome novo, mas o original continua na pasta",
+      "why": "{{programs}} ainda usa ele"
+    },
+    "nameHeld": {
+      "what": "O arquivo mantém o nome",
+      "why": "{{programs}} usa ele e não consegue seguir um novo"
+    },
+    "nameHeldUnread": {
+      "what": "O arquivo mantém o nome",
+      "why": "Não foi possível ler uma biblioteca DJ que talvez use ele"
+    },
+    "musicNameLeftMarked": {
+      "what": "O nome antigo no Music precisa de correção",
+      "why": "A entrada anterior ainda termina em “[surco-replacing]”. Remova isso à mão no Music"
+    },
+    "normalizeSkipped": {
+      "what": "Convertida sem normalização",
+      "why": "Não foi possível medir o volume dela"
+    },
+    "trimDropped": {
+      "what": "Seu último corte foi descartado",
+      "why": "A cópia mantém o da conversão"
+    },
+    "trimReplaced": {
+      "what": "O corte foi descartado",
+      "why": "O arquivo mudou"
+    },
+    "libraryCopied": {
+      "what": "O Surco fez uma cópia e deixou o resto como estava",
+      "why": "Um programa DJ usa este arquivo"
+    },
+    "originalKept": {
+      "what": "O original continua na pasta",
+      "why": "Ele não foi removido, então você tem os dois arquivos"
+    },
+    "declicked": {
+      "what": "Cliques reparados",
+      "why": "{{count}} amostras reconstruídas"
+    },
+    "libraryCopyFailed": {
+      "what": "A cópia da sua biblioteca não foi atualizada"
+    }
   }
 }

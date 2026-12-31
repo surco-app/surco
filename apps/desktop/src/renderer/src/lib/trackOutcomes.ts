@@ -1,0 +1,65 @@
+import type { TFunction } from 'i18next'
+
+export type OutcomeTone = 'bad' | 'warn' | 'neutral'
+
+// Something the last conversion of a track, or what was done to its files since, left to tell.
+export interface TrackOutcome {
+  // Of outcomes.<key>, what happened and why.
+  key: string
+  tone: OutcomeTone
+  params?: Record<string, unknown>
+  // The reason when it is only known as it happens, in place of the one its key has.
+  detail?: string
+}
+
+// Why the old copy of a replacement is still in Music.
+export const OLD_COPY_LEFT = {
+  error: 'removeOldCopyError',
+  mismatch: 'removeOldCopyMismatch',
+  carry: 'removeOldCopyCarry',
+} as const
+
+const WEIGHT: Record<OutcomeTone, number> = { bad: 0, warn: 1, neutral: 2 }
+
+export function sortedOutcomes(outcomes: TrackOutcome[] | undefined): TrackOutcome[] {
+  return (outcomes ?? []).toSorted((a, b) => WEIGHT[a.tone] - WEIGHT[b.tone])
+}
+
+export function worstOutcome(outcomes: TrackOutcome[] | undefined): TrackOutcome | undefined {
+  return sortedOutcomes(outcomes)[0]
+}
+
+export function flagsRow(outcomes: TrackOutcome[] | undefined): boolean {
+  return (outcomes ?? []).some((o) => o.tone !== 'neutral')
+}
+
+export function withoutOutcomes(
+  outcomes: TrackOutcome[] | undefined,
+  keys: readonly string[],
+): TrackOutcome[] | undefined {
+  const left = outcomes?.filter((o) => !keys.includes(o.key))
+  return left?.length ? left : undefined
+}
+
+export function noted(outcomes: TrackOutcome[] | undefined, outcome: TrackOutcome): TrackOutcome[] {
+  return [...(withoutOutcomes(outcomes, [outcome.key]) ?? []), outcome]
+}
+
+export const outcomeWhat = ({ key, params }: TrackOutcome, tr: TFunction): string =>
+  tr(`outcomes.${key}.what`, params)
+
+export const outcomeWhy = ({ key, params, detail }: TrackOutcome, tr: TFunction): string =>
+  detail ?? tr(`outcomes.${key}.why`, params)
+
+export const outcomeText = (outcome: TrackOutcome, tr: TFunction): string =>
+  `${outcomeWhat(outcome, tr)} · ${outcomeWhy(outcome, tr)}`
+
+// What marks the row, whole, for where the footer is not at hand.
+export function flaggedText(
+  outcomes: TrackOutcome[] | undefined,
+  tr: TFunction,
+): string | undefined {
+  const flagged = sortedOutcomes(outcomes).filter((o) => o.tone !== 'neutral')
+  if (flagged.length === 0) return undefined
+  return flagged.map((o) => outcomeText(o, tr)).join(' · ')
+}

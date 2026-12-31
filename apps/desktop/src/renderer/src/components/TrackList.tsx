@@ -89,6 +89,7 @@ import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
 import type { SideRowInfo } from '../lib/sideRows'
 import { formatCount } from '../lib/stats'
+import { flaggedText, worstOutcome } from '../lib/trackOutcomes'
 import {
   bpmOf,
   type SortDir,
@@ -732,6 +733,8 @@ const TrackRow = memo(function TrackRow({
         : t.metaReadFailed
           ? tr('trackList.metaReadFailed')
           : ''
+  const outcomeLabel = flaggedText(t.outcomes, tr)
+  const outcomeFailed = worstOutcome(t.outcomes)?.tone === 'bad'
   const backupLabel =
     backupAt === undefined
       ? ''
@@ -870,6 +873,7 @@ const TrackRow = memo(function TrackRow({
     marksRef,
     [
       readFailedLabel,
+      outcomeLabel,
       unsaved,
       played,
       backupAt,
@@ -1190,6 +1194,26 @@ const TrackRow = memo(function TrackRow({
             <TriangleAlert className="h-3 w-3" aria-hidden="true" />
             <Tooltip label={readFailedLabel} align="end" scope="dot" />
             <span className="sr-only">{readFailedLabel}</span>
+          </span>
+        )}
+        {outcomeLabel && (
+          <span
+            data-testid="track-outcome"
+            data-mark-label={outcomeLabel}
+            data-tone={outcomeFailed ? 'bad' : 'warn'}
+            className={`group/dot relative flex shrink-0 items-center ${outcomeFailed ? 'text-danger' : 'text-warn'}`}
+          >
+            {outcomeFailed ? (
+              <CircleAlert
+                data-testid="track-outcome-failed"
+                className="h-3 w-3"
+                aria-hidden="true"
+              />
+            ) : (
+              <TriangleAlert className="h-3 w-3" aria-hidden="true" />
+            )}
+            <Tooltip label={outcomeLabel} align="end" scope="dot" />
+            <span className="sr-only">{outcomeLabel}</span>
           </span>
         )}
         {/* The re-read after converting found something wrong: the same amber as the

@@ -154,6 +154,7 @@ import { listReviewEntries } from '../renderer/src/lib/listReviewEntries'
 import { listReviewSource } from '../renderer/src/lib/listReviewSource'
 import { pathKey } from '../renderer/src/lib/pathKey'
 import { createQueryClient } from '../renderer/src/lib/queryClient'
+import { LIBRARY_NAME } from '../renderer/src/lib/reviewLibraries'
 import { musicSource, type ReviewSource } from '../renderer/src/lib/reviewSource'
 import { SettingsProvider } from '../renderer/src/lib/settingsContext'
 import { detectTrim } from '../renderer/src/lib/trim'
@@ -162,7 +163,7 @@ import type { TrackItem } from '../renderer/src/types'
 import { trashLimits } from '../shared/backupPolicy'
 import { normalizeImportFields } from '../shared/defaults'
 import type { DjApi } from '../shared/djApi'
-import type { DjProgram, WritableProgram } from '../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram, type WritableProgram } from '../shared/djProgram'
 import { resolveJobFormat } from '../shared/format'
 import { keepsOwnFormat } from '../shared/trackOrigin'
 import type {
@@ -1517,9 +1518,9 @@ export interface Scenario {
   waitForAnalysis: () => Promise<void>
   trash: SurcoTrash
   errors: string[]
-  // The notice that an original stayed because a program still plays it: "name: programs".
+  // The note that an original stayed because a program still plays it: "name: programs".
   originalsHeld: string[]
-  // The notice that a track kept its name because these programs cannot follow a rename.
+  // The note that a track kept its name because these programs cannot follow a rename.
   namesHeld: { name: string; programs: DjProgram[] }[]
   sentToAppleMusic: string[]
   rekordboxWaiting: () => number
@@ -1693,6 +1694,22 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
   const prompts: ConfirmModal[] = []
   const originalsHeld: string[] = []
   const namesHeld: { name: string; programs: DjProgram[] }[] = []
+  // Read as they are noted, since a row can leave the list with its notes.
+  const tellOutcomes = (name: string, patch: Partial<TrackItem>): void => {
+    if (patch.status === 'error' && patch.errorDetail) errors.push(`${name}: ${patch.error}`)
+    for (const { key, tone, detail, params } of patch.outcomes ?? []) {
+      if (tone === 'bad') errors.push(`${name}: ${detail}`)
+      if (patch.status === 'done' && key.startsWith('originalHeld'))
+        originalsHeld.push(`${name}: ${params?.programs}`)
+      if (patch.status === 'done' && (key === 'nameHeld' || key === 'nameHeldUnread')) {
+        const told = String(params?.programs ?? '').split(', ')
+        namesHeld.push({
+          name,
+          programs: DJ_PROGRAMS.filter((p) => told.includes(LIBRARY_NAME[p])),
+        })
+      }
+    }
+  }
   let running: Promise<void> | undefined
   ;(window as unknown as { api: Api }).api = api
 
@@ -1727,12 +1744,12 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         tracks: library.tracks,
         tracksRef: library.tracksRef,
         settings,
-        updateTrack: library.updateTrack,
+        updateTrack: (id, patch) => {
+          tellOutcomes(library.tracksRef.current.find((t) => t.id === id)?.listLabel ?? id, patch)
+          library.updateTrack(id, patch)
+        },
         refreshTrackFromDisk: library.refreshTrackFromDisk,
         rereadTrackMeta: library.rereadTrackMeta,
-        onProcessError: (message, name) => errors.push(`${name}: ${message}`),
-        onOriginalHeld: (name, programs) => originalsHeld.push(`${name}: ${programs.join(', ')}`),
-        onNameHeld: (name, programs) => namesHeld.push({ name, programs }),
       })
       useBakedReport(library.tracks)
       useVerificationUpdates({ tracksRef: library.tracksRef, updateTrack: library.updateTrack })
@@ -1742,7 +1759,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         removeTracks: library.removeTracks,
         reportTrashFailure: (fileName) => errors.push(`retire failed: ${fileName}`),
         refreshLength: library.refreshLengthFromDisk,
-        onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        onTrimDropped: (id) => errors.push(`trim dropped: ${id}`),
         onTrimBaked: () => {},
       })
       const quality = useQualityAnalysis({
@@ -1763,7 +1780,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         deriveTracks: () => {},
         notify: () => {},
         sayResult: () => {},
-        onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        onTrimDropped: (id) => errors.push(`trim dropped: ${id}`),
         onTrimBaked: () => {},
         refreshLength: library.refreshLengthFromDisk,
         saveSettings: () => {},

@@ -37,6 +37,13 @@ function track(over: Partial<TrackItem> = {}): TrackItem {
 }
 
 describe('sessionEdits', () => {
+  // They speak of the last conversion of this session, and the file may have changed since.
+  it('the session does not keep the notes of a conversion', () => {
+    const noted = track({ outcomes: [{ key: 'normalizeSkipped', tone: 'warn' }] })
+    expect(sessionEdits([noted])).toEqual(sessionEdits([track()]))
+    expect(sessionBaked([noted])).toEqual({})
+  })
+
   // The snapshot the crash recovery restores: everything editable, keyed by the
   // source path (the only identity that survives a relaunch — track ids are minted
   // fresh every import).

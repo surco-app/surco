@@ -40,6 +40,7 @@ import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
 import { jobAudio } from '../lib/reapply'
 import type { SupersededFile } from '../lib/selectionStatus'
+import { OLD_COPY_LEFT, withoutOutcomes } from '../lib/trackOutcomes'
 import type { TrackItem } from '../types'
 import type { ConfirmModal } from './useOverlays'
 
@@ -193,7 +194,7 @@ interface Params {
   deriveTracks: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
   notify: (message: string) => void
   sayResult: (message: string) => void
-  onTrimDropped: (name: string) => void
+  onTrimDropped: (id: string) => void
   // The row follows a file that starts at this cut.
   onTrimBaked: (id: string, trim: TrimRange) => void
   refreshLength: (id: string, path: string) => void
@@ -222,7 +223,7 @@ interface Params {
   // flag distinguishes the delete script REFUSING because the live track no longer
   // matches the confirmed label (nothing was deleted; the snapshot needs a refresh)
   // from an ordinary failure.
-  reportOldCopyRemoveFailure: (mismatch: boolean) => void
+  reportOldCopyRemoveFailure: (id: string, mismatch: boolean) => void
   // The full list.
   tracksRef: { current: TrackItem[] }
 }
@@ -563,7 +564,7 @@ export function useConfirmFlows({
     const cut = trimOfCopy(now)
     if (cut) onTrimBaked(track.id, cut)
     if (patch.inputPath) refreshLength(track.id, patch.inputPath)
-    if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
+    if (losesLaterTrim(now)) onTrimDropped(now.id)
   }
 
   // This offer is never automatic: three runs on 15/09 looked like a correct replacement and
@@ -638,6 +639,10 @@ export function useConfirmFlows({
         }
         window.api.deleteAppleMusic(staleMusicCopy.persistentId, staleMusicCopy.label).then(
           (res) => {
+            const now = tracksRef.current.find((t) => t.id === track.id)
+            updateTrack(track.id, {
+              outcomes: withoutOutcomes(now?.outcomes, Object.values(OLD_COPY_LEFT)),
+            })
             if (res?.location) {
               for (const t of tracksRef.current) {
                 if (t.inputPath === res.location) void followCopy(t)
@@ -649,7 +654,7 @@ export function useConfirmFlows({
           // The sentinel travels as an error-message substring because Electron IPC
           // rejections carry only that.
           (e: unknown) => {
-            reportOldCopyRemoveFailure(String(e).includes('applemusic-delete-mismatch'))
+            reportOldCopyRemoveFailure(track.id, String(e).includes('applemusic-delete-mismatch'))
             void trashFiles(undefined)
           },
         )

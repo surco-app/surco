@@ -804,6 +804,14 @@ describe('leavesListAfterBatch', () => {
     expect(leavesListAfterBatch({ ...done, musicStatus: 'error' })).toBe(false)
   })
 
+  // Its row is where the warning is read, and there would be none.
+  it('keeps a track that converted with a warning, not one with a neutral note', () => {
+    const noted = (tone: 'warn' | 'neutral') =>
+      leavesListAfterBatch({ ...done, outcomes: [{ key: 'normalizeSkipped', tone }] })
+    expect(noted('warn')).toBe(false)
+    expect(noted('neutral')).toBe(true)
+  })
+
   // A tag fixed while the batch was still running has not been written anywhere yet.
   it('keeps a track edited since it converted', () => {
     expect(leavesListAfterBatch({ ...done, processedSignature: 'before-the-edit' })).toBe(false)

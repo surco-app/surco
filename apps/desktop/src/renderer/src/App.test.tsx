@@ -18555,8 +18555,13 @@ describe('App per-track format pick', () => {
     const [a] = await addTwoTracks()
     fireEvent.click(a)
     fireEvent.click(await screen.findByTestId('process-btn'))
-    expect(await screen.findByTestId('music-after-convert')).toHaveTextContent('Apple Music')
-    expect(screen.queryByTestId('app-error')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('export-note')).toHaveTextContent(
+      i18n.t('outcomes.appleMusicFailedAfterConvert.what'),
+    )
+    expect(screen.queryByTestId('footer-error')).toBeNull()
+    // The row has it too, for when another track is open, and says it only there.
+    expect(within(a).getByTestId('track-outcome')).toHaveTextContent('Apple Music')
+    expect(screen.queryByTestId('toast-slot')).toBeNull()
   })
 
   // The old entry stays when its playlists, play count and rating could not move to the new
@@ -18575,8 +18580,10 @@ describe('App per-track format pick', () => {
     const [a] = await addTwoTracks()
     fireEvent.click(a)
     fireEvent.click(await screen.findByTestId('process-btn'))
-    expect(await screen.findByTestId('old-copy-error')).toHaveTextContent(
-      i18n.t('editor.removeOldCopyCarry'),
+    await screen.findByTestId('export-note')
+    fireEvent.click(screen.getByTestId('verify-shield'))
+    expect(screen.getByTestId('outcome-line')).toHaveTextContent(
+      i18n.t('outcomes.removeOldCopyCarry.why'),
     )
   })
 
@@ -21616,65 +21623,23 @@ describe('App multi-select convert', () => {
     )
   })
 
-  // A batch raised one card per repaired track, each for four seconds: a folder of vinyl
-  // rips covered the corner of the app with the same sentence over and over.
-  it('gathers the click repairs of a batch into one notice that counts the tracks', async () => {
+  // It is the only sign that the repair did something, but it asks nothing of the DJ: said of
+  // every track of a folder of vinyl rips, it covered what does.
+  it('leaves the clicks repaired in a batch to the footer of each track', async () => {
     const processTrack = vi
       .fn()
       .mockResolvedValue({ outputPath: '/out/x', inPlace: false, declickedSamples: 12 })
-    setApi({
-      getSettings: vi.fn().mockResolvedValue(settings()),
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
-      readTags: vi.fn(async (path: string) => ({
-        title: path.endsWith('a.wav') ? 'Alpha' : path.endsWith('b.wav') ? 'Bravo' : 'Charlie',
-        artist: 'A',
-      })),
-      processTrack,
-    })
+    setApi({ readTags: ownTitles, processTrack })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const [a] = await addTwoTracks()
     runMenu('process-all')
-    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByTestId('app-notice')
-          .filter((card) =>
-            card.textContent?.includes(i18n.t('notices.declickedMany', { count: 3 })),
-          ),
-      ).toHaveLength(1),
-    )
-    const cards = screen
-      .getAllByTestId('app-notice')
-      .filter((card) => /clicks/i.test(card.textContent ?? ''))
-    expect(cards).toHaveLength(1)
-    // A count alone left the DJ to guess which tracks it was about.
-    for (const name of ['Alpha', 'Bravo', 'Charlie']) expect(cards[0]).toHaveTextContent(name)
-  })
-
-  // One repaired track still says which one and how much: the count only replaces the
-  // name when there is more than one to name.
-  it('names the track when a single one had clicks repaired', async () => {
-    const processTrack = vi
-      .fn()
-      .mockResolvedValue({ outputPath: '/out/x', inPlace: false, declickedSamples: 12 })
-    setApi({
-      getSettings: vi.fn().mockResolvedValue(settings()),
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
-      readTags: vi.fn().mockResolvedValue({ title: 'Solo', artist: 'A' }),
-      processTrack,
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    runMenu('process-all')
-    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
-    await waitFor(() =>
-      expect(
-        screen.getAllByTestId('app-notice').some((card) => card.textContent?.includes('12')),
-      ).toBe(true),
-    )
+    await screen.findByTestId('batch-summary')
+    expect(screen.queryByTestId('track-outcome')).toBeNull()
+    expect(screen.queryByTestId('toast-slot')).toBeNull()
+    fireEvent.click(a)
+    expect(await screen.findByTestId('export-note')).toHaveTextContent('Clicks repaired')
+    fireEvent.click(screen.getByTestId('verify-shield'))
+    expect(screen.getByTestId('outcome-line')).toHaveTextContent('12 samples rebuilt')
   })
 
   it('undoing an automatic clear leaves ⌘Z on the last edit', async () => {
@@ -21695,6 +21660,26 @@ describe('App multi-select convert', () => {
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await inLine(i18n.t('notices.undoneMeta', { count: 2 }))
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+  })
+
+  // Taken off, a warning would go unread with its row. Repaired clicks are nothing to look at.
+  it('clear after convert keeps a track with a warning and lets a neutral one go', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack: vi.fn(async ({ inputPath }: { inputPath: string }) => ({
+        outputPath: `/out/${inputPath.slice(-5)}`,
+        inPlace: false,
+        ...(inputPath.endsWith('a.wav') ? { normalizeSkipped: true } : { declickedSamples: 12 }),
+      })),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('process-all')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(within(screen.getByTestId('track-row')).getByTestId('track-outcome')).toHaveTextContent(
+      i18n.t('outcomes.normalizeSkipped.what'),
+    )
   })
 
   // ⌘Z skips the clear, so its button is the only way back to those rows.
@@ -22122,8 +22107,8 @@ describe('App convert all format with a track open', () => {
   })
 })
 
-describe('App conversion failure notice', () => {
-  it('names the failing track in the error toast', async () => {
+describe('App conversion failure', () => {
+  it('tells why in the footer of the track, and marks its row', async () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
       readTags: vi.fn().mockResolvedValue({ title: 'Pray', artist: 'W.I.P.' }),
@@ -22134,106 +22119,29 @@ describe('App conversion failure notice', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     fireEvent.click(await screen.findByTestId('process-btn'))
-    const toast = await screen.findByTestId('process-error')
-    expect(toast).toHaveTextContent('Pray')
-    expect(toast).toHaveTextContent('came out unreadable')
-    // A lone failure has no "others" to report, and i18next routes an English count of
-    // 0 to the plural form — so the card read "and 0 more" until the key was picked by
-    // hand. Pinned because the substring assertions above pass either way.
-    expect(toast.textContent).not.toMatch(/more/)
+    expect(await screen.findByTestId('footer-error')).toHaveTextContent('came out unreadable')
+    expect(screen.getByTestId('track-status-badge')).toHaveAttribute('data-tone', 'danger')
+    expect(screen.getByTestId('track-status')).toHaveTextContent('came out unreadable')
+    expect(screen.queryByTestId('process-error')).toBeNull()
   })
 
-  it('says a full disk in the user language while the copy button and the report keep the raw text a bug report needs', async () => {
+  it('says a full disk in the user language while the report keeps the raw text a bug report needs', async () => {
     const raw = "ENOSPC: no space left on device, write '/Volumes/USB/a.aiff'"
-    const copyText = vi.fn().mockResolvedValue(undefined)
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
       readTags: vi.fn().mockResolvedValue({ title: 'Pray', artist: 'W.I.P.' }),
       processTrack: vi.fn().mockRejectedValue(new Error(raw)),
-      copyText,
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     fireEvent.click(await screen.findByTestId('process-btn'))
-    const toast = await screen.findByTestId('process-error')
-    expect(toast).toHaveTextContent(i18n.t('errors.diskFull'))
-    expect(toast).not.toHaveTextContent('ENOSPC')
-    fireEvent.click(screen.getByTestId('process-error-copy'))
-    expect(copyText).toHaveBeenCalledWith(expect.stringContaining(raw))
+    const error = await screen.findByTestId('footer-error')
+    expect(error).toHaveTextContent(i18n.t('errors.diskFull'))
+    expect(error).not.toHaveTextContent('ENOSPC')
     fireEvent.click(screen.getByTestId('report-error'))
     expect(await screen.findByTestId('feedback-error')).toHaveTextContent(raw)
-  })
-
-  // Several failures in one run must still be one card, and it has to say how many —
-  // naming only the first would understate the damage, and naming all thirty would be
-  // the wall of cards the key exists to prevent.
-  it('names the first failure and counts the rest when a batch fails several tracks', async () => {
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
-      readTags: vi
-        .fn()
-        .mockResolvedValueOnce({ title: 'Pray', artist: 'A' })
-        .mockResolvedValueOnce({ title: 'Second', artist: 'B' })
-        .mockResolvedValueOnce({ title: 'Third', artist: 'C' }),
-      processTrack: vi.fn().mockRejectedValue(new Error('came out unreadable')),
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    runMenu('process-all')
-    await waitFor(() => expect(screen.getAllByTestId('process-error')).toHaveLength(1))
-    const toast = screen.getByTestId('process-error')
-    expect(toast).toHaveTextContent('Pray')
-    expect(toast).toHaveTextContent('2')
-  })
-
-  it('gives the reason of the track it names, not of the latest failure, so the user fixes the right problem', async () => {
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
-      readTags: vi
-        .fn()
-        .mockResolvedValueOnce({ title: 'Pray', artist: 'A' })
-        .mockResolvedValueOnce({ title: 'Second', artist: 'B' })
-        .mockResolvedValueOnce({ title: 'Third', artist: 'C' }),
-      processTrack: vi.fn(async ({ inputPath }: { inputPath: string }) => {
-        if (inputPath === '/music/a.wav') throw new Error('file is missing')
-        if (inputPath === '/music/c.wav') throw new Error('disk is full')
-        return { outputPath: '/out/x.aiff', inPlace: false }
-      }),
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    runMenu('process-all')
-    await waitFor(() => expect(screen.getByTestId('batch-failed-count')).toHaveTextContent('2'))
-    const toast = screen.getByTestId('process-error')
-    expect(toast).toHaveTextContent('Pray')
-    expect(toast).toHaveTextContent('file is missing')
-    expect(toast).not.toHaveTextContent('disk is full')
-  })
-
-  it('counts only the failures of the latest run, so a retry does not report the old run as new damage', async () => {
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
-      readTags: vi
-        .fn()
-        .mockResolvedValueOnce({ title: 'Pray', artist: 'A' })
-        .mockResolvedValueOnce({ title: 'Second', artist: 'B' })
-        .mockResolvedValueOnce({ title: 'Third', artist: 'C' }),
-      processTrack: vi.fn().mockRejectedValue(new Error('came out unreadable')),
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    runMenu('process-all')
-    await waitFor(() => expect(screen.getByTestId('process-error')).toHaveTextContent('and 2 more'))
-    await waitFor(() => expect(screen.getByTestId('batch-failed-count')).toBeInTheDocument())
-    runMenu('process-all')
-    await waitFor(() => expect(window.api.processTrack).toHaveBeenCalledTimes(6))
-    await waitFor(() => expect(screen.getByTestId('batch-failed-count')).toBeInTheDocument())
-    expect(screen.getByTestId('process-error')).toHaveTextContent('and 2 more')
   })
 
   // The run summary counts the failures ("2 failed") and the list already has a bucket
@@ -32458,7 +32366,16 @@ describe('App Copias music files', () => {
     readMeta.mockResolvedValue({ ...read, duration: 204 })
     runMenu('backups')
     fireEvent.click(await screen.findByTestId('trash-restore'))
-    await screen.findByText(i18n.t('notices.trimReplaced', { name: 'T' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('action-line-live')).toHaveTextContent('The trim was dropped · T'),
+    )
+    fireEvent.click(screen.getByTestId('open-activity'))
+    const [row] = await screen.findAllByTestId('activity-row')
+    expect(row).toHaveTextContent('The trim was dropped')
+    fireEvent.click(row)
+    expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('Its file has changed')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(await screen.findByTestId('track-outcome')).toHaveTextContent('The trim was dropped')
   })
 
   // The row is unedited, so nothing of it was saved but what its file carries: without that the

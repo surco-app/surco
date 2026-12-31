@@ -179,7 +179,7 @@ interface Params {
   // gone, so App can count them with the ones missing when the playlist opens.
   onSourceFilesGone?: (count: number) => void
   // A row's cut went because its file was replaced by audio of another length.
-  onTrimReplaced?: (name: string) => void
+  onTrimReplaced?: (id: string) => void
   // The Music tracks of a playlist being opened whose files the disk lacks, with those files.
   // Gives the ones Music has at a new file: the playlist is read again, so they are not missing.
   onMusicFilesGone?: (tracks: { persistentId: string; path: string }[]) => Promise<string[]>
@@ -825,14 +825,14 @@ export function useTrackLibrary({
     path: string,
     duration: number | null | undefined,
     saved: SessionEdit | undefined,
-    name: string,
+    id: string,
     durationWithTags?: number,
   ): { saved: SessionEdit | undefined; dials?: BakedDials; duration?: number } {
     const held = restoredBaked.current.get(path)
     restoredBaked.current.delete(path)
     if (!held || !otherLength(held.duration, duration, durationWithTags)) return { saved, ...held }
     if (!saved?.trim) return { saved }
-    onTrimReplacedRef.current?.(name)
+    onTrimReplacedRef.current?.(id)
     return { saved: { ...saved, trim: undefined } }
   }
 
@@ -845,7 +845,7 @@ export function useTrackLibrary({
       t.inputPath,
       t.lengthUnread ? undefined : t.duration,
       edit,
-      t.listLabel,
+      t.id,
       t.durationWithTags,
     )
     // What the file carries is not an edit the row's own could replace.
@@ -962,7 +962,7 @@ export function useTrackLibrary({
         metaReadFailed: true,
         diskSignature: trackSignature({ meta: base.meta }),
       }
-      const { dials, duration } = takeRestored(path, undefined, saved, base.fileName)
+      const { dials, duration } = takeRestored(path, undefined, saved, base.id)
       if (dials) Object.assign(patch, { inputBaked: dials, duration })
       const restored = saved ? restoredPatch(saved) : {}
       enqueueMetaPatch(base.id, (t) => ({
@@ -992,13 +992,7 @@ export function useTrackLibrary({
     const { failed, missing, denied, reviewRaw, fileDate } = read
     const s = searchFromTags(parseFileName(path), tags)
     const live = tracksRef.current.find((t) => t.id === base.id)
-    const { saved, ...held } = takeRestored(
-      path,
-      duration,
-      edit,
-      s.title || base.fileName,
-      durationWithTags,
-    )
+    const { saved, ...held } = takeRestored(path, duration, edit, base.id, durationWithTags)
     const savedOrigin = saved && fromLegacy(saved)
     // Whatever Music knows that this file does not. Consumed once, like the restored
     // edit above: a later start-over must rebuild from the file alone.
@@ -1079,7 +1073,7 @@ export function useTrackLibrary({
       meta: finalMeta,
     })
     if (live && 'trim' in replacedAudioPatch(live, duration, durationWithTags))
-      onTrimReplacedRef.current?.(live.listLabel)
+      onTrimReplacedRef.current?.(live.id)
     enqueueMetaPatch(base.id, (t) => ({
       ...t,
       ...replacedAudioPatch(t, duration, durationWithTags),

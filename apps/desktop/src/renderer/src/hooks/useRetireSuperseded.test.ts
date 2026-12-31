@@ -248,12 +248,11 @@ describe('useRetireSuperseded', () => {
       ...replaced,
       inputPath: replaced.supersededPath,
       outputPath: '/Users/v/Music/Surco/T - A.wav',
-      listLabel: 'A',
       trim: { startSec: 3 },
     } as TrackItem
     const late = { ...cut, processedSignature: trackSignature(cut), trim: { startSec: 5 } }
     const { onTrimDropped, onTrimBaked, updateTrack, refreshLength } = setup([late])
-    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('A'))
+    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('t1'))
     expect(refreshLength).toHaveBeenCalledExactlyOnceWith('t1', late.outputPath)
     expect(onTrimBaked).toHaveBeenCalledExactlyOnceWith('t1', { startSec: 3 })
     expect(updateTrack).toHaveBeenCalledWith('t1', expect.objectContaining({ trim: undefined }))
@@ -266,7 +265,6 @@ describe('useRetireSuperseded', () => {
       outputPath: '/Users/v/Music/Surco/T - A.wav',
       outputIdentity: '1:1',
       outputBaked: { noise: { value: 'medium', at: 1 } },
-      listLabel: 'A',
       trim: { startSec: 3 },
     } as TrackItem
     const done = { ...cut, processedSignature: trackSignature(cut) }
@@ -276,7 +274,7 @@ describe('useRetireSuperseded', () => {
     await waitFor(() => expect(fileIdentity).toHaveBeenCalled())
     hook.rerender({ list: [{ ...done, trim: { startSec: 5 } }] })
     answer('1:1')
-    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('A'))
+    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('t1'))
   })
 
   it('retires each file once, however often the list re-renders before the mark lands', async () => {

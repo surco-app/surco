@@ -237,14 +237,12 @@ describe('useTrackProcessing', () => {
       }),
     })
     const updateTrack = vi.fn()
-    const onProcessError = vi.fn()
     const { result } = renderHook(
       () =>
         useTrackProcessing({
           tracks: [track({ id: 'a', trim: { startSec: 2 } })],
           settings: null,
           updateTrack,
-          onProcessError,
         }),
       { wrapper: withClient() },
     )
@@ -261,8 +259,8 @@ describe('useTrackProcessing', () => {
       trim: undefined,
       status: 'error',
       error: 'biblioteca abierta',
+      errorDetail: 'biblioteca abierta',
     })
-    expect(onProcessError).toHaveBeenCalledWith('biblioteca abierta', 'a.wav', 'biblioteca abierta')
   })
 
   it('asks to close the open programs before converting, once for the whole batch', async () => {
@@ -847,57 +845,6 @@ describe('useTrackProcessing', () => {
     )
   })
 
-  // Normalization was requested but its measurement failed, so the file converted at its
-  // original level. The user must be told, named by the track, rather than the skip
-  // passing silently and the file landing un-normalized without warning.
-  it('reports the track name when normalization was skipped', async () => {
-    setApi({
-      processTrack: vi
-        .fn()
-        .mockResolvedValue({ outputPath: '/out/a.aiff', normalizeSkipped: true }),
-    })
-    const onNormalizeSkipped = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onNormalizeSkipped,
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(onNormalizeSkipped).toHaveBeenCalledWith('a.wav')
-  })
-
-  // The conversion succeeded and Music now holds two copies of the song. Without a word
-  // the user only finds the duplicate later, browsing the library.
-  it('tells the user when the replaced copy stayed in Apple Music', async () => {
-    setApi({
-      processTrack: vi
-        .fn()
-        .mockResolvedValue({ outputPath: '/out/a.aiff', oldMusicCopyKept: 'mismatch' }),
-    })
-    const onOldMusicCopyKept = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onOldMusicCopyKept,
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(onOldMusicCopyKept).toHaveBeenCalledWith('mismatch')
-  })
-
   // The convert gate must hold here too: a track missing a required tag never reaches
   // ffmpeg — it's flagged in error instead, so the shortcut can't start a doomed run.
   it('refuses a track missing a required field without converting', async () => {
@@ -1232,8 +1179,8 @@ describe('useTrackProcessing', () => {
 
   // Electron wraps a main-process throw in "Error invoking remote method '…': Error: …".
   // That plumbing prefix means nothing to the user and eats the row's visible width, so
-  // the stored error is the clean message — and the error callback (the toast) gets it too.
-  it('strips the IPC wrapper from the error and raises the error callback', async () => {
+  // the stored error is the clean message.
+  it('strips the IPC wrapper from the error', async () => {
     setApi({
       processTrack: vi
         .fn()
@@ -1244,14 +1191,12 @@ describe('useTrackProcessing', () => {
         ),
     })
     const updateTrack = vi.fn()
-    const onProcessError = vi.fn()
     const { result } = renderHook(
       () =>
         useTrackProcessing({
           tracks: [track({ id: 'a' })],
           settings: null,
           updateTrack,
-          onProcessError,
         }),
       { wrapper: withClient() },
     )
@@ -1261,16 +1206,11 @@ describe('useTrackProcessing', () => {
     const clean = 'Cierra Engine DJ antes de convertir: tiene la biblioteca abierta.'
     expect(updateTrack).toHaveBeenLastCalledWith(
       'a',
-      expect.objectContaining({ status: 'error', error: clean }),
+      expect.objectContaining({ status: 'error', error: clean, errorDetail: clean }),
     )
-    expect(onProcessError).toHaveBeenCalledWith(clean, 'a.wav', clean)
   })
 
-  // The failure toast is keyed, so a batch where thirty tracks fail raises one card
-  // rather than thirty — which is why the message alone left the user with "one of
-  // them broke" and no way to tell which. The label rides along so the toast can name
-  // the track, exactly as the normalize/declick notices beside it already do.
-  it('returns a cancelled conversion to idle without a failure toast', async () => {
+  it('returns a cancelled conversion to idle without a failure', async () => {
     setApi({
       processTrack: vi
         .fn()
@@ -1281,14 +1221,12 @@ describe('useTrackProcessing', () => {
         ),
     })
     const updateTrack = vi.fn()
-    const onProcessError = vi.fn()
     const { result } = renderHook(
       () =>
         useTrackProcessing({
           tracks: [track({ id: 'a' })],
           settings: null,
           updateTrack,
-          onProcessError,
         }),
       { wrapper: withClient() },
     )
@@ -1301,7 +1239,6 @@ describe('useTrackProcessing', () => {
       stage: undefined,
       skipReason: 'Skipped: the conversion was cancelled',
     })
-    expect(onProcessError).not.toHaveBeenCalled()
     expect(outcome).toBe('skipped')
   })
 
@@ -1315,14 +1252,12 @@ describe('useTrackProcessing', () => {
         ),
     })
     const updateTrack = vi.fn()
-    const onProcessError = vi.fn()
     const { result } = renderHook(
       () =>
         useTrackProcessing({
           tracks: [track({ id: 'a' })],
           settings: null,
           updateTrack,
-          onProcessError,
         }),
       { wrapper: withClient() },
     )
@@ -1333,30 +1268,6 @@ describe('useTrackProcessing', () => {
     expect(updateTrack).toHaveBeenLastCalledWith(
       'a',
       expect.objectContaining({ status: 'error', error: shown, errorDetail: raw }),
-    )
-    expect(onProcessError).toHaveBeenCalledWith(shown, 'a.wav', raw)
-  })
-
-  it('passes the failing track label to the error callback', async () => {
-    setApi({ processTrack: vi.fn().mockRejectedValue(new Error('disk full')) })
-    const onProcessError = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a', listLabel: 'Pray (W.I.P. In The Church Mix)' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onProcessError,
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(onProcessError).toHaveBeenCalledWith(
-      'disk full',
-      'Pray (W.I.P. In The Church Mix)',
-      'disk full',
     )
   })
 
@@ -1931,93 +1842,9 @@ describe('useTrackProcessing', () => {
     )
   })
 
-  // The converted file landed but the old-format original could not be retired, so the
-  // folder holds both. Counted converted, since it is, and the user is told about the
-  // leftover rather than finding a second copy of the track later.
-  it('counts it converted and tells the user when the original stayed in its folder', async () => {
-    setApi({
-      processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
-        outputPath: '/m/Artist - Title.aiff',
-        inPlace: true,
-        originalKept: true,
-      }),
-    })
-    const onOriginalKept = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onOriginalKept,
-        }),
-      { wrapper: withClient() },
-    )
-    let outcome: string | undefined
-    await act(async () => {
-      outcome = await result.current.processOne('a')
-    })
-    expect(outcome).toBe('converted')
-    expect(onOriginalKept).toHaveBeenCalledWith('a.wav')
-  })
-
-  it('tells the DJ which program kept the original, so a second copy in the folder is not a mystery', async () => {
-    setApi({
-      processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
-        outputPath: '/m/Artist - Title.wav',
-        inPlace: true,
-        originalHeldBy: ['rekordbox', 'traktor'],
-      }),
-    })
-    const onOriginalHeld = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onOriginalHeld,
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(onOriginalHeld).toHaveBeenCalledWith('a.wav', ['rekordbox', 'traktor'], false)
-  })
-
-  // An Update that only renamed the file converted nothing: the notice says the file has its
-  // new name, not that it was converted.
-  it('tells the notice the original was kept by a rename that converted nothing', async () => {
-    setApi({
-      processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
-        outputPath: '/m/Artist - Title.wav',
-        inPlace: true,
-        tagsOnly: true,
-        originalHeldBy: ['serato'],
-      }),
-    })
-    const onOriginalHeld = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onOriginalHeld,
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(onOriginalHeld).toHaveBeenCalledWith('a.wav', ['serato'], true)
-  })
-
   // A program that cannot follow a rename keeps the file under its own name. The row remembers
-  // the name it asked for, so it stops offering the same rename on every press, and the DJ is
-  // told which program held it.
-  it('tells the DJ which program kept the name and remembers the name it asked for', async () => {
+  // the name it asked for, so it stops offering the same rename on every press.
+  it('remembers the name it asked for when a program kept the old one', async () => {
     setApi({
       processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
         outputPath: '/m/a.wav',
@@ -2025,7 +1852,6 @@ describe('useTrackProcessing', () => {
         nameHeldBy: ['serato'],
       }),
     })
-    const onNameHeld = vi.fn()
     const updateTrack = vi.fn()
     const { result } = renderHook(
       () =>
@@ -2033,17 +1859,18 @@ describe('useTrackProcessing', () => {
           tracks: [track({ id: 'a', outputName: 'Artist - Title' })],
           settings: null,
           updateTrack,
-          onNameHeld,
         }),
       { wrapper: withClient() },
     )
     await act(async () => {
       await result.current.processOne('a')
     })
-    expect(onNameHeld).toHaveBeenCalledWith('a.wav', ['serato'])
     expect(updateTrack).toHaveBeenCalledWith(
       'a',
-      expect.objectContaining({ nameHeld: 'Artist - Title' }),
+      expect.objectContaining({
+        nameHeld: 'Artist - Title',
+        outcomes: [{ key: 'nameHeld', tone: 'warn', params: { programs: 'Serato' } }],
+      }),
     )
   })
 
@@ -2054,7 +1881,6 @@ describe('useTrackProcessing', () => {
         inPlace: true,
       }),
     })
-    const onNameHeld = vi.fn()
     const updateTrack = vi.fn()
     const { result } = renderHook(
       () =>
@@ -2062,70 +1888,15 @@ describe('useTrackProcessing', () => {
           tracks: [track({ id: 'a', outputName: 'Artist - Title', nameHeld: 'Artist - Title' })],
           settings: null,
           updateTrack,
-          onNameHeld,
         }),
       { wrapper: withClient() },
     )
     await act(async () => {
       await result.current.processOne('a')
     })
-    expect(onNameHeld).not.toHaveBeenCalled()
-    expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ nameHeld: undefined }))
-  })
-
-  // The old Music entry kept " [surco-replacing]" in its name: only the DJ can take it off.
-  it('tells the user when an old Music entry kept the replacing mark in its name', async () => {
-    setApi({
-      processTrack: vi.fn<Api['processTrack']>().mockResolvedValue({
-        outputPath: '/m/Artist - Title.aiff',
-        inPlace: false,
-        musicNameLeftMarked: true,
-      }),
-    })
-    const onMusicNameLeftMarked = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onMusicNameLeftMarked,
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(onMusicNameLeftMarked).toHaveBeenCalledWith('a.wav')
-  })
-
-  // A failed "Apple Music only" job carries the leftover mark in its error: the DJ reads the
-  // real cause on the row and is told about the name as well.
-  it('tells the user about a marked name a failed job left, showing the real cause', async () => {
-    setApi({
-      processTrack: vi
-        .fn<Api['processTrack']>()
-        .mockRejectedValue(new Error(`Music got an error: -2753${NAME_LEFT_MARKED}`)),
-    })
-    const onMusicNameLeftMarked = vi.fn()
-    const updateTrack = vi.fn()
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a' })],
-          settings: null,
-          updateTrack,
-          onMusicNameLeftMarked,
-        }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    expect(onMusicNameLeftMarked).toHaveBeenCalledWith('a.wav')
-    expect(updateTrack).toHaveBeenCalledWith(
+    expect(updateTrack).toHaveBeenLastCalledWith(
       'a',
-      expect.objectContaining({ status: 'error', error: 'Music got an error: -2753' }),
+      expect.objectContaining({ nameHeld: undefined, outcomes: undefined }),
     )
   })
 
@@ -2138,14 +1909,12 @@ describe('useTrackProcessing', () => {
       }),
     })
     const updateTrack = vi.fn()
-    const onAppleMusicFailed = vi.fn()
     const { result } = renderHook(
       () =>
         useTrackProcessing({
           tracks: [track({ id: 'a', musicPersistentId: 'PID1' })],
           settings: null,
           updateTrack,
-          onAppleMusicFailed,
         }),
       { wrapper: withClient() },
     )
@@ -2159,10 +1928,9 @@ describe('useTrackProcessing', () => {
       status: 'done',
       inputPath: '/m/Artist - Title.wav',
       musicStatus: 'error',
-      musicError: i18n.t('editor.appleMusicError'),
+      outcomes: [{ key: 'appleMusicFailedAfterConvert', tone: 'warn' }],
     })
     expect(patch.musicPersistentId).toBeUndefined()
-    expect(onAppleMusicFailed).toHaveBeenCalledWith('a.wav')
   })
 
   it('says why the Apple Music step was refused when the conversion names it', async () => {
@@ -2188,7 +1956,7 @@ describe('useTrackProcessing', () => {
       await result.current.processOne('a')
     })
     const patch = Object.assign({}, ...updateTrack.mock.calls.map((c) => c[1]))
-    expect(patch.musicError).toBe(i18n.t('errors.noRoomBeforeMusicRewrite'))
+    expect(patch.outcomes[0].detail).toBe(i18n.t('errors.noRoomBeforeMusicRewrite'))
   })
 
   // Auto-apply only fills the gap when the user hasn't chosen a name: a manual outputName
@@ -3892,39 +3660,6 @@ describe('useTrackProcessing', () => {
     for (const [, patch] of updateTrack.mock.calls) expect(patch.keptInPlace).toBeUndefined()
   })
 
-  // Asked to replace another file, or to list the track, the copy did neither: a finished row
-  // alone reads as if it had.
-  it.each([
-    [{ replacesPath: '/music/old.mp3' }, 1],
-    [{ playlists: { rekordbox: { base: [], targets: ['Set'] } } }, 1],
-    [{ playlists: { rekordbox: { base: ['Set'] } } }, 0],
-    [{}, 0],
-  ] as [Partial<TrackItem>, number][])(
-    'says when main copied a file instead of doing what %o asked',
-    async (over, times) => {
-      setApi({
-        processTrack: vi
-          .fn<Api['processTrack']>()
-          .mockResolvedValue({ outputPath: '/out/a.mp3', inPlace: false, libraryHeld: 'listed' }),
-      })
-      const onLibraryCopied = vi.fn()
-      const { result } = renderHook(
-        () =>
-          useTrackProcessing({
-            tracks: [track({ id: 'a', ...over })],
-            settings: null,
-            updateTrack: vi.fn(),
-            onLibraryCopied,
-          }),
-        { wrapper: withClient() },
-      )
-      await act(async () => {
-        await result.current.processOne('a', 'mp3')
-      })
-      expect(onLibraryCopied).toHaveBeenCalledTimes(times)
-    },
-  )
-
   // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
   // answer arrived: that refusal proves the library, so the next press asks the DJ first.
   it('marks the row a library one when main refuses an MP3 over it unconfirmed', async () => {
@@ -5104,19 +4839,23 @@ describe('useTrackProcessing updateLibraryCopy', () => {
         ),
     })
     const updateTrack = vi.fn()
-    const onProcessError = vi.fn()
-    const { result } = renderUpdate([track({ id: 'a' })], { updateTrack, onProcessError })
+    const { result } = renderUpdate([track({ id: 'a' })], { updateTrack })
     let outcome: string | undefined
     await act(async () => {
       outcome = await result.current.updateLibraryCopy('a', copy)
     })
     expect(outcome).toBe('failed')
-    expect(onProcessError).toHaveBeenCalledWith(
-      i18n.t('errors.libraryCopyAudioWouldChange'),
-      'a.wav',
-      'SURCO_ERR:libraryCopyAudioWouldChange: /r/Song.aif',
-    )
-    expect(updateTrack).toHaveBeenLastCalledWith('a', { status: 'idle', stage: undefined })
+    expect(updateTrack).toHaveBeenLastCalledWith('a', {
+      status: 'idle',
+      stage: undefined,
+      outcomes: [
+        {
+          key: 'libraryCopyFailed',
+          tone: 'bad',
+          detail: i18n.t('errors.libraryCopyAudioWouldChange'),
+        },
+      ],
+    })
   })
 
   // A sibling job of the run converting onto the copy makes main leave it untouched. Saying
@@ -5131,18 +4870,16 @@ describe('useTrackProcessing updateLibraryCopy', () => {
           ),
         ),
     })
-    const onProcessError = vi.fn()
-    const { result } = renderUpdate([track({ id: 'a' })], { onProcessError })
+    const updateTrack = vi.fn()
+    const { result } = renderUpdate([track({ id: 'a' })], { updateTrack })
     let outcome: string | undefined
     await act(async () => {
       outcome = await result.current.updateLibraryCopy('a', copy)
     })
     expect(outcome).toBe('failed')
-    expect(onProcessError).toHaveBeenCalledWith(
-      i18n.t('errors.writtenByAnotherJob'),
-      'a.wav',
-      'SURCO_ERR:writtenByAnotherJob: /r/Song.aif',
-    )
+    expect(updateTrack.mock.lastCall?.[1].outcomes).toEqual([
+      expect.objectContaining({ tone: 'bad', detail: i18n.t('errors.writtenByAnotherJob') }),
+    ])
   })
 
   // A result main returns as skipped wrote nothing.
@@ -5217,7 +4954,7 @@ describe('useTrackProcessing updateLibraryCopy', () => {
   })
 
   // The replaced Music entry's marker rides the end of any failure; a cancel carrying it is
-  // still a cancel, not an error to toast.
+  // still a cancel, not an error to tell.
   it('takes a cancelled copy update for a skip even with the name marker on it', async () => {
     setApi({
       processTrack: vi
@@ -5228,16 +4965,16 @@ describe('useTrackProcessing updateLibraryCopy', () => {
           ),
         ),
     })
-    const onProcessError = vi.fn()
-    const onMusicNameLeftMarked = vi.fn()
-    const { result } = renderUpdate([track({ id: 'a' })], { onProcessError, onMusicNameLeftMarked })
+    const updateTrack = vi.fn()
+    const { result } = renderUpdate([track({ id: 'a' })], { updateTrack })
     let outcome: string | undefined
     await act(async () => {
       outcome = await result.current.updateLibraryCopy('a', copy)
     })
     expect(outcome).toBe('skipped')
-    expect(onProcessError).not.toHaveBeenCalled()
-    expect(onMusicNameLeftMarked).toHaveBeenCalledWith('a.wav')
+    expect(updateTrack.mock.lastCall?.[1].outcomes).toEqual([
+      { key: 'musicNameLeftMarked', tone: 'warn' },
+    ])
   })
 
   it('refuses a copy update with required fields empty, as a conversion would', async () => {

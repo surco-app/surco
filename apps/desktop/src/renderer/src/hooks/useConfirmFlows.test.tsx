@@ -6,6 +6,7 @@ import { emptyMetadata } from '../../../shared/metadata'
 import type { Settings, TrimRange } from '../../../shared/types'
 import i18n from '../i18n'
 import { trackSignature } from '../lib/dirty'
+import type { TrackOutcome } from '../lib/trackOutcomes'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
 import { trackRun, useConfirmFlows } from './useConfirmFlows'
@@ -29,7 +30,7 @@ function setup(
   extra: {
     onOldMusicCopyRemoved?: ReturnType<typeof vi.fn<() => void>>
     onMusicEntriesRemoved?: ReturnType<typeof vi.fn<() => void>>
-    reportOldCopyRemoveFailure?: ReturnType<typeof vi.fn<(mismatch: boolean) => void>>
+    reportOldCopyRemoveFailure?: ReturnType<typeof vi.fn<(id: string, mismatch: boolean) => void>>
     updateTrack?: ReturnType<typeof vi.fn<(id: string, patch: Partial<TrackItem>) => void>>
     removeTracks?: ReturnType<typeof vi.fn<(ids: string[], everywhere?: boolean) => void>>
     reportTrashFailure?: ReturnType<typeof vi.fn<(fileName: string) => void>>
@@ -40,7 +41,7 @@ function setup(
     deriveTracks?: ReturnType<typeof vi.fn<(patches: unknown[]) => void>>
     notify?: ReturnType<typeof vi.fn<(message: string) => void>>
     sayResult?: ReturnType<typeof vi.fn<(message: string) => void>>
-    onTrimDropped?: ReturnType<typeof vi.fn<(name: string) => void>>
+    onTrimDropped?: ReturnType<typeof vi.fn<(id: string) => void>>
     onTrimBaked?: ReturnType<typeof vi.fn<(id: string, trim: TrimRange) => void>>
     refreshLength?: ReturnType<typeof vi.fn<(id: string, path: string) => void>>
     saveSettings?: ReturnType<typeof vi.fn<(patch: Partial<Settings>) => void>>
@@ -675,7 +676,22 @@ describe('useConfirmFlows clean up previous files', () => {
     const { flows, opened } = setup([], { reportOldCopyRemoveFailure })
     await flows.askCleanUp(a, { originalPath: null, superseded: [], staleMusicCopy: stale })
     opened[0].onConfirm()
-    await waitFor(() => expect(reportOldCopyRemoveFailure).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(reportOldCopyRemoveFailure).toHaveBeenCalledWith('a', false))
+  })
+
+  // The row said the old copy was still in Music. It no longer is, and what else there was to
+  // tell of the track still stands.
+  it('takes back that the old copy is in Apple Music once it is removed', async () => {
+    installApi({ deleteAppleMusic: vi.fn<Api['deleteAppleMusic']>().mockResolvedValue(undefined) })
+    const updateTrack = vi.fn()
+    const level: TrackOutcome = { key: 'normalizeSkipped', tone: 'warn' }
+    const a = track('a', {
+      outcomes: [{ key: 'removeOldCopyError', tone: 'warn' }, level],
+    })
+    const { flows, opened } = setup([a], { updateTrack })
+    await flows.askCleanUp(a, { originalPath: null, superseded: [], staleMusicCopy: stale })
+    opened[0].onConfirm()
+    await waitFor(() => expect(updateTrack).toHaveBeenCalledWith('a', { outcomes: [level] }))
   })
 
   // The delete script refused because the live Music track no longer matches the label
@@ -693,7 +709,7 @@ describe('useConfirmFlows clean up previous files', () => {
     const { flows, opened } = setup([], { reportOldCopyRemoveFailure })
     await flows.askCleanUp(a, { originalPath: null, superseded: [], staleMusicCopy: stale })
     opened[0].onConfirm()
-    await waitFor(() => expect(reportOldCopyRemoveFailure).toHaveBeenCalledWith(true))
+    await waitFor(() => expect(reportOldCopyRemoveFailure).toHaveBeenCalledWith('a', true))
   })
 
   // Trashing the original of a conversion left the row on it, and the editor, the player and
@@ -785,9 +801,7 @@ describe('useConfirmFlows clean up previous files', () => {
       expect(onTrimBaked).toHaveBeenCalledExactlyOnceWith('a', { startSec: 3 })
       return onTrimDropped
     }
-    expect(await ask({ ...done, trim: { startSec: 5 } })).toHaveBeenCalledExactlyOnceWith(
-      done.listLabel,
-    )
+    expect(await ask({ ...done, trim: { startSec: 5 } })).toHaveBeenCalledExactlyOnceWith(done.id)
     expect(await ask(done)).not.toHaveBeenCalled()
   })
 
@@ -816,7 +830,7 @@ describe('useConfirmFlows clean up previous files', () => {
     await waitFor(() => expect(fileIdentity).toHaveBeenCalled())
     rows[0] = { ...done, trim: { startSec: 5 } }
     answer('1:1')
-    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith(done.listLabel))
+    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith(done.id))
   })
 
   it('moves a row whose file the old library copy took with it to its converted copy', async () => {

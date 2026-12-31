@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type React from 'react'
 import { cloneElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FormatSetting } from '../../../shared/types'
@@ -13,6 +14,7 @@ import i18n from '../i18n'
 import type { Destination } from '../lib/destination'
 import type { LibraryCopyOffer } from '../lib/libraryCopy'
 import type { BatchVerification, SelectionStatus } from '../lib/selectionStatus'
+import type { TrackOutcome } from '../lib/trackOutcomes'
 import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
@@ -1786,5 +1788,145 @@ describe('ConvertFooter focus across a batch', () => {
     expect(document.activeElement).toBe(document.body)
     rerender(cloneElement(selection, { batchRun: run }))
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('ConvertFooter notes of the last conversion', () => {
+  const held: TrackOutcome = {
+    key: 'originalHeld',
+    tone: 'warn',
+    params: { programs: 'rekordbox' },
+  }
+  const clicks: TrackOutcome = { key: 'declicked', tone: 'neutral', params: { count: 12 } }
+  const fileOk: PlaceCheck = {
+    place: 'file',
+    state: 'ok',
+    detail: { key: 'fileIdentical', params: { format: 'WAV' } },
+  }
+  const waiting: PlaceCheck = {
+    place: 'rekordbox',
+    state: 'pending',
+    detail: { key: 'pending', params: { program: 'rekordbox' } },
+  }
+  const wrong: PlaceCheck = {
+    place: 'rekordbox',
+    state: 'mismatch',
+    detail: { key: 'rekordboxMissing' },
+  }
+  const done = (
+    outcomes: TrackOutcome[] | undefined,
+    checks: PlaceCheck[] = [],
+    over: Partial<React.ComponentProps<typeof ConvertFooter>> = {},
+  ): React.JSX.Element =>
+    cloneElement(footer(true), {
+      item: {
+        id: 't1',
+        status: 'done',
+        inputPath: '/a.wav',
+        meta: {},
+        outcomes,
+        ...(checks.length > 0 && {
+          verification: { status: verificationStatus(checks), checks },
+        }),
+      } as TrackItem,
+      ...over,
+    })
+
+  // A second line would push the editor up as the conversion ends.
+  it('says the one that matters most in the line of the result, which stays one', () => {
+    render(done(undefined, [fileOk]))
+    const without = screen.getByTestId('footer-state').childElementCount
+    cleanup()
+    render(done([clicks, held], [fileOk]))
+    expect(screen.getByTestId('export-note')).toHaveTextContent(
+      /^The original is still in its folder$/,
+    )
+    expect(screen.queryByTestId('export-success')).toBeNull()
+    expect(screen.getByTestId('footer-state').childElementCount).toBe(without)
+  })
+
+  // What was done and why is one press away, for all of them, beside what was checked.
+  it('lists every note with its reason in the popover, before the places checked', () => {
+    render(done([clicks, held], [fileOk]))
+    fireEvent.click(screen.getByTestId('verify-shield'))
+    const popover = within(screen.getByTestId('verify-popover'))
+    expect(popover.getAllByTestId('outcome-line').map((l) => l.textContent)).toEqual([
+      'The original is still in its folderrekordbox still uses it',
+      'Clicks repaired12 samples rebuilt',
+    ])
+    expect(popover.getAllByTestId('verify-line')).toHaveLength(1)
+  })
+
+  // Music was the only thing written, or the check was never run: the notes are all there is.
+  it('an unverified track with notes still opens the popover', () => {
+    render(done([clicks]))
+    expect(screen.getByTestId('export-note')).toHaveTextContent('Clicks repaired')
+    fireEvent.click(screen.getByTestId('verify-shield'))
+    expect(screen.getByTestId('verify-popover')).toHaveAccessibleName('What happened')
+    expect(screen.getAllByTestId('outcome-line')).toHaveLength(1)
+    cleanup()
+    render(done(undefined))
+    expect(screen.queryByTestId('verify-shield')).toBeNull()
+  })
+
+  it('marks the shield when a note asks to be looked at, and not for a neutral one', () => {
+    render(done([held], [fileOk]))
+    expect(screen.getByTestId('verify-shield')).toHaveAttribute('data-icon', 'alert')
+    cleanup()
+    render(done([clicks], [fileOk]))
+    expect(screen.getByTestId('verify-shield')).toHaveAttribute('data-icon', 'check')
+  })
+
+  // What did not add up is worse than a warning, and a program still to be closed is something
+  // for the DJ to do, which repaired clicks are not.
+  it('gives the line to a failed check over a warning, and to a waiting program over a neutral note', () => {
+    render(done([held], [fileOk, wrong]))
+    expect(screen.getByTestId('verify-mismatch')).toBeInTheDocument()
+    expect(screen.queryByTestId('export-note')).toBeNull()
+    cleanup()
+    render(done([clicks], [fileOk, waiting]))
+    expect(screen.getByTestId('export-success')).toHaveTextContent('rekordbox')
+    cleanup()
+    render(done([held], [fileOk, waiting]))
+    expect(screen.getByTestId('export-note')).toBeInTheDocument()
+  })
+
+  const MANY = {
+    isMulti: true,
+    selectedCount: 2,
+    status: {
+      ...status(true),
+      superseded: [],
+      batch: { ok: 0, mismatch: 0, pending: 0, checking: 0, unverified: 2, pendingPlaces: [] },
+    },
+  }
+
+  // The rows and the filter are for that; a line about one of forty would be read as all forty.
+  it('a selection does not detail notes', () => {
+    render(done([held], [], MANY))
+    expect(screen.queryByTestId('export-note')).toBeNull()
+    expect(screen.queryByTestId('verify-shield')).toBeNull()
+    cleanup()
+    render(done([{ key: 'libraryCopyFailed', tone: 'bad', detail: 'denied' }], [], MANY))
+    expect(screen.queryByTestId('report-error')).toBeNull()
+  })
+
+  // The copy of a library failed, not the row, whose own state and Convert button are back.
+  it('tells a failure in the row of its own the footer has for errors', () => {
+    render(
+      cloneElement(footer(false), {
+        item: {
+          id: 't1',
+          status: 'idle',
+          inputPath: '/a.wav',
+          meta: {},
+          outcomes: [{ key: 'libraryCopyFailed', tone: 'bad', detail: 'Music is not running' }],
+        } as TrackItem,
+      }),
+    )
+    expect(screen.getByTestId('footer-error')).toHaveTextContent(
+      'The copy in your library was not updated · Music is not running',
+    )
+    expect(screen.getByTestId('process-btn')).toBeInTheDocument()
   })
 })

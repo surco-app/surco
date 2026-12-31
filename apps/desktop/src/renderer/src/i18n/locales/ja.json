@@ -514,26 +514,8 @@
     "notAudioSkipped_one": "{{count}} 件は音声ではないためスキップ",
     "notAudioSkipped_other": "{{count}} 件は音声ではないためスキップ",
     "noAudioFound": "Surco が読み取れる音声はありません",
-    "trimDropped": "「{{name}}」の最後のカットは破棄されました。コピーには変換時のカットが残ります。",
-    "trimDroppedMany": "{{count}} 件のトラックの最後のカットは破棄されました。コピーには変換時のカットが残ります。",
-    "trimReplaced": "ファイルが変わったため、「{{name}}」のカットは破棄されました。",
-    "trimReplacedMany": "ファイルが変わったため、{{count}} 件のトラックのカットは破棄されました。",
-    "normalizeSkipped": "「{{name}}」のラウドネスを測定できなかったため、正規化せずに変換しました。",
-    "normalizeSkippedMany": "{{count}} 件のトラックのラウドネスを測定できなかったため、正規化せずに変換しました。",
     "keptAsIs": "「{{name}}」はそのままです。「MP3 と M4A ファイルはそのまま保持」と「元ファイルの横」が有効になっているためです。",
-    "libraryCopied": "「{{name}}」は DJ ソフトが使用中のため、コピーを作成し、ほかはそのままにしました。",
-    "originalKept": "「{{name}}」は変換され、元ファイルは元のフォルダーに残っています。",
-    "originalHeld": "「{{name}}」は変換されましたが、{{programs}} がまだ使用中のため、元ファイルはフォルダーに残っています。",
-    "originalHeldRenamed": "「{{name}}」は新しい名前になりましたが、{{programs}} がまだ使用中のため、元ファイルはフォルダーに残っています。",
-    "nameHeld": "「{{name}}」は {{programs}} が使用中で新しい名前に追従できないため、名前はそのままです。",
-    "nameHeldUnread": "「{{name}}」を使っている可能性のある DJ ライブラリを読み込めなかったため、名前はそのままです。",
-    "musicNameLeftMarked": "Music で「{{name}}」の以前の項目の名前の末尾に「[surco-replacing]」が残っています。Music で手動で削除してください。",
     "formatSkipped": "「{{name}}」には「ソースと同じ」に相当する出力形式がないため、スキップされました。",
-    "appleMusicFailedAfterConvert": "「{{name}}」は変換されましたが、Apple Music を更新できませんでした。もう一度 Apple Music に追加してください。",
-    "convertFailed": "「{{name}}」を変換できませんでした：{{reason}}",
-    "convertFailedMany": "「{{name}}」ほか {{count}} 件を変換できませんでした：{{reason}}",
-    "declicked": "「{{name}}」の {{count}} サンプルのクリックを修復しました。",
-    "declickedMany": "{{count}} 件のトラックのクリックを修復しました。",
     "qualityErrors": "{{count}} 件のファイルを分析できなかったため、未測定のままです。",
     "pastedMeta_one": "{{count}} トラックに貼り付け",
     "pastedMeta_other": "{{count}} トラックに貼り付け",
@@ -1208,9 +1190,6 @@
     "showInLibrary": "{{app}} で表示",
     "appleMusicError": "Apple Music に追加できませんでした",
     "oldCopyRemoved": "古いコピーを削除 · ファイルはゴミ箱にあります",
-    "removeOldCopyError": "古い Apple Music コピーを削除できませんでした",
-    "removeOldCopyMismatch": "Apple Music のコピーが期待されたものと一致しなくなったため、何も削除されていません",
-    "removeOldCopyCarry": "プレイリスト、再生回数、評価を新しいコピーに移せなかったため、古いコピーを Apple Music に残しています。両方が残っており、何も失われていません",
     "searchError": "検索失敗",
     "sourcesFailed": "{{providers}} から応答がありません。",
     "retry": "再試行",
@@ -4475,7 +4454,8 @@
     "retry": "再試行",
     "sourceGoneKeptLine": "オリジナルはもうありません。コピーは<0>{{panel}}</0>にあります",
     "heldOriginalLine": "一致しない項目があるため、元ファイルのコピーが「しない」でもオリジナルを<0>{{panel}}</0>に保存しました",
-    "heldOriginalNoRoomLine": "一致しない項目がありますが、{{panel}}に空きがなくオリジナルを保存できませんでした"
+    "heldOriginalNoRoomLine": "一致しない項目がありますが、{{panel}}に空きがなくオリジナルを保存できませんでした",
+    "notesTitle": "結果"
   },
   "damage": {
     "kind": {
@@ -4726,5 +4706,70 @@
       "rest": "残りは保存できませんでした"
     },
     "undoFailed": "元に戻せませんでした"
+  },
+  "outcomes": {
+    "appleMusicFailedAfterConvert": {
+      "what": "Apple Music は更新されていません",
+      "why": "もう一度追加してみてください"
+    },
+    "removeOldCopyError": {
+      "what": "古いコピーが Apple Music に残っています",
+      "why": "削除できませんでした"
+    },
+    "removeOldCopyMismatch": {
+      "what": "古いコピーが Apple Music に残っています",
+      "why": "期待されたものと一致しなくなったため、何も削除していません"
+    },
+    "removeOldCopyCarry": {
+      "what": "古いコピーが Apple Music に残っています",
+      "why": "プレイリスト、再生回数、評価を新しいコピーに移せませんでした。両方が残っており、何も失われていません"
+    },
+    "originalHeld": {
+      "what": "元ファイルはフォルダーに残っています",
+      "why": "{{programs}} がまだ使用中です"
+    },
+    "originalHeldRenamed": {
+      "what": "名前は新しくなり、元ファイルは残っています",
+      "why": "{{programs}} がまだ使用中です"
+    },
+    "nameHeld": {
+      "what": "ファイル名はそのままです",
+      "why": "{{programs}} が使用中で、新しい名前に追従できません"
+    },
+    "nameHeldUnread": {
+      "what": "ファイル名はそのままです",
+      "why": "使っている可能性のある DJ ライブラリを読み込めませんでした"
+    },
+    "musicNameLeftMarked": {
+      "what": "Music の古い名前の修正が必要です",
+      "why": "以前の項目の末尾に「[surco-replacing]」が残っています。Music で手動で削除してください"
+    },
+    "normalizeSkipped": {
+      "what": "正規化せずに変換しました",
+      "why": "ラウドネスを測定できませんでした"
+    },
+    "trimDropped": {
+      "what": "最後のカットは破棄されました",
+      "why": "コピーには変換時のカットが残ります"
+    },
+    "trimReplaced": {
+      "what": "カットは破棄されました",
+      "why": "ファイルが変更されています"
+    },
+    "libraryCopied": {
+      "what": "コピーを作成し、ほかはそのままにしました",
+      "why": "DJ ソフトがこのファイルを使用中です"
+    },
+    "originalKept": {
+      "what": "元ファイルはフォルダーに残っています",
+      "why": "削除していないため、両方のファイルがあります"
+    },
+    "declicked": {
+      "what": "クリックを修復しました",
+      "why": "{{count}} サンプルを再構築しました"
+    },
+    "libraryCopyFailed": {
+      "what": "ライブラリのコピーは更新されていません"
+    }
   }
 }

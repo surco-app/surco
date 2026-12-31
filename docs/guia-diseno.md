@@ -116,7 +116,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 Se aplica la primera regla que encaje.
 
 1. **El resultado ya se ve, o es copiar algo.** No se dice nada. Si se copió con un botón, su icono es un ✓ durante 1,5 s.
-2. **Es de una pista.** Se dice en su fila y en el pie de su editor.
+2. **Es de una pista.** Se dice en su fila y en el pie de su editor. Ver «Lo que le pasó a una pista».
 3. **Es de una sección, un deck o una ventana.** Se dice ahí.
 4. **Queda pendiente.** Una pastilla de la barra. La de la cola enseña solo su icono y un número a cualquier ancho, y deja el sitio a la línea.
 5. **Lo demás.** La línea de la barra, `ActionLine`.
@@ -135,6 +135,15 @@ La línea dice una sola cosa, la última, en pocas palabras y con el nombre al f
 La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana tapa la barra y la lleva en la fila de la pista, antes de sus botones, con el hueco reservado siempre. En la revisión de pistas una a una va abajo a la izquierda, para que el motivo se lea entero, y sus menús se abren hacia arriba. Una sección sin fila de pista la lleva en lo alto de la ventana, donde se queda aunque la sección se desplace por debajo. En el editor de cues, Intro, Espacio, Tab y Esc son de la línea y de sus menús mientras tienen el foco. Con uno de esos menús abierto, esté donde esté el foco, las teclas sin ⌘ ni Ctrl no marcan, mueven, borran ni deciden nada, y Esc cierra primero el menú. Al acabar el foco vuelve al editor.
 
 Lo que se dice en una fila, una sección o un deck no lleva región hablada propia. Lo lee `ActionLineAnnouncer`, la única.
+
+### Lo que le pasó a una pista
+
+Son notas de su última conversión, en `outcomes` (`lib/trackOutcomes.ts`). La siguiente conversión las borra y la sesión no las guarda. Cada una tiene dos partes, qué ha pasado, en menos de 60 letras, y por qué.
+
+- **En la fila** solo marcan un aviso (`TriangleAlert` en `warn`) y un fallo (`CircleAlert` en `danger`), con el motivo en el `Tooltip`. Una nota neutra no marca la fila. Con «Vaciar la lista al terminar un lote», una pista con aviso se queda en la lista y una con notas neutras se va.
+- **En el pie** va una, la que más importa, en la misma línea del resultado, que sigue siendo una. Manda lo que la comprobación encontró mal, luego un aviso, luego un programa por cerrar y al final una nota neutra. Un fallo va en la fila de error del pie.
+- **En `VerifiedPopover`** están todas con su motivo, antes de los sitios comprobados. El escudo sale también en una pista sin comprobar si tiene notas.
+- **Con varias pistas seleccionadas** el pie no las detalla.
 
 ## Una sección del editor
 

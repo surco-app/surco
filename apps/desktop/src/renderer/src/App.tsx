@@ -539,6 +539,7 @@ import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, reviewableByPath, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
+import { noted, outcomeWhat, outcomeWhy, type TrackOutcome } from './lib/trackOutcomes'
 import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
 import {
@@ -580,7 +581,6 @@ import type { CopiedTags, TrackItem } from './types'
 const NO_SELECTED_PATHS: ReadonlySet<string> = new Set()
 const PREFETCH_HOVER_MS = 150
 const PLAYER_LEAVE_MS = 200
-const NOTICE_NAMES = 3
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
 const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE_FLOW_EXT)
@@ -979,45 +979,28 @@ export default function App(): React.JSX.Element {
     [lineStore],
   )
   const [importLine] = useState(() => createImportLine(lineStore))
-  // A notice a batch raises once per track: the cards share a key, so a run over a folder
-  // shows one that counts the tracks instead of the same sentence stacked for each. The
-  // count starts over once the card is gone.
-  const noticeTallies = useRef(new Map<string, string[]>())
-  const tallyNotice = useCallback(
-    (kind: string, name: string, message: (tracks: number) => string) => {
-      const names = [...(noticeTallies.current.get(kind) ?? []), name]
-      noticeTallies.current.set(kind, names)
-      const forget = (): void => {
-        noticeTallies.current.delete(kind)
-      }
-      // Past one track the sentence counts them, and the first few names follow it so the
-      // card still says which tracks it is about.
-      const named = `${names.slice(0, NOTICE_NAMES).join(', ')}${names.length > NOTICE_NAMES ? '…' : ''}`
-      pushToast(store, {
-        key: `notice-${kind}`,
-        tone: 'neutral',
-        message: names.length === 1 ? message(1) : `${message(names.length)} ${named}`,
-        duration: 4000,
-        testid: 'app-notice',
-        onDismiss: forget,
-        onExpire: forget,
-      })
-    },
-    [store],
+  // Something to tell of a track outside a conversion. Its row keeps it, and one the DJ took off
+  // the list meanwhile has none, so the line does.
+  const noteOutcome = useStableCallback((id: string, outcome: TrackOutcome): void => {
+    const row = tracksRef.current.find((t) => t.id === id)
+    const name = (row ?? heldTrack(id))?.listLabel ?? ''
+    updateTrack(id, { outcomes: noted((row ?? heldTrack(id))?.outcomes, outcome) })
+    const what = outcomeWhat(outcome, tr)
+    const text = name ? `${what} · ${name}` : what
+    if (row) lineStore.announce(text)
+    else lineStore.arrive({ text, tone: 'warn', testid: 'app-notice' })
+    reportActivity({
+      kind: 'batch',
+      labelKey: `outcomes.${outcome.key}.what`,
+      status: 'warn',
+      leftOut: [{ label: name, detail: outcomeWhy(outcome, tr), status: 'warn' }],
+    })
+  })
+  const reportTrimDropped = useStableCallback((id: string) =>
+    noteOutcome(id, { key: 'trimDropped', tone: 'warn' }),
   )
-  const reportTrimDropped = useStableCallback((name: string) =>
-    tallyNotice('trimDropped', name, (tracks) =>
-      tracks === 1
-        ? tr('notices.trimDropped', { name })
-        : tr('notices.trimDroppedMany', { count: tracks }),
-    ),
-  )
-  const reportTrimReplaced = useStableCallback((name: string) =>
-    tallyNotice('trimReplaced', name, (tracks) =>
-      tracks === 1
-        ? tr('notices.trimReplaced', { name })
-        : tr('notices.trimReplacedMany', { count: tracks }),
-    ),
+  const reportTrimReplaced = useStableCallback((id: string) =>
+    noteOutcome(id, { key: 'trimReplaced', tone: 'warn' }),
   )
   // A surfaced background failure: red, keyed so a repeat collapses onto one card, and
   // persistent (no duration) since the user should see it before it goes.
@@ -1500,18 +1483,6 @@ export default function App(): React.JSX.Element {
   // are measured along with the quality, and nobody else's.
   const [analyzeAsked, setAnalyzeAsked] = useState<ReadonlySet<string>>(() => new Set())
   const [autoAnalyzeHeldCount, setAutoAnalyzeHeldCount] = useState(0)
-  // The failures behind the standing error card. The toast is keyed, so a batch that
-  // breaks on thirty tracks collapses onto one card — which is why the card has to carry
-  // the tally itself: it names the first track that failed and counts the others, instead
-  // of the old message that named the reason and left the user hunting for the row. Reset
-  // when the card goes (its onDismiss), so the next run counts from zero rather than
-  // adding onto a tally the user already read and closed.
-  const convertFailures = useRef<{
-    first: string
-    reason: string
-    detail: string
-    count: number
-  } | null>(null)
   // The format picked in the editor's split-button menu, so the keyboard convert
   // shortcuts export in it too. The editor reports every pick and resets it to null on
   // mount (it remounts per track), so null means nothing picked by hand: each track then
@@ -3081,13 +3052,11 @@ export default function App(): React.JSX.Element {
   // A mismatch means the script refused to delete: the live Music track no longer
   // matched the confirmed label, so the snapshot that named it is stale/misaligned —
   // refresh it so the footer link recomputes from reality.
-  const reportOldCopyRemoveFailure = (mismatch: boolean): void => {
+  const reportOldCopyRemoveFailure = (id: string, mismatch: boolean): void => {
     if (mismatch) void queryClient.invalidateQueries({ queryKey: ['library-membership'] })
-    pushToast(store, {
-      key: 'old-copy-error',
-      tone: 'danger',
-      message: tr(mismatch ? 'editor.removeOldCopyMismatch' : 'editor.removeOldCopyError'),
-      testid: 'old-copy-error',
+    noteOutcome(id, {
+      key: mismatch ? 'removeOldCopyMismatch' : 'removeOldCopyError',
+      tone: 'warn',
     })
   }
 
@@ -3149,96 +3118,14 @@ export default function App(): React.JSX.Element {
       if (!settings?.clearListAfterConvert || browser.source !== null) return
       for (const id of ids) clearWhenChecked.current.add(id)
     },
-    onNormalizeSkipped: (name) =>
-      tallyNotice('normalizeSkipped', name, (tracks) =>
-        tracks === 1
-          ? tr('notices.normalizeSkipped', { name })
-          : tr('notices.normalizeSkippedMany', { count: tracks }),
-      ),
-    // Only when the repair actually touched samples: a clean track reporting "0
-    // clicks" on every convert would train the user to ignore the notice.
-    onDeclicked: (name, count) =>
-      tallyNotice('declicked', name, (tracks) =>
-        tracks === 1
-          ? tr('notices.declicked', { name, count })
-          : tr('notices.declickedMany', { count: tracks }),
-      ),
-    onOldMusicCopyKept: (reason) =>
-      reason === 'carry'
-        ? pushToast(store, {
-            key: 'old-copy-error',
-            tone: 'danger',
-            message: tr('editor.removeOldCopyCarry'),
-            testid: 'old-copy-error',
-          })
-        : reportOldCopyRemoveFailure(reason === 'mismatch'),
-    onAppleMusicFailed: (name) =>
-      pushToast(store, {
-        key: 'music-after-convert',
-        tone: 'danger',
-        message: tr('notices.appleMusicFailedAfterConvert', { name }),
-        testid: 'music-after-convert',
-      }),
     // A batch run shows this skip through batchSummary's "N skipped" count, but a
     // single-track convert (the editor button, ⌘⏎) has no summary to show it in.
     onFormatSkipped: (name) => setNotice(tr('notices.formatSkipped', { name })),
     onKeptAsIs: (name) => setNotice(tr('notices.keptAsIs', { name })),
-    onLibraryCopied: (name) => setNotice(tr('notices.libraryCopied', { name })),
-    onOriginalKept: (name) => setNotice(tr('notices.originalKept', { name })),
-    onOriginalHeld: (name, programs, renamed) =>
-      setNotice(
-        tr(renamed ? 'notices.originalHeldRenamed' : 'notices.originalHeld', {
-          name,
-          programs: programs.map((p) => LIBRARY_NAME[p]).join(', '),
-        }),
-      ),
-    onNameHeld: (name, programs) =>
-      setNotice(
-        programs.length > 0
-          ? tr('notices.nameHeld', {
-              name,
-              programs: programs.map((p) => LIBRARY_NAME[p]).join(', '),
-            })
-          : tr('notices.nameHeldUnread', { name }),
-      ),
-    onMusicNameLeftMarked: (name) => setNotice(tr('notices.musicNameLeftMarked', { name })),
     rereadTrackMeta,
     refreshChangedTrack,
     completeTrackMeta,
-    // Keyed so a bulk run failing on every track (e.g. Engine DJ open) raises one
-    // card, not thirty; persistent like every failure toast. The card names the track
-    // because the key collapses the run: without a name the user reads why a conversion
-    // failed and still has to find which row it was in a crate of hundreds.
-    onProcessError: (message, name, detail) => {
-      const prev = convertFailures.current
-      const tally = prev
-        ? { ...prev, count: prev.count + 1 }
-        : { first: name, reason: message, detail: detail || message, count: 1 }
-      convertFailures.current = tally
-      const failureText = (reason: string): string =>
-        tally.count > 1
-          ? tr('notices.convertFailedMany', { name: tally.first, count: tally.count - 1, reason })
-          : tr('notices.convertFailed', { name: tally.first, reason })
-      pushToast(store, {
-        key: 'process-error',
-        tone: 'danger',
-        // Two independent keys rather than one key's plural forms: the count here is
-        // the number of OTHER failures, which is zero for a lone failure, and i18next
-        // routes an English 0 to the plural — so a single broken track was announced as
-        // "and 0 more". The singular text takes no count at all, so it cannot recur.
-        message: failureText(tally.reason),
-        copyText: failureText(tally.detail),
-        testid: 'process-error',
-        onDismiss: () => {
-          convertFailures.current = null
-        },
-      })
-    },
   })
-
-  useEffect(() => {
-    if (batching) convertFailures.current = null
-  }, [batching])
 
   const partialSelected = useMemo(
     () => tracks.filter((t) => t.metaPartial && selectedIdSet.has(t.id)).map((t) => t.id),
@@ -5183,7 +5070,7 @@ export default function App(): React.JSX.Element {
         await refreshTrackFromDisk(row.id, restoredTo)
         const now = tracksRef.current.find((tr) => tr.id === row.id)
         const patch = restoredBackupPatch(row, now?.duration, entry, now?.durationWithTags)
-        if ('trim' in patch) reportTrimReplaced(row.listLabel)
+        if ('trim' in patch) reportTrimReplaced(row.id)
         updateTrack(row.id, patch)
       }
       sayResult(tr('trash.restored', { name: entry.name }), 'done')

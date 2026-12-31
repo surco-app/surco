@@ -28,6 +28,7 @@ import { isDialStale, isStale, onlyUnmeasured } from './dirty'
 import { missingRequired, missingRequiredOf } from './fields'
 import { missingSummary } from './missingSummary'
 import { selectionReplaceMode } from './replaceSelection'
+import { flagsRow } from './trackOutcomes'
 
 // A track is convertible when it has not been processed yet (idle), a previous attempt
 // failed (error), or it was edited after converting (stale — the file no longer matches the
@@ -442,6 +443,7 @@ export function leavesListAfterBatch(track: TrackItem): boolean {
     track.status === 'done' &&
     (track.verification === undefined || track.verification.status === 'ok') &&
     track.musicStatus !== 'error' &&
+    !flagsRow(track.outcomes) &&
     !isStale(track) &&
     !isDialStale(track)
   )

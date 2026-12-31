@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import i18n from '../i18n'
+import {
+  flaggedText,
+  flagsRow,
+  noted,
+  sortedOutcomes,
+  type TrackOutcome,
+  withoutOutcomes,
+  worstOutcome,
+} from './trackOutcomes'
+
+const bad: TrackOutcome = { key: 'libraryCopyFailed', tone: 'bad', detail: 'Music is not running' }
+const held: TrackOutcome = {
+  key: 'originalHeld',
+  tone: 'warn',
+  params: { programs: 'rekordbox' },
+}
+const level: TrackOutcome = { key: 'normalizeSkipped', tone: 'warn' }
+const clicks: TrackOutcome = { key: 'declicked', tone: 'neutral', params: { count: 12 } }
+
+describe('worstOutcome', () => {
+  // The footer has one line, so it has to hold the thing the DJ most needs to act on.
+  it('puts a failure over a warning and a warning over what went as asked', () => {
+    expect(worstOutcome([clicks, held, bad])).toBe(bad)
+    expect(worstOutcome([clicks, held])).toBe(held)
+    expect(worstOutcome([clicks])).toBe(clicks)
+  })
+
+  it('keeps the first of two that weigh the same', () => {
+    expect(worstOutcome([held, level])).toBe(held)
+  })
+
+  it('has nothing to say of a track without notes', () => {
+    expect(worstOutcome(undefined)).toBeUndefined()
+    expect(worstOutcome([])).toBeUndefined()
+  })
+
+  it('gives the rest in that same order', () => {
+    expect(sortedOutcomes([clicks, held, bad, level])).toEqual([bad, held, level, clicks])
+  })
+})
+
+describe('flagsRow', () => {
+  // A mark on the row asks the DJ to look, so what went as asked never puts one.
+  it('marks a failure or a warning, never a neutral note', () => {
+    expect(flagsRow([clicks, held])).toBe(true)
+    expect(flagsRow([bad])).toBe(true)
+    expect(flagsRow([clicks])).toBe(false)
+    expect(flagsRow(undefined)).toBe(false)
+  })
+})
+
+describe('noted', () => {
+  // Pressing Trash twice on a file a program holds is one fact, not two.
+  it('says a thing once however many times it happens', () => {
+    const again = { ...held, params: { programs: 'Traktor' } }
+    expect(noted([held, clicks], again)).toEqual([clicks, again])
+    expect(noted(undefined, held)).toEqual([held])
+  })
+
+  it('drops what stopped being true and leaves the rest', () => {
+    expect(withoutOutcomes([held, clicks], ['originalHeld'])).toEqual([clicks])
+    expect(withoutOutcomes([held], ['originalHeld'])).toBeUndefined()
+    expect(withoutOutcomes(undefined, ['originalHeld'])).toBeUndefined()
+  })
+})
+
+describe('flaggedText', () => {
+  const tr = i18n.getFixedT('en')
+
+  // Activity and the row's tooltip are read away from the footer, so both need the reason.
+  it('tells what happened and why, worst first, and leaves neutral notes out', () => {
+    const text = flaggedText([clicks, held, bad], tr)
+    expect(text).toBe(
+      'The copy in your library was not updated · Music is not running · The original is still in its folder · rekordbox still uses it',
+    )
+  })
+
+  it('has nothing to tell of neutral notes alone', () => {
+    expect(flaggedText([clicks], tr)).toBeUndefined()
+  })
+})

@@ -17,7 +17,7 @@ interface Params {
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
   removeTracks: (ids: string[], everywhere?: boolean) => void
   reportTrashFailure: (fileName: string) => void
-  onTrimDropped: (name: string) => void
+  onTrimDropped: (id: string) => void
   // The row follows a file that starts at this cut.
   onTrimBaked: (id: string, trim: TrimRange) => void
   refreshLength: (id: string, path: string) => void
@@ -97,7 +97,7 @@ export function useRetireSuperseded({
           if (cut) onTrimBaked(track.id, cut)
           if (done === 'retired' && patch.inputPath) {
             refreshLength(track.id, patch.inputPath)
-            if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
+            if (losesLaterTrim(now)) onTrimDropped(now.id)
           }
           if (done === 'retired' && onOldFile.length > 0)
             removeTracks(

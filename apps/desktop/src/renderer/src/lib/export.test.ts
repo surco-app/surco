@@ -5,6 +5,7 @@ import { autoRetiredFile } from './autoRetiredFile'
 import { isStale, trackSignature } from './dirty'
 import { exportedPatch, losesLaterTrim, restoredBackupPatch, sourceTrashedPatch } from './export'
 import { hasStagedEdits } from './sessionEdits'
+import type { TrackOutcome } from './trackOutcomes'
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
   return {
@@ -452,6 +453,18 @@ describe('sourceTrashedPatch', () => {
       movedFrom: ['/music/old name.wav'],
       lengthUnread: true,
     })
+  })
+
+  // Left on the row, it would go on saying the original is there after it was trashed.
+  it('takes back that the original is still in its folder, and nothing else', () => {
+    const level: TrackOutcome = { key: 'normalizeSkipped', tone: 'warn' }
+    for (const key of ['originalKept', 'originalHeld', 'originalHeldRenamed'])
+      for (const outputPath of ['/out/a.aiff', undefined])
+        expect(
+          sourceTrashedPatch(
+            track({ status: 'done', outputPath, outcomes: [{ key, tone: 'warn' }, level] }),
+          ).outcomes,
+        ).toEqual([level])
   })
 
   // Someone put another file where the copy was. What Surco wrote is not in it, and taken as if
