@@ -5685,11 +5685,15 @@ export default function App(): React.JSX.Element {
       setSearch('')
     },
   )
+  const lastRun = useRef<BatchSummary | null>(null)
   // A row converted again on its own no longer counts. One whose list is not open still does.
   useEffect(() => {
-    if (!batchSummary) return
+    // The one the line tells of: a run under way has none yet, and that message may stand.
+    if (batchSummary) lastRun.current = batchSummary
+    const summary = lastRun.current
+    if (!summary) return
     for (const conversion of ['skipped', 'failed'] as const) {
-      const count = stillCounted(batchSummary, conversion, tracks)
+      const count = stillCounted(summary, conversion, tracks)
       lineStore.recount(`batch-${conversion}-count`, count, tr(COUNT_TEXT[conversion], { count }))
     }
   }, [batchSummary, tracks, lineStore, tr])

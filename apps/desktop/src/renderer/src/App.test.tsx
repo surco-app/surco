@@ -20561,6 +20561,39 @@ describe('App multi-select convert', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     }
 
+    // The next run is under way and has no summary yet, but the line still tells of this one.
+    it('goes on counting its rows while another run is under way', async () => {
+      const paths = ['a', 'b', 'c'].map((name) => `/music/${name}.wav`)
+      const processTrack = vi.fn(async (job: { inputPath: string }) => {
+        if (job.inputPath !== '/music/a.wav') throw new Error('disk full')
+        return { outputPath: '/out/x', inPlace: false }
+      })
+      const kept = settings({ clearListAfterConvert: true })
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(kept),
+        saveSettings: vi.fn().mockResolvedValue(kept),
+        pickFiles: vi.fn().mockResolvedValue(paths),
+        readTags: ownTitles,
+        processTrack,
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      runMenu('process-all')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      const count = () => within(lineMessage('batch-summary')).getByTestId('batch-failed-count')
+      expect(count()).toHaveTextContent(i18n.t('header.batchFailed', { count: 2 }))
+      processTrack.mockImplementation((job) =>
+        job.inputPath === '/music/b.wav'
+          ? Promise.resolve({ outputPath: '/out/x', inPlace: false })
+          : new Promise(() => {}),
+      )
+      runMenu('process-all')
+      await waitFor(() =>
+        expect(count()).toHaveTextContent(i18n.t('header.batchFailed', { count: 1 })),
+      )
+    })
+
     it('keeps it when ⌘Z undoes the tags edited before the run', async () => {
       await clearedWithOneLeft()
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
