@@ -1602,6 +1602,8 @@
         "notListed_other": "保存した {{count}} トラックを「要確認」に記録できませんでした",
         "stillListed_one": "{{count}} トラックを「要確認」から外せませんでした",
         "stillListed_other": "{{count}} トラックを「要確認」から外せませんでした",
+        "stillListedShort_one": "{{count}} トラックはまだ「要確認」",
+        "stillListedShort_other": "{{count}} トラックはまだ「要確認」",
         "undo": "元に戻す",
         "adjustedRow": "合わせて保存済み",
         "asideRow": "未変更、手動で確認",

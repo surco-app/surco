@@ -1166,8 +1166,9 @@ describe('Grid over several tracks selected in To review', () => {
   })
 
   // Said as a save that failed, the DJ would save again grids that are already back.
+  // The note is one line of a narrow panel, so the sentence is only read aloud.
   it('says how many went back and are still in To review', async () => {
-    setup(IN_REVIEW)
+    const { line } = setup(IN_REVIEW)
     putGridBack.mockImplementation(async () => ({
       back: ['201'],
       skipped: [],
@@ -1176,6 +1177,9 @@ describe('Grid over several tracks selected in To review', () => {
     }))
     fireEvent.click(await screen.findByTestId('grid-batch-back'))
     expect(await screen.findByTestId('grid-batch-not-reviewed')).toHaveTextContent(
+      /^1 sigue en Para revisar$/,
+    )
+    expect(line.getState().announcements.at(-1)?.text).toBe(
       i18n.t('editor.cues.gridBatch.stillListed', { count: 1 }),
     )
     expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()

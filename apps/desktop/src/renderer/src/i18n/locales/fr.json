@@ -1602,6 +1602,8 @@
         "notListed_other": "{{count}} enregistrés n’ont pas pu être notés dans À vérifier",
         "stillListed_one": "{{count}} n’a pas pu être retiré de À vérifier",
         "stillListed_other": "{{count}} n’ont pas pu être retirés de À vérifier",
+        "stillListedShort_one": "{{count}} encore dans À vérifier",
+        "stillListedShort_other": "{{count}} encore dans À vérifier",
         "undo": "Annuler",
         "adjustedRow": "Calés et enregistrés",
         "asideRow": "Intacts, à revoir à la main",

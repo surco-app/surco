@@ -1602,6 +1602,8 @@
         "notListed_other": "{{count}} salvas não puderam ser anotadas em Para revisar",
         "stillListed_one": "{{count}} não pôde ser tirada de Para revisar",
         "stillListed_other": "{{count}} não puderam ser tiradas de Para revisar",
+        "stillListedShort_one": "{{count}} ainda em Para revisar",
+        "stillListedShort_other": "{{count}} ainda em Para revisar",
         "undo": "Desfazer",
         "adjustedRow": "Alinhadas e salvas",
         "asideRow": "Sem tocar, para revisar à mão",

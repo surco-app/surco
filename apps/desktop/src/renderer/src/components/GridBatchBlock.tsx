@@ -167,7 +167,9 @@ export function GridBatchBlock({
         selected,
       )
       if (put.stillListed)
-        notReviewed.say(tr('editor.cues.gridBatch.stillListed', { count: put.stillListed }))
+        notReviewed.say(tr('editor.cues.gridBatch.stillListed', { count: put.stillListed }), {
+          short: tr('editor.cues.gridBatch.stillListedShort', { count: put.stillListed }),
+        })
       return { failed: put.failed, skipped: put.skipped.length }
     })
   }

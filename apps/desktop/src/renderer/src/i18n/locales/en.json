@@ -1602,6 +1602,8 @@
         "notListed_other": "{{count}} saved could not be listed in To review",
         "stillListed_one": "{{count}} could not be taken out of To review",
         "stillListed_other": "{{count}} could not be taken out of To review",
+        "stillListedShort_one": "{{count}} still in To review",
+        "stillListedShort_other": "{{count}} still in To review",
         "undo": "Undo",
         "adjustedRow": "Aligned and saved",
         "asideRow": "Untouched, to check by hand",

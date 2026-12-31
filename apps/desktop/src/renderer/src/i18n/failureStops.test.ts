@@ -31,6 +31,7 @@ describe('a failure said where it happens', () => {
       gridReview.notReviewed,
       gridBatch.notReviewed_other,
       gridBatch.stillListed_other,
+      gridBatch.stillListedShort_other,
       reviewRun.notReviewed_other,
     ]
     for (const text of said) expect(text).not.toMatch(/[.。]$/)

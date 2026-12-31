@@ -1602,6 +1602,8 @@
         "notListed_other": "{{count}} salvati non sono stati annotati in Da rivedere",
         "stillListed_one": "{{count}} non è stato tolto da Da rivedere",
         "stillListed_other": "{{count}} non sono stati tolti da Da rivedere",
+        "stillListedShort_one": "{{count}} ancora in Da rivedere",
+        "stillListedShort_other": "{{count}} ancora in Da rivedere",
         "undo": "Annulla",
         "adjustedRow": "Allineati e salvati",
         "asideRow": "Non toccati, da controllare a mano",

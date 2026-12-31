@@ -1602,6 +1602,8 @@
         "notListed_other": "{{count}} desades no s'han pogut anotar a Per revisar",
         "stillListed_one": "{{count}} no s'ha pogut treure de Per revisar",
         "stillListed_other": "{{count}} no s'han pogut treure de Per revisar",
+        "stillListedShort_one": "{{count}} continua a Per revisar",
+        "stillListedShort_other": "{{count}} continuen a Per revisar",
         "undo": "Desfer",
         "adjustedRow": "Quadrades i desades",
         "asideRow": "Sense tocar, per revisar a mà",

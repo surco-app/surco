@@ -1602,6 +1602,8 @@
         "notListed_other": "{{count}} guardadas no se pudieron anotar en Para revisar",
         "stillListed_one": "{{count}} no se pudo quitar de Para revisar",
         "stillListed_other": "{{count}} no se pudieron quitar de Para revisar",
+        "stillListedShort_one": "{{count}} sigue en Para revisar",
+        "stillListedShort_other": "{{count}} siguen en Para revisar",
         "undo": "Deshacer",
         "adjustedRow": "Cuadradas y guardadas",
         "asideRow": "Sin tocar, para revisar a mano",

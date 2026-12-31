@@ -1602,6 +1602,8 @@
         "notListed_other": "{{count}} gespeicherte konnten nicht in Zu prüfen eingetragen werden",
         "stillListed_one": "{{count}} konnte nicht aus Zu prüfen entfernt werden",
         "stillListed_other": "{{count}} konnten nicht aus Zu prüfen entfernt werden",
+        "stillListedShort_one": "{{count}} noch in Zu prüfen",
+        "stillListedShort_other": "{{count}} noch in Zu prüfen",
         "undo": "Rückgängig",
         "adjustedRow": "Ausgerichtet und gespeichert",
         "asideRow": "Unverändert, von Hand prüfen",
