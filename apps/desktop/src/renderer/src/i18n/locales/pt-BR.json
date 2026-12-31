@@ -579,6 +579,7 @@
     "redoneMeta_other": "{{count}} faixas refeitas",
     "orderBack": "“{{name}}” voltou à ordem anterior",
     "orderRedone": "“{{name}}” voltou à nova ordem",
+    "orderNotMade": "Nada foi movido em “{{name}}”",
     "metaReadFailed_one": "Não foi possível ler as tags de {{count}} arquivo, então só o nome dele aparece.",
     "metaReadFailed_other": "Não foi possível ler as tags de {{count}} arquivos, então só os nomes deles aparecem.",
     "appliesLater": "Aplicado quando o {{program}} fechar",

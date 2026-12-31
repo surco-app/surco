@@ -13804,6 +13804,23 @@ describe('App source playlists', () => {
         expect(taken).toEqual([expect.objectContaining({ linkIds: ['l3'] })])
       })
 
+      it('says that a waiting move was not made when the DJ has gone to another program', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        const answer = await slowUndo()
+        up()
+        up()
+        fireEvent.click(screen.getByTestId('source-rail-tracks'))
+        await answer()
+        await waitFor(() =>
+          expect(screen.getByTestId('rekordbox-edit-notice')).toHaveTextContent(
+            'Nothing was moved in “Factory”',
+          ),
+        )
+        await frames()
+        expect(edit.mock.calls.filter(([e]) => e.kind === 'move')).toHaveLength(1)
+      })
+
       it('takes that move back with a ⌘Z pressed before it was written', async () => {
         const { edit, links } = await openLive()
         await moved(links)

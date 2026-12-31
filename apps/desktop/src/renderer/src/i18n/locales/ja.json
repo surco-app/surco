@@ -579,6 +579,7 @@
     "redoneMeta_other": "{{count}} トラックをやり直しました",
     "orderBack": "「{{name}}」を前の順序に戻しました",
     "orderRedone": "「{{name}}」を新しい順序に戻しました",
+    "orderNotMade": "「{{name}}」では何も移動していません",
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",

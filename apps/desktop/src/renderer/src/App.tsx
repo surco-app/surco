@@ -2849,10 +2849,17 @@ export default function App(): React.JSX.Element {
   // move before, left it: a row's key may name another copy by then. The DJ may also be in
   // another program, whose playlists have other ids.
   const inOrderTurn = useStableCallback(
-    (run: (pressedAt: number) => void, dropped?: () => void): void => {
+    (name: string, run: (pressedAt: number) => void, dropped?: () => void): void => {
       const pressedAt = nextStepAt()
       const from = viewOwner.current
-      const go = (): void => (viewOwner.current === from ? run(pressedAt) : dropped?.())
+      const go = (): void => {
+        if (viewOwner.current === from) {
+          run(pressedAt)
+          return
+        }
+        notifyEdit(tr('notices.orderNotMade', { name }), 'warn')
+        dropped?.()
+      }
       if (undoPending()) queueMove(() => listDrawn().then(go))
       else go()
     },
@@ -8416,7 +8423,7 @@ export default function App(): React.JSX.Element {
     beforeLinkId: string | null,
     nudge: boolean,
   ): void =>
-    inOrderTurn((pressedAt) =>
+    inOrderTurn(playlist.name, (pressedAt) =>
       sendLines(
         playlist,
         moveBefore(linesOf(playlist.id).links, (link) => link, new Set(linkIds), beforeLinkId),
@@ -8510,7 +8517,7 @@ export default function App(): React.JSX.Element {
         .map(linkFor)
       const before = spot.before === null ? null : linkFor(spot.before)
       const after = spot.after === null ? null : linkFor(spot.after)
-      inOrderTurn((pressedAt) => {
+      inOrderTurn(playlist.name, (pressedAt) => {
         const { links: lines, drawn } = linesOf(playlist.id)
         const send = (moved: string[], edit: OrderEdit): void => {
           if (drawn) revealMoved.current = { undoing: false, row: null }
@@ -8588,6 +8595,7 @@ export default function App(): React.JSX.Element {
     const linkIds = shownLinks()
     const result = await new Promise<RekordboxEditResult>((resolve) =>
       inOrderTurn(
+        name,
         (pressedAt) =>
           resolve(writeOrder({ kind: 'reorder', playlistId, linkIds }, name, false, pressedAt)),
         () => resolve({ applied: false, reason: 'stale' }),

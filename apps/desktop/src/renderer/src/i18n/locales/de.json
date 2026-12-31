@@ -579,6 +579,7 @@
     "redoneMeta_other": "{{count}} Tracks wieder geändert",
     "orderBack": "„{{name}}“ hat wieder die vorherige Reihenfolge",
     "orderRedone": "„{{name}}“ hat wieder die neue Reihenfolge",
+    "orderNotMade": "In „{{name}}“ wurde nichts verschoben",
     "metaReadFailed_one": "Die Tags von {{count}} Datei konnten nicht gelesen werden, daher wird nur ihr Dateiname angezeigt.",
     "metaReadFailed_other": "Die Tags von {{count}} Dateien konnten nicht gelesen werden, daher werden nur ihre Dateinamen angezeigt.",
     "appliesLater": "Wird übernommen, wenn {{program}} geschlossen wird",

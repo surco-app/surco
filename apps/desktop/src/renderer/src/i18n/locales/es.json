@@ -579,6 +579,7 @@
     "redoneMeta_other": "{{count}} pistas rehechas",
     "orderBack": "«{{name}}» vuelve a su orden anterior",
     "orderRedone": "«{{name}}» vuelve a su orden nuevo",
+    "orderNotMade": "No se ha movido nada en «{{name}}»",
     "metaReadFailed_one": "No se pudieron leer los metadatos de {{count}} archivo, así que solo se muestra su nombre.",
     "metaReadFailed_other": "No se pudieron leer los metadatos de {{count}} archivos, así que solo se muestran sus nombres.",
     "appliesLater": "Se aplica al cerrar {{program}}",
