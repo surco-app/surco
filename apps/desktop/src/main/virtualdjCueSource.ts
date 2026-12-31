@@ -58,6 +58,8 @@ export function virtualdjTrackCuesOf(contentId: string, song: VirtualdjSong): Tr
     ? tempoGrid({ firstBeatMs: phaseSeconds * 1000, bpm: 60 / secondsPerBeat }, 0, durationMs)
     : []
   const cues = virtualdjCueRows(song)
+  const loopRows = loops(song)
+  const set = song.pois.filter((p) => p.kind !== 'other').length
   return {
     contentId,
     analysed,
@@ -66,7 +68,8 @@ export function virtualdjTrackCuesOf(contentId: string, song: VirtualdjSong): Tr
     strong: [],
     phrases: [],
     cues,
-    loops: loops(song),
+    loops: loopRows,
+    ...(set > cues.length + loopRows.length && { marksLeftOut: true as const }),
     wave: null,
     durationMs,
     fingerprint: cueFingerprint(cues),

@@ -60,6 +60,10 @@ export async function seratoTrackCuesOf(
       endMs: l.endMs - lead,
       ...(l.name && { name: l.name }),
     })),
+    // A cue past the pads, or a tag there but unread.
+    ...((track.markers
+      ? track.markers.cues.length > cues.length
+      : track.payload !== null || track.oldBlock !== null) && { marksLeftOut: true as const }),
     wave: null,
     durationMs: track.durationMs,
     fingerprint: cueFingerprint(cues),

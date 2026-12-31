@@ -294,6 +294,18 @@ describe('CuesSection', () => {
       expect(summary()).toBeNull()
     })
 
+    it('does not deny the marks the program holds and Surco cannot show', async () => {
+      const { client } = setup(
+        { ...READ, marksLeftOut: true },
+        null,
+        undefined,
+        {},
+        { open: false },
+      )
+      await waitFor(() => expect(client.isFetching()).toBe(0))
+      expect(summary()).toBeNull()
+    })
+
     it('does not deny cues that are waiting to be saved or for the program', async () => {
       const { client } = setup(
         READ,

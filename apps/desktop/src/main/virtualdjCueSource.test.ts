@@ -7,7 +7,7 @@ import { nearestHotCueColor } from '../shared/rekordboxCueColors'
 import { anlzFile, pqtzSection, pssiSection, pwv5Section } from './anlzFixture'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import type { BeatGridOf } from './sameClockGrid'
-import { virtualdjCueSource } from './virtualdjCueSource'
+import { virtualdjCueSource, virtualdjTrackCuesOf } from './virtualdjCueSource'
 
 const { lists } = vi.hoisted(() => ({ lists: { reads: 0 } }))
 vi.mock('./virtualdjLists', async (actual) => {
@@ -307,4 +307,17 @@ describe('virtualdjCueSource', () => {
     expect(read.queue.cuesOp(VDJ_MP3)).toBeUndefined()
     expect(await read.queuedWanted(VDJ_MP3, {} as never)).toEqual([])
   })
+})
+
+it('tells of a VirtualDJ cue past the eight pads, and not of its automix points', () => {
+  const left = (poi: { kind: 'cue' | 'other'; num: number | null }) =>
+    virtualdjTrackCuesOf(VDJ_MP3, {
+      lengthSeconds: 200,
+      secondsPerBeat: 0.5,
+      phaseSeconds: 0,
+      pois: [{ ...poi, seconds: 10 }],
+    } as Parameters<typeof virtualdjTrackCuesOf>[1]).marksLeftOut
+  expect(left({ kind: 'cue', num: 12 })).toBe(true)
+  expect(left({ kind: 'cue', num: 3 })).toBe(undefined)
+  expect(left({ kind: 'other', num: null })).toBe(undefined)
 })

@@ -62,6 +62,18 @@ export function traktorHotKind(hotcue: number): number | null {
   return HOT_KINDS[hotcue - TRAKTOR_HOT_OFFSET] ?? null
 }
 
+// What the DJ set and the rows leave out: a cue or loop without a button, the one on button 1,
+// or whatever sits in a block that cannot be told apart.
+function traktorMarksLeftOut(block: string, shown: number): boolean {
+  if (!traktorCuesIntact(block)) return true
+  const set = traktorCueElements(block).filter(
+    ({ element }) =>
+      Number(attr(element, 'TYPE')) !== GRID_TYPE &&
+      !(attr(element, 'HOTCUE') === '0' && attr(element, 'NAME') === 'AutoGrid'),
+  )
+  return set.length > shown
+}
+
 // Each CUE_V2 is named by its place in the ENTRY, which stays unique where the button
 // would not (every cue without one shares HOTCUE="-1"). Button 1 and the grid marker are Traktor's
 // and stay out. A cue the DJ typed as fade, load or loop is marked loop, the flag the cue
@@ -136,6 +148,7 @@ export function traktorTrackCuesOf(block: string, contentId: string): TrackCues 
     analysed: grid.length > 0,
     grid,
     gridFingerprint: gridFingerprint(grid),
+    ...(traktorMarksLeftOut(block, cues.length) && { marksLeftOut: true as const }),
     strong: [],
     phrases: [],
     cues,
