@@ -238,6 +238,7 @@ interface RunEnd extends Pick<TrackItem, 'error' | 'skipReason' | 'outcomes'> {
 function resultOutcomes(
   result: ProcessResult,
   tr: TFunction,
+  source: string,
   removeSource = false,
 ): TrackOutcome[] {
   const warn = (key: string, over: Partial<TrackOutcome> = {}): TrackOutcome => ({
@@ -274,6 +275,7 @@ function resultOutcomes(
           {
             key: 'originalKept',
             tone: removeSource && !result.inPlace ? ('warn' as const) : ('neutral' as const),
+            params: { path: source },
           },
         ]
       : []),
@@ -777,7 +779,9 @@ export function useTrackProcessing({
         else tagsOnlyRuns.current.delete(id)
         // Main was asked for no gain, so it has none to report missing.
         if (sideUnmeasured) result.normalizeSkipped = true
-        outcomes.push(...resultOutcomes(result, tr, settings?.removeSourceAfterOutput))
+        outcomes.push(
+          ...resultOutcomes(result, tr, track.inputPath, settings?.removeSourceAfterOutput),
+        )
         // The link that offers to remove that copy reads a snapshot that named another track.
         if (result.oldMusicCopyKept === 'mismatch')
           queryClient.invalidateQueries({ queryKey: ['library-membership'] })
@@ -1111,7 +1115,7 @@ export function useTrackProcessing({
           },
           !!settings?.addToAppleMusic,
         )
-        const outcomes = resultOutcomes(result, tr)
+        const outcomes = resultOutcomes(result, tr, copy.path)
         if (result.engineDjError)
           outcomes.push(
             libraryCopyFailed(

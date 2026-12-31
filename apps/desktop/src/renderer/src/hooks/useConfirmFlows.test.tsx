@@ -568,6 +568,32 @@ describe('useConfirmFlows clean up previous files', () => {
     expect(onOldMusicCopyRemoved).toHaveBeenCalled()
   })
 
+  it('takes back that the original is in its folder once the clean-up sent it to the Trash', async () => {
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
+    const a = track('a', {
+      status: 'done',
+      supersededPath: '/old/a.wav',
+      outcomes: [{ key: 'originalKept', tone: 'neutral', params: { path: '/old/a.wav' } }],
+    })
+    const updateTrack = vi.fn()
+    const { flows, opened } = setup([a], { updateTrack })
+    await flows.askCleanUp(a, {
+      originalPath: null,
+      superseded: [{ trackId: 'a', path: '/old/a.wav' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith('a', {
+        supersededTrashed: true,
+        outcomes: undefined,
+      }),
+    )
+  })
+
   // A multi-select replacement strands one file per track; each row is marked by its own
   // file so a partial failure leaves the rest of the offer standing.
   it('marks each replaced file on the row that replaced it', async () => {

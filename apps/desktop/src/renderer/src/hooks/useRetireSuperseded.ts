@@ -5,6 +5,7 @@ import { baseName } from '../lib/baseName'
 import { copyReplaced } from '../lib/copyReplaced'
 import { losesLaterTrim, sourceTrashedPatch, trimOfCopy } from '../lib/export'
 import { isMacOS, isWindows } from '../lib/platform'
+import { withoutStayed } from '../lib/trackOutcomes'
 import type { TrackItem } from '../types'
 
 export const sameFileKey = (path: string) => {
@@ -90,7 +91,10 @@ export function useRetireSuperseded({
           const now = latest.current.find((t) => t.id === track.id) ?? track
           const patch: Partial<TrackItem> = follows
             ? { supersededTrashed: true, ...sourceTrashedPatch(now, replaced) }
-            : { supersededTrashed: true }
+            : {
+                supersededTrashed: true,
+                ...(now.outcomes && { outcomes: withoutStayed(now.outcomes, path) }),
+              }
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })
           const cut = follows && trimOfCopy(now)

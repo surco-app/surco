@@ -156,7 +156,7 @@ describe('what a conversion leaves to tell of its track', () => {
     [
       'the original left beside its copy',
       { originalKept: true },
-      { key: 'originalKept', tone: 'neutral' },
+      { key: 'originalKept', tone: 'neutral', params: { path: '/m/a.wav' } },
     ],
     [
       'the clicks repaired, the only sign the repair did something',
@@ -181,7 +181,7 @@ describe('what a conversion leaves to tell of its track', () => {
     async (removeSourceAfterOutput, inPlace, tone) => {
       const { row, convert } = crate({}, { removeSourceAfterOutput } as Settings)
       await convert({ originalKept: true, inPlace })
-      expect(row().outcomes).toEqual([{ key: 'originalKept', tone }])
+      expect(row().outcomes).toEqual([{ key: 'originalKept', tone, params: { path: '/m/a.wav' } }])
     },
   )
 

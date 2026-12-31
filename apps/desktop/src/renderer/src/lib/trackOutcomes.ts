@@ -61,13 +61,19 @@ export function noted(outcomes: TrackOutcome[] | undefined, outcome: TrackOutcom
   return [...(withoutOutcomes(outcomes, [outcome.key]) ?? []), outcome]
 }
 
+const isOf = ({ params }: TrackOutcome, path: string): boolean =>
+  typeof params?.path === 'string' && params.path.normalize('NFC') === path.normalize('NFC')
+
+const STAYED = Object.values(TRASH_KEPT)
+
 // That a file of the track stayed is over once it goes, and the track may have another.
 export function withoutStayed(
   outcomes: TrackOutcome[] | undefined,
   path: string,
 ): TrackOutcome[] | undefined {
-  const kept = Object.values(TRASH_KEPT)
-  const left = outcomes?.filter((o) => !kept.includes(o.key) || o.params?.path !== path)
+  const left = outcomes?.filter(
+    (o) => ![...STAYED, 'originalKept'].includes(o.key) || !isOf(o, path),
+  )
   return left?.length ? left : undefined
 }
 
@@ -80,7 +86,10 @@ export const stayedNote = ({ held, name, path }: KeptFile): TrackOutcome => ({
 export const withStayed = (
   outcomes: TrackOutcome[] | undefined,
   file: KeptFile,
-): TrackOutcome[] => [...(withoutStayed(outcomes, file.path) ?? []), stayedNote(file)]
+): TrackOutcome[] => [
+  ...(outcomes ?? []).filter((o) => !STAYED.includes(o.key) || !isOf(o, file.path)),
+  stayedNote(file),
+]
 
 export const outcomeWhat = ({ key, params }: TrackOutcome, tr: TFunction): string =>
   tr(`outcomes.${key}.what`, params)

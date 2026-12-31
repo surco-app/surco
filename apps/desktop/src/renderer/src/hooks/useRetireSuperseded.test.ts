@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { trackSignature } from '../lib/dirty'
+import type { TrackOutcome } from '../lib/trackOutcomes'
 import type { TrackItem } from '../types'
 import { useRetireSuperseded } from './useRetireSuperseded'
 
@@ -69,6 +70,40 @@ function setup(
 afterEach(() => vi.restoreAllMocks())
 
 describe('useRetireSuperseded', () => {
+  describe('the note that the original is still in its folder', () => {
+    const note = (path: string | undefined): TrackOutcome => ({
+      key: 'originalKept',
+      tone: 'neutral',
+      params: { path },
+    })
+    const old = replaced.supersededPath
+
+    it('goes with that file', async () => {
+      const level: TrackOutcome = { key: 'normalizeSkipped', tone: 'warn' }
+      const { updateTrack } = setup([{ ...replaced, outcomes: [note(old), level] }])
+      await waitFor(() =>
+        expect(updateTrack).toHaveBeenCalledWith('t1', {
+          supersededTrashed: true,
+          outcomes: [level],
+        }),
+      )
+    })
+
+    it('stays when the file was kept', async () => {
+      const { updateTrack } = setup([{ ...replaced, outcomes: [note(old)] }], { answer: 'used' })
+      await waitFor(() => expect(updateTrack).toHaveBeenCalledWith('t1', { supersededKept: true }))
+      expect(updateTrack).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays when the file retired was the one it replaced', async () => {
+      const outcomes = [note('/music/source.wav')]
+      const { updateTrack } = setup([{ ...replaced, outcomes }])
+      await waitFor(() =>
+        expect(updateTrack).toHaveBeenCalledWith('t1', { supersededTrashed: true, outcomes }),
+      )
+    })
+  })
+
   it('retires the old file of a format change once the check is ok, without asking, and marks it gone so the footer stops offering it', async () => {
     const { retireSuperseded, updateTrack } = setup([replaced])
     await waitFor(() => expect(updateTrack).toHaveBeenCalledWith('t1', { supersededTrashed: true }))

@@ -8,6 +8,7 @@ import {
   sortedOutcomes,
   type TrackOutcome,
   withoutOutcomes,
+  withoutStayed,
   withStayed,
   worstOutcome,
 } from './trackOutcomes'
@@ -84,7 +85,31 @@ describe('flaggedText', () => {
   })
 })
 
+describe('withoutStayed', () => {
+  const kept: TrackOutcome = {
+    key: 'originalKept',
+    tone: 'neutral',
+    params: { path: '/m/Cafe\u0301.wav' },
+  }
+
+  // Music gives a path composed and the disk gives it decomposed.
+  it('takes back that the original is in its folder once that very file went', () => {
+    expect(withoutStayed([kept, level], '/m/Caf\u00e9.wav')).toEqual([level])
+  })
+
+  it('leaves it when what went was another file of the track', () => {
+    expect(withoutStayed([kept], '/old/Caf\u00e9.mp3')).toEqual([kept])
+  })
+})
+
 describe('withStayed', () => {
+  // It says why this time, and that both files are there is as true as before.
+  it('leaves that the original is in its folder when it was kept again', () => {
+    const kept: TrackOutcome = { key: 'originalKept', tone: 'neutral', params: { path: '/a.wav' } }
+    const file: KeptFile = { id: 'a', path: '/a.wav', name: 'a.wav', held: 'listed' }
+    expect(withStayed([kept], file)).toHaveLength(2)
+  })
+
   // The original and the file it replaced can both stay, and only one would be told.
   it('keeps a note for each file of a track that stayed, and one for a file asked twice', () => {
     const file = (path: string, held: KeptFile['held']): KeptFile => ({

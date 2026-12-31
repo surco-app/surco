@@ -22303,6 +22303,47 @@ describe('App conversion failure', () => {
     expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('came out unreadable')
   })
 
+  // Kept while a library could not be read, and retired once the check of its places came back ok.
+  it('stops saying the original is in its folder once a later check sent it to Backups', async () => {
+    let push: Parameters<Api['onVerifyUpdate']>[0] = () => {}
+    const retireSuperseded = vi.fn<Api['retireSuperseded']>().mockResolvedValue('retired')
+    const processTrack = vi.fn<Api['processTrack']>().mockResolvedValue({
+      outputPath: '/music/a.aiff',
+      inPlace: true,
+      originalKept: true,
+      supersededPath: '/music/a.wav',
+      musicPersistentId: 'PID1',
+      verification: { status: 'checking', checks: [], job: 'j1', seq: 0 },
+    })
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: ownTitles,
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      processTrack,
+      retireSuperseded,
+      onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>((cb) => {
+        push = cb
+        return () => {}
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    fireEvent.click(await screen.findByTestId('track-row'))
+    fireEvent.click(await screen.findByTestId('process-btn'))
+    await waitFor(() => expect(processTrack).toHaveBeenCalled())
+    const kept = i18n.t('outcomes.originalKept.what')
+    const [{ id }] = processTrack.mock.calls[0]
+    const checks = [
+      { place: 'appleMusic' as const, state: 'ok' as const, detail: { key: 'musicOk' } },
+    ]
+    act(() => push(id, { status: 'ok', checks, job: 'j1', seq: 1 } as Parameters<typeof push>[1]))
+    await waitFor(() =>
+      expect(retireSuperseded).toHaveBeenCalledWith('/music/a.wav', expect.anything()),
+    )
+    await act(async () => {})
+    expect(screen.getByTestId('done-row')).not.toHaveTextContent(kept)
+  })
+
   // The row leaves with the rest, so nothing else would say that the old file is still in use.
   it('lists in Activity a track that left the list with the original kept, and only there', async () => {
     setApi({
