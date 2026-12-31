@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createActionLineStore } from './actionLine'
-import { createAppStore } from './appStore'
-import { createImportLine, pushMetaReadFailed } from './importNotices'
+import { createImportLine } from './importNotices'
 
 const setup = () => {
   const line = createActionLineStore()
@@ -45,14 +44,36 @@ describe('createImportLine', () => {
   })
 })
 
-describe('pushMetaReadFailed', () => {
-  // Hundreds of unreadable folders would stack a card each while the import runs.
-  it('replaces the previous card, which leaves on its own', () => {
-    const store = createAppStore()
-    pushMetaReadFailed(store, 'could not read 1 file')
-    pushMetaReadFailed(store, 'could not read 3 files')
-    const { toasts } = store.getState()
-    expect(toasts.map((t) => t.message)).toEqual(['could not read 3 files'])
-    expect(toasts[0].duration).toBeGreaterThan(0)
+describe('the files of an import whose tags could not be read', () => {
+  // Each folder of a walk closes its own count: a row each would fill Activity, and only the
+  // last one would leave the files of the others untold.
+  it('adds up the folders of one import in one row', () => {
+    const { said } = setup()
+    const tell = vi.fn().mockReturnValueOnce('row-1').mockReturnValueOnce('row-2')
+    said.unread(1, tell)
+    said.unread(3, tell)
+    expect(tell.mock.calls).toEqual([
+      [1, undefined],
+      [4, 'row-1'],
+    ])
+  })
+
+  it('counts a later import on its own, and leaves the row of the one before', () => {
+    const { said } = setup()
+    const tell = vi.fn().mockReturnValue('row')
+    said.unread(2, tell)
+    said.start()
+    said.unread(1, tell)
+    expect(tell).toHaveBeenLastCalledWith(1, undefined)
+  })
+
+  // Other counts of the same import begin the line again, and have nothing to do with these.
+  it('keeps adding up when the line says something else of the import', () => {
+    const { said } = setup()
+    const tell = vi.fn().mockReturnValue('row')
+    said.unread(2, tell)
+    said.say('duplicates-skipped', '2 already in the list')
+    said.unread(1, tell)
+    expect(tell).toHaveBeenLastCalledWith(3, 'row')
   })
 })

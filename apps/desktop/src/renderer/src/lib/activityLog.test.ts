@@ -360,3 +360,20 @@ describe('activity detail with a main-process error', () => {
     expect(text.split('\n')[1]).toBe('  activity.reviewFixFileFailed (NO ROOM IN BACKUPS)')
   })
 })
+
+describe('reportRow in place of an earlier one', () => {
+  // A folder walk tells of its unreadable files once per folder, and hundreds of rows would push
+  // everything else out of the feed.
+  it('leaves only the newest, on top', () => {
+    const told = (count: number, replaces?: string) => ({
+      kind: 'batch' as const,
+      labelKey: 'notices.metaReadFailed',
+      labelParams: { count },
+      replaces,
+    })
+    const rows = reportRow(reportRow([], 'a', told(1)), 'other', { ...told(9) })
+    const after = reportRow(rows, 'b', told(3, 'a'))
+    expect(after.map((r) => r.id)).toEqual(['b', 'other'])
+    expect(after[0]).not.toHaveProperty('replaces')
+  })
+})

@@ -113,16 +113,18 @@ export interface LocalActivityReport {
   url?: string
   // The tracks a run could not convert or left as they were, each with its reason.
   leftOut?: { label: string; detail?: string; status: 'warn' | 'error' }[]
+  // The id of a row this one takes the place of.
+  replaces?: string
 }
 
 export function reportRow(
   rows: ActivityRow[],
   id: string,
-  { leftOut, ...report }: LocalActivityReport,
+  { leftOut, replaces, ...report }: LocalActivityReport,
 ): ActivityRow[] {
   const children = leftOut?.map((left, i) => ({ id: `${id}-${i}`, kind: report.kind, ...left }))
   const row: ActivityRow = { id, status: 'done', ...report, ...(children?.length && { children }) }
-  return [row, ...rows].slice(0, MAX_ROWS)
+  return [row, ...rows.filter((r) => r.id !== replaces)].slice(0, MAX_ROWS)
 }
 
 function applyGrouped(rows: ActivityRow[], event: ActivityEvent): ActivityRow[] {

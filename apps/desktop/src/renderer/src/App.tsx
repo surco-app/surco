@@ -327,7 +327,7 @@ import type { GridReviewsHere } from './lib/gridCollection'
 import { gridNote } from './lib/gridNote'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
-import { createImportLine, pushMetaReadFailed } from './lib/importNotices'
+import { createImportLine } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
 import {
   columnOf,
@@ -1801,7 +1801,18 @@ export default function App(): React.JSX.Element {
     onDuplicatesSkipped: (count) =>
       importLine.say('duplicates-skipped', tr('notices.duplicatesSkipped', { count })),
     onNoAudioFound: reportNoAudioFound,
-    onMetaReadFailed: (count) => pushMetaReadFailed(store, tr('notices.metaReadFailed', { count })),
+    // Each row carries its own mark, so the line stays free and only a screen reader is told.
+    onMetaReadFailed: (count) =>
+      importLine.unread(count, (total, replaces) => {
+        lineStore.announce(tr('notices.metaReadFailed', { count: total }))
+        return reportActivity({
+          kind: 'batch',
+          labelKey: 'notices.metaReadFailed',
+          labelParams: { count: total },
+          status: 'warn',
+          replaces,
+        })
+      }),
     // Music may have moved them, in a folder a read took as unmoved from one file: the open
     // playlist is then read again at their new files, and that read says what is still missing.
     // The snapshot painted while Music is read is left alone, so Music is not asked twice.

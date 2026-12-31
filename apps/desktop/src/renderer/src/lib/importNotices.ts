@@ -1,6 +1,4 @@
 import type { ActionLineStore, LineAction } from './actionLine'
-import type { AppStore } from './appStore'
-import { pushToast } from './toastQueue'
 
 type ImportPart = 'no-audio-found' | 'duplicates-skipped' | 'not-audio-skipped' | 'review'
 
@@ -8,6 +6,9 @@ export interface ImportLine {
   // What was said of an earlier import has nothing to do with this one.
   start: () => void
   say: (part: ImportPart, text: string, action?: LineAction) => void
+  // Files whose tags could not be read. A folder walk closes one count per folder, so they are
+  // told added up, in place of the Activity row told before, whose id `tell` gives.
+  unread: (count: number, tell: (total: number, replaces?: string) => string) => void
 }
 
 // The line holds one message and one import may have several things to say, so they share it. A
@@ -17,14 +18,22 @@ export function createImportLine(line: ActionLineStore): ImportLine {
   let parts = new Map<ImportPart, string>()
   let action: LineAction | undefined
   let standing = false
-  const start = (): void => {
+  let unread: { total: number; row?: string } = { total: 0 }
+  const clear = (): void => {
     parts = new Map()
     action = undefined
   }
   return {
-    start,
+    start: () => {
+      clear()
+      unread = { total: 0 }
+    },
+    unread: (count, tell) => {
+      const total = unread.total + count
+      unread = { total, row: tell(total, unread.row) }
+    },
     say: (part, text, next) => {
-      if (!standing) start()
+      if (!standing) clear()
       parts.set(part, text)
       action = next ?? action
       line.say({
@@ -39,16 +48,4 @@ export function createImportLine(line: ActionLineStore): ImportLine {
       standing = true
     },
   }
-}
-
-// Keyed, since a folder walk closes one count per folder: a crate on a network share would stack
-// hundreds of cards.
-export function pushMetaReadFailed(store: AppStore, message: string): void {
-  pushToast(store, {
-    key: 'meta-read-failed',
-    tone: 'neutral',
-    message,
-    duration: 4000,
-    testid: 'app-notice',
-  })
 }

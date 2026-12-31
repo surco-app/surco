@@ -22106,6 +22106,28 @@ describe('App convert all format with a track open', () => {
   })
 })
 
+describe('App files that could not be read', () => {
+  const heard = () => screen.getByTestId('action-line-live')
+  const activityRow = async (text: string) => {
+    fireEvent.click(screen.getByTestId('open-activity'))
+    return (await screen.findAllByTestId('activity-row')).filter((r) =>
+      r.textContent?.includes(text),
+    )
+  }
+
+  // Each row carries its own mark, so a card about them only covered the list they are in.
+  it('marks the rows whose tags were not read, reads it aloud and keeps it in Activity', async () => {
+    setApi({ readMeta: vi.fn().mockRejectedValue(new Error('EACCES')) })
+    await renderApp()
+    await addTwoTracks()
+    const text = i18n.t('notices.metaReadFailed', { count: 2 })
+    await waitFor(() => expect(heard()).toHaveTextContent(text))
+    expect(screen.getAllByTestId('track-meta-failed')).toHaveLength(2)
+    expect(screen.queryByTestId('toast-slot')).toBeNull()
+    expect(await activityRow(text)).toHaveLength(1)
+  })
+})
+
 describe('App conversion failure', () => {
   it('tells why in the footer of the track, and marks its row', async () => {
     setApi({
@@ -28688,7 +28710,10 @@ describe('App metadata undo', () => {
   // crate can be checked afterwards.
   it('adds a row to the open activity panel when a trim over a selection ends', async () => {
     const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
-    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    setApi({
+      readTags: ownTitles,
+      waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }),
+    })
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.click(rows[1], { metaKey: true })
@@ -32629,7 +32654,7 @@ describe('App list header', () => {
   // It used to say «metadata updated» with Undo and «numbered» without it, one over the other.
   it('numbering tracks says one thing, with Undo', async () => {
     const fields = settings({ visibleFields: ['title', 'artist', 'trackNumber'] })
-    setApi({ getSettings: vi.fn().mockResolvedValue(fields) })
+    setApi({ readTags: ownTitles, getSettings: vi.fn().mockResolvedValue(fields) })
     await renderApp()
     await addTwoTracks()
     runMenu('number-tracks')
