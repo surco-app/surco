@@ -90,6 +90,86 @@ describe('actionLine', () => {
     expect(heard).toHaveBeenCalledTimes(2)
   })
 
+  // ⌘Z skips the clear a batch made, so a passing result would leave its rows with no way back.
+  describe('a result that arrives on its own while the only way back is on the line', () => {
+    const undo = { label: 'Undo', run: () => {} }
+    const withOnlyWayBack = () => {
+      const store = createActionLineStore()
+      const onGone = vi.fn()
+      const takeBack = store.say({
+        text: 'converted 2',
+        tone: 'done',
+        action: undo,
+        onlyWayBack: true,
+        onGone,
+      })
+      return { store, onGone, takeBack }
+    }
+    const shown = (store: ActionLineStore) => store.getState().message?.text
+
+    it.each(['done', 'plain'] as const)('is only read aloud when it is %s', (tone) => {
+      const { store, onGone } = withOnlyWayBack()
+      store.arrive({ text: 'done in rekordbox', tone })()
+      expect(shown(store)).toBe('converted 2')
+      expect(onGone).not.toHaveBeenCalled()
+      expect(store.getState().announcements.map((a) => a.text)).toEqual(['done in rekordbox'])
+    })
+
+    it('waits when it is a warning, and takes the line once that message leaves', () => {
+      const { store, takeBack } = withOnlyWayBack()
+      store.arrive({ text: 'two were left out', tone: 'warn' })
+      expect(shown(store)).toBe('converted 2')
+      takeBack()
+      expect(shown(store)).toBe('two were left out')
+      store.leave(store.getState().message?.id ?? 0)
+      expect(store.getState().message).toBeNull()
+    })
+
+    // Undoing the clear says «undone» right after its message leaves.
+    it('brings the warning back after what is said over it, until it is closed', () => {
+      const { store, takeBack } = withOnlyWayBack()
+      store.arrive({ text: 'two were left out', tone: 'warn' })
+      takeBack()
+      const takeUndone = store.say({ text: 'undone', tone: 'plain' })
+      expect(shown(store)).toBe('undone')
+      takeUndone()
+      expect(shown(store)).toBe('two were left out')
+      store.leave(store.getState().message?.id ?? 0)
+      expect(store.getState().message).toBeNull()
+    })
+
+    it('shows every warning that waited, in the order they came', () => {
+      const { store, takeBack } = withOnlyWayBack()
+      store.arrive({ text: 'first', tone: 'warn' })
+      store.arrive({ text: 'second', tone: 'warn' })
+      takeBack()
+      expect(shown(store)).toBe('first')
+      store.leave(store.getState().message?.id ?? 0)
+      expect(shown(store)).toBe('second')
+    })
+
+    it('takes back a warning that still waits', () => {
+      const { store, takeBack } = withOnlyWayBack()
+      store.arrive({ text: 'two were left out', tone: 'warn' })()
+      takeBack()
+      expect(store.getState().message).toBeNull()
+    })
+
+    it('leaves with what the DJ does next', () => {
+      const { store, onGone } = withOnlyWayBack()
+      store.say({ text: 'removed 1', tone: 'done' })
+      expect(shown(store)).toBe('removed 1')
+      expect(onGone).toHaveBeenCalledOnce()
+    })
+  })
+
+  it('shows what arrives on its own like any other result when ⌘Z reaches the step as well', () => {
+    const store = createActionLineStore()
+    store.say({ text: 'removed 1', tone: 'done', action: { label: 'Undo', run: () => {} } })
+    store.arrive({ text: 'done in rekordbox', tone: 'done' })
+    expect(store.getState().message?.text).toBe('done in rekordbox')
+  })
+
   it('announces without touching the line, for what is said in a row or a deck', () => {
     const store = createActionLineStore()
     store.announce('this deck is empty')

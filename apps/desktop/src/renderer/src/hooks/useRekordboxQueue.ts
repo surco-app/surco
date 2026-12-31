@@ -85,6 +85,8 @@ export function useRekordboxQueue(
   source: QueueSource = REKORDBOX_QUEUE,
   onCreated?: (created: QueuedCreate[]) => void,
   onUnfiled?: (unfiled: RekordboxQueueUnfiled[]) => void,
+  // What the program's closing applied, which the DJ did not ask for just now.
+  notifyArrived: (text: string, tone: EditTone, rows?: QueueRow[]) => void = notify,
 ): { state: RekordboxQueueState; applyNow: () => Promise<void>; discard: () => Promise<void> } {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -129,7 +131,7 @@ export function useRekordboxQueue(
   )
 
   const announce = useCallback(
-    (applied: RekordboxQueueApplied | null) => {
+    (applied: RekordboxQueueApplied | null, tell = notify) => {
       if (!applied) return
       const confirmedByEditor = !('refused' in applied) && claimCueSave(source.program, applied)
       const message = appliedMessage(
@@ -137,8 +139,8 @@ export function useRekordboxQueue(
         confirmedByEditor ? { ...applied, tracks: 0, changes: 0 } : applied,
         source.words,
       )
-      if (message?.rows?.length) notify(message.text, message.tone, message.rows)
-      else if (message) notify(message.text, message.tone)
+      if (message?.rows?.length) tell(message.text, message.tone, message.rows)
+      else if (message) tell(message.text, message.tone)
       if ('written' in applied) onWritten(applied.written)
       if ('cues' in applied && applied.cues) keepQueueWritten(applied.cues)
       if ('created' in applied && applied.created) onCreated?.(applied.created)
@@ -148,7 +150,10 @@ export function useRekordboxQueue(
     [tr, notify, reread, onWritten, source, onCreated, onUnfiled],
   )
 
-  useEffect(() => source.onApplied(announce), [source, announce])
+  useEffect(
+    () => source.onApplied((applied) => announce(applied, notifyArrived)),
+    [source, announce, notifyArrived],
+  )
 
   useEffect(() => {
     void source.ready().catch(() => undefined)

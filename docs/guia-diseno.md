@@ -120,6 +120,7 @@ La línea dice una sola cosa, la última, en pocas palabras y con el nombre al f
 
 - **Con acción**, se queda hasta que llega otro mensaje o se usa. Un Deshacer se dice con `reportUndo`, que deja también el paso para ⌘Z, y los dos gastan el mismo.
 - **Lo deshecho** se dice sin acción, «Deshecho · 3 pistas quitadas», con el botón o con ⌘Z. Si el programa no lo ha dejado volver, solo se dice eso. Si para entonces la línea ofrece otro Deshacer, se queda él y lo deshecho solo se lee en voz alta.
+- **Un Deshacer que ⌘Z no alcanza**, el de las pistas que un lote quita solo (`onlyWayBack`), se queda hasta que se usa, hasta que haces otra cosa que se dice en la línea o hasta el resumen del lote siguiente. Lo que ⌘Z o ⇧⌘Z devuelven solo se lee en voz alta. Lo que llega por su cuenta se dice con `arrive`, como una cola aplicada al cerrar el programa o una playlist que ya no está. Si salió bien o no hizo nada, solo se lee en voz alta. Un aviso espera y sale cuando la línea queda libre.
 - **Sin acción**, se va a los 6 s, a los 8 si pasa de 60 letras. Lleva ✓ solo si algo ha salido bien. Lo que no hizo nada va sin marca. El reloj se para con el puntero o el foco encima y mientras la tapa una ventana.
 - **Un aviso sin acción** se queda hasta cerrarlo.
 - **Una importación** puede tener varias cosas que decir. Van en un solo mensaje, separadas por «·», con Revisar si hay algo que revisar (`createImportLine`).

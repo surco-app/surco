@@ -836,6 +836,8 @@ function Reporters({
   )
 }
 
+const UNDO_LABEL = { key: 'notices.undo' }
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -965,19 +967,22 @@ export default function App(): React.JSX.Element {
         tone: 'done',
         ...over,
         testid,
-        action: { label: { key: 'notices.undo' }, run: onUndo },
+        action: { label: UNDO_LABEL, run: onUndo },
       }),
     [lineStore],
   )
   // What came back may be far from where the DJ is looking. Something done meanwhile keeps its
   // Undo in the line, and this is only read aloud.
-  const sayUndone = useCallback(
-    (what: string) => {
-      const text = tr('notices.undone', { what })
-      if (lineStore.getState().message?.action) lineStore.announce(text)
-      else sayResult(text, 'plain', 'undone-notice')
+  const sayBack = useCallback(
+    (text: string, testid?: string) => {
+      if (lineStore.getState().message?.action?.label === UNDO_LABEL) lineStore.announce(text)
+      else sayResult(text, 'plain', testid)
     },
-    [lineStore, sayResult, tr],
+    [lineStore, sayResult],
+  )
+  const sayUndone = useCallback(
+    (what: string) => sayBack(tr('notices.undone', { what }), 'undone-notice'),
+    [sayBack, tr],
   )
   const offerStep = useCallback(
     (
@@ -1015,6 +1020,7 @@ export default function App(): React.JSX.Element {
         },
         {
           ...over,
+          onlyWayBack: step.shortcut === false,
           onGone: () => {
             standing = false
             // The line is the only way to a step ⌘Z skips: without it the step would hold its
@@ -1532,7 +1538,12 @@ export default function App(): React.JSX.Element {
       settings.virtualdjLibraryDir,
       settings.traktorNmlPath,
     ],
-    onPlaylistGone: (name, source) => sayResult(tr(`sources.gone.${source}`, { name })),
+    onPlaylistGone: (name, source) =>
+      lineStore.arrive({
+        text: tr(`sources.gone.${source}`, { name }),
+        tone: 'plain',
+        testid: 'app-notice',
+      }),
   })
 
   const reportNoAudioFound = (): void =>
@@ -1789,11 +1800,11 @@ export default function App(): React.JSX.Element {
       if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
   }, [store])
   const notifyEdit = useCallback(
-    (text: string, tone: EditTone, rows?: QueueRow[]) => {
+    (text: string, tone: EditTone, rows?: QueueRow[], tell = lineStore.say) => {
       if (tone === 'done' || tone === 'warn') {
         // A card still saying that the change waits would deny it.
         dropEditCard()
-        takeEditBack.current = sayResult(text, tone, 'rekordbox-edit-notice')
+        takeEditBack.current = tell({ text, tone, testid: 'rekordbox-edit-notice' })
         return
       }
       const id = pushToast(store, {
@@ -1823,7 +1834,12 @@ export default function App(): React.JSX.Element {
         testid: 'rekordbox-edit-notice',
       })
     },
-    [store, sayResult, dropEditCard],
+    [store, lineStore, dropEditCard],
+  )
+  const notifyArrived = useCallback(
+    (text: string, tone: EditTone, rows?: QueueRow[]) =>
+      notifyEdit(text, tone, rows, lineStore.arrive),
+    [notifyEdit, lineStore],
   )
   const {
     sourceProgram,
@@ -1898,6 +1914,7 @@ export default function App(): React.JSX.Element {
     PROGRAM_QUEUES.rekordbox.source,
     noteSessionCreated,
     restageUnfiled,
+    notifyArrived,
   )
   const { applyNow: applyQueueNow, discard: discardQueue } = rekordboxQueue
   const rekordboxFiled = rekordboxQueue.state.filed
@@ -1925,6 +1942,8 @@ export default function App(): React.JSX.Element {
     dropWrittenEngine,
     PROGRAM_QUEUES.engine.source,
     noteSessionCreated,
+    undefined,
+    notifyArrived,
   )
   const { applyNow: applyEngineQueueNow, discard: discardEngineQueue } = engineCueQueue
   const dropDiscardedTraktor = useStableCallback((paths: string[]) =>
@@ -1939,6 +1958,8 @@ export default function App(): React.JSX.Element {
     dropWrittenTraktor,
     PROGRAM_QUEUES.traktor.source,
     noteSessionCreated,
+    undefined,
+    notifyArrived,
   )
   const { applyNow: applyTraktorQueueNow, discard: discardTraktorQueue } = traktorCueQueue
   const dropDiscardedSerato = useStableCallback((paths: string[]) =>
@@ -1953,6 +1974,8 @@ export default function App(): React.JSX.Element {
     dropWrittenSerato,
     PROGRAM_QUEUES.serato.source,
     noteSessionCreated,
+    undefined,
+    notifyArrived,
   )
   const { applyNow: applySeratoQueueNow, discard: discardSeratoQueue } = seratoCueQueue
   const dropDiscardedVirtualdj = useStableCallback((paths: string[]) =>
@@ -1967,6 +1990,8 @@ export default function App(): React.JSX.Element {
     dropWrittenVirtualdj,
     PROGRAM_QUEUES.virtualdj.source,
     noteSessionCreated,
+    undefined,
+    notifyArrived,
   )
   const { applyNow: applyVirtualdjQueueNow, discard: discardVirtualdjQueue } = virtualdjCueQueue
   const maximizedBar = useMemo((): MaximizedBar => {
@@ -2712,7 +2737,7 @@ export default function App(): React.JSX.Element {
   })
   // Says how many rows came back: silence would leave the DJ unsure whether anything did.
   const sayRestored = (count: number): void => {
-    if (count > 0) sayResult(tr('notices.undoneMeta', { count }))
+    if (count > 0) sayBack(tr('notices.undoneMeta', { count }))
   }
   // A run gathers into one Undo while it is recent and the DJ has done nothing else: past
   // that, ⌘Z would take back what lies in between out of its turn. Nor does it while a press
@@ -8443,7 +8468,7 @@ export default function App(): React.JSX.Element {
   const redoTags = useStableCallback((at: number, floor: number) => {
     if ((metaUndo.undoneAt() ?? -1) <= floor) return false
     const count = metaUndo.redo(at, floor)
-    if (count > 0) sayResult(tr('notices.redoneMeta', { count }))
+    if (count > 0) sayBack(tr('notices.redoneMeta', { count }))
     return count > 0
   })
   const tagUndo = useMemo<TagUndo>(

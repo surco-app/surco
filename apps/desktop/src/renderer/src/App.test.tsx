@@ -20455,6 +20455,99 @@ describe('App multi-select convert', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
+  // ⌘Z skips the clear, so its button is the only way back to those rows.
+  describe('a clear the batch made, with its Undo in the line', () => {
+    const clearedWithOneLeft = async (over: Partial<Api> = {}) => {
+      const kept = settings({ clearListAfterConvert: true, virtualdjLibraryDir: '/vdj' })
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(kept),
+        // Seeing a new program saves settings, and what comes back is what the app goes on with.
+        saveSettings: vi.fn().mockResolvedValue(kept),
+        readTags: ownTitles,
+        processTrack: vi.fn(async (job: { inputPath: string }) => {
+          if (job.inputPath === '/music/b.wav') throw new Error('disk full')
+          return { outputPath: '/out/x', inPlace: false }
+        }),
+        ...over,
+      })
+      await renderApp()
+      await addTwoTracks()
+      runMenu('select-all')
+      runMenu('number-tracks')
+      await inLine('Numbered 2 tracks')
+      runMenu('process-all')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    }
+    const readAloud = (text: string) =>
+      waitFor(() => expect(screen.getByTestId('action-line-live')).toHaveTextContent(text))
+    const stillUndoes = async () => {
+      const summary = within(lineMessage('batch-summary'))
+      expect(summary.getByTestId('batch-failed-count')).toBeEnabled()
+      fireEvent.click(summary.getByTestId('action-line-action'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    }
+
+    it('keeps it when ⌘Z undoes the tags edited before the run', async () => {
+      await clearedWithOneLeft()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await readAloud(i18n.t('notices.undoneMeta', { count: 1 }))
+      await stillUndoes()
+    })
+
+    it('keeps it when ⇧⌘Z puts those tags back', async () => {
+      await clearedWithOneLeft()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
+      await readAloud(i18n.t('notices.redoneMeta', { count: 1 }))
+      await stillUndoes()
+    })
+
+    it('keeps it when a program closes and takes what waited for it', async () => {
+      let applied: (a: RekordboxQueueApplied) => void = () => {}
+      await clearedWithOneLeft({
+        dj: djReads({
+          rekordbox: {
+            onCueQueueApplied: (cb) => {
+              applied = cb
+              return () => {}
+            },
+          },
+        }),
+      })
+      act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
+      await readAloud('Done in rekordbox · 1 track')
+      await stillUndoes()
+    })
+
+    it('keeps it when the open playlist turns out to be gone from its program', async () => {
+      const list = (name: string): SourceNode => ({ id: name, name, kind: 'playlist', count: 1 })
+      const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([list('Techno'), list('House')])
+      const onFocus: ((focused: boolean) => void)[] = []
+      await clearedWithOneLeft({
+        dj: djReads({
+          virtualdj: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree,
+          },
+        }),
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          onFocus.push(cb)
+          return () => {}
+        },
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+      fireEvent.click(await screen.findByTestId('source-node-Techno'))
+      tree.mockResolvedValue([list('House')])
+      act(() => {
+        for (const cb of onFocus) cb(true)
+      })
+      await readAloud(i18n.t('sources.gone.virtualdj', { name: 'Techno' }))
+      expect(
+        within(lineMessage('batch-summary')).getByTestId('action-line-action'),
+      ).toBeInTheDocument()
+    })
+  })
+
   // Beside the pill that counts the new run, the old one would read as its result.
   it('takes the summary of a run away when the next one starts', async () => {
     let finish: () => void = () => {}

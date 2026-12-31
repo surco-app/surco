@@ -21,6 +21,8 @@ export interface LineMessage {
   tone: 'done' | 'plain' | 'warn'
   counts?: LineCount[]
   action?: LineAction
+  // Its action is the only way back: ⌘Z skips it.
+  onlyWayBack?: boolean
   // It left, by its time, by another message in its place or taken back.
   onGone?: () => void
   testid?: string
@@ -50,6 +52,9 @@ export interface ActionLineStore {
   subscribe(fn: () => void): () => void
   // Returns the way to take the message back, which does nothing once another took its place.
   say(message: LineMessage): () => void
+  // For a result that comes with nothing done in Surco. It never takes the line from a message
+  // that is the only way back: it is read aloud, and a warning waits for the line.
+  arrive(message: LineMessage): () => void
   // Its time is up, it was closed or its action was used.
   leave(id: number): void
   fail(failure: LineFailure): void
@@ -72,14 +77,29 @@ export function createActionLineStore(): ActionLineStore {
     state = { ...state, ...patch }
     for (const listener of listeners) listener()
   }
+  let waiting: Identified<LineMessage>[] = []
+  // On the line after waiting for it. What is said over one only covers it.
+  let waited: Identified<LineMessage> | null = null
   const show = (message: Identified<LineMessage> | null): void => {
     const was = state.message
-    set({ message })
+    if (message && was && was === waited) waiting = [was, ...waiting]
+    waited = message ? null : (waiting.shift() ?? null)
+    set({ message: message ?? waited })
     was?.onGone?.()
   }
   const leave = (id: number): void => {
     if (state.message?.id === id) show(null)
+    else waiting = waiting.filter((message) => message.id !== id)
   }
+  const say = (message: LineMessage): (() => void) => {
+    const id = ++lastId
+    show({ ...message, id })
+    return () => leave(id)
+  }
+  const announce = (text: LineText): void =>
+    set({
+      announcements: [...state.announcements, { id: ++lastId, text }].slice(-ANNOUNCEMENTS_KEPT),
+    })
   const without = (key: string): Identified<LineFailure>[] =>
     state.failures.filter((f) => f.key !== key)
   const settle = (key: string): void => {
@@ -94,9 +114,15 @@ export function createActionLineStore(): ActionLineStore {
         listeners.delete(fn)
       }
     },
-    say: (message) => {
+    say,
+    arrive: (message) => {
+      if (!state.message?.onlyWayBack) return say(message)
+      if (message.tone !== 'warn') {
+        announce(message.text)
+        return () => {}
+      }
       const id = ++lastId
-      show({ ...message, id })
+      waiting = [...waiting, { ...message, id }]
       return () => leave(id)
     },
     leave,
@@ -107,10 +133,7 @@ export function createActionLineStore(): ActionLineStore {
       settle(key)
       failure?.onClose?.()
     },
-    announce: (text) =>
-      set({
-        announcements: [...state.announcements, { id: ++lastId, text }].slice(-ANNOUNCEMENTS_KEPT),
-      }),
+    announce,
   }
 }
 
@@ -120,6 +143,7 @@ const FALLBACK: ActionLineStore = {
   getState: () => EMPTY,
   subscribe: () => () => {},
   say: () => () => {},
+  arrive: () => () => {},
   leave: () => {},
   fail: ({ text, detail }) => console.error(typeof text === 'string' ? text : text.key, detail),
   settle: () => {},
