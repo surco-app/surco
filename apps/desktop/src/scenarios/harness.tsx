@@ -1555,7 +1555,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   )
   configureBackupStore(trash, () => getSettings().backupPolicy)
   if (!ipcHandlers.has('audio:meta')) {
-    registerAudioIpc((path) => mediaAccess.allow(path))
+    registerAudioIpc((path) => mediaAccess.allow(path), mediaAccess.isAllowed)
     registerSplitSideIpc({
       media: mediaAccess,
       conversions: createActiveConversions(),

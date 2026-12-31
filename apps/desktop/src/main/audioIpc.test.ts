@@ -122,7 +122,31 @@ async function makeFile(ext = 'aiff'): Promise<string> {
 beforeEach(() => {
   vi.clearAllMocks()
   rmSync(join(app.getPath('userData'), 'analysis-cache'), { recursive: true, force: true })
-  registerAudioIpc(() => {})
+  registerAudioIpc(
+    () => {},
+    (path) => path.startsWith('/') && !path.startsWith('/secret/'),
+  )
+})
+
+// The other barrier surco:// has: a window running somebody else's code must not read a
+// private file through the analyses. A library's rows are read before the app hands them out.
+describe('which files the analyses read', () => {
+  it('refuses a file that is neither audio nor one the app handed out', () => {
+    expect(() => handlerFor('audio:tags')({}, '/secret/id_rsa')).toThrow('pathNotAllowed')
+    expect(() => handlerFor('audio:sameAudio')({}, '/m/a.wav', '/secret/id_rsa')).toThrow(
+      'pathNotAllowed',
+    )
+  })
+
+  it('refuses a path relative to the app and an address only ffmpeg would open', () => {
+    expect(() => handlerFor('audio:meta')({}, '/secret/../secret/config')).toThrow('pathNotAllowed')
+    expect(() => handlerFor('audio:duration')({}, 'secret.wav')).toThrow('pathNotAllowed')
+    expect(() => handlerFor('audio:duration')({}, 'http://host/a.wav')).toThrow('pathNotAllowed')
+  })
+
+  it('reads an audio file nobody handed out yet', () => {
+    expect(() => handlerFor('audio:fileExists')({}, '/secret/a.wav')).not.toThrow()
+  })
 })
 
 describe('audio:sameAudio', () => {

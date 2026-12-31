@@ -3774,7 +3774,7 @@ function registerIpc(): void {
     if (win) checkForUpdates(win)
   })
 
-  registerAudioIpc((path) => mediaAccess.allow(path))
+  registerAudioIpc((path) => mediaAccess.allow(path), mediaAccess.isAllowed)
   registerSplitSideIpc({
     media: mediaAccess,
     conversions: activeConversions,
