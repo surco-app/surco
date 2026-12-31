@@ -4732,7 +4732,7 @@
       "why": "Encara en ús a {{programs}}"
     },
     "originalHeldRenamed": {
-      "what": "Nom nou, però l'original continua a la seva carpeta",
+      "what": "Nom nou, l'original continua allà",
       "why": "Encara en ús a {{programs}}"
     },
     "nameHeld": {
@@ -4760,7 +4760,7 @@
       "why": "El seu fitxer ha canviat"
     },
     "libraryCopied": {
-      "what": "Surco ha fet una còpia i ha deixat la resta igual",
+      "what": "Còpia feta, la resta segueix igual",
       "why": "Un programa DJ fa servir aquest fitxer"
     },
     "originalKept": {
@@ -4772,7 +4772,7 @@
       "why": "{{count}} mostres reconstruïdes"
     },
     "libraryCopyFailed": {
-      "what": "La còpia de la teva biblioteca no s'ha actualitzat"
+      "what": "Còpia de la biblioteca no actualitzada"
     },
     "trashKeptListed": {
       "what": "El seu fitxer no s'ha tret",

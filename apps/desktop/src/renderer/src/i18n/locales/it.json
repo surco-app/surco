@@ -4732,7 +4732,7 @@
       "why": "Ancora in uso in {{programs}}"
     },
     "originalHeldRenamed": {
-      "what": "Nome nuovo, ma l'originale è ancora nella sua cartella",
+      "what": "Nome nuovo, l'originale è rimasto",
       "why": "Ancora in uso in {{programs}}"
     },
     "nameHeld": {
@@ -4760,7 +4760,7 @@
       "why": "Il suo file è cambiato"
     },
     "libraryCopied": {
-      "what": "Surco ha fatto una copia e lasciato il resto com'era",
+      "what": "Copia creata, il resto è invariato",
       "why": "Un programma DJ usa questo file"
     },
     "originalKept": {
@@ -4772,7 +4772,7 @@
       "why": "{{count}} campioni ricostruiti"
     },
     "libraryCopyFailed": {
-      "what": "La copia nella tua libreria non è stata aggiornata"
+      "what": "Copia in libreria non aggiornata"
     },
     "trashKeptListed": {
       "what": "Il suo file non è stato rimosso",

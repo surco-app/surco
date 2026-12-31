@@ -4732,7 +4732,7 @@
       "why": "Still in use in {{programs}}"
     },
     "originalHeldRenamed": {
-      "what": "New name, but the original is still in its folder",
+      "what": "New name, the original is still there",
       "why": "Still in use in {{programs}}"
     },
     "nameHeld": {
@@ -4760,7 +4760,7 @@
       "why": "Its file has changed"
     },
     "libraryCopied": {
-      "what": "Surco made a copy and left the rest as it was",
+      "what": "Copy made, the rest is unchanged",
       "why": "A DJ program uses this file"
     },
     "originalKept": {

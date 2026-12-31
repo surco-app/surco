@@ -4716,15 +4716,15 @@
       "why": "Essaie d’ajouter le morceau à nouveau"
     },
     "removeOldCopyError": {
-      "what": "L’ancienne copie est encore dans Apple Music",
+      "what": "L’ancienne copie est encore dans Music",
       "why": "Impossible de la supprimer"
     },
     "removeOldCopyMismatch": {
-      "what": "L’ancienne copie est encore dans Apple Music",
+      "what": "L’ancienne copie est encore dans Music",
       "why": "Elle ne correspond plus à celle attendue, donc rien n’a été supprimé"
     },
     "removeOldCopyCarry": {
-      "what": "L’ancienne copie est encore dans Apple Music",
+      "what": "L’ancienne copie est encore dans Music",
       "why": "Ses playlists, ses lectures et sa note n’ont pas pu passer à la nouvelle. Les deux y sont et rien n’est perdu"
     },
     "originalHeld": {
@@ -4732,7 +4732,7 @@
       "why": "Encore utilisé dans {{programs}}"
     },
     "originalHeldRenamed": {
-      "what": "Nouveau nom, mais l’original reste dans son dossier",
+      "what": "Nouveau nom, l’original est resté",
       "why": "Encore utilisé dans {{programs}}"
     },
     "nameHeld": {
@@ -4760,7 +4760,7 @@
       "why": "Son fichier a changé"
     },
     "libraryCopied": {
-      "what": "Surco a fait une copie et laissé le reste tel quel",
+      "what": "Copie créée, le reste est inchangé",
       "why": "Un programme DJ utilise ce fichier"
     },
     "originalKept": {
@@ -4772,7 +4772,7 @@
       "why": "{{count}} échantillons reconstruits"
     },
     "libraryCopyFailed": {
-      "what": "La copie de ta bibliothèque n’a pas été mise à jour"
+      "what": "Copie de ta bibliothèque pas à jour"
     },
     "trashKeptListed": {
       "what": "Son fichier n’a pas été retiré",

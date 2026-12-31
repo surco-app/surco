@@ -4732,7 +4732,7 @@
       "why": "Noch in Verwendung in {{programs}}"
     },
     "originalHeldRenamed": {
-      "what": "Neuer Name, aber das Original liegt noch im Ordner",
+      "what": "Neuer Name, Original noch vorhanden",
       "why": "Noch in Verwendung in {{programs}}"
     },
     "nameHeld": {
@@ -4744,7 +4744,7 @@
       "why": "Eine DJ-Bibliothek, die sie vielleicht verwendet, war nicht lesbar"
     },
     "musicNameLeftMarked": {
-      "what": "Der alte Name in Music muss korrigiert werden",
+      "what": "Alter Name in Music muss korrigiert werden",
       "why": "Der bisherige Eintrag endet noch auf „[surco-replacing]“. Entferne es von Hand in Music"
     },
     "normalizeSkipped": {
@@ -4760,7 +4760,7 @@
       "why": "Die Datei hat sich geändert"
     },
     "libraryCopied": {
-      "what": "Surco hat eine Kopie gemacht, der Rest blieb gleich",
+      "what": "Kopie erstellt, der Rest blieb gleich",
       "why": "Ein DJ-Programm verwendet diese Datei"
     },
     "originalKept": {
@@ -4772,7 +4772,7 @@
       "why": "{{count}} Samples neu berechnet"
     },
     "libraryCopyFailed": {
-      "what": "Die Kopie in deiner Bibliothek wurde nicht aktualisiert"
+      "what": "Kopie in deiner Bibliothek nicht aktuell"
     },
     "trashKeptListed": {
       "what": "Die Datei wurde nicht entfernt",
