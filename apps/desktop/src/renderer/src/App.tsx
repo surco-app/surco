@@ -5661,6 +5661,9 @@ export default function App(): React.JSX.Element {
       // The DJ went elsewhere or pressed again while a library answered.
       const now = [viewOwner.current, playlistPicks.current]
       if (press !== countPresses.current || at.some((was, i) => was !== now[i])) return
+      // One still waiting for its library would take the DJ away from here once it is read.
+      setRevealing(null)
+      setRevealingTrack(null)
       // The result a review is writing stays in front, and Activity opens over it.
       if (place === 'activity' || (review !== null && reviewApplying.current)) {
         const kept = runRows.current.get(summary)

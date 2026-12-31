@@ -12239,17 +12239,21 @@ describe('App source playlists', () => {
     // bring that track up with its cues wherever the DJ is browsing, through Recently added
     // where every track rekordbox holds is listed.
     describe('Go to cue on a queue notice', () => {
-      async function openWithNotice() {
+      async function openWithNotice(
+        over: Record<string, unknown> = {},
+        recentRead: Promise<void> = Promise.resolve(),
+      ) {
         let applied: (a: RekordboxQueueApplied) => void = () => {}
         await openFactory({
+          ...over,
           dj: djReads({
             rekordbox: {
               recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(2),
-              playlist: vi
-                .fn<ProgramReads['playlist']>()
-                .mockImplementation(async (id) =>
-                  id === RECENTLY_ADDED_ID ? RECENT_ENTRIES : FACTORY_ENTRIES,
-                ),
+              playlist: vi.fn<ProgramReads['playlist']>().mockImplementation(async (id) => {
+                if (id !== RECENTLY_ADDED_ID) return FACTORY_ENTRIES
+                await recentRead
+                return RECENT_ENTRIES
+              }),
               onCueQueueApplied: (cb) => {
                 applied = cb
                 return () => {}
@@ -12304,6 +12308,33 @@ describe('App source playlists', () => {
         )
         await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
         expect(await screen.findByTestId('section-maximized-overlay')).toBeInTheDocument()
+      })
+
+      // The library can take its time, and by then the DJ has asked to see something else.
+      it('gives way to a count of the last run pressed while the library was being read', async () => {
+        let answer = (): void => {}
+        const recentRead = new Promise<void>((resolve) => {
+          answer = resolve
+        })
+        const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+          if (inputPath === '/m/b.wav') throw new Error('disk full')
+          return { outputPath: '/out/x.aiff', inPlace: false }
+        })
+        const { notify, goToCue } = await openWithNotice({ processTrack }, recentRead)
+        fireEvent.click(screen.getByTestId('source-rail-tracks'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+        runMenu('process-all')
+        await screen.findByTestId('batch-failed-count')
+        notify('r3')
+        await goToCue()
+        await screen.findByTestId('source-playlist-loading')
+        fireEvent.click(screen.getByTestId('batch-failed-count'))
+        await waitFor(() => expect(titles()).toEqual([expect.stringContaining('Bravo')]))
+        await act(async () => answer())
+        await act(async () => {})
+        expect(titles()).toEqual([expect.stringContaining('Bravo')])
+        expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
       })
 
       // A track rekordbox no longer lists has nowhere to go; the reveal gives up instead of
