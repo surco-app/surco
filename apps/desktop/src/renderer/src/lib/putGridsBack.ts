@@ -17,9 +17,9 @@ export interface PutBack {
   back: string[]
   skipped: string[]
   failed: boolean
-  // The grids went back and To review was not written: it goes on listing the tracks, or does not
-  // list again the one it had.
-  stillListed?: true
+  // The grids went back and To review was not written: it goes on listing that many tracks, or
+  // does not list again the one it had.
+  stillListed?: number
   notListed?: true
 }
 

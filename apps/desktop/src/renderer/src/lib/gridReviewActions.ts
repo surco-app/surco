@@ -98,7 +98,7 @@ export async function putGridBack(
   )
   undoGridAdjusts(put.back)
   changed(client)
-  return closed ? put : { ...put, stillListed: true }
+  return closed ? put : { ...put, stillListed: put.back.length }
 }
 
 // Surco saved another grid on a track it had adjusted before. The entry goes on telling the

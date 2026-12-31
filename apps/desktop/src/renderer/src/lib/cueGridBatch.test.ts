@@ -762,6 +762,24 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect([...unsavedCueTracks()]).toEqual([])
   })
 
+  // Taken for closed, To review went on listing a grid as adjusted that is no longer in the track.
+  it('tells of the entries the store did not take out once the grids went back', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    vi.mocked(window.api.gridReviews.remove).mockResolvedValue(false)
+    expect(await undoAdjustedGrids(client, ['201'], settings)).toEqual({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+      stillListed: 1,
+    })
+    expect(gridAdjusts().has('201')).toBe(false)
+  })
+
   // Every grid Surco changed with nobody looking has to be findable afterwards, with what was
   // measured and the grid to go back to.
   it('leaves an entry for each grid it saved, with how far off it was and is, and none for one left pending', async () => {

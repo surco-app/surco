@@ -8,6 +8,7 @@ import { useFailureHere } from '../hooks/useFailureHere'
 import { gridFingerprintOf, readGridsAgain } from '../hooks/useGridChecks'
 import { useGridReviews } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
+import { useActionLine } from '../lib/actionLine'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { savableOf, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
@@ -56,6 +57,7 @@ export function GridBatchBlock({
   const [checked, setChecked] = useState<number | null>(null)
   const saveWordRef = useRef<HTMLSpanElement>(null)
   const queryClient = useQueryClient()
+  const line = useActionLine()
   const settings = useAppSettings()
   const ids = targets.map((t) => t.contentId)
   // Told by the drafts and not by the batch's own result: an adjusted track saved from the
@@ -146,6 +148,13 @@ export function GridBatchBlock({
   const undo = () =>
     runGridAction(async () => {
       const put = await undoAdjustedGrids(queryClient, ids, settings)
+      // In the bar, as the block keeps a place for a note only in To review.
+      if (put.stillListed)
+        line.arrive({
+          text: tr('editor.cues.gridBatch.stillListed', { count: put.stillListed }),
+          tone: 'warn',
+          testid: 'app-notice',
+        })
       return { failed: put.failed, skipped: put.skipped.length }
     })
   const back = () => {
@@ -158,7 +167,7 @@ export function GridBatchBlock({
         selected,
       )
       if (put.stillListed)
-        notReviewed.say(tr('editor.cues.gridBatch.stillListed', { count: put.back.length }))
+        notReviewed.say(tr('editor.cues.gridBatch.stillListed', { count: put.stillListed }))
       return { failed: put.failed, skipped: put.skipped.length }
     })
   }

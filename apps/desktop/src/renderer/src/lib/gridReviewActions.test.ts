@@ -315,7 +315,7 @@ describe('putGridBack', () => {
     vi.mocked(api.gridReviews.remove).mockResolvedValue(false)
     expect(await putGridBack(client, settings, all, [adjusted('8')])).toMatchObject({
       back: ['8'],
-      stillListed: true,
+      stillListed: 1,
     })
     expect(reviews.entries).toHaveLength(1)
   })

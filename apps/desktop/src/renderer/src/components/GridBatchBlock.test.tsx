@@ -9,6 +9,7 @@ import { type GridAside, type GridReviewEntry, gridReviewKey } from '../../../sh
 import type { readGridsAgain as ReadGridsAgain } from '../hooks/useGridChecks'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import type {
@@ -218,23 +219,27 @@ function setup({
   const client = new QueryClient()
   for (const [contentId, read] of Object.entries(reads))
     client.setQueryData(trackCuesQuery(contentId).queryKey, read)
+  const line = createActionLineStore()
   const tree = () => (
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueGridTolerance: 10 }}>
-        <GridBatchBlock
-          targets={targets}
-          checkOf={(contentId) => checks[contentId]}
-          onShowInList={onShowInList}
-          onShowReview={toReview ? onShowReview : undefined}
-          reviewComing={reviewComing}
-          onOpen={onOpen}
-          inReview={inReview}
-        />
-      </SettingsProvider>
+      <ActionLineContext.Provider value={line}>
+        <SettingsProvider settings={{ cueGridTolerance: 10 }}>
+          <GridBatchBlock
+            targets={targets}
+            checkOf={(contentId) => checks[contentId]}
+            onShowInList={onShowInList}
+            onShowReview={toReview ? onShowReview : undefined}
+            reviewComing={reviewComing}
+            onOpen={onOpen}
+            inReview={inReview}
+          />
+        </SettingsProvider>
+      </ActionLineContext.Provider>
     </QueryClientProvider>
   )
   let mounted = render(tree())
   return {
+    line,
     showReview: () => {
       toReview = true
       reviewComing = false
@@ -716,6 +721,26 @@ describe('Grid over several selected tracks', () => {
     expect(screen.queryByTestId('grid-batch-not-back')).toBeNull()
   })
 
+  // Out of To review the block keeps no place for a note, and one that opened there would push the
+  // rest down.
+  it('says in the bar how many went back with the undo and are still in To review', async () => {
+    const { line } = setup({ results: { '201': 'pending' } })
+    undoAdjustedGrids.mockImplementation(async () => ({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+      stillListed: 1,
+    }))
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    fireEvent.click(await screen.findByTestId('grid-batch-undo'))
+    await waitFor(() =>
+      expect(line.getState().message).toMatchObject({
+        text: i18n.t('editor.cues.gridBatch.stillListed', { count: 1 }),
+        tone: 'warn',
+      }),
+    )
+  })
+
   // Saved from the editor or with Save all, an adjusted track is no longer waiting, and the
   // line went on counting it as unsaved.
   it('stops counting as unsaved an adjusted track once it is saved from somewhere else', async () => {
@@ -1147,7 +1172,7 @@ describe('Grid over several tracks selected in To review', () => {
       back: ['201'],
       skipped: [],
       failed: false,
-      stillListed: true,
+      stillListed: 1,
     }))
     fireEvent.click(await screen.findByTestId('grid-batch-back'))
     expect(await screen.findByTestId('grid-batch-not-reviewed')).toHaveTextContent(
