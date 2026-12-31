@@ -30855,6 +30855,44 @@ describe('drop target', () => {
     await waitFor(() => expect(screen.getByTestId('sidebar')).not.toHaveAttribute('data-drop-over'))
   })
 
+  // The drop's highlight has already gone and the cover is the one there was, which looks like a
+  // drop that worked. The place under the cover says it did not, and is there from before.
+  it('says under the cover that a dragged image is no use, until another one is tried', async () => {
+    const answers: ((cover: null) => void)[] = []
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      resolveDraggedCover: vi
+        .fn<Api['resolveDraggedCover']>()
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error('ETIMEDOUT'))
+        .mockImplementation(() => new Promise((res) => answers.push(res))),
+    })
+    await renderApp()
+    await addOneTrack()
+    const drop = async () => {
+      fireEvent.drop(screen.getByTestId('cover-dropzone'), {
+        dataTransfer: {
+          files: [],
+          types: [],
+          getData: (t: string) => (t === 'text/uri-list' ? 'https://a-page.example/x' : ''),
+        },
+      })
+      await act(async () => {})
+    }
+    await screen.findByTestId('cover-dropzone')
+    const room = screen.getByTestId('cover-failure')
+    expect(room).toBeEmptyDOMElement()
+    await drop()
+    expect(room).toHaveTextContent(i18n.t('errors.draggedCover'))
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(i18n.t('errors.draggedCover'))
+    expect(screen.queryByTestId('app-error')).toBeNull()
+    await drop()
+    expect(room).toHaveTextContent(i18n.t('errors.draggedCover'))
+    await drop()
+    expect(answers).toHaveLength(1)
+    expect(room).toBeEmptyDOMElement()
+  })
+
   it('clears the mark when a drag crosses the artwork and leaves the window', async () => {
     setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']) })
     await renderApp()

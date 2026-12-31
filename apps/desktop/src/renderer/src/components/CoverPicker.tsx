@@ -18,7 +18,6 @@ import { coverSourceOf } from '../lib/coverSource'
 import { imageUrlsFromDrag } from '../lib/dragImages'
 import { isLowResCover } from '../lib/quality'
 import { stepImageIndex } from '../lib/release'
-import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { CoverLightbox } from './CoverLightbox'
 import { GRADE_MARK } from './LoudnessReadout'
@@ -88,6 +87,9 @@ interface Props {
   onChange: (patch: Partial<TrackItem>, opts?: { group?: string }) => void
   onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
   onRemoveCoverAll?: () => void
+  // An image was dropped, and one that could not be used. The form has the room to say it.
+  onDropped?: () => void
+  onDropFailed?: (text: string) => void
 }
 
 let stepSessions = 0
@@ -106,9 +108,10 @@ export function CoverPicker({
   onChange,
   onApplyCoverAll,
   onRemoveCoverAll,
+  onDropped,
+  onDropFailed,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const { reportError } = useToast()
   // A run of arrow presses is one undo step. The run ends when focus leaves the well or
   // the selection changes (the step would otherwise take in other tracks); another edit
   // in between already closes it, since the undo stack only joins the newest step.
@@ -346,6 +349,7 @@ export function CoverPicker({
     e.preventDefault()
     e.stopPropagation()
     setCoverDragging(false)
+    onDropped?.()
     const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'))
     if (file) {
       applyImageFile(file)
@@ -365,11 +369,9 @@ export function CoverPicker({
         // dragging from a browser. The drop highlight has already cleared by now, so saying
         // nothing makes a failed drop look exactly like a successful one — the user waits
         // for artwork that is never coming.
-        else if (mounted.current) reportError(tr('errors.draggedCover'))
+        else onDropFailed?.(tr('errors.draggedCover'))
       })
-      .catch(() => {
-        if (mounted.current) reportError(tr('errors.draggedCover'))
-      })
+      .catch(() => onDropFailed?.(tr('errors.draggedCover')))
   }
 
   // The covers the picker steps through: the file's own artwork first, then the
