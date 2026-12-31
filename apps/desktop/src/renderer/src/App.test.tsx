@@ -13794,6 +13794,38 @@ describe('App source playlists', () => {
         },
       )
 
+      it.each(['cues', 'quality', 'trim'])(
+        'takes nothing out of the playlist or the list with %s at full window, by key, menu or palette',
+        async (section) => {
+          const { edit, links } = await openLive()
+          const button = await waitFor(() => {
+            const el = screen
+              .getAllByTestId('section-maximize')
+              .find((b) => b.dataset.maximizeFor === section)
+            if (!el) throw new Error('no button')
+            return el
+          })
+          fireEvent.click(button)
+          const overlay = await screen.findByTestId('section-maximized-overlay')
+          await waitFor(() =>
+            expect(overlay).toContainElement(document.activeElement as HTMLElement),
+          )
+          press({ key: 'Backspace', metaKey: true })
+          for (const id of ['remove', 'trash-selected', 'remove-all', 'select-all']) runMenu(id)
+          press({ key: 'k', metaKey: true })
+          fireEvent.change(await screen.findByTestId('palette-input'), {
+            target: { value: 'remove from' },
+          })
+          fireEvent.keyDown(screen.getByTestId('palette-input'), { key: 'Enter' })
+          await frames()
+          expect(edit).not.toHaveBeenCalled()
+          expect(links()).toBe('l1,s1,l2,l3')
+          expect(screen.queryByTestId('confirm-ok')).toBeNull()
+          expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+          expect(selectedRowIndexes()).toEqual([2])
+        },
+      )
+
       it('keeps the focus in the cue editor at full window after Move to… from the palette', async () => {
         const { edit, links } = await openLive()
         fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))

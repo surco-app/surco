@@ -447,7 +447,15 @@ export function commandGroups(): Map<string, string> {
 // What changes the rows of the list themselves. With the list hidden the DJ would not see which
 // row it was, and in a program's playlist it is written there. Move to… is not one: its window
 // shows the rows and where they go.
-const NEEDS_LIST_IN_SIGHT = new Set(['move-up', 'move-down'])
+const NEEDS_LIST_IN_SIGHT = new Set([
+  'move-up',
+  'move-down',
+  'remove',
+  'remove-all',
+  'trash-selected',
+  'trash-suspects',
+  'select-all',
+])
 
 export function buildCommands(deps: CommandDeps): Command[] {
   const commands = listCommands(deps)

@@ -1519,6 +1519,52 @@ describe('remove with the selected tracks hidden', () => {
   })
 })
 
+// Behind a section at full window the DJ sees the open track and no list: what changes the rows
+// would do it unseen. What acts on that track and leaves it where it is still works.
+describe('with the list hidden by a section at full window', () => {
+  const ready = (over: Partial<CommandDeps>) => {
+    const open = track({
+      spectrum: { cutoffHz: 16000, sampleRateHz: 44100, processed: false },
+    } as Partial<TrackItem>)
+    return buildCommands(
+      makeDeps({
+        selected: open,
+        selectedTracksCount: 1,
+        tracks: [open],
+        visibleTracks: [open],
+        bulkTracks: [open],
+        moveRows: vi.fn(),
+        openMoveTo: vi.fn(),
+        prepareSelected: vi.fn(),
+        canProcessSelected: true,
+        ...over,
+      }),
+    )
+      .filter((c) => c.enabled)
+      .map((c) => c.id)
+  }
+
+  it.each([false, true])(
+    'holds what changes the rows, and nothing else (Music tab %s)',
+    (musicTab) => {
+      const shown = ready({ musicTab })
+      const hidden = ready({ musicTab, listHidden: true })
+      expect(shown.filter((id) => !hidden.includes(id)).sort()).toEqual([
+        'move-down',
+        'move-up',
+        'remove',
+        'remove-all',
+        'select-all',
+        'trash-selected',
+        'trash-suspects',
+      ])
+      expect(hidden).toEqual(
+        expect.arrayContaining(['process-current', 'clear-meta', 'add-to-prepare', 'move-to']),
+      )
+    },
+  )
+})
+
 // In the Apple Music tab a row is the Music entry: removing it only from Surco's list would
 // leave the entry behind, so the keyboard and the palette offer the same one Delete as the
 // row's menu, with its dialog. The clear stays a list action there too: sent to Delete it
