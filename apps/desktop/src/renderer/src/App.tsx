@@ -8761,8 +8761,15 @@ export default function App(): React.JSX.Element {
       editorLibraryRunRef,
       trackSearchRef,
       pickFiles: () => void watchLoad(pickFiles),
-      openApplePlaylist: isMacOS() ? () => selectSource('appleMusic') : undefined,
-      openMusicReview: isMacOS() ? (filter) => setReview({ source: 'music', filter }) : undefined,
+      openApplePlaylist:
+        isMacOS() && !hiddenSources.includes('appleMusic')
+          ? () => selectSource('appleMusic')
+          : undefined,
+      // Music hidden from the rail still counts while conversions land in it.
+      openMusicReview:
+        isMacOS() && (settings?.addToAppleMusic || !hiddenSources.includes('appleMusic'))
+          ? (filter) => setReview({ source: 'music', filter })
+          : undefined,
       openListReview: onReviewAll,
       openLostFiles: sourceProgram ? openLostFiles : undefined,
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,

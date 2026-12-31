@@ -249,11 +249,10 @@ export interface CommandDeps {
   // The sidebar's track-filter field, focused by ⌘F (Ctrl+F) and by the / key.
   trackSearchRef: { readonly current: HTMLInputElement | null }
   pickFiles: () => void
-  // Opens the Apple Music playlist picker. Undefined off macOS, where the command is
-  // not registered at all rather than shown disabled: nothing the user could configure
-  // would make it work there.
+  // Opens the Apple Music playlist picker. Undefined off macOS and with Music hidden in
+  // Settings, where the command is not registered at all rather than shown disabled.
   openApplePlaylist?: () => void
-  // Undefined off macOS, like openApplePlaylist: the review reads the Music library.
+  // Undefined off macOS and while Music is no part of the setup: the review reads its library.
   openMusicReview?: (filter: 'all' | 'duplicates') => void
   // Opens the review of the loaded tracks. Every platform: it reads the list, not Music.
   openListReview: () => void

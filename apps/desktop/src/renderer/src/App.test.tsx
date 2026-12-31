@@ -27434,6 +27434,31 @@ describe('App Music review', () => {
     expect(screen.getByTestId('music-review-filter-trigger')).toHaveTextContent('Duplicates')
   })
 
+  // The commands read the whole library, and the duplicates one offers to remove entries: a
+  // Music the DJ took out of Surco is not to be opened from the palette either.
+  it.each([
+    { addToAppleMusic: false, offered: false },
+    // Conversions still land there, so its library is part of the setup.
+    { addToAppleMusic: true, offered: true },
+  ])(
+    'offers the Music review with Music hidden: $offered when adding to it is $addToAppleMusic',
+    async ({ addToAppleMusic, offered }) => {
+      reviewApi({
+        getSettings: vi
+          .fn()
+          .mockResolvedValue(settings({ hiddenSources: ['appleMusic'], addToAppleMusic })),
+      })
+      await renderApp()
+      fireEvent.keyDown(document.body, { key: 'k', metaKey: true })
+      await screen.findByTestId('palette-input')
+      const listed = (id: string) => document.getElementById(`palette-option-${id}`) !== null
+      expect(listed('add')).toBe(true)
+      expect(listed('music-review')).toBe(offered)
+      expect(listed('music-duplicates')).toBe(offered)
+      expect(listed('import-apple-playlist')).toBe(false)
+    },
+  )
+
   // A file the review rewrote may be open in the list. The row has to say what the file
   // now says and count as clean, or a later Update writes the old artist back over the fix.
   it('shows the fixed artist on a listed track and leaves it with nothing pending', async () => {
