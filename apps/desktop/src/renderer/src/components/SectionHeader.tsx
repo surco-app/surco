@@ -300,7 +300,7 @@ export function SectionHeader({
   return (
     <SectionStrip>
       {isMaximized && topBar && createPortal(<MaximizedBarSlot program={barProgram} />, topBar)}
-      <div className={statusAction ? undefined : '@container'}>
+      <div className={statusAction && !summaryNode ? undefined : '@container'}>
         {/* With a state, everything is on one row for the state to shrink against. It stands
         before the actions, so its coming moves none of them. The narrowest editor closes the
         gaps, or the longest titles were cut beside a lone mark. */}
@@ -308,7 +308,7 @@ export function SectionHeader({
           className={
             waitsForState
               ? 'flex h-6 items-center gap-x-1.5 @[230px]:gap-x-3'
-              : `flex items-start justify-between ${statusAction ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'}`
+              : `flex items-start justify-between ${statusAction && !summaryNode ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'}`
           }
         >
           <div
@@ -400,7 +400,8 @@ export function SectionHeader({
             {titleAside !== undefined && (
               <div
                 data-testid="section-title-aside"
-                className="flex min-h-6 min-w-7 shrink-0 grow basis-7 items-center"
+                // Folded with something to say it is empty, and its room is for those words.
+                className={`min-h-6 min-w-7 shrink-0 grow basis-7 items-center ${summaryNode ? 'hidden' : 'flex'}`}
               >
                 {titleAside}
               </div>
@@ -437,7 +438,7 @@ export function SectionHeader({
             className={
               waitsForState
                 ? 'contents'
-                : `flex shrink-0 items-center ${statusAction ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'} ${inStrip ? 'h-6' : 'min-h-6'}`
+                : `flex shrink-0 items-center ${statusAction && !summaryNode ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'} ${inStrip ? 'h-6' : 'min-h-6'}`
             }
           >
             {helpDescription && (

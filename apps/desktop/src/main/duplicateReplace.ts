@@ -28,8 +28,8 @@ export const LIBRARY_ORDER = programsInOrder([
 // After the review removes duplicate copies from Music, each DJ library with its sync on
 // moves to the copy the user kept, and only then does a removed copy's file go to the
 // Trash: never a file the kept copy shares, never one a library step left behind, never
-// one a library still names. rekordbox and Engine DJ keep the removed copy's track (out of
-// every playlist) when both copies were there, so that file always stays.
+// one a library still names. rekordbox keeps the removed copy's track (out of every
+// playlist) when both copies were there, so that file always stays.
 
 export type ReplacePair = DuplicatePair & { shared: boolean }
 

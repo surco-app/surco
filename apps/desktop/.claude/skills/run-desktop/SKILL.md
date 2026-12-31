@@ -278,6 +278,21 @@ sets the home and every folder of the user in it before Surco loads, also with
 in the home goes in `quiet.env.HOME`. Two things stay outside it: the profile, which is what
 `--user-data-dir` says, and `/Volumes`, where Surco looks for libraries on each mounted disk.
 
+## Layout audit
+
+`ui-audit.mjs` opens the built app in the eight languages and two window sizes, walks the
+settings, the editor, the comparison, the filters, the menus, the dialogs and the player, and
+fails if a label, heading, value or button takes two lines, or if a surface could not be opened.
+It takes about 3 minutes per window size. Run it after touching texts or layout, and before a
+release:
+
+```bash
+cd apps/desktop/.claude/skills/run-desktop && lockf /tmp/surco-heavy.lock node ui-audit.mjs
+```
+
+`AUDIT_LANGS=de,ja` and `AUDIT_SIZES=1080x620` narrow it, `AUDIT_FX=<folder>` keeps the made
+tracks between runs and `AUDIT_SHOTS=1` saves every surface to `/tmp/surco-ui-audit`.
+
 ## Responsiveness gate
 
 `responsiveness.mjs` times this tree against the last tag (`--baseline <tag>` to pick another),

@@ -6,6 +6,7 @@ import type { DjProgram } from '../shared/djProgram'
 import type { LostFiles, LostMatch, LostRepair, LostSearch, LostTrack } from '../shared/lostFiles'
 import type { CollectionTrack } from '../shared/types'
 import { AUDIO_EXTS, collectAudio } from './expand'
+import type { RemovalStep } from './removeEverywhere'
 import { inDiskQueue, isMissing } from './sourceStat'
 
 export interface FileMove {
@@ -20,6 +21,7 @@ export interface LostFilesDeps {
   // The files a repoint not written yet gives to a track.
   taken: () => string[]
   canWrite: (program: DjProgram) => boolean
+  canRemove: (program: DjProgram) => boolean
   // What Surco keeps by file goes with the track.
   follow: (moves: FileMove[]) => void
   durationOf: (path: string) => Promise<number | null>
@@ -237,6 +239,7 @@ export function createLostFiles(deps: LostFilesDeps) {
         ),
         away,
         ...(!deps.canWrite(program) && { readOnly: true as const }),
+        ...(deps.canWrite(program) && deps.canRemove(program) && { removable: true as const }),
       }
     },
 
@@ -328,6 +331,20 @@ export function createLostFiles(deps: LostFilesDeps) {
         moves.filter((m) => outcomes[m.id] !== 'failed').map(({ from, to }) => ({ from, to })),
       )
       return outcomes
+    },
+
+    // The list may be old by now, so the disk is asked again: a file that came back is not lost.
+    async remove(program: DjProgram, ids: string[], step: RemovalStep): Promise<string[]> {
+      const asked = new Set(ids)
+      const rows = (await deps.collection(program))
+        .filter(withPath)
+        .filter((r) => asked.has(r.contentId))
+      const at = await whereabouts(rows.map((r) => r.path))
+      const gone = rows.filter((r) => at(r.path) === 'gone')
+      const paths = gone.map((r) => r.path)
+      if (paths.length === 0 || !(await step.ready(paths))) return []
+      const outcomes = await step.run(paths)
+      return gone.filter((_, i) => outcomes[i] === 'removed').map((r) => r.contentId)
     },
   }
 }

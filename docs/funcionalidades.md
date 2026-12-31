@@ -2376,8 +2376,8 @@ solo en macOS, `main/index.ts:2683-2700`):
 Un programa con la sincronización apagada no se toca, pero si lista el fichero lo retiene. La fila sale de la lista en cuanto su entrada sale de Music, aunque el fichero
 se quede. Con el teclado, la selección pasa a la fila siguiente. Hay un escenario de punta a punta
 con Traktor, Music y la papelera (`e0f3002f4`). rekordbox y Engine DJ solo desapuntan, sin borrar
-la entrada, porque lo que hacen con una entrada borrada aún no está medido en los programas reales
-(kits de medida, `53606e744`).
+la entrada. En rekordbox, lo que hace con una entrada borrada aún no está medido
+(kits de medida, `53606e744`); en Engine DJ sí, y Surco ya la borra al quitar un duplicado.
 
 ### Añadir a rekordbox, Traktor y Engine DJ al convertir
 
@@ -5416,6 +5416,12 @@ leer, o si Music aún lo tiene en otra entrada (`listReviewIpc.ts:74-122`,
 `libraryFileUse.ts:19`). En la lista, una ruta con dos entradas de Music es ambigua y no se
 toca ninguna.
 
+**La copia quitada sale de la colección de Engine DJ** cuando Engine tenía las dos, con sus cues, su onda y su
+carátula si ninguna otra pista la usa, y las playlists que la tenían quedan con la fecha del cambio
+(`engineDrop.ts`). Es lo que hace Engine con «Remove from Collection», comparado sobre una biblioteca real
+(esquema 3.0.2). El historial está en otra base y no se toca. rekordbox conserva la entrada fuera de las
+playlists, así que ahí el fichero se queda (`keepsReplaced.ts`). Sin probar con un USB o SSD sincronizado.
+
 **Cuando el programa solo tenía la copia quitada**, su fila pasa al fichero que se queda como
 en un Reemplazar, porque ese fichero puede ser otra descarga, otro rip u otro máster. Antes de
 escribir, Surco mide el desfase entre los dos audios con la copia quitada aún en disco, una
@@ -5630,6 +5636,12 @@ pistas de la playlist abierta cuyo archivo no está, con la ruta donde estaba (`
 buscador también las filtra. Su cifra es «–» hasta que se elige, porque contarlas lee la biblioteca entera.
 El clic derecho repara la pista o las seleccionadas y, en una playlist editable, las quita de ella. «Reparar…»,
 arriba, va con todas las que se ven.
+
+**Eliminar de la biblioteca desde «Sin archivo».** El clic derecho las borra de la colección de Engine DJ, Traktor, Serato
+o VirtualDJ, con sus cues y sus sitios en las playlists, tras confirmar, porque no tiene Deshacer
+(`lostFiles.remove`, `removalLibraryDeps`). Hace antes la copia de la biblioteca, pide cerrar el programa y vuelve
+a mirar el disco, así que deja las pistas cuyo archivo haya vuelto o cuyo disco no esté. No sale en rekordbox, donde
+Surco solo sabe quitarlas de las playlists, ni con «Actualizar» apagado para ese programa (`canRemoveFrom`).
 
 **Rejilla sin error.** Medir «Rejilla mal» sobre una pista cuyo archivo ya no está, también si
 desaparece mientras se descodifica o si su carpeta es ahora un fichero, no da error y la

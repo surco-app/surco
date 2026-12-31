@@ -337,7 +337,7 @@ export function SessionWizard({
                 id={isCurrent ? 'session-wizard-step-title' : undefined}
                 data-testid="session-wizard-step-title"
                 tabIndex={-1}
-                className="mb-3 text-sm font-semibold outline-none"
+                className="focus-visible:shadow-none mb-3 text-sm font-semibold outline-none"
               >
                 {tr(`sessions.wizard.${id}.heading`)}
               </h3>

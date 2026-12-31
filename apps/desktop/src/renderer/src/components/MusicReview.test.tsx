@@ -1577,9 +1577,7 @@ describe('MusicReview', () => {
       expect(detailOf('rekordbox')).toBe(
         '2 copies replaced by the kept ones · 2 still in the collection, out of the playlists',
       )
-      expect(detailOf('engine')).toBe(
-        '1 copy replaced by the kept one · 1 still in the collection, out of the playlists',
-      )
+      expect(detailOf('engine')).toBe('1 copy replaced by the kept one')
     })
 
     // The Music entries are gone already; the user has to know which library lags behind.

@@ -1232,7 +1232,13 @@ describe('App Engine DJ cues', () => {
       away: 4,
     }))
     openEngine({
-      lostFiles: { list, searchBefore, search: async () => null, repair: async () => ({}) },
+      lostFiles: {
+        list,
+        searchBefore,
+        search: async () => null,
+        repair: async () => ({}),
+        remove: async () => [],
+      },
     })
     await openFriday()
     expect(list).not.toHaveBeenCalled()
@@ -1248,6 +1254,48 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(screen.getByTestId('lost-menu-repair'))
     expect(await screen.findByTestId('lost-files-row-engine:12')).toBeInTheDocument()
     await waitFor(() => expect(searchBefore).toHaveBeenCalledWith('engine', ['engine:12']))
+  })
+
+  // It cannot be undone, so one track asks too, unlike taking it out of a playlist.
+  it('deletes a track with no file from the library only once confirmed, and says when it stayed', async () => {
+    const lost = { contentId: 'engine:12', title: 'Lost', artist: 'x', path: '/m/b.wav' }
+    let tracks = [lost]
+    const remove = vi.fn<Api['lostFiles']['remove']>(async () => [])
+    openEngine({
+      lostFiles: {
+        list: async () => ({ tracks, away: 0, removable: true }),
+        searchBefore: async () => ({ matches: {} }),
+        search: async () => null,
+        repair: async () => ({}),
+        remove,
+      },
+    })
+    await openFriday()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    fireEvent.click(screen.getByTestId('quality-filter-lostFiles'))
+    const ask = async () => {
+      fireEvent.contextMenu(await screen.findByTestId('lost-row-engine:12'))
+      fireEvent.click(screen.getByTestId('lost-menu-delete'))
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+    }
+    fireEvent.contextMenu(await screen.findByTestId('lost-row-engine:12'))
+    fireEvent.click(screen.getByTestId('lost-menu-delete'))
+    fireEvent.click(await screen.findByTestId('confirm-cancel'))
+    expect(remove).not.toHaveBeenCalled()
+
+    await ask()
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('engine', ['engine:12']))
+    expect(
+      await screen.findByText(i18n.t('lostFiles.notDeleted', { count: 1 })),
+    ).toBeInTheDocument()
+
+    remove.mockImplementation(async () => {
+      tracks = []
+      return ['engine:12']
+    })
+    await ask()
+    expect(await screen.findByTestId('lost-list-none')).toBeInTheDocument()
   })
 
   // The remembered way lives in Settings and the step is the list's own arrow-down, so the
@@ -6574,7 +6622,13 @@ describe('App source rail', () => {
         away: 0,
       }))
       Object.assign(window.api, {
-        lostFiles: { list, searchBefore: vi.fn(), search: vi.fn(), repair: vi.fn() },
+        lostFiles: {
+          list,
+          searchBefore: vi.fn(),
+          search: vi.fn(),
+          repair: vi.fn(),
+          remove: vi.fn(),
+        },
       })
       await renderApp()
       fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
@@ -14001,12 +14055,10 @@ describe('App source playlists', () => {
           dj: djReads({
             [program]: {
               available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-              tree: vi
-                .fn<ProgramReads['tree']>()
-                .mockResolvedValue([
-                  { id: 'p', name: 'Factory', kind: 'playlist', count: 4 },
-                  { id: 'q', name: 'Warmup', kind: 'playlist', count: 1 },
-                ]),
+              tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+                { id: 'p', name: 'Factory', kind: 'playlist', count: 4 },
+                { id: 'q', name: 'Warmup', kind: 'playlist', count: 1 },
+              ]),
               editPlaylist: edit,
               playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
                 id === 'q' ? numbered([linked('/m/d.wav', '')]) : live,

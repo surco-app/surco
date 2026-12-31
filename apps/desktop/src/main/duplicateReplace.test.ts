@@ -204,25 +204,24 @@ describe('replaceDuplicates', () => {
     expect(d.trash).not.toHaveBeenCalled()
   })
 
-  // rekordbox and Engine keep the removed copy's track, out of every playlist, so its file
-  // is still theirs.
-  it.each(['rekordbox', 'engine'] as const)(
-    'keeps the file when %s still holds the removed copy',
+  // rekordbox keeps the removed copy's track, out of every playlist, so its file is still its own.
+  it('keeps the file when rekordbox still holds the removed copy', async () => {
+    const d = deps({ libraries: { rekordbox: step('replaced') } })
+    const [r] = await replaceDuplicates([PAIR], d)
+    expect(r).toMatchObject({ rekordbox: 'replaced', fileTrashed: false, keptForLibrary: true })
+    expect(d.trash).not.toHaveBeenCalled()
+  })
+
+  it.each(['traktor', 'engine'] as const)(
+    'trashes the file when only %s replaced the removed copy',
     async (library) => {
       const d = deps({ libraries: { [library]: step('replaced') } })
-      const [r] = await replaceDuplicates([PAIR], d)
-      expect(r).toMatchObject({ [library]: 'replaced', fileTrashed: false, keptForLibrary: true })
-      expect(d.trash).not.toHaveBeenCalled()
+      expect(await replaceDuplicates([PAIR], d)).toEqual([
+        { from: PAIR.from, [library]: 'replaced', fileTrashed: true, keptForLibrary: false },
+      ])
+      expect(d.trash).toHaveBeenCalledWith(PAIR.from)
     },
   )
-
-  it('trashes the file when only Traktor replaced the removed copy', async () => {
-    const d = deps({ libraries: { traktor: step('replaced') } })
-    expect(await replaceDuplicates([PAIR], d)).toEqual([
-      { from: PAIR.from, traktor: 'replaced', fileTrashed: true, keptForLibrary: false },
-    ])
-    expect(d.trash).toHaveBeenCalledWith(PAIR.from)
-  })
 
   // A library left on the removed file would show a missing track if the file went.
   it.each(['skipped', 'failed'] as const)('keeps the file when a library step is %s', async (o) => {

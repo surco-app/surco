@@ -133,8 +133,7 @@ export function createActionLineStore(): ActionLineStore {
     arrive: (message) => {
       const on = state.message
       const warned =
-        message.tone === 'warn' &&
-        (state.waiting.length > 0 || (on?.tone === 'warn' && !on.action))
+        message.tone === 'warn' && (state.waiting.length > 0 || (on?.tone === 'warn' && !on.action))
       if (!on?.onlyWayBack && !warned) return say(message)
       if (message.tone !== 'warn') {
         announce(message.text)

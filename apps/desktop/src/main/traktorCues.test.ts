@@ -194,3 +194,22 @@ describe('traktorHasDjCues', () => {
     ).toBe(true)
   })
 })
+
+// A cue without a button or on button 1 stays out of the editor, but the track has it.
+describe('the marks a Traktor track holds and the editor does not show', () => {
+  const AUTO = DJOTAS[1]
+  const cue = (hotcue: number, type = 0) =>
+    `<CUE_V2 NAME="n.n." DISPL_ORDER="0" TYPE="${type}" START="5000.0" LEN="0.0" REPEATS="-1" HOTCUE="${hotcue}"></CUE_V2>`
+  const left = (cues: string[]) => readTraktorTrackCues(nml(entry(cues)), ID)?.marksLeftOut
+
+  it('tells of a cue without a button, one on button 1 and a loop without a button', () => {
+    expect(left([GRID, AUTO, cue(-1)])).toBe(true)
+    expect(left([GRID, cue(0)])).toBe(true)
+    expect(left([GRID, cue(-1, 5)])).toBe(true)
+  })
+
+  it('does not count the grid, the cue Traktor puts on it or what the editor shows', () => {
+    expect(left([GRID, AUTO])).toBe(undefined)
+    expect(left(DJOTAS)).toBe(undefined)
+  })
+})

@@ -91,6 +91,8 @@ interface ConvertFooterProps {
   // fields), since the full reason can list every required field.
   incompleteSummary?: string
   leftOut?: string
+  // The reason is an explanation to read whole, not a count that holds on one line.
+  leftOutWraps?: boolean
   onBlockedPress?: () => void
   willEditInPlace: boolean
   tagsOnly: boolean
@@ -184,6 +186,7 @@ export function ConvertFooter({
   incompleteReason,
   incompleteSummary,
   leftOut,
+  leftOutWraps = false,
   onBlockedPress,
   willEditInPlace,
   tagsOnly,
@@ -910,8 +913,13 @@ export function ConvertFooter({
                 onClick={onBlockedPress}
                 className="press flex w-full items-center gap-1.5 text-left text-xs text-fg-dim hover:text-fg"
               >
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warn" />
-                {leftOut}
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                <span
+                  className={leftOutWraps ? 'min-w-0' : 'min-w-0 truncate'}
+                  title={leftOutWraps ? undefined : leftOut}
+                >
+                  {leftOut}
+                </span>
               </button>
             )}
             <ExportButton

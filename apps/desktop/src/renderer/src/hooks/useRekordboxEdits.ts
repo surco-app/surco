@@ -133,11 +133,7 @@ export function useRekordboxEdits(
       // brings them all. A refused write re-reads at once, so its row does not sit where
       // the playlist no longer has it.
       const refused = 'reason' in result
-      const rows = rereadPlaylists(
-        queryClient,
-        movingKey,
-        (hash) => refused || !moving.has(hash),
-      )
+      const rows = rereadPlaylists(queryClient, movingKey, (hash) => refused || !moving.has(hash))
       const reread = Promise.all([
         queryClient.invalidateQueries({ queryKey: ['source-tree'] }),
         rows.all,

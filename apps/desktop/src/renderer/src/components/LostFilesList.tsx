@@ -18,6 +18,8 @@ interface Props {
   onRepair: (tracks: LostTrack[]) => void
   // Only inside a playlist the program can edit.
   remove?: { label: string; onRemove: (tracks: LostTrack[]) => void }
+  // Only in a program Surco can take a track out of.
+  onDelete?: (tracks: LostTrack[]) => void
 }
 
 const MENU_ITEM =
@@ -33,6 +35,7 @@ export function LostFilesList({
   away,
   onRepair,
   remove,
+  onDelete,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -249,22 +252,34 @@ export function LostFilesList({
               >
                 {tr('lostFiles.repairPicked', { count: chosen.length })}
               </button>
+              {(remove || onDelete) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
               {remove && (
-                <>
-                  <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="lost-menu-remove"
-                    onClick={() => {
-                      setMenu(null)
-                      remove.onRemove(chosen)
-                    }}
-                    className={`${MENU_ITEM} text-danger`}
-                  >
-                    {remove.label}
-                  </button>
-                </>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="lost-menu-remove"
+                  onClick={() => {
+                    setMenu(null)
+                    remove.onRemove(chosen)
+                  }}
+                  className={`${MENU_ITEM} text-danger`}
+                >
+                  {remove.label}
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="lost-menu-delete"
+                  onClick={() => {
+                    setMenu(null)
+                    onDelete(chosen)
+                  }}
+                  className={`${MENU_ITEM} text-danger`}
+                >
+                  {tr('lostFiles.delete')}
+                </button>
               )}
             </div>
           </div>,

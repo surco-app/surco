@@ -136,12 +136,25 @@ export function CoverPicker({
     ? (selectedTracks ?? []).flatMap((t) => (t.coverUrl ? [t.coverUrl] : []))
     : []
   const distinctCovers = [...new Set(carried)]
+  // The well is 96 px: its text is the short one, on one line, and the words are read aloud.
   const coversLabel =
     !coversDiffer || distinctCovers.length === 0
       ? null
       : distinctCovers.length > 1
-        ? tr('editor.coversDistinct', { count: distinctCovers.length })
-        : tr('editor.coversSome', { count: carried.length, total: selectedTracks?.length ?? 0 })
+        ? {
+            words: tr('editor.coversDistinct', { count: distinctCovers.length }),
+            short: tr('editor.coversDistinctShort', { count: distinctCovers.length }),
+          }
+        : {
+            words: tr('editor.coversSome', {
+              count: carried.length,
+              total: selectedTracks?.length ?? 0,
+            }),
+            short: tr('editor.coversSomeShort', {
+              count: carried.length,
+              total: selectedTracks?.length ?? 0,
+            }),
+          }
   // Until the tags are read Surco doesn't know whether the file carries artwork, so the
   // well waits as a placeholder instead of inviting the user to add a cover it may have.
   // A library row is read first without its artwork, and the rest follows a second later.
@@ -568,7 +581,7 @@ export function CoverPicker({
                   aria-hidden="true"
                   className="pointer-events-none leading-tight transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
                 >
-                  {coversLabel}
+                  {coversLabel.short}
                 </span>
               </>
             ) : (
@@ -583,14 +596,14 @@ export function CoverPicker({
                   aria-hidden="true"
                   className="pointer-events-none hidden text-label leading-tight @[17rem]:block"
                 >
-                  {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
+                  {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverAdd')}
                 </span>
               </>
             )}
           </button>
           {coversDiffer && (
             <span id={coversDifferId} className="sr-only">
-              {coversLabel ?? tr('editor.coverMixed')}
+              {coversLabel?.words ?? tr('editor.coverMixed')}
             </span>
           )}
           {coverActions}
@@ -606,7 +619,7 @@ export function CoverPicker({
       >
         {!displayCover && !coversLabel && !readingTags && (
           <p aria-hidden="true" className="text-xs text-fg-faint @[17rem]:hidden">
-            {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
+            {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverAdd')}
           </p>
         )}
         {stepsCovers && (

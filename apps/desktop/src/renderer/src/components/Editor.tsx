@@ -3354,6 +3354,7 @@ export const Editor = memo(function Editor({
               : otherSummary
           }
           leftOut={leftOut ?? undefined}
+          leftOutWraps={multiGate?.mixed}
           onBlockedPress={() => {
             if (!firstMissing) return
             const target = document.querySelector<HTMLElement>(

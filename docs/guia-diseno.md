@@ -15,6 +15,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 - **Pocas palabras.** Lo que ya dice un icono, un color o el texto de al lado no se repite. Un estado que no se entiende sin palabras lleva una palabra corta.
 - **Un trabajo en marcha se dice una vez.** Lo cuenta la pastilla de la barra. El botón que lo lanzó no cambia de color y el punto de Actividad solo sale por lo que la pastilla no enseña.
 - **Actividad guarda lo que un lote dejó fuera o con avisos.** La fila del lote lleva sus cifras y la marca de error o de aviso. Al abrirla sale cada pista con el motivo a la vista debajo (`LeftOutRow`), sin tener que abrir una por una.
+- **Todo en una línea.** Un rótulo, una cabecera, un valor o un aviso corto no se parte nunca, en ningún idioma ni con el editor más estrecho. Primero se aprovecha el ancho que le sobra al vecino, luego se acorta el texto o se quitan datos enteros desde el final, y solo al final se recorta. Solo ocupan varias líneas las frases de ayuda, los errores y el título de la pista. Lo mide `ui-audit.mjs`.
 - **Nada se mueve.** Lo que llega tarde, un análisis, un aviso o unas sugerencias, tiene su sitio reservado desde el principio. Un bloque de `BatchRow` cuyas filas van y vienen reserva la altura de las que suele tener.
 - **Una y varias pistas funcionan igual.** Mismos controles y mismo botón.
 - **El último texto de una fila acaba en el borde.** En todas las filas de un grupo y a cualquier ancho. Una flecha que solo llevan algunas va junto al nombre, nunca al final.
@@ -183,6 +184,7 @@ La cinta da el veredicto de la sección, y leídas de arriba abajo las secciones
 - **El ámbar y el rojo van solo en el problema.** «Buena calidad» en gris y «Pico alto» en ámbar, nunca la frase entera.
 - **El veredicto no repite el título.** En tu biblioteca dice «No la tienes».
 - **Matching** dice el título de las parejas, no cuántas son.
+- **Cues** solo dice que no hay ninguno.
 - **Metadatos** dice de quién son las etiquetas, o el campo obligatorio que falta.
 
 Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mismo que el resultado.

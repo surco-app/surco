@@ -8723,6 +8723,30 @@ export default function App(): React.JSX.Element {
       onConfirm: remove,
     })
   })
+  const deleteLost = useStableCallback((picked: LostTrack[]) => {
+    const program = sourceProgram
+    if (!program) return
+    const count = picked.length
+    overlays.openConfirm({
+      title: tr('lostFiles.deleteTitle', { count, program: LIBRARY_NAME[program] }),
+      message: tr('lostFiles.deleteMessage'),
+      confirmLabel: tr('lostFiles.deleteConfirm'),
+      destructive: true,
+      onConfirm: async () => {
+        const left = await window.api.lostFiles
+          .remove(
+            program,
+            picked.map((t) => t.contentId),
+          )
+          .catch(() => [])
+        for (const read of ['lost-files', 'source-playlist', 'source-collection'])
+          void queryClient.invalidateQueries({ queryKey: [read, program] })
+        void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+        if (left.length < count)
+          toastReporter.reportError(tr('lostFiles.notDeleted', { count: count - left.length }))
+      },
+    })
+  })
   // Inside a playlist the program can edit, taking a track out means out of that playlist,
   // whichever way it is asked; the list in Surco is only a view of it. There the removal goes
   // by row, as in the program; everywhere else a row is its track.
@@ -10460,6 +10484,7 @@ export default function App(): React.JSX.Element {
                                   : 0
                               }
                               onRepair={repairLost}
+                              onDelete={lostRead.data?.removable ? deleteLost : undefined}
                               remove={
                                 removablePlaylist
                                   ? {

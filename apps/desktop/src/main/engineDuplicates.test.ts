@@ -84,6 +84,13 @@ async function library(withTo = true): Promise<Library> {
   return { dir, dbPath, from: join(music, 'from.aiff'), to: join(music, 'to.aiff') }
 }
 
+async function change(dbPath: string, sql: string): Promise<void> {
+  const db = new SQL.Database(await readFile(dbPath))
+  db.exec(sql)
+  await writeFile(dbPath, db.export())
+  db.close()
+}
+
 async function rows(dbPath: string, sql: string): Promise<unknown[][]> {
   const db = new SQL.Database(await readFile(dbPath))
   const values = db.exec(sql)[0]?.values ?? []
@@ -170,19 +177,127 @@ describe('replaceEngineDuplicates with both copies in the library', () => {
     expect(await rows(lib.dbPath, 'SELECT trackId FROM PlaylistEntity WHERE id = 1')).toEqual([[2]])
   })
 
-  // Engine's history and other databases can name a track id, so removing the row is not
-  // proven safe: it stays, and the file stays with it.
-  it('keeps the removed copy in the collection with its performance data', async () => {
+  // What Engine DJ 4 itself changes on «Remove from Collection», compared before and after: a
+  // row left behind keeps showing in the collection as the duplicate the DJ just removed.
+  it('takes the removed copy out of the collection with its performance data and prepare entry', async () => {
     const lib = await library()
+    await change(
+      lib.dbPath,
+      'INSERT INTO PreparelistEntity (trackId, trackNumber) VALUES (1, 1), (3, 2)',
+    )
     await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }])
     expect(await rows(lib.dbPath, 'SELECT id, path FROM Track ORDER BY id')).toEqual([
-      [1, '../music/from.aiff'],
       [2, '../music/to.aiff'],
       [3, '../music/x.aiff'],
     ])
+    expect(await rows(lib.dbPath, 'SELECT trackId FROM PerformanceData ORDER BY trackId')).toEqual([
+      [2],
+      [3],
+    ])
+    expect(await rows(lib.dbPath, 'SELECT trackId FROM PreparelistEntity')).toEqual([[3]])
+  })
+
+  // The case of a copy in no playlist: nothing else in the library changes.
+  it('takes out a removed copy that is in no playlist', async () => {
+    const lib = await library()
+    await change(lib.dbPath, 'DELETE FROM PlaylistEntity')
+    const [r] = await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }])
+    expect(r).toEqual({ written: true, outcome: 'replaced' })
+    expect(await rows(lib.dbPath, 'SELECT id FROM Track ORDER BY id')).toEqual([[2], [3]])
+  })
+
+  it('takes the cover only the removed copy had and leaves the one it shared', async () => {
+    const lib = await library()
+    await change(
+      lib.dbPath,
+      `INSERT INTO AlbumArt (id, hash) VALUES (7, 'own'), (8, 'shared');
+       UPDATE Track SET albumArtId = 7 WHERE id = 1;
+       UPDATE Track SET albumArtId = 8 WHERE id IN (2, 3)`,
+    )
+    const x = join(dirname(lib.from), 'x.aiff')
+    await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to },
+      { from: x, to: lib.to },
+    ])
+    expect(await rows(lib.dbPath, 'SELECT id FROM AlbumArt')).toEqual([[8]])
+  })
+
+  it('stamps only the playlists the removed copy was in, in UTC as Engine does', async () => {
+    const lib = await library()
+    await change(
+      lib.dbPath,
+      `INSERT INTO Playlist (title, parentListId, isPersisted, nextListId) VALUES ('D', 0, 1, 0);
+       UPDATE Playlist SET lastEditTime = '2026-01-01 00:00:00'`,
+    )
+    await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }], {
+      now: () => new Date('2026-12-31T18:50:12Z'),
+    })
+    expect(await rows(lib.dbPath, 'SELECT title, lastEditTime FROM Playlist ORDER BY id')).toEqual([
+      ['A', '2026-12-31 18:50:12'],
+      ['B', '2026-12-31 18:50:12'],
+      ['C', '2026-12-31 18:50:12'],
+      ['D', '2026-01-01 00:00:00'],
+    ])
+  })
+
+  // A folder holds its lists' tracks with how many of them have each one. Left at the kept
+  // copy's old count, taking it out of one list later would drop it from the folder.
+  it('counts in the folder every list the kept copy ends up in', async () => {
+    const lib = await library()
+    await change(
+      lib.dbPath,
+      `DELETE FROM PlaylistEntity;
+       UPDATE Playlist SET parentListId = 1 WHERE id IN (2, 3);
+       INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference) VALUES
+         (1, 1, 1, '${UUID}', 2, 1), (2, 1, 2, '${UUID}', 0, 1),
+         (3, 2, 1, '${UUID}', 0, 0), (4, 3, 2, '${UUID}', 0, 0)`,
+    )
+    await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }])
     expect(
-      await rows(lib.dbPath, 'SELECT hex(quickCues) FROM PerformanceData WHERE trackId = 1'),
-    ).toEqual([['0102']])
+      await rows(
+        lib.dbPath,
+        'SELECT listId, trackId, membershipReference FROM PlaylistEntity ORDER BY listId',
+      ),
+    ).toEqual([
+      [1, 2, 2],
+      [2, 2, 0],
+      [3, 2, 0],
+    ])
+  })
+
+  it("throws away the removed copy's waveform and no other", async () => {
+    const lib = await library()
+    const waves = join(lib.dir, 'Database2', 'OverviewData', UUID)
+    await mkdir(waves, { recursive: true })
+    for (const id of [1, 2]) await writeFile(join(waves, `${id}.rgb`), 'w')
+    await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }])
+    expect(await readdir(waves)).toEqual(['2.rgb'])
+  })
+
+  it("keeps the removed copy's waveform when the library could not be written", async () => {
+    const lib = await library()
+    const waves = join(lib.dir, 'Database2', 'OverviewData', UUID)
+    await mkdir(waves, { recursive: true })
+    await writeFile(join(waves, '1.rgb'), 'w')
+    vi.mocked(isEngineDjRunning).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }])
+    expect(await readdir(waves)).toEqual(['1.rgb'])
+  })
+
+  // Three copies, two removed: a pair whose kept copy another pair removes would hand its
+  // playlists to a track that is gone.
+  it('leaves alone a pair whose kept copy another pair removes', async () => {
+    const lib = await library()
+    const x = join(dirname(lib.from), 'x.aiff')
+    const results = await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to },
+      { from: lib.to, to: x },
+    ])
+    expect(results).toEqual([
+      { written: false, reason: 'kept-taken' },
+      { written: true, outcome: 'replaced' },
+    ])
+    expect(await rows(lib.dbPath, 'SELECT id FROM Track ORDER BY id')).toEqual([[1], [3]])
   })
 
   it('refuses while Engine DJ is open', async () => {
