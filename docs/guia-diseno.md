@@ -146,6 +146,7 @@ Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se l
 - **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `shown`, y luego al pasar por encima.
 - **Compartir**, en Ajustes › Estadísticas, lo dice debajo de sus botones, en una línea que siempre guarda su alto.
 - **Una imagen arrastrada que no sirve de carátula** lo dice debajo de ella, en el espacio que ya la separa de los campos, hasta que se prueba otra o cambia la carátula.
+- **Una copia que no se restaura o no se elimina**, en Copias, lo dice en su fila, en el sitio de la línea que cuenta por qué está ahí. Si la fila ya no está, y si lo que falla es vaciarlas, en la cabecera de Archivos de música, en el sitio de sus cifras. Si viene de un Deshacer, en la línea.
 
 `useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, lo dice la línea.
 

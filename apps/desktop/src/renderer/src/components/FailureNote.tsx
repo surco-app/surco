@@ -16,7 +16,7 @@ export function FailureNote({
   return (
     <span
       data-testid={testid}
-      className="relative flex min-w-0 max-w-full items-center gap-1 text-label text-fg-dim"
+      className="relative flex min-w-0 max-w-full items-center gap-1 text-fg-dim"
     >
       <CircleAlert className="h-3 w-3 shrink-0 text-danger" aria-hidden="true" />
       <span ref={words} className="truncate">

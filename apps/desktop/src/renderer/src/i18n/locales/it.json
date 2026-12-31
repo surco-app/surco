@@ -494,10 +494,12 @@
     "reveal": "Apri cartella",
     "restored": "Ripristinato · {{name}}",
     "restoreFailed": "Non è stato possibile ripristinare «{{name}}». {{reason}}",
+    "notRestored": "Non è stato possibile ripristinarlo. {{reason}}",
     "restoreFailedMany_one": "Non è stato possibile ripristinare «{{name}}» e un altro. {{reason}}",
     "restoreFailedMany_other": "Non è stato possibile ripristinare «{{name}}» e altri {{count}}. {{reason}}",
     "removeFailed": "Non è stato possibile eliminare «{{name}}». {{reason}}",
-    "emptyFailed": "Alcune copie non sono state eliminate e sono ancora in Copie › File musicali. {{reason}}",
+    "notDeleted": "Non è stato possibile eliminarlo. {{reason}}",
+    "emptyFailed": "Alcune copie non sono state eliminate. {{reason}}",
     "filters": {
       "all": "Tutto",
       "replaced": "Sostituiti",

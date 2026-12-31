@@ -32709,10 +32709,10 @@ describe('App Copias music files', () => {
     fireEvent.click(await screen.findByTestId('trash-empty-button'))
     fireEvent.click(await screen.findByTestId('trash-empty-confirm'))
 
-    const { default: i18n } = await import('./i18n')
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+    expect(await screen.findByTestId('copies-music-failure')).toHaveTextContent(
       i18n.t('trash.emptyFailed', { reason: '' }).trim(),
     )
+    expect(screen.queryByTestId('app-notice')).toBeNull()
   })
 
   // The keys behind Copias are off, but the menu bar could still reach the list: Convert
@@ -32918,7 +32918,34 @@ describe('App Copias music files', () => {
     fireEvent.click(await screen.findByTestId('trash-remove'))
     fireEvent.click(screen.getByTestId('trash-remove-confirm'))
 
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent('a.wav')
+    expect(await screen.findByTestId('trash-failure')).toHaveTextContent(
+      i18n.t('trash.notDeleted', { reason: '' }).trim(),
+    )
+    expect(screen.queryByTestId('app-notice')).toBeNull()
+  })
+
+  it('says so on its row when restoring one backup fails', async () => {
+    setApi({
+      trashList: vi.fn().mockResolvedValue([
+        {
+          id: 'e1',
+          name: 'a.wav',
+          originalPath: '/music/a.wav',
+          storedPath: '/ud/trash/items/e1-a.wav',
+          bytes: 1024,
+          trashedAt: Date.now(),
+          reason: 'replaced',
+        },
+      ]),
+      trashRestore: vi.fn().mockRejectedValue(new Error('disk gone')),
+    })
+    await renderApp()
+    act(() => menuListener?.('backups'))
+    fireEvent.click(await screen.findByTestId('trash-restore'))
+    expect(await screen.findByTestId('trash-failure')).toHaveTextContent(
+      i18n.t('trash.notRestored', { reason: 'disk gone' }),
+    )
+    expect(screen.queryByTestId('app-notice')).toBeNull()
   })
 })
 
@@ -33209,16 +33236,12 @@ describe('App list header', () => {
       return card
     })
     fireEvent.click(within(notice).getByTestId('action-line-action'))
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByTestId('app-notice')
-          .filter((c) => c.textContent?.includes('Could not restore')),
-      ).toHaveLength(1),
+    // The rows it would be said on are not in the list, and the files are not where they were: the
+    // line keeps it until it is closed.
+    expect(await screen.findByTestId('trash-undo-failed')).toHaveTextContent(
+      'Could not restore “a” and 1 more. gone',
     )
-    expect(
-      screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes('Could not restore')),
-    ).toHaveTextContent('Could not restore “a” and 1 more: gone')
+    expect(screen.queryByTestId('app-notice')).toBeNull()
   })
 
   it('keeps the row out of the list when its file could not be put back from Backups', async () => {

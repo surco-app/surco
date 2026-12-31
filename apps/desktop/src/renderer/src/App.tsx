@@ -3514,12 +3514,15 @@ export default function App(): React.JSX.Element {
             tr,
             tr('errors.unexpected', { detail: '' }),
           )
-          setNotice(
-            failed.length === 1
-              ? tr('trash.restoreFailed', { name, reason })
-              : tr('trash.restoreFailedMany', { name, count: failed.length - 1, reason }),
-          )
-        }
+          lineStore.fail({
+            key: 'trash-undo',
+            text:
+              failed.length === 1
+                ? tr('trash.restoreFailed', { name, reason })
+                : tr('trash.restoreFailedMany', { name, count: failed.length - 1, reason }),
+            testid: 'trash-undo-failed',
+          })
+        } else lineStore.settle('trash-undo')
         unforgetAnalysisTracks(back.map((t) => t.id))
         restoreTracks(back)
         void seedCachedAnalyses(
@@ -5162,7 +5165,11 @@ export default function App(): React.JSX.Element {
   const onOpenBackup = useStableCallback((track: TrackItem) =>
     openCopies(true, baseName(track.inputPath)),
   )
-  const onRestoreFromTrash = useStableCallback(async (entry: TrashEntry): Promise<void> => {
+  // These three answer why they failed, for Copies to say it where it was pressed.
+  const failureOf = (e: unknown): string =>
+    mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' }))
+  const onRestoreFromTrash = useStableCallback(async (entry: TrashEntry) => {
+    let failed: string | null = null
     try {
       // Taken before the restore: the folder watcher can read the new length first, and the old
       // one is what tells a trim placed on other audio.
@@ -5178,14 +5185,10 @@ export default function App(): React.JSX.Element {
       }
       sayResult(tr('trash.restored', { name: entry.name }), 'done')
     } catch (e) {
-      setNotice(
-        tr('trash.restoreFailed', {
-          name: entry.name,
-          reason: mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })),
-        }),
-      )
+      failed = failureOf(e)
     }
     await refreshTrash()
+    return failed
   })
   // Rows the review rewrote on disk take the fixed values straight from the outcome, so a
   // later Update does not write the old spelling back over the fix. Rows it did not touch
@@ -5199,30 +5202,25 @@ export default function App(): React.JSX.Element {
       }
     },
   )
-  const onRemoveFromTrash = useStableCallback(async (entry: TrashEntry): Promise<void> => {
+  const onRemoveFromTrash = useStableCallback(async (entry: TrashEntry) => {
+    let failed: string | null = null
     try {
       await window.api.trashRemove(entry.id)
     } catch (e) {
-      setNotice(
-        tr('trash.removeFailed', {
-          name: entry.name,
-          reason: mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })),
-        }),
-      )
+      failed = failureOf(e)
     }
     await refreshTrash()
+    return failed
   })
-  const onEmptyTrash = useStableCallback(async (): Promise<void> => {
+  const onEmptyTrash = useStableCallback(async () => {
+    let failed: string | null = null
     try {
       await window.api.trashEmpty()
     } catch (e) {
-      setNotice(
-        tr('trash.emptyFailed', {
-          reason: mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })),
-        }),
-      )
+      failed = failureOf(e)
     }
     await refreshTrash()
+    return failed
   })
   // Applying a release rewrites title/artist/track number across every matched row at
   // once — the widest tag overwrite in the app — so it snapshots first, like the other
@@ -10065,9 +10063,9 @@ export default function App(): React.JSX.Element {
                             ...(settings
                               ? trashLimits(settings)
                               : { retentionDays: TRASH_RETENTION_DAYS, maxBytes: TRASH_MAX_BYTES }),
-                            onRestore: (entry) => void onRestoreFromTrash(entry),
-                            onRemove: (entry) => void onRemoveFromTrash(entry),
-                            onEmpty: () => void onEmptyTrash(),
+                            onRestore: onRestoreFromTrash,
+                            onRemove: onRemoveFromTrash,
+                            onEmpty: onEmptyTrash,
                             onReveal: () => void window.api.trashReveal(),
                             initialQuery: copiesOpen.query,
                           }}

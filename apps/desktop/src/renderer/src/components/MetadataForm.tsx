@@ -253,7 +253,7 @@ export function MetadataForm({
         {/* In the gap that is there anyway between the cover and the fields. */}
         <div
           data-testid="cover-failure"
-          className="absolute top-full left-0 flex h-4 max-w-full items-center compact:h-3"
+          className="absolute top-full left-0 flex h-4 max-w-full items-center text-label compact:h-3"
         >
           {coverFailure.failure && <FailureNote text={coverFailure.failure} />}
         </div>

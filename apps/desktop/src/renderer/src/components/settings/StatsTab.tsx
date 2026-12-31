@@ -268,7 +268,10 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
         )}
       </div>
       {anyActivity && (
-        <div data-testid="stats-share-failure" className="mt-2 flex h-4 max-w-full justify-center">
+        <div
+          data-testid="stats-share-failure"
+          className="mt-2 flex h-4 max-w-full justify-center text-label"
+        >
           {failure && <FailureNote text={failure} />}
         </div>
       )}

@@ -10,6 +10,7 @@ import type {
   RestoreResult,
   TrashEntry,
 } from '../../../shared/types'
+import { useFailureHere } from '../hooks/useFailureHere'
 import { baseName } from '../lib/baseName'
 import { PRIMARY_BUTTON_SMALL, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { type ProgramState, programState } from '../lib/copiesView'
@@ -25,6 +26,7 @@ import {
   visibleEntries,
 } from '../lib/trashView'
 import { ConfirmDialog } from './ConfirmDialog'
+import { FailureNote } from './FailureNote'
 import { ModalExit } from './ModalShell'
 import { SOURCE_ICON } from './rail/Rail'
 import { Tooltip } from './Tooltip'
@@ -33,9 +35,10 @@ export interface MusicFilesProps {
   entries: TrashEntry[]
   retentionDays: number
   maxBytes: number
-  onRestore: (entry: TrashEntry) => void
-  onRemove: (entry: TrashEntry) => void
-  onEmpty: () => void
+  // Each answers why it failed, or null.
+  onRestore: (entry: TrashEntry) => Promise<string | null>
+  onRemove: (entry: TrashEntry) => Promise<string | null>
+  onEmpty: () => Promise<string | null>
   onReveal: () => void
   // Opened from one track's backup mark: the search starts on that file's name, so the
   // section lands on its copies and clearing the box brings the whole list back.
@@ -306,6 +309,28 @@ function ProgramSection({
   )
 }
 
+// A failure drawn over the line it takes the place of, which goes on holding its room.
+function InPlaceOf({
+  failure,
+  testid,
+  children,
+}: {
+  failure: string | undefined
+  testid: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="relative text-section">
+      <div style={{ visibility: failure ? 'hidden' : undefined }}>{children}</div>
+      {failure && (
+        <div className="absolute inset-x-0 top-0 flex">
+          <FailureNote text={failure} testid={testid} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 function MusicFiles({
   entries,
   retentionDays,
@@ -316,7 +341,14 @@ function MusicFiles({
   onReveal,
   initialQuery = '',
   open,
-}: MusicFilesProps & { open: boolean }): React.JSX.Element {
+  failures,
+}: Omit<MusicFilesProps, 'onRestore' | 'onRemove' | 'onEmpty'> & {
+  onRestore: (entry: TrashEntry) => void
+  onRemove: (entry: TrashEntry) => void
+  onEmpty: () => void
+  open: boolean
+  failures: ReturnType<typeof useFailureHere>['failures']
+}): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const lng = i18n.language
   const [confirmEmpty, setConfirmEmpty] = useState(false)
@@ -391,6 +423,7 @@ function MusicFiles({
             {rows.map((entry) => {
               const left = daysLeft(entry, retentionDays)
               const replacement = entry.outputPath ? baseName(entry.outputPath) : null
+              const failure = failures[entry.id]
               return (
                 <li
                   key={entry.id}
@@ -410,18 +443,20 @@ function MusicFiles({
                     {/* What happened, and to what. The entry has carried the replacement's
                       path all along; without it the row makes the user open the folder
                       to find out which file took the original's place. */}
-                    <div
-                      data-testid="trash-reason"
-                      className="text-pretty text-section text-fg-faint first-letter:uppercase"
-                    >
-                      {replacement && entry.reason === 'renamed'
-                        ? tr('copies.music.renamedTo', { name: replacement })
-                        : replacement && entry.reason === 'moved'
-                          ? tr('copies.music.movedTo', { name: replacement })
-                          : replacement && replacement !== entry.name
-                            ? tr('copies.music.replacedBy', { name: replacement })
-                            : tr(`trash.reason.${entry.reason}`)}
-                    </div>
+                    <InPlaceOf failure={failure?.short} testid="trash-failure">
+                      <div
+                        data-testid="trash-reason"
+                        className="text-pretty text-section text-fg-faint first-letter:uppercase"
+                      >
+                        {replacement && entry.reason === 'renamed'
+                          ? tr('copies.music.renamedTo', { name: replacement })
+                          : replacement && entry.reason === 'moved'
+                            ? tr('copies.music.movedTo', { name: replacement })
+                            : replacement && replacement !== entry.name
+                              ? tr('copies.music.replacedBy', { name: replacement })
+                              : tr(`trash.reason.${entry.reason}`)}
+                      </div>
+                    </InPlaceOf>
                     <div className="truncate text-xs text-fg-faint">
                       <Tooltip label={folderOf(entry.originalPath)} />
                       {folderOf(entry.originalPath)}
@@ -545,10 +580,40 @@ function MusicSection({
   const { entries } = trash
   const total = entries.reduce((sum, e) => sum + e.bytes, 0)
   const last = entries.reduce((max, e) => Math.max(max, e.trashedAt), 0)
+  const { failure, failures, say, clear } = useFailureHere()
+  // A row that went with the list read again has nowhere of its own to say it.
+  const orphan = Object.entries(failures).find(([id]) => id && !entries.some((e) => e.id === id))
+  const headerFailure = failure ?? orphan?.[1].text
 
   useEffect(() => {
     if (openMusic) ref.current?.scrollIntoView?.({ block: 'start' })
   }, [openMusic])
+  useEffect(() => {
+    if (headerFailure) ref.current?.firstElementChild?.scrollIntoView?.({ block: 'nearest' })
+  }, [headerFailure])
+
+  // What the header says is settled by any other try, as its own row or its list may be gone.
+  const clearHeader = (): void => {
+    clear()
+    if (orphan) clear(orphan[0])
+  }
+  const attempt = async (
+    entry: TrashEntry,
+    act: (entry: TrashEntry) => Promise<string | null>,
+    whole: string,
+    short: string,
+  ): Promise<void> => {
+    clearHeader()
+    clear(entry.id)
+    const reason = await act(entry)
+    if (reason === null) return
+    say(tr(whole, { name: entry.name, reason }), { id: entry.id, short: tr(short, { reason }) })
+  }
+  const empty = async (): Promise<void> => {
+    clearHeader()
+    const reason = await trash.onEmpty()
+    if (reason !== null) say(tr('trash.emptyFailed', { reason }))
+  }
 
   return (
     <section ref={ref} data-testid="copies-section-music" className={SECTION}>
@@ -557,24 +622,28 @@ function MusicSection({
       </div>
       <div className="min-w-0">
         <h2 className="text-sm font-semibold text-fg">{tr('copies.music.title')}</h2>
-        {entries.length > 0 && (
-          <p className={LINE}>
-            <span data-testid="copies-state-music" className="text-[var(--color-good)]">
-              {tr('copies.music.state')}
-            </span>
-            {' · '}
-            <span data-testid="copies-last-music">
-              {tr('copies.lastBackup', { when: whenInSentence(last) })}
-            </span>
-            {' · '}
-            <span data-testid="copies-kept-music">
-              {tr('copies.music.summary', {
-                count: entries.length,
-                size: formatBytes(total, i18n.language),
-                max: formatBytes(trash.maxBytes, i18n.language),
-              })}
-            </span>
-          </p>
+        {(entries.length > 0 || headerFailure) && (
+          <InPlaceOf failure={headerFailure} testid="copies-music-failure">
+            {entries.length > 0 && (
+              <p className={LINE}>
+                <span data-testid="copies-state-music" className="text-[var(--color-good)]">
+                  {tr('copies.music.state')}
+                </span>
+                {' · '}
+                <span data-testid="copies-last-music">
+                  {tr('copies.lastBackup', { when: whenInSentence(last) })}
+                </span>
+                {' · '}
+                <span data-testid="copies-kept-music">
+                  {tr('copies.music.summary', {
+                    count: entries.length,
+                    size: formatBytes(total, i18n.language),
+                    max: formatBytes(trash.maxBytes, i18n.language),
+                  })}
+                </span>
+              </p>
+            )}
+          </InPlaceOf>
         )}
       </div>
       <div className="flex gap-2">
@@ -597,7 +666,18 @@ function MusicSection({
       </div>
       {entries.length > 0 ? (
         <Collapse open={open} testId="copies-list-music">
-          <MusicFiles {...trash} open={open} />
+          <MusicFiles
+            {...trash}
+            open={open}
+            failures={failures}
+            onRestore={(entry) =>
+              void attempt(entry, trash.onRestore, 'trash.restoreFailed', 'trash.notRestored')
+            }
+            onRemove={(entry) =>
+              void attempt(entry, trash.onRemove, 'trash.removeFailed', 'trash.notDeleted')
+            }
+            onEmpty={() => void empty()}
+          />
         </Collapse>
       ) : (
         <p

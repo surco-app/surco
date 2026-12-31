@@ -494,10 +494,12 @@
     "reveal": "Obrir la carpeta",
     "restored": "Restaurat · {{name}}",
     "restoreFailed": "No s'ha pogut restaurar «{{name}}». {{reason}}",
+    "notRestored": "No s'ha pogut restaurar. {{reason}}",
     "restoreFailedMany_one": "No s'ha pogut restaurar «{{name}}» ni {{count}} més. {{reason}}",
     "restoreFailedMany_other": "No s'ha pogut restaurar «{{name}}» ni {{count}} més. {{reason}}",
     "removeFailed": "No s'ha pogut eliminar «{{name}}». {{reason}}",
-    "emptyFailed": "Algunes còpies no s'han pogut eliminar i continuen a Còpies › Fitxers de música. {{reason}}",
+    "notDeleted": "No s'ha pogut eliminar. {{reason}}",
+    "emptyFailed": "Algunes còpies no s'han pogut eliminar. {{reason}}",
     "filters": {
       "all": "Tot",
       "replaced": "Substituïts",
