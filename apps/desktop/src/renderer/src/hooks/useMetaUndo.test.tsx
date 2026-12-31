@@ -170,6 +170,68 @@ describe('useMetaUndo with playlist orders', () => {
     expect(result.current.canUndo()).toBe(true)
   })
 
+  // An edit called off brings back the redo it had emptied, and a move may have changed piles
+  // meanwhile: on both, a ⌘Z and a ⇧⌘Z would each write it once more.
+  describe('with an edit called off while a move is being written', () => {
+    const slow = (which: 'undo' | 'redo') => {
+      let done: (answer: OrderUndone) => void = () => {}
+      const move = {
+        ...orderStep(),
+        [which]: vi.fn(() => new Promise<OrderUndone>((resolve) => (done = resolve))),
+      }
+      return { move, answer: () => act(async () => done('done')) }
+    }
+    const edited = (result: ReturnType<typeof setup>['result']) =>
+      act(() => {
+        result.current.record(result.current.tracks, { group: 'g' })
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Two' } })),
+        )
+      })
+    const calledOff = (result: ReturnType<typeof setup>['result']) =>
+      act(() => void result.current.revert('g'))
+
+    it('keeps a redone move to be undone, and only that', async () => {
+      const { result } = setup([track('a', { title: 'One' })])
+      const { move, answer } = slow('redo')
+      act(() => result.current.recordOrder(move))
+      await press(() => result.current.undo())
+      await press(() => result.current.redo())
+      edited(result)
+      await answer()
+      calledOff(result)
+      expect([result.current.canUndo(), result.current.canRedo()]).toEqual([true, false])
+    })
+
+    it('keeps an undone move to be redone, over what was undone before it', async () => {
+      const { result } = setup([track('a', { title: 'One' })])
+      const { move, answer } = slow('undo')
+      const newer = orderStep()
+      act(() => result.current.recordOrder(move))
+      act(() => result.current.recordOrder(newer))
+      await press(() => result.current.undo())
+      await press(() => result.current.undo())
+      edited(result)
+      await answer()
+      calledOff(result)
+      expect([result.current.canUndo(), result.current.canRedo()]).toEqual([false, true])
+      await press(() => result.current.redo())
+      expect(move.redo).toHaveBeenCalledOnce()
+      await press(() => result.current.redo())
+      expect(newer.redo).toHaveBeenCalledOnce()
+    })
+
+    it('does not bring back the moves of a program the DJ has left', async () => {
+      const { result } = setup([track('a', { title: 'One' })])
+      act(() => result.current.recordOrder(orderStep()))
+      await press(() => result.current.undo())
+      edited(result)
+      act(() => result.current.dropOrders())
+      calledOff(result)
+      expect(result.current.canRedo()).toBe(false)
+    })
+  })
+
   // The next ⌘Z waits for this promise: started over it, both would write the playlist at once.
   it('says it is writing until the order is back, and then can be redone', async () => {
     const { result } = setup([])

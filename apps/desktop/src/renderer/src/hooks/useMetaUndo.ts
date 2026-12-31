@@ -331,6 +331,7 @@ export function useMetaUndo(
     }
     stack.current = stack.current.filter(stays)
     redoStack.current = redoStack.current.filter(stays)
+    if (displaced.current) displaced.current.redo = displaced.current.redo.filter(stays)
     if (putting.current && !stays(putting.current)) putting.current = null
   }, [])
   const dropOrder = useCallback(
@@ -655,7 +656,10 @@ export function useMetaUndo(
       leave(entry)
       topGroup.current = undefined
       if (displaced.current?.entry === entry) {
-        redoStack.current = displaced.current.redo
+        // A move being written when the edit was made has changed piles since: one redone is in the
+        // history, and one undone is on this redo, over what was undone before it.
+        const before = displaced.current.redo.filter((other) => !stack.current.includes(other))
+        redoStack.current = [...before, ...redoStack.current]
         displaced.current = null
       }
       restore(entry, { current: [] }, { toMatched: false, report: () => {} })
