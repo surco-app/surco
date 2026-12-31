@@ -1295,6 +1295,7 @@
     "matchingMixPhonesMixValue": "キュー {{cue}}%、マスター {{master}}%",
     "otherTagsSummary_one": "{{count}} 件のタグ",
     "otherTagsSummary_other": "{{count}} 件のタグ",
+    "otherTagsRemoved": "{{count}} 件を削除",
     "otherTagsRemove": "{{name}} を削除",
     "otherTagsRestore": "{{name}} を復元",
     "loudnessRangeLufs": "良好：-16 から -8 LUFS。",

@@ -1295,6 +1295,7 @@
     "matchingMixPhonesMixValue": "{{cue}} % cue, {{master}} % master",
     "otherTagsSummary_one": "{{count}} etiqueta",
     "otherTagsSummary_other": "{{count}} etiquetas",
+    "otherTagsRemoved": "Quita {{count}}",
     "otherTagsRemove": "Borrar {{name}}",
     "otherTagsRestore": "Restaurar {{name}}",
     "loudnessRangeLufs": "Bueno: entre -16 y -8 LUFS.",

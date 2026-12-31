@@ -6,6 +6,7 @@ import { Fact, FactList } from './FactList'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SECTION_ROOT } from './SectionStrip'
+import { SectionVerdict } from './SectionVerdict'
 import { Tooltip } from './Tooltip'
 
 interface ForeignTagsInspectorProps {
@@ -31,6 +32,9 @@ export function ForeignTagsInspector({
 }: ForeignTagsInspectorProps): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   if (foreignTags.length === 0) return null
+  const removing = foreignTags.filter((tag) => foreignRemoved.includes(tag.name)).length
+  const found = tr('editor.otherTagsSummary', { count: foreignTags.length })
+  const plan = removing > 0 ? tr('editor.otherTagsRemoved', { count: removing }) : undefined
 
   return (
     <div data-testid="foreign-tags-toggle" className={SECTION_ROOT}>
@@ -39,8 +43,17 @@ export function ForeignTagsInspector({
         title={tr('editor.otherTagsTitle')}
         open={open}
         onToggle={onToggle}
-        summary={tr('editor.otherTagsSummary', { count: foreignTags.length })}
-        summaryTestId="foreign-tags-summary"
+        state={
+          open ? null : (
+            <SectionVerdict
+              found={found}
+              foundTestid="foreign-tags-summary"
+              plan={plan}
+              planTestid="foreign-tags-removed"
+            />
+          )
+        }
+        stateLabel={[found, plan].filter(Boolean).join(' · ')}
       />
       <SectionBody open={open}>
         <div className="@container mt-4">

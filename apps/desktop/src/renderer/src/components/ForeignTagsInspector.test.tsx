@@ -51,6 +51,25 @@ describe('ForeignTagsInspector', () => {
     expect(screen.getByTestId('foreign-tags-summary')).toHaveTextContent(/^1 tag$/)
   })
 
+  it('says in the accent how many tags converting will remove', () => {
+    render(
+      <ForeignTagsInspector
+        foreignTags={[
+          { name: 'SERATO_MARKERS_V2', value: 'x' },
+          { name: 'TRAKTOR4', value: 'y' },
+        ]}
+        foreignRemoved={['TRAKTOR4', 'GONE']}
+        onToggleRemove={vi.fn()}
+        open={false}
+        onToggle={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('foreign-tags-summary')).toHaveTextContent(/^2 tags$/)
+    const plan = screen.getByTestId('foreign-tags-removed')
+    expect(plan).toHaveTextContent(/^Removes 1$/)
+    expect(plan).toHaveAttribute('data-tone', 'accent')
+  })
+
   it('llama onToggle al pulsar la cabecera', () => {
     const onToggle = vi.fn()
     render(
