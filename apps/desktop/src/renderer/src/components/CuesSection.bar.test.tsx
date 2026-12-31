@@ -448,6 +448,19 @@ describe('the keys on the line and the queue inside the cue editor', () => {
     expect(cues()).toBe(marked + 1)
   })
 
+  it('gives Escape to the open menu before the panel of the grid left open behind it', async () => {
+    mount()
+    const el = await editor()
+    fail()
+    fireEvent.click(screen.getByTestId('cues-grid-fine'))
+    fireEvent.click(screen.getByTestId('action-line-failure'))
+    press(el, 'Escape')
+    expect(screen.queryByTestId('action-line-failures')).toBeNull()
+    expect(screen.getByTestId('cues-grid-fine')).toHaveAttribute('aria-expanded', 'true')
+    press(el, 'Escape')
+    expect(screen.getByTestId('cues-grid-fine')).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('leaves its keys to the line of a review whose track is still read, and keeps the rest from it in a menu', async () => {
     review()
     mount({ read: () => new Promise(() => {}) })

@@ -20,6 +20,7 @@ import { useHoldRepeat } from '../hooks/useHoldRepeat'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import { nextGridGesture } from '../lib/gridDrag'
 import type { GridResultView } from '../lib/gridResultView'
+import { barMenuOpen } from '../lib/keymap'
 import { formatFixed } from '../lib/numberFormat'
 import { GridFitControl } from './GridFitControl'
 import { Tooltip } from './Tooltip'
@@ -167,6 +168,7 @@ export function CueGridControls({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (dragArmed || document.querySelector('[aria-haspopup][aria-expanded="true"]')) return
+      if (barMenuOpen(document)) return
       if (fineButton.current && getComputedStyle(fineButton.current).display === 'none') {
         setFineOpen(false)
         return
