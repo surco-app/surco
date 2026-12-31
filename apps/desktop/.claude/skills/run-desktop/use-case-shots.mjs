@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { quietLaunch } from './quiet-launch.mjs'
 import { APP_LANGUAGES, appLocale, recipeSettings } from './recipe-labels.mjs'
+import { testProfile } from './test-profile.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const appDir = resolve(here, '../../..')
@@ -53,23 +54,14 @@ async function launch(lang) {
   const ud = join(tmpdir(), `surco-use-case-shots-${lang}`)
   rmSync(ud, { recursive: true, force: true })
   mkdirSync(ud, { recursive: true })
-  writeFileSync(
-    join(ud, 'settings.json'),
-    JSON.stringify({
-      theme: 'dark',
-      language: lang,
-      hasSeenOnboarding: true,
-      lastSeenChangelogVersion: '99.0.0',
-      donateNudgeDismissed: true,
-      outputDir: join(homedir(), 'Music/Surco'),
-      discogsToken: 'token',
-      // Nothing of the DJ's own is opened: Music on the rail writes its Grouping into files,
-      // and the default path is the collection they play from.
-      hiddenSources: ['appleMusic'],
-      rekordboxDbPath: join(homedir(), 'Library/Pioneer/no-rekordbox/master.db'),
-      traktorNmlPath: join(homedir(), 'Documents/Native Instruments/Traktor 4.0.1/collection.nml'),
-    }),
-  )
+  testProfile(ud, {
+    theme: 'dark',
+    language: lang,
+    outputDir: join(homedir(), 'Music/Surco'),
+    discogsToken: 'token',
+    rekordboxDbPath: join(homedir(), 'Library/Pioneer/no-rekordbox/master.db'),
+    traktorNmlPath: join(homedir(), 'Documents/Native Instruments/Traktor 4.0.1/collection.nml'),
+  })
   const quiet = quietLaunch(mainEntry, electronPath)
   const app = await electron.launch({
     executablePath: quiet.executablePath,

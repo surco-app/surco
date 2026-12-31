@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { testProfile } from '../test-profile.mjs'
 const desk = resolve(import.meta.dirname, '../../../..')
 const skill = join(desk, '.claude/skills/run-desktop')
 const require = createRequire(join(skill, 'driver.mjs'))
@@ -20,14 +21,10 @@ const big = set === 'big'
 const soakDb = join(process.env.TMPDIR ?? tmpdir(), 'surco-soak', 'master.db')
 if (big && !existsSync(soakDb)) throw new Error(`no soak fixture at ${soakDb}`)
 const tracks = big ? {} : JSON.parse(readFileSync(join(here, 'fx/player/tracks.json'), 'utf8'))
-writeFileSync(
-  join(ud, 'settings.json'),
-  JSON.stringify({
-    hasSeenOnboarding: true, lastSeenChangelogVersion: '99.0.0', donateNudgeDismissed: true, addToAppleMusic: false,
-    outputDir: join(ud, 'Surco'), language: lang, theme, autoMatch: false, analyzeInBackground: false, learnCues: false,
-    ...(big ? { rekordboxDbPath: soakDb } : { traktorNmlPath: join(here, 'fx/player/collection.nml') }),
-  }),
-)
+testProfile(ud, {
+  outputDir: join(ud, 'Surco'), language: lang, theme, autoMatch: false, analyzeInBackground: false, learnCues: false,
+  ...(big ? { rekordboxDbPath: soakDb } : { traktorNmlPath: join(here, 'fx/player/collection.nml') }),
+})
 const quiet = quietLaunch(join(desk, 'out/main/index.js'), electronPath)
 const app = await electron.launch({
   executablePath: quiet.executablePath,

@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { testProfile } from '../test-profile.mjs'
 const desk = resolve(import.meta.dirname, '../../../..')
 const skill = join(desk, '.claude/skills/run-desktop')
 const require = createRequire(join(skill, 'driver.mjs'))
@@ -13,11 +14,10 @@ const [w, h] = size.split('x').map(Number)
 const ud = join(here, 'profiles', `marks-${size}-${density}-${Date.now()}`)
 mkdirSync(ud, { recursive: true })
 mkdirSync(join(here, 'mshots'), { recursive: true })
-writeFileSync(join(ud, 'settings.json'), JSON.stringify({
-  hasSeenOnboarding: true, lastSeenChangelogVersion: '99.0.0', donateNudgeDismissed: true,
-  addToAppleMusic: false, outputDir: join(ud, 'Surco'), language: 'es', theme: 'dark', density,
+testProfile(ud, {
+  outputDir: join(ud, 'Surco'), language: 'es', theme: 'dark', density,
   autoMatch: true, autoCleanSpacing: true, showListWaves: false,
-}))
+})
 const quiet = quietLaunch(join(desk, 'out/main/index.js'), electronPath)
 const app = await electron.launch({
   executablePath: quiet.executablePath,
