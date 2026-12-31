@@ -21519,6 +21519,35 @@ describe('App conversion failure notice', () => {
       })
     })
 
+    // Files under a filter that hides them take it away, unless the DJ asks for it after them.
+    it('keeps its rows in sight when files just added are still being read', async () => {
+      let answer = (): void => {}
+      const processTrack = await oneFailed({
+        readTags: vi.fn(async (path: string) => {
+          if (path === '/music/c.wav')
+            await new Promise<void>((resolve) => {
+              answer = resolve
+            })
+          return ownTitles(path)
+        }),
+      })
+      runMenu('process-all')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      const row = async () => {
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
+      }
+      fireEvent.click(await screen.findByTestId('batch-failed-count'))
+      await row()
+      vi.mocked(window.api.pickFiles).mockResolvedValue(['/music/c.wav'])
+      runMenu('add')
+      await waitFor(() => expect(window.api.readTags).toHaveBeenCalledWith('/music/c.wav'))
+      fireEvent.click(failedCount())
+      await act(async () => answer())
+      await act(async () => {})
+      await row()
+    })
+
     it('stays in the library when the run was of its playlist', async () => {
       await oneFailed(inPlaylist)
       await convertPlaylist()

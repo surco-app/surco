@@ -5688,6 +5688,8 @@ export default function App(): React.JSX.Element {
       }
       setFilterSelection(filter)
       setSearch('')
+      // Asked for after the files were added, it stays though it hides them.
+      setArrivals([])
     },
   )
   const lastRun = useRef<BatchSummary | null>(null)
