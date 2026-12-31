@@ -1,19 +1,23 @@
 // Walks the built app through every settings tab and every editor section, in each UI
 // language and at the smallest and a large window, and measures the layout faults a DJ
-// notices at a glance: two settings stacked with no gap, an option row split over two
+// notices at a glance: a label, heading or value set on two lines, two settings stacked with no gap, an option row split over two
 // lines, a checkbox off its label's first line, text cut with no ellipsis, a button label that wraps, a control spilling
 // out of its panel, a sideways scrollbar, two controls on top of each other.
 //
-//   node ui-audit.mjs [audioFile]     # writes /tmp/surco-ui-audit.json + one screenshot
-//                                     # per surface with findings; exit 1 if any
+//   node ui-audit.mjs     # writes /tmp/surco-ui-audit.json + one screenshot per surface with
+//                         # findings; exit 1 if any, or if a surface could not be opened
+//   AUDIT_LANGS=de,ja AUDIT_SIZES=1080x620 node ui-audit.mjs     # part of it
 //
-// Uses the app's own isolated profile (see SKILL.md); the language it changes is put back.
+// Runs on a profile, a home folder and tracks of its own, thrown away at the end.
 
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { quietLaunch } from './quiet-launch.mjs'
+import { testProfile } from './test-profile.mjs'
 
 const require = createRequire(import.meta.url)
 const { _electron: electron } = require('playwright-core')
@@ -21,12 +25,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const appDir = resolve(here, '../../..')
 const repoRoot = resolve(appDir, '../..')
 const electronPath = createRequire(resolve(repoRoot, 'index.js'))('electron')
+const ffmpeg = createRequire(resolve(repoRoot, 'index.js'))('ffmpeg-static')
 
-const LANGUAGES = ['es', 'en', 'de', 'fr', 'pt-BR', 'ca', 'it']
-const SIZES = [
-  [1080, 620],
-  [1440, 900],
-]
+const picked = (name, all) => process.env[name]?.split(',') ?? all
+const LANGUAGES = picked('AUDIT_LANGS', ['es', 'en', 'de', 'fr', 'pt-BR', 'ca', 'it', 'ja'])
+const SIZES = picked('AUDIT_SIZES', ['1080x620', '1440x900']).map((s) => s.split('x').map(Number))
+// Opened by the id of their menu command, over the loaded list. None of them writes anything
+// until its own button is pressed.
+const COMMANDS = ['find-replace', 'rename', 'info', 'export', 'activity', 'backups']
 const { TABS, ROW_OF } = (() => {
   const source = readFileSync(resolve(appDir, 'src/renderer/src/lib/settingsTabs.ts'), 'utf8')
   const tabs = []
@@ -41,6 +47,8 @@ const { TABS, ROW_OF } = (() => {
 })()
 
 // Runs in the page. Returns one finding per fault, named by the nearest data-testid.
+// Gaps and overlaps are told of the settings alone: elsewhere rows touch, headers stay over a list
+// and menus open over it by design.
 const MEASURE = (scopeSelector) => {
   const scope = scopeSelector ? document.querySelector(scopeSelector) : document.body
   if (!scope) return []
@@ -56,12 +64,13 @@ const MEASURE = (scopeSelector) => {
   const add = (kind, el, detail = '') => found.push({ kind, where: where(el), detail })
   // The part of an element the DJ can see: its box cut by every scrolling or clipping
   // ancestor, so a control scrolled under a header is not taken for one beside it.
-  const shown = (el) => {
+  const shown = (el, scrolledToo = false) => {
     let r = el.getBoundingClientRect()
     let box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
     for (let a = el.parentElement; a; a = a.parentElement) {
       const cs = getComputedStyle(a)
       if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
+      if (scrolledToo && /auto|scroll/.test(cs.overflowX + cs.overflowY)) continue
       r = a.getBoundingClientRect()
       box = {
         left: Math.max(box.left, r.left),
@@ -88,6 +97,21 @@ const MEASURE = (scopeSelector) => {
       most = Math.max(most, tops.length)
     }
     return most
+  }
+
+  // A Japanese character says as much as two letters, and takes their width.
+  const wide = (text) => [...text].reduce((n, ch) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 2 : 1), 0)
+
+  // The lines an element's whole text takes, its pieces together: « · » and the figure after it
+  // are separate text nodes, each on one line even when the sentence they make is on two.
+  const wholeLines = (el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const lh = Number.parseFloat(getComputedStyle(el).lineHeight) || 16
+    const tops = []
+    for (const r of range.getClientRects())
+      if (r.width > 0 && r.height > 0 && !tops.some((t) => Math.abs(t - r.bottom) < lh / 2)) tops.push(r.bottom)
+    return tops.length
   }
 
   for (const group of scope.querySelectorAll('[role="group"]')) {
@@ -162,7 +186,7 @@ const MEASURE = (scopeSelector) => {
       bottom: Math.max(...rects.map((r) => r.bottom)),
     }
   }
-  for (const parent of scope.querySelectorAll('*')) {
+  for (const parent of scopeSelector ? scope.querySelectorAll('*') : []) {
     const kids = [...parent.children].filter(
       (k) => visible(k) && !k.matches('[role="tab"]') && !k.querySelector('[role="tab"]'),
     )
@@ -181,13 +205,44 @@ const MEASURE = (scopeSelector) => {
     }
   }
 
+  // A label, heading, value or fact set on two lines. Running text wraps by nature: it is
+  // longer than a label or holds a whole sentence.
+  const RUNNING = /[.!?…。！？]($|\s)|[。！？]/
+  for (const el of scope.querySelectorAll('*')) {
+    if (el.matches('script, style, option, textarea, button') || el.closest('svg') || !visible(el)) continue
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+    const display = getComputedStyle(el).display
+    if (!own || display === 'inline' || el.closest('button')) continue
+    if ([...el.children].some((c) => !getComputedStyle(c).display.startsWith('inline'))) continue
+    const text = el.textContent.trim()
+    if (text.length < 2 || wide(text) > 48) continue
+    if (RUNNING.test(text) || !shown(el, true)) continue
+    const n = wholeLines(el)
+    if (n > 1) add('text-wraps', el, `${n} lines in ${Math.round(el.getBoundingClientRect().width)}px`)
+  }
+
+  // The same fault made of pieces: a row whose facts moved to a second line one by one. Pieces
+  // clipped out of sight on purpose are not there for the DJ, and a row of controls is not text.
+  for (const row of scope.querySelectorAll('*')) {
+    const cs = getComputedStyle(row)
+    if (!cs.display.endsWith('flex') || cs.flexWrap === 'nowrap' || !visible(row)) continue
+    if (row.querySelector('button, input, select') || row.textContent.trim().length > 60) continue
+    const pieces = [...row.children].filter((c) => visible(c) && c.textContent.trim() && shown(c, true))
+    const bottoms = []
+    for (const c of pieces) {
+      const b = c.getBoundingClientRect()
+      if (!bottoms.some((y) => Math.abs(y - b.bottom) < b.height / 2)) bottoms.push(b.bottom)
+    }
+    if (bottoms.length > 1) add('row-wraps', row, `${bottoms.length} lines in ${Math.round(row.getBoundingClientRect().width)}px`)
+  }
+
   const controls = [
     ...scope.querySelectorAll('button, [role="tab"], [role="menuitem"], input, select, textarea'),
   ].filter(visible)
   for (const c of controls) {
     if (c.matches('button, [role="tab"], [role="menuitem"]')) {
       const text = (c.textContent ?? '').trim()
-      if (text && text.length < 60 && shown(c) && lines(c) > 1) add('button-label-wraps', c)
+      if (text && wide(text) < 60 && shown(c, true) && lines(c) > 1) add('button-label-wraps', c)
     }
     let clip = c.parentElement
     while (clip && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement
@@ -199,7 +254,7 @@ const MEASURE = (scopeSelector) => {
         add('control-spills', c, `${Math.round(r.left)}..${Math.round(r.right)} in ${Math.round(k.left)}..${Math.round(k.right)}`)
     }
   }
-  for (let i = 0; i < controls.length; i++)
+  for (let i = 0; scopeSelector && i < controls.length; i++)
     for (let j = i + 1; j < controls.length; j++) {
       const [a, b] = [controls[i], controls[j]]
       if (a.contains(b) || b.contains(a)) continue
@@ -219,87 +274,273 @@ const MEASURE = (scopeSelector) => {
 }
 
 async function main() {
+  const work = mkdtempSync(join(tmpdir(), 'surco-ui-audit-'))
+  // AUDIT_FX names a folder where the tracks stay between runs: making them takes a while.
+  const fixtures = process.env.AUDIT_FX ?? work
+  if (!existsSync(join(fixtures, 'fx/player/tracks.json')))
+    for (const script of ['fixtures-list.mjs', 'fixtures-player.mjs'])
+      execFileSync(process.execPath, [join(here, 'worst-case', script)], {
+        env: { ...process.env, WORST_DIR: fixtures },
+        stdio: 'inherit',
+      })
+  const tracks = JSON.parse(readFileSync(join(fixtures, 'fx/player/tracks.json'), 'utf8'))
+  // A lossless copy of a track the Traktor collection holds as MP3, so the library section has
+  // two copies to compare and opens its table.
+  const twin = join(work, 'twin.flac')
+  execFileSync(ffmpeg, ['-y', '-i', tracks.d1.path, '-map', '0:a', twin], { stdio: 'ignore' })
+  const ud = join(work, 'profile')
+  testProfile(ud, {
+    outputDir: join(work, 'Surco'),
+    language: LANGUAGES[0],
+    autoMatch: false,
+    analyzeInBackground: false,
+    learnCues: false,
+    traktorNmlPath: join(fixtures, 'fx/player/collection.nml'),
+  })
   const quiet = quietLaunch(resolve(appDir, 'out/main/index.js'), electronPath)
   const app = await electron.launch({
     executablePath: quiet.executablePath,
-    args: [quiet.entry, '--force-device-scale-factor=1'],
-    env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+    args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`],
+    env: {
+      ...process.env,
+      ...quiet.env,
+      PATH: `${join(here, 'fake-bin')}:${process.env.PATH}`,
+      ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
+    },
   })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+  page.setDefaultTimeout(6000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const report = []
+  const missed = new Map()
+  const seen = new Map()
   const shots = '/tmp/surco-ui-audit'
+  rmSync(shots, { recursive: true, force: true })
   mkdirSync(shots, { recursive: true })
-  const record = async (surface, lang, size, scope) => {
-    await page.waitForTimeout(450)
+  let lang = LANGUAGES[0]
+  let size = SIZES[0]
+  const record = async (surface, scope = null) => {
+    await page.waitForTimeout(180)
+    seen.set(surface, (seen.get(surface) ?? 0) + 1)
     const findings = await page.evaluate(MEASURE, scope)
-    if (findings.length === 0) return
     const name = `${surface}-${lang}-${size.join('x')}`.replace(/[^\w.-]/g, '_')
-    await page.screenshot({ path: `${shots}/${name}.png` })
+    if (findings.length > 0 || process.env.AUDIT_SHOTS) await page.screenshot({ path: `${shots}/${name}.png` })
     for (const f of findings) report.push({ surface, lang, size: size.join('x'), ...f })
   }
+  // A surface that could not be opened was not measured: it is told at the end, never skipped
+  // in silence.
+  const attempt = async (surface, open) => {
+    try {
+      await open()
+    } catch (e) {
+      await page.screenshot({ path: `${shots}/NOT-MEASURED-${surface}-${lang}.png` }).catch(() => {})
+      missed.set(surface, `${lang}: ${String(e).split('\n')[0].slice(0, 140)}`)
+    }
+  }
+  const command = (id) =>
+    app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows()[0].webContents.send('menu:command', id), id)
+  const shut = async () => {
+    for (let i = 0; i < 3 && (await page.locator('[role="dialog"], [data-testid$="-backdrop"]').count()) > 0; i++) {
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(120)
+    }
+  }
+
+  // A clean report means nothing if the rule went blind: a heading broken in the middle of a
+  // figure and a row that lost a piece to a second line are put on screen, and must be told.
+  const selfCheck = async () => {
+    await page.evaluate(() => {
+      const box = document.createElement('div')
+      box.dataset.testid = 'audit-planted'
+      box.style.cssText = 'position:fixed;top:0;left:0;width:160px;z-index:99999'
+      box.innerHTML =
+        '<div>Apple Music · AAC · 262 kbps · 44.1 kHz</div><div style="display:flex;flex-wrap:wrap"><span>MusicBrainz 1998</span><span>Digital Media</span></div>'
+      document.body.append(box)
+    })
+    const kinds = (await page.evaluate(MEASURE, '[data-testid="audit-planted"]')).map((f) => f.kind)
+    await page.evaluate(() => document.querySelector('[data-testid="audit-planted"]').remove())
+    for (const kind of ['text-wraps', 'row-wraps'])
+      if (!kinds.includes(kind)) throw new Error(`the audit no longer sees a planted ${kind}`)
+  }
+  // Every section of the editor open and its form at the top. Clicked in the page: a header
+  // that the opening of another one moved is still the same header.
+  const unfold = async () => {
+    await page.waitForSelector('[data-section-header]')
+    await page.evaluate(() => {
+      for (const h of document.querySelectorAll('[data-section-header][aria-expanded="false"]')) h.click()
+    })
+    await page.waitForTimeout(400)
+    const folded = await page.locator('[data-section-header][aria-expanded="false"]').count()
+    if (folded > 0) throw new Error(`${folded} sections stayed folded`)
+  }
+  const settings = async () => {
+    await page.click('[data-testid="open-settings"]')
+    await page.click('[data-testid="settings-tab-general"]')
+    await page.click('[data-testid="settings-language"]')
+    await page.click(`[data-testid="settings-language-option-${lang}"]`)
+    for (const tab of TABS) {
+      const row = ROW_OF[tab]
+      if (row) await page.click(`[data-testid="settings-tab-${row}"]`)
+      const button = page.locator(`[data-testid="${row ? 'settings-subtab' : 'settings-tab'}-${tab}"]`)
+      if ((await button.count()) === 0) {
+        missed.set(`settings-${tab}`, `${lang}: no tab`)
+        continue
+      }
+      await button.click()
+      await record(`settings-${tab}`, '[role="dialog"]')
+    }
+    await page.click('[data-testid="settings-close"]')
+    await page.waitForTimeout(150)
+  }
+  const list = async () => {
+    await page.locator('[data-testid="track-row"]').first().click()
+    await page.waitForTimeout(300)
+    await unfold()
+    await record('editor')
+    await attempt('filters', async () => {
+      await page.click('[data-testid="quality-filter-trigger"]')
+      const sections = await page.$$eval('[data-testid^="quality-filter-section-"]', (els) =>
+        els.map((e) => e.dataset.testid).filter((t) => /^quality-filter-section-[a-z]+$/i.test(t)),
+      )
+      for (const id of sections) {
+        await page.getByTestId(id).click()
+        await record(`filters-${id.split('-').pop()}`)
+      }
+    })
+    await shut()
+    await attempt('context-menu', async () => {
+      await page.locator('[data-testid="track-row"]').first().click({ button: 'right' })
+      await page.waitForSelector('[data-testid="track-menu"]')
+      await record('context-menu')
+    })
+    await shut()
+    for (const id of COMMANDS) {
+      await attempt(id, async () => {
+        const before = await page.evaluate(() => document.body.innerText)
+        await command(id)
+        await page.waitForTimeout(150)
+        if ((await page.evaluate(() => document.body.innerText)) === before) throw new Error('nothing opened')
+        await record(id)
+      })
+      if (id === 'activity') await page.click('[data-testid="activity-close"]').catch(() => {})
+      await shut()
+    }
+    await page.click('[data-testid="source-rail-tracks"]')
+    await page.locator('[data-testid="track-row"]').first().click()
+    await page.keyboard.press('Meta+a')
+    await page.waitForTimeout(300)
+    await unfold()
+    await record('editor-several')
+  }
+  const comparison = async () => {
+    const own = page.locator('[data-testid="track-row"]', { hasText: tracks.d1.title }).first()
+    await own.scrollIntoViewIfNeeded()
+    await own.click()
+    await page.waitForTimeout(300)
+    await unfold()
+    const row = page.locator('[data-testid="library-row"][data-row="traktor"]')
+    // It opens once the two files have been measured against each other.
+    await page.locator('[data-testid="library-row"][data-row="traktor"][aria-expanded]').waitFor({ timeout: 40000 })
+    if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click()
+    await page.locator('[data-testid="copy-comparison"]').scrollIntoViewIfNeeded()
+    await record('comparison')
+  }
+  const library = async () => {
+    await page.click('[data-testid="source-rail-traktor"]')
+    await page.waitForSelector('[data-testid="source-tree"]')
+    await record('sources')
+    await page.getByText('Worst', { exact: true }).first().click()
+    await page.locator('[data-testid="track-row"]').first().waitFor({ timeout: 60000 })
+    await page.locator('[data-testid="track-row"]', { hasText: tracks.long.title.slice(0, 15) }).first().click()
+    await page.waitForTimeout(300)
+    await unfold()
+    await record('editor-library')
+    // Several tracks whose artwork differs, which the loaded list has none of.
+    await page.keyboard.press('Meta+a')
+    await page.waitForTimeout(400)
+    await unfold()
+    await record('editor-library-several')
+    await attempt('smart-list', async () => {
+      await page.click('[data-testid="source-tree-new-smart"]')
+      await page.waitForSelector('[data-testid="smart-cancel"]')
+      await record('smart-list')
+    })
+    await shut()
+    await attempt('session', async () => {
+      const before = await page.locator('[role="dialog"]').count()
+      await command('new-session')
+      await page.waitForTimeout(400)
+      if ((await page.locator('[role="dialog"]').count()) === before) throw new Error('nothing opened')
+      await record('session')
+    })
+    await shut()
+    await attempt('help', async () => {
+      await page.click('[data-testid="open-help"]')
+      await record('help')
+    })
+  }
+  const player = async () => {
+    await page.click('[data-testid="player-switch-player"]')
+    for (const [name, key] of [[tracks.long.title, 'Shift+Enter'], [tracks.set.title, 'Enter']]) {
+      await page.locator('[data-testid="track-row"]', { hasText: name.slice(0, 20) }).first().click()
+      await page.keyboard.press(key)
+      await page.waitForTimeout(400)
+    }
+    await record('player')
+    for (const deck of ['a', 'b']) {
+      await page.locator(`[data-testid="mix-deck-${deck}"] [data-testid="mix-pitch-menu"]`).click()
+      await record(`player-tempo-${deck}`)
+      await shut()
+    }
+  }
+
   try {
     await page.waitForSelector('[data-testid="open-settings"]', { timeout: 20000 })
-    const audio = process.argv[2]
-    if (audio) {
-      const copy = '/tmp/surco-ui-audit/track.flac'
-      copyFileSync(audio, copy)
-      await app.evaluate(({ BrowserWindow }, p) => {
-        BrowserWindow.getAllWindows()[0].webContents.send('open-files', [p])
-      }, copy)
-      await page.waitForSelector('[data-testid="track-row"]', { timeout: 20000 })
-    }
-    const before = await page.evaluate(() => window.api.getSettings().then((s) => s.language))
-    for (const size of SIZES) {
+    await app.evaluate(({ BrowserWindow }, p) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win.webContents.setAudioMuted(true)
+      win.webContents.send('open-files', p)
+    }, [join(fixtures, 'fx/worst'), twin])
+    await page.waitForSelector('[data-testid="track-row"]', { timeout: 20000 })
+    await selfCheck()
+    for (size of SIZES) {
       await app.evaluate(({ BrowserWindow }, [w, h]) => {
         const win = BrowserWindow.getAllWindows()[0]
         win.webContents.setZoomFactor(1)
         win.setContentSize(w, h)
       }, size)
-      for (const lang of LANGUAGES) {
-        await page.click('[data-testid="open-settings"]')
-        await page.waitForSelector('[data-testid="settings-tab-general"]')
-        await page.click('[data-testid="settings-tab-general"]')
-        await page.click('[data-testid="settings-language"]')
-        await page.click(`[data-testid="settings-language-option-${lang}"]`)
-        for (const tab of TABS) {
-          const row = ROW_OF[tab]
-          if (row) await page.click(`[data-testid="settings-tab-${row}"]`)
-          const tabButton = page.locator(
-            `[data-testid="${row ? 'settings-subtab' : 'settings-tab'}-${tab}"]`,
-          )
-          if ((await tabButton.count()) === 0) continue
-          await tabButton.click()
-          await record(`settings-${tab}`, lang, size, '[role="dialog"]')
-        }
-        await page.click('[data-testid="settings-close"]')
-        await page.waitForTimeout(300)
-        if (audio) {
-          await page.locator('[data-testid="track-row"]').first().click()
-          await page.waitForTimeout(800)
-          for (const header of await page.locator('[data-section-header][aria-expanded="false"]').all())
-            await header.click().catch(() => {})
-          await record('editor', lang, size, null)
-        }
+      for (lang of LANGUAGES) {
+        const started = Date.now()
+        await attempt('settings', settings)
+        await shut()
+        await attempt('list', list)
+        await shut()
+        await attempt('comparison', comparison)
+        await attempt('library', library)
+        await shut()
+        await attempt('player', player)
+        await shut()
+        await page.click('[data-testid="player-switch-list"]').catch(() => {})
+        await page.click('[data-testid="source-rail-tracks"]').catch(() => {})
+        console.log(`${lang} ${size.join('x')} ${Math.round((Date.now() - started) / 1000)} s`)
       }
     }
-    await page.click('[data-testid="open-settings"]')
-    await page.click('[data-testid="settings-tab-general"]')
-    await page.click('[data-testid="settings-language"]')
-    await page.click(`[data-testid="settings-language-option-${before}"]`).catch(() => {})
-    await page.click('[data-testid="settings-close"]')
   } finally {
     await app.close()
+    rmSync(work, { recursive: true, force: true })
   }
   writeFileSync('/tmp/surco-ui-audit.json', JSON.stringify(report, null, 2))
   const byFault = new Map()
   for (const f of report) {
-    const key = `${f.kind} ${f.where}`
+    const key = `${f.kind} ${f.where} ${f.detail}`
     byFault.set(key, [...(byFault.get(key) ?? []), `${f.surface}/${f.lang}/${f.size}`])
   }
   for (const [key, where] of byFault) console.log(`${key}\n    ${where.slice(0, 6).join(', ')}${where.length > 6 ? ` +${where.length - 6}` : ''}`)
+  console.log(`${seen.size} surfaces: ${[...seen].map(([name, n]) => `${name} ${n}`).join(', ')}`)
+  for (const [surface, why] of missed) console.log(`NOT MEASURED ${surface} (${why})`)
   console.log(`${byFault.size} distinct faults, ${report.length} findings`)
-  process.exit(report.length > 0 ? 1 : 0)
+  process.exit(report.length > 0 || missed.size > 0 ? 1 : 0)
 }
 
 main().catch((e) => {
