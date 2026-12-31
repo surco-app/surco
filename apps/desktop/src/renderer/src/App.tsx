@@ -211,7 +211,7 @@ import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
 import { useRejudgedGridAsides } from './hooks/useRejudgedGridAsides'
 import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
-import { useRekordboxEdits } from './hooks/useRekordboxEdits'
+import { rereadPlaylists, useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
 import { PROGRAM_QUEUES, useRekordboxQueue } from './hooks/useRekordboxQueue'
@@ -8415,7 +8415,10 @@ export default function App(): React.JSX.Element {
       ) {
         made.writes = 0
         made.waiting = []
-        await queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
+        await rereadPlaylists(
+          queryClient,
+          hashKey(['source-playlist', editProgram, playlistId]),
+        ).own
         if (!seesOrder(playlistId)) sayBack(tr(`notices.${said}`, { name }))
         return 'done'
       }

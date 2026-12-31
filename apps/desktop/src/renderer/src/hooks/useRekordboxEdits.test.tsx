@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import '../i18n'
@@ -548,6 +548,38 @@ describe('useRekordboxEdits drawing the tree', () => {
       await waitFor(() => expect(ended).toHaveBeenCalledOnce())
     },
   )
+
+  // One of them can be of a volume that hangs, or the whole collection.
+  it.each<[string, RekordboxEditResult]>([
+    ['taken', { applied: true }],
+    ['refused', { applied: false, reason: 'stale' }],
+  ])('ends the undo of an order %s with the other lists still being read', async (_, answer) => {
+    const { result, loadRekordboxPlaylist, client } = setup(
+      Promise.resolve(answer),
+      undefined,
+      'traktor',
+    )
+    await waitFor(() => expect(result.current.entries).toHaveLength(3))
+    const readOther = vi.fn().mockResolvedValue([])
+    const other = new QueryObserver(client, {
+      queryKey: ['source-playlist', 'traktor', 'other'],
+      queryFn: readOther,
+    })
+    onTestFinished(other.subscribe(() => {}))
+    await waitFor(() => expect(other.getCurrentResult().isSuccess).toBe(true))
+    readOther.mockImplementation(() => new Promise(() => {}))
+    const ended = vi.fn()
+    await act(async () => {
+      void result.current
+        .edit({ kind: 'reorder', playlistId: 'f', linkIds: ['c', 'a', 'b'] }, 'Factory', {
+          waitsForReread: false,
+        })
+        .then(ended)
+    })
+    await waitFor(() => expect(ended).toHaveBeenCalledWith(answer))
+    expect(loadRekordboxPlaylist).toHaveBeenCalledTimes(2)
+    expect(readOther).toHaveBeenCalledTimes(2)
+  })
 
   it('marks nothing for a move in rekordbox, whose ids survive it, so the moved open playlist stays open', async () => {
     const { result } = setup(new Promise(() => {}))

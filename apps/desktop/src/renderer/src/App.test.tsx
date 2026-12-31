@@ -5,7 +5,7 @@ import { BUNDLED_FLOWS, type CueFlow } from '../../shared/cueFlows'
 import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
 import { queueUndo } from './lib/actionUndo'
 import '@testing-library/jest-dom/vitest'
-import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import {
   act,
   cleanup,
@@ -8125,12 +8125,13 @@ describe('App source playlists', () => {
         over.dj as DjApi | undefined,
       ),
     })
-    await renderApp()
+    const client = await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(loaded))
     fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
     fireEvent.click(await screen.findByTestId('source-node-f'))
     await screen.findByTestId('track-separator-s1')
+    return client
   }
 
   describe('Prepare', () => {
@@ -11597,6 +11598,31 @@ describe('App source playlists', () => {
           { kind: 'reorder', playlistId: 'f', linkIds: ['s1', 'l2', 'l3', 'l1'] },
           'Factory',
         )
+      })
+
+      it('goes on to the next undo with another list still being read', async () => {
+        const client = await openFactory({
+          platform: 'darwin',
+          dj: djReads({
+            rekordbox: {
+              editPlaylist: vi
+                .fn<ProgramReads['editPlaylist']>()
+                .mockResolvedValue({ applied: false, queued: true, opId: 'op1' }),
+              withdrawEdits: vi.fn<ProgramReads['withdrawEdits']>().mockResolvedValue(true),
+            },
+          }),
+        })
+        await sendToEnd(0)
+        const other = new QueryObserver<unknown>(client, {
+          queryKey: ['source-playlist', 'rekordbox', 'other'],
+          queryFn: () => new Promise(() => {}),
+          initialData: [],
+          staleTime: Number.POSITIVE_INFINITY,
+        })
+        onTestFinished(other.subscribe(() => {}))
+        undo()
+        await waitFor(() => expect(other.getCurrentResult().isFetching).toBe(true))
+        await waitFor(() => expect(undoPending()).toBe(false))
       })
 
       it('still takes back the steps written before one of a held key is refused', async () => {

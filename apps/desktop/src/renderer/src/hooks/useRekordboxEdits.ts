@@ -33,6 +33,22 @@ function movesOf(client: QueryClient): Map<string, number> {
   return moves
 }
 
+// Reads every list again. `own` ends with the playlist given, for whoever goes on over its rows
+// alone: another one can be the whole collection, or on a volume that hangs.
+export function rereadPlaylists(
+  client: QueryClient,
+  playlistHash: string | null,
+  due: (hash: string) => boolean = () => true,
+): { own: Promise<unknown>; all: Promise<unknown> } {
+  const read = (its: boolean): Promise<void> =>
+    client.invalidateQueries({
+      queryKey: ['source-playlist'],
+      predicate: (q) => (q.queryHash === playlistHash) === its && due(q.queryHash),
+    })
+  const own = read(true)
+  return { own, all: Promise.all([own, read(false)]) }
+}
+
 // Sends one edit to rekordbox and then re-reads what rekordbox holds: the collection is the
 // only truth, so the tree, the open playlist and the separator check are fetched again
 // whatever the answer. A move and the tree edits (create, rename, delete, moveNode) are drawn
@@ -117,13 +133,14 @@ export function useRekordboxEdits(
       // brings them all. A refused write re-reads at once, so its row does not sit where
       // the playlist no longer has it.
       const refused = 'reason' in result
-      const rereadRows = queryClient.invalidateQueries({
-        queryKey: ['source-playlist'],
-        predicate: (q) => refused || !moving.has(q.queryHash),
-      })
+      const rows = rereadPlaylists(
+        queryClient,
+        movingKey,
+        (hash) => refused || !moving.has(hash),
+      )
       const reread = Promise.all([
         queryClient.invalidateQueries({ queryKey: ['source-tree'] }),
-        rereadRows,
+        rows.all,
         queryClient.invalidateQueries({ queryKey: ['source-separator'] }),
         ...DJ_PROGRAMS.filter((p) => SOURCE_PROGRAMS[p].invalidatesOnEdit).map((p) =>
           queryClient.invalidateQueries({ queryKey: [SOURCE_PROGRAMS[p].membershipKey] }),
@@ -133,7 +150,7 @@ export function useRekordboxEdits(
       })
       if (waitsForReread) await reread
       else if (movingKey !== null && (!result.applied || SOURCE_PROGRAMS[source].linksByPlace))
-        await rereadRows
+        await rows.own
       // The ask before the write already says so, but the program can open between the two.
       if (!result.applied && 'queued' in result) announceAppliesLater(source)
       const message = editMessage(tr, edit, result, playlistName, sourceEdit?.messagePrefix)
