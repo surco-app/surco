@@ -13997,12 +13997,10 @@ describe('App source playlists', () => {
           dj: djReads({
             [program]: {
               available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-              tree: vi
-                .fn<ProgramReads['tree']>()
-                .mockResolvedValue([
-                  { id: 'p', name: 'Factory', kind: 'playlist', count: 4 },
-                  { id: 'q', name: 'Warmup', kind: 'playlist', count: 1 },
-                ]),
+              tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+                { id: 'p', name: 'Factory', kind: 'playlist', count: 4 },
+                { id: 'q', name: 'Warmup', kind: 'playlist', count: 1 },
+              ]),
               editPlaylist: edit,
               playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
                 id === 'q' ? numbered([linked('/m/d.wav', '')]) : live,
