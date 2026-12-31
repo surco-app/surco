@@ -32,8 +32,14 @@ export function useListReviewNotice({
   const load = useRef<{ paths: Set<string>; running: number } | null>(null)
   const [handedOver, setHandedOver] = useState(0)
 
-  const watchLoad = useStableCallback(async (run: () => Promise<void>): Promise<void> => {
+  // Every import begins here, the ones that offer no review too, so its message is not joined to
+  // what an earlier one said.
+  const startImport = useStableCallback(() => {
     if (!load.current) importLine.start()
+  })
+
+  const watchLoad = useStableCallback(async (run: () => Promise<void>): Promise<void> => {
+    startImport()
     load.current ??= { paths: new Set(), running: 0 }
     const current = load.current
     current.running += 1
@@ -92,5 +98,5 @@ export function useListReviewNotice({
     onSettled,
   ])
 
-  return { watchLoad, onPathsAdded }
+  return { startImport, watchLoad, onPathsAdded }
 }

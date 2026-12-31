@@ -2419,7 +2419,10 @@ export default function App(): React.JSX.Element {
       return untouched || openedByTheAdd ? arrived : current
     })
   })
-  const loadPendingIntoTracks = useStableCallback(() => loadPending(addToWorkingList))
+  const loadPendingIntoTracks = useStableCallback(() => {
+    startImport()
+    loadPending(addToWorkingList)
+  })
   const pickFiles = useStableCallback(
     async (): Promise<void> => addToWorkingList(await window.api.pickFiles()),
   )
@@ -9155,7 +9158,11 @@ export default function App(): React.JSX.Element {
         true,
       )
   })
-  const { watchLoad, onPathsAdded: noticeOnPathsAdded } = useListReviewNotice({
+  const {
+    startImport,
+    watchLoad,
+    onPathsAdded: noticeOnPathsAdded,
+  } = useListReviewNotice({
     importLine,
     tr,
     tracksRef,
@@ -9167,7 +9174,9 @@ export default function App(): React.JSX.Element {
     onSettled: cleanLoad,
   })
   const openFromOs = useStableCallback(async (paths: string[]): Promise<void> => {
-    if (paths.length > 0) await addToWorkingList(paths)
+    if (paths.length === 0) return
+    startImport()
+    await addToWorkingList(paths)
   })
   useEffect(() => {
     void window.api.takePendingFiles().then(openFromOs)

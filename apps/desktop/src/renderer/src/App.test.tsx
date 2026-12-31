@@ -18498,7 +18498,7 @@ describe('App open with', () => {
 })
 
 describe('App non-audio notice', () => {
-  function notAudioApi(): void {
+  function notAudioApi(over: ApiOverrides = {}): void {
     let report: ((count: number) => void) | undefined
     setApi({
       getPathForFile: vi.fn((f: File) => `/m/${f.name}`),
@@ -18512,6 +18512,7 @@ describe('App non-audio notice', () => {
         return paths.filter((p) => !p.endsWith('.txt'))
       }),
       readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+      ...over,
     })
   }
 
@@ -18540,6 +18541,56 @@ describe('App non-audio notice', () => {
     })
 
     await inLine(i18n.t('notices.notAudioSkipped', { count: 1 }), 'import-notice')
+  })
+
+  // Said together, the text file of the drop would read as one of the files just opened.
+  describe('with the message of an earlier import still in the line', () => {
+    const inList = ['/m/a.wav', '/m/b.wav']
+    const dropWithText = async (): Promise<void> => {
+      fireEvent.drop(await screen.findByTestId('empty-dropzone'), {
+        dataTransfer: fakeDataTransfer([
+          new File([''], 'notes.txt'),
+          new File([''], 'a.wav'),
+          new File([''], 'b.wav'),
+        ]),
+      })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await inLine(i18n.t('notices.notAudioSkipped', { count: 1 }), 'import-notice')
+    }
+    const saysOnly = (text: string) =>
+      waitFor(() => expect(lineMessage('import-notice').textContent).toBe(text))
+
+    it('says only its own of files opened from the system', async () => {
+      let push: (paths: string[]) => void = () => {}
+      notAudioApi({
+        onOpenFiles: (cb: (paths: string[]) => void) => {
+          push = cb
+          return () => {}
+        },
+      })
+      await renderApp()
+      await dropWithText()
+      await act(async () => push(inList))
+      await saysOnly(i18n.t('notices.duplicatesSkipped', { count: 2 }))
+    })
+
+    it('says only its own of the new files a watched folder offered', async () => {
+      let fire: (root: string, files: string[]) => void = () => {}
+      notAudioApi({
+        onFoldersChanged: vi.fn<Api['onFoldersChanged']>((cb) => {
+          fire = cb
+          return () => {}
+        }),
+      })
+      await renderApp()
+      await dropWithText()
+      act(() => fire('/m', [...inList, '/m/c.wav']))
+      // By then the walk of the disk finds the ones the list already holds.
+      vi.mocked(window.api.expandPaths).mockResolvedValue([...inList, '/m/c.wav'])
+      fireEvent.click(await screen.findByTestId('new-tracks-action'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      await saysOnly(i18n.t('notices.duplicatesSkipped', { count: 2 }))
+    })
   })
 })
 
