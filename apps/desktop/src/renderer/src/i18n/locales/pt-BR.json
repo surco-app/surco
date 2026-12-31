@@ -2087,7 +2087,6 @@
     },
     "row": {
       "none": "Volume original",
-      "measured": "Soa a {{now}} LUFS, sairá a {{target}}",
       "target": "Iguala a {{target}} LUFS",
       "peak": "Pico em {{db}} dBFS",
       "mixed": "Ajustes diferentes"

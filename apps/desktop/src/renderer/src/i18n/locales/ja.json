@@ -2087,7 +2087,6 @@
     },
     "row": {
       "none": "元の音量",
-      "measured": "{{now}} LUFS で再生され、{{target}} で出力されます",
       "target": "{{target}} LUFS にレベル合わせ",
       "peak": "{{db}} dBFS のピーク",
       "mixed": "設定が混在"

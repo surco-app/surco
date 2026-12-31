@@ -180,6 +180,13 @@ describe('DeclickSection', () => {
     expect(screen.getByTestId('declick-row-sentence')).toHaveTextContent('Off')
   })
 
+  // Settings that differ change at least one of the tracks, so they are no off state.
+  it('says mixed settings in the accent', () => {
+    render(section({ value: { mode: 'off', noise: 'off' }, open: false, mixed: true }))
+    expect(screen.getByTestId('declick-row-sentence')).toHaveTextContent('Mixed settings')
+    expect(screen.getByTestId('declick-row-sentence')).toHaveAttribute('data-tone', 'accent')
+  })
+
   // The estimate is a full scan; the folded row must never start one just to fill a
   // pill. The pill joins the folded row only once the open section has measured it, and
   // the sentence stays the mode alone so the figure is said once.

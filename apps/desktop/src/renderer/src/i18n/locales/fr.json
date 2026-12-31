@@ -2087,7 +2087,6 @@
     },
     "row": {
       "none": "Loudness d’origine",
-      "measured": "Sonne à {{now}} LUFS, sortira à {{target}}",
       "target": "Égalise à {{target}} LUFS",
       "peak": "Pic à {{db}} dBFS",
       "mixed": "Réglages différents"

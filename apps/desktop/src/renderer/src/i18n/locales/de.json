@@ -2087,7 +2087,6 @@
     },
     "row": {
       "none": "Originale Lautheit",
-      "measured": "Jetzt {{now}} LUFS, danach {{target}}",
       "target": "Gleicht auf {{target}} LUFS an",
       "peak": "Peak bei {{db}} dBFS",
       "mixed": "Unterschiedlich"

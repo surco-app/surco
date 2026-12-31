@@ -53,6 +53,8 @@ const ICON = {
 
 // Starts at the few letters worth reading and grows to its words, never past them.
 export const STATE_TEXT = 'min-w-0 max-w-max grow basis-10 truncate'
+const STATE_WITH_DETAIL =
+  'flex h-[1lh] min-w-0 max-w-max grow basis-10 flex-wrap content-start justify-end gap-x-1 overflow-hidden'
 
 // Beside a title that needs the room the pill gives way: its words are cut short, and with less
 // than a few letters left they wrap to a second line that is never seen, so only the mark stays.
@@ -63,6 +65,7 @@ export function SectionPill({
   testid,
   numeric = false,
   icon,
+  detail,
   children,
 }: {
   tone: keyof typeof MARKS
@@ -73,6 +76,8 @@ export function SectionPill({
   // A leading glyph that carries the pill's subject in place of the mark, coloured by the
   // tone — the tone still means severity, the icon means what it's about.
   icon?: React.ReactNode
+  // The rest of the words, shown whole or not at all: cut short, a figure says something else.
+  detail?: string
   children: React.ReactNode
 }): React.JSX.Element {
   const mark = MARKS[tone]
@@ -97,8 +102,19 @@ export function SectionPill({
             />
           ))}
       </span>
-      <span data-state-text className={STATE_TEXT}>
-        {children}
+      <span data-state-text className={detail ? STATE_WITH_DETAIL : STATE_TEXT}>
+        {detail ? (
+          <>
+            <span data-state-text className="min-w-0 truncate">
+              {children}
+            </span>{' '}
+            <span data-state-text data-testid={`${testid}-detail`} className="shrink-0">
+              · {detail}
+            </span>
+          </>
+        ) : (
+          children
+        )}
       </span>
     </span>
   )
