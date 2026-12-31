@@ -103,6 +103,7 @@ import { Confetti } from './components/Confetti'
 import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { FailureNote } from './components/FailureNote'
 import { LostFilesList } from './components/LostFilesList'
 import { MatchingCreate } from './components/MatchingCreate'
 import {
@@ -1648,8 +1649,21 @@ export default function App(): React.JSX.Element {
     },
   })
 
-  const reportNoAudioFound = (): void =>
-    importLine.say('no-audio-found', tr('notices.noAudioFound'))
+  // With no tracks the DJ is looking at the screen that asks for them, so it is said there, until
+  // the next try or until that screen goes.
+  const [noAudioHere, setNoAudioHere] = useState(false)
+  const emptyScreenRef = useRef<HTMLButtonElement | null>(null)
+  const onEmptyScreen = useCallback((screen: HTMLButtonElement | null) => {
+    emptyScreenRef.current = screen
+    if (!screen) setNoAudioHere(false)
+  }, [])
+  const reportNoAudioFound = (): void => {
+    const text = tr('notices.noAudioFound')
+    if (emptyScreenRef.current) {
+      setNoAudioHere(true)
+      lineStore.announce(text)
+    } else importLine.say('no-audio-found', text)
+  }
   // The track collection (import pipeline, write paths, removal) lives in the hook;
   // App supplies the per-track registry cleanup and the auto-match opt-in, which is
   // gated on a token and only fires once a file's own metadata is read so the search
@@ -2473,6 +2487,7 @@ export default function App(): React.JSX.Element {
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[], cutFrom?: string) => {
+    if (paths.length > 0) setNoAudioHere(false)
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -10847,6 +10862,7 @@ export default function App(): React.JSX.Element {
                         // Enter or Space from the keyboard all open the same dialog as ⌘O. Its
                         // name is the action because the visible line only says where to drop.
                         <button
+                          ref={onEmptyScreen}
                           type="button"
                           data-testid="add-files"
                           aria-label={tr('empty.addTracks')}
@@ -10868,11 +10884,19 @@ export default function App(): React.JSX.Element {
                               {tr('empty.title')}
                             </span>
                             <span
-                              data-testid="empty-pick-hint"
-                              className="empty-copy-in mt-1 block text-xs text-fg-dim"
+                              className="empty-copy-in mt-1 flex justify-center text-xs text-fg-dim"
                               style={{ animationDelay: '0.16s' }}
                             >
-                              {tr('empty.pickHint', { shortcut: hintFor('add') })}
+                              {noAudioHere ? (
+                                <FailureNote
+                                  testid="empty-no-audio"
+                                  text={tr('notices.noAudioFound')}
+                                />
+                              ) : (
+                                <span data-testid="empty-pick-hint">
+                                  {tr('empty.pickHint', { shortcut: hintFor('add') })}
+                                </span>
+                              )}
                             </span>
                           </span>
                         </button>

@@ -148,6 +148,7 @@ Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se l
 - **Una imagen arrastrada que no sirve de carátula** lo dice debajo de ella, en el espacio que ya la separa de los campos, hasta que se prueba otra o cambia la carátula.
 - **Una copia que no se restaura o no se elimina**, en Copias, lo dice en su fila, en el sitio de la línea que cuenta por qué está ahí. Si la fila ya no está, y si lo que falla es vaciarlas, en la cabecera de Archivos de música, en el sitio de sus cifras. Si viene de un Deshacer, en la línea.
 - **Una biblioteca que no se ha podido leer** lo dice en «En tu biblioteca», en el sitio del estado de su programa, con la marca de aviso, también plegada. Como atañe a toda la lista, es además un fallo en la línea (`useLibraryCheckFailure`). Los dos se van solos cuando se vuelve a leer bien, y no antes.
+- **Una carpeta sin audio** lo dice en la pantalla vacía, en el sitio de su segunda línea, hasta que se prueba otra. Si ya hay pistas en la lista, lo dice la línea.
 
 `useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, lo dice la línea.
 

@@ -18199,15 +18199,37 @@ describe('App import skeleton', () => {
     expect(notice.querySelector('svg.text-good')).not.toBeNull()
   })
 
-  it('tells the user when an opened folder holds no audio at all, instead of doing nothing visible', async () => {
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/no-audio']),
-      expandPaths: vi.fn().mockResolvedValue([]),
-    })
+  // With no tracks the DJ is looking at the empty screen, where they just dropped the folder, and
+  // not at the bar over a list that is not there.
+  it('says on the empty screen that a folder holds no audio, until there are tracks', async () => {
+    const expandPaths = vi.fn().mockResolvedValueOnce([]).mockResolvedValue(['/music/a.wav'])
+    setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/no-audio']), expandPaths })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
+    const said = await screen.findByTestId('empty-no-audio')
+    expect(said).toHaveTextContent(i18n.t('notices.noAudioFound'))
+    expect(screen.getByTestId('add-files')).toContainElement(said)
+    expect(screen.queryByTestId('import-notice')).toBeNull()
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(i18n.t('notices.noAudioFound'))
+
+    fireEvent.click(screen.getByTestId('add-files'))
+    const row = await screen.findByTestId('track-row')
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByTestId('track-menu-remove'))
+    expect(await screen.findByTestId('empty-pick-hint')).toBeInTheDocument()
+    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
+  })
+
+  it('says in the line that a folder holds no audio when there are tracks on the list', async () => {
+    const expandPaths = vi.fn((paths: string[]) => Promise.resolve(paths))
+    setApi({ expandPaths })
+    await renderApp()
+    await addTwoTracks()
+    expandPaths.mockResolvedValue([])
+    fireEvent.click(screen.getByTestId('add-files'))
     await inLine(i18n.t('notices.noAudioFound'), 'import-notice')
     expect(lineMessage('import-notice').querySelector('svg')).toBeNull()
+    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
   })
 
   // A Tracks row reopened from last session whose file was deleted or moved since was
