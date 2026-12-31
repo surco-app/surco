@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { cueGridDrift } from '../shared/cueGrid'
 import { buildEngineDatabase, loadSqlJs } from './engine'
+import { encodeLoops } from './engineBlobs'
 import { engineRowCues, readEngineTrackCues } from './engineCues'
 import { analysedTrack, type EnginePerformanceRow } from './enginePerformanceFixture'
 import { openEngineDb } from './enginePlaylists'
@@ -219,5 +220,25 @@ describe('engineRowCues', () => {
     const read = engineRowCues(db)
     expect(read(99)).toEqual({ analysed: false, cues: [], gridDriftMs: null })
     db.close()
+  })
+})
+
+// Without this a track with only saved loops, which the editor has no place for, read as one
+// without any mark.
+describe('the marks an Engine track holds and the editor does not show', () => {
+  const loop = { label: '', start: 1000, end: 9000, startSet: true, endSet: true, argb: 0 }
+  const left = async (over: Partial<EnginePerformanceRow>) =>
+    read(await library([{ ...analysedTrack(1), ...over }]), 'engine:1')?.marksLeftOut
+
+  it('tells of a saved loop, and not of the empty slots Engine writes', async () => {
+    expect(await left({ loops: encodeLoops([loop]) })).toBe(true)
+    expect(await left({ loops: encodeLoops([{ ...loop, startSet: false, endSet: false }]) })).toBe(
+      undefined,
+    )
+    expect(await left({})).toBe(undefined)
+  })
+
+  it('tells of cues it could not read', async () => {
+    expect(await left({ quickCues: Buffer.from('00000010ffffffff', 'hex') })).toBe(true)
   })
 })

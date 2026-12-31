@@ -6,6 +6,7 @@ import { nearestHotCueColor } from '../shared/rekordboxCueColors'
 import type { CueWaveColumn, TrackCueRow, TrackCues } from '../shared/types'
 import {
   decodeBeatGrid,
+  decodeLoops,
   decodeOverview,
   decodeQuickCues,
   decodeTrackData,
@@ -21,6 +22,8 @@ export interface EnginePerformance {
   beatData: Uint8Array | null
   quickCues: Uint8Array | null
   overviewWaveFormData: Uint8Array | null
+  // Only whoever asks whether the track has any mark reads it.
+  loops?: Uint8Array | null
 }
 
 function inflated<T>(blob: Uint8Array | null, decode: (raw: Buffer) => T | null): T | null {
@@ -79,6 +82,16 @@ export function engineHotCues(quickCues: Uint8Array | null, sampleRate: number):
   )
 }
 
+function marksLeftOut(perf: EnginePerformance, shown: number): boolean {
+  if (perf.quickCues && perf.quickCues.length > 4) {
+    const cues = inflated(perf.quickCues, decodeQuickCues)
+    if (!cues || cues.slots.filter((s) => s.cue).length > shown) return true
+  }
+  if (!perf.loops?.length) return false
+  const loops = decodeLoops(Buffer.from(perf.loops))
+  return !loops || loops.loops.some((l) => l.startSet || l.endSet)
+}
+
 function waveOf(overview: Uint8Array | null): CueWaveColumn[] | null {
   const decoded = inflated(overview, decodeOverview)
   if (!decoded || decoded.entries.length === 0) return null
@@ -110,6 +123,7 @@ export function engineCuesOf(
     cues,
     durationMs,
     fingerprint: cueFingerprint(cues),
+    ...(marksLeftOut(perf, cues.length) && { marksLeftOut: true as const }),
   }
   if (grid.length === 0)
     return { ...base, analysed: false, grid: [], gridFingerprint: '', wave: null }
@@ -126,7 +140,7 @@ export function readEnginePerformance(db: EngineDb, trackId: number): EnginePerf
   return (
     (db
       .prepare(
-        `SELECT t.length, p.trackData, p.beatData, p.quickCues, p.overviewWaveFormData
+        `SELECT t.length, p.trackData, p.beatData, p.quickCues, p.overviewWaveFormData, p.loops
            FROM Track t LEFT JOIN PerformanceData p ON p.trackId = t.id WHERE t.id = ?`,
       )
       .get(trackId) as EnginePerformance | undefined) ?? null

@@ -80,13 +80,14 @@ export function writeEngineLibraryFixture(
       t.dateAdded ?? null,
     )
   const perf = db.prepare(`UPDATE PerformanceData SET trackData = ?, beatData = ?, quickCues = ?,
-    overviewWaveFormData = ? WHERE trackId = ?`)
+    overviewWaveFormData = ?, loops = coalesce(?, loops) WHERE trackId = ?`)
   for (const p of data.performance ?? [])
     perf.run(
       p.trackData ?? null,
       p.beatData ?? null,
       p.quickCues ?? null,
       p.overviewWaveFormData ?? null,
+      p.loops ?? null,
       p.trackId,
     )
   const list = db.prepare(`INSERT INTO Playlist (id, title, parentListId, isPersisted,
