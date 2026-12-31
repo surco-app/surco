@@ -80,14 +80,16 @@ export function createActionLineStore(): ActionLineStore {
     for (const listener of listeners) listener()
   }
   let waiting: Identified<LineMessage>[] = []
-  // On the line after waiting for it. What is said over one only covers it.
-  let waited: Identified<LineMessage> | null = null
+  // On the line after waiting for it. What is said over one only covers it. By its id, as a
+  // message that loses one of its counts is still the same one.
+  let waited: number | null = null
   const show = (message: Identified<LineMessage> | null): void => {
     const was = state.message
-    const covered = message !== null && was !== null && was === waited
+    const covered = message !== null && was !== null && was.id === waited
     if (covered) waiting = [was, ...waiting]
-    waited = message ? null : (waiting.shift() ?? null)
-    set({ message: message ?? waited })
+    const next = message ?? waiting.shift() ?? null
+    waited = message ? null : (next?.id ?? null)
+    set({ message: next })
     if (!covered) was?.onGone?.()
   }
   const leave = (id: number): void => {

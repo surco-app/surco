@@ -149,6 +149,23 @@ describe('actionLine', () => {
       expect(shown(store)).toBe('second')
     })
 
+    it('brings a warning back also when it lost one of its counts before it was covered', () => {
+      const { store, takeBack } = withOnlyWayBack()
+      const count = (testid: string): LineCount => ({
+        count: 1,
+        text: testid,
+        grade: 'warn',
+        run: () => {},
+        testid,
+      })
+      store.arrive({ text: 'left out', tone: 'warn', counts: [count('one'), count('two')] })
+      takeBack()
+      store.dropCount('one')
+      store.say({ text: 'removed 1', tone: 'plain' })()
+      expect(shown(store)).toBe('left out')
+      expect(store.getState().message?.counts?.map((c) => c.testid)).toEqual(['two'])
+    })
+
     // What its onGone lets go of is still needed when it comes back.
     it('tells the warning it is gone once, when it leaves for good and not when it is covered', () => {
       const { store, takeBack } = withOnlyWayBack()
