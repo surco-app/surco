@@ -146,10 +146,10 @@ export function VerifiedPopover({
                   className="flex items-start gap-2 px-3 py-1.5 text-xs"
                 >
                   {o.tone === 'neutral' ? (
-                    <Info className="mt-px h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
+                    <Info className="mt-0.5 h-3 w-3 shrink-0 text-fg-dim" aria-hidden="true" />
                   ) : (
                     <TriangleAlert
-                      className={`mt-px h-3.5 w-3.5 shrink-0 ${o.tone === 'bad' ? 'text-danger' : 'text-warn'}`}
+                      className={`mt-0.5 h-3 w-3 shrink-0 ${o.tone === 'bad' ? 'text-danger' : 'text-warn'}`}
                       aria-hidden="true"
                     />
                   )}

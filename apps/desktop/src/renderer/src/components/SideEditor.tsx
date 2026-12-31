@@ -22,6 +22,7 @@ import { SectionSubhead } from './SectionSubhead'
 import { SegmentedControl } from './SegmentedControl'
 import { SideDone, type SideDoneActions } from './SideDone'
 import { FOOTER_BAR } from './SplitButton'
+import { Tooltip } from './Tooltip'
 
 const FOOT_FOCUS = {
   run: 'batch-run-cancel',
@@ -230,10 +231,8 @@ export function SideEditor({
                       aria-hidden="true"
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn"
                     />
-                    <span
-                      className={gate.mixed ? 'min-w-0' : 'min-w-0 truncate'}
-                      title={gate.mixed ? undefined : leftOut}
-                    >
+                    <span className={gate.mixed ? 'min-w-0' : 'min-w-0 truncate'}>
+                      {!gate.mixed && <Tooltip label={leftOut} />}
                       {leftOut}
                     </span>
                   </p>

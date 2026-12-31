@@ -914,10 +914,8 @@ export function ConvertFooter({
                 className="press flex w-full items-center gap-1.5 text-left text-xs text-fg-dim hover:text-fg"
               >
                 <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
-                <span
-                  className={leftOutWraps ? 'min-w-0' : 'min-w-0 truncate'}
-                  title={leftOutWraps ? undefined : leftOut}
-                >
+                <span className={leftOutWraps ? 'min-w-0' : 'min-w-0 truncate'}>
+                  {!leftOutWraps && <Tooltip label={leftOut} />}
                   {leftOut}
                 </span>
               </button>

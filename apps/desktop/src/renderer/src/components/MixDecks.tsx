@@ -1471,7 +1471,7 @@ function DeckPanel({
               data-testid="mix-deck-unopened"
               className="flex min-w-0 items-start gap-1.5 rounded-md bg-[var(--color-field)] px-2 py-1 text-xs text-fg-dim"
             >
-              <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+              <CircleAlert className="mt-0.5 h-3 w-3 shrink-0 text-danger" aria-hidden="true" />
               <span className="min-w-0">
                 <span className="line-clamp-2 break-words text-fg">
                   {tr('player.cannotOpen', { title: deck.unopened.title })}
