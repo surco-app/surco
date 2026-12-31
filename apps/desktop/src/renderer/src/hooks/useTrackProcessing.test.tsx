@@ -2166,7 +2166,7 @@ describe('useTrackProcessing', () => {
       skipped: 1,
       warned: 0,
       failed: 0,
-      leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
+      leftOut: [{ id: 'b', outcome: 'skipped', name: initial[1].listLabel }],
       written: ['a'],
       list: null,
       cancelled: false,

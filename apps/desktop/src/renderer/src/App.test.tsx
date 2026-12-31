@@ -22202,6 +22202,67 @@ describe('App conversion failure', () => {
     expect(screen.queryByTestId('process-error')).toBeNull()
   })
 
+  // Its row is where the reason is read, so without it nobody knew Music has the old tags.
+  it('says in the line and in Activity how a track taken off the list ended, and in its row if it is back', async () => {
+    let finish: () => void = () => {}
+    setApi({
+      readTags: ownTitles,
+      processTrack: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finish = () =>
+              resolve({ outputPath: '/out/a.aiff', inPlace: false, appleMusicFailed: true })
+          }),
+      ),
+    })
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('process-btn'))
+    await waitFor(() => expect(window.api.processTrack).toHaveBeenCalled())
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await act(async () => finish())
+    const what = i18n.t('outcomes.appleMusicFailedAfterConvert.what')
+    await inLine(what)
+    expect(lineMessage()).toHaveTextContent('a.wav')
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(what)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('track-outcome')).toHaveTextContent(what)
+    fireEvent.click(screen.getByTestId('open-activity'))
+    const [row] = (await screen.findAllByTestId('activity-row')).filter((r) =>
+      r.textContent?.includes(i18n.t('header.batchWarned', { count: 1 })),
+    )
+    fireEvent.click(row)
+    expect(await screen.findByTestId('activity-left-out')).toHaveTextContent(what)
+  })
+
+  // Neither count nor filter has a row to lead to, so the count opens the reason in Activity.
+  it('keeps counting a failed track taken off the list during a batch, and leads to its reason', async () => {
+    let fail: () => void = () => {}
+    setApi({
+      readTags: ownTitles,
+      processTrack: vi.fn(({ inputPath }: { inputPath: string }) =>
+        inputPath === '/music/a.wav'
+          ? new Promise((_, reject) => {
+              fail = () => reject(new Error('came out unreadable'))
+            })
+          : Promise.resolve({ outputPath: '/out/b.aiff', inPlace: false }),
+      ),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('process-all')
+    await waitFor(() => expect(window.api.processTrack).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await act(async () => fail())
+    fireEvent.click(await screen.findByTestId('batch-failed-count'))
+    expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('came out unreadable')
+  })
+
   it('says a full disk in the user language while the report keeps the raw text a bug report needs', async () => {
     const raw = "ENOSPC: no space left on device, write '/Volumes/USB/a.aiff'"
     setApi({

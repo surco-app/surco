@@ -3185,6 +3185,12 @@ export default function App(): React.JSX.Element {
     onOneLeftOut: (summary) => {
       reportRun(summary)
       const [left] = summary.leftOut
+      // With no row to lead to, the line gives the reason itself.
+      if (left.gone) {
+        const text = [left.reason, left.name].filter(Boolean).join(' · ')
+        lineStore.arrive({ text, tone: 'warn', testid: 'app-notice' })
+        return
+      }
       // Tried again with the same end, it is still in the count of its run, which would take
       // the others with it if it went.
       const counted = lastRun.current?.leftOut.some(

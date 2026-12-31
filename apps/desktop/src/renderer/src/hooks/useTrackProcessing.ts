@@ -226,6 +226,11 @@ const libraryCopyFailed = (detail: string): TrackOutcome => ({
   detail,
 })
 
+// What a run leaves to tell of a track, whether its row is still there or not.
+interface RunEnd extends Pick<TrackItem, 'error' | 'skipReason' | 'outcomes'> {
+  name?: string
+}
+
 // What a written file leaves to tell of its track.
 function resultOutcomes(result: ProcessResult, tr: TFunction): TrackOutcome[] {
   const warn = (key: string, over: Partial<TrackOutcome> = {}): TrackOutcome => ({
@@ -402,8 +407,22 @@ export function useTrackProcessing({
   ownTracksRef.current = tracks
   const tracksRef = liveTracksRef ?? ownTracksRef
 
+  // How the last run of a track ended. Its row may be gone from the list by then, and what the
+  // run has to tell of it would go with it.
+  const ends = useRef(new Map<string, RunEnd>())
+  const endWith = (id: string, patch: Partial<TrackItem>): void => {
+    updateTrack(id, patch)
+    const { error, skipReason, outcomes } = patch
+    ends.current.set(id, {
+      ...ends.current.get(id),
+      ...('error' in patch && { error }),
+      ...('skipReason' in patch && { skipReason }),
+      ...('outcomes' in patch && { outcomes }),
+    })
+  }
+
   const refuseHeld = (id: string): 'skipped' => {
-    updateTrack(id, { skipReason: tr('errors.writtenByAnotherJob') })
+    endWith(id, { skipReason: tr('errors.writtenByAnotherJob') })
     return 'skipped'
   }
 
@@ -413,7 +432,7 @@ export function useTrackProcessing({
   const readyTrack = async (id: string): Promise<TrackItem | 'skipped' | 'failed'> => {
     const refuseUnread = (unread: string): 'failed' => {
       const row = tracksRef.current.find((t) => t.id === unread)
-      updateTrack(unread, {
+      endWith(unread, {
         status: 'error',
         error: tr(`errors.${unreadFileKey(row) ?? 'sourceTagsUnread'}`),
         skipReason: undefined,
@@ -423,6 +442,8 @@ export function useTrackProcessing({
       return 'failed'
     }
     let track = tracksRef.current.find((t) => t.id === id)
+    if (track?.status !== 'processing')
+      ends.current.set(id, track ? { name: track.listLabel } : {})
     // A track removed after being queued was a user decision, not a failure — count
     // it as skipped so the summary never reports an error with no visible row.
     if (!track || isRecording?.(id)) return 'skipped'
@@ -465,7 +486,7 @@ export function useTrackProcessing({
     )
     if (missing.length) {
       const names = missing.map((k) => tr(`fields.${k}`)).join(', ')
-      updateTrack(id, {
+      endWith(id, {
         status: 'error',
         error: tr('editor.missingRequired', { fields: names }),
         skipReason: undefined,
@@ -558,7 +579,7 @@ export function useTrackProcessing({
       // kept, the file isn't touched. A concrete format pick is a deliberate override,
       // so it still converts normally.
       if (pickedFormat === 'source' && !hasFormatEquivalent(track.inputPath)) {
-        updateTrack(id, {
+        endWith(id, {
           status: 'idle',
           stage: undefined,
           skipReason: tr('trackList.skipReason.noEquivalentFormat'),
@@ -587,7 +608,7 @@ export function useTrackProcessing({
         (destination?.convertBesideOriginal ?? settings?.convertBesideOriginal ?? false) &&
         !processesAudio(jobAudio(track, normalizeOverride, declickOverride, settings))
       if (keptBesideOriginal) {
-        updateTrack(id, {
+        endWith(id, {
           status: 'idle',
           stage: undefined,
           skipReason: tr('trackList.skipReason.keptAsIs'),
@@ -623,7 +644,7 @@ export function useTrackProcessing({
         const settled = await Promise.race([settleDial(track, runRef.current), cancelled])
         settlingRef.current.delete(id)
         if (settled === 'cancelled') {
-          updateTrack(id, {
+          endWith(id, {
             status: 'idle',
             stage: undefined,
             skipReason: tr('trackList.skipReason.cancelled'),
@@ -719,7 +740,7 @@ export function useTrackProcessing({
         // The user declined to overwrite a conflicting file: nothing was written, so
         // leave the track convertible (idle) rather than marking it done or failed.
         if (result.skipped) {
-          updateTrack(id, {
+          endWith(id, {
             status: 'idle',
             stage: undefined,
             skipReason: tr('trackList.skipReason.conflictDeclined'),
@@ -776,7 +797,7 @@ export function useTrackProcessing({
             .map((t) => t.id)
           if (twins.length > 0) removeTracks?.(twins, true)
         }
-        updateTrack(id, {
+        endWith(id, {
           ...patch,
           nameHeld: result.nameHeldBy ? fileNamePart(outputName) : undefined,
           ...(kept && { keptInPlace: kept, held: kept }),
@@ -823,7 +844,7 @@ export function useTrackProcessing({
             tr,
             tr('editor.processError'),
           )
-          updateTrack(id, { status: 'error', error: message, errorDetail: result.engineDjError })
+          endWith(id, { status: 'error', error: message, errorDetail: result.engineDjError })
           return 'failed'
         }
         return 'converted'
@@ -832,7 +853,7 @@ export function useTrackProcessing({
         const left = marked.left ? { outcomes: [NAME_LEFT] } : {}
         const raw = marked.message
         if (errorKeyOf(raw) === 'conversionCancelled') {
-          updateTrack(id, {
+          endWith(id, {
             ...left,
             status: 'idle',
             stage: undefined,
@@ -846,7 +867,7 @@ export function useTrackProcessing({
         const message = isFileInUseMessage(raw)
           ? tr('editor.fileInUseError')
           : mainErrorMessage(marked.left ? new Error(raw) : e, tr, tr('editor.processError'))
-        updateTrack(id, {
+        endWith(id, {
           ...left,
           status: 'error',
           error: message,
@@ -890,18 +911,29 @@ export function useTrackProcessing({
     list: BatchList | null,
   ): BatchSummary => {
     const rowOf = new Map(rows.map((t) => [t.id, t]))
+    const listed = new Set(tracksRef.current.map((t) => t.id))
     const leftOut = ids.flatMap((id, i): BatchLeftOut[] => {
-      const row = rowOf.get(id)
+      const end = ends.current.get(id)
+      const name = rowOf.get(id)?.listLabel ?? end?.name
       const result = results[i]
-      if (!row || !result) return []
-      const flagged = flaggedText(row.outcomes, tr)
-      if (result === 'converted')
-        return flagged ? [{ id, outcome: 'warned', name: row.listLabel, reason: flagged }] : []
+      if (name === undefined || !result) return []
+      const flagged = flaggedText(end?.outcomes, tr)
+      if (result === 'converted' && !flagged) return []
+      const why = result === 'failed' ? end?.error : result === 'skipped' && end?.skipReason
       const reason =
-        result === 'failed'
-          ? [row.status === 'error' && row.error, flagged].filter(Boolean).join(' · ')
-          : row.skipReason
-      return [{ id, outcome: result, name: row.listLabel, ...(reason && { reason }) }]
+        result === 'skipped'
+          ? why || rowOf.get(id)?.skipReason
+          : [why, flagged].filter(Boolean).join(' · ')
+      return [
+        {
+          id,
+          outcome: result === 'converted' ? 'warned' : result,
+          name,
+          ...(reason && { reason }),
+          // Nothing is owed of one the DJ took off before its turn.
+          ...(result !== 'skipped' && !listed.has(id) && { gone: true as const }),
+        },
+      ]
     })
     const written = ids.filter((_, i) => results[i] === 'converted')
     return {
@@ -1000,7 +1032,7 @@ export function useTrackProcessing({
       const track = ready
       const { status, stage } = track
       const restore = (outcomes: TrackOutcome[]): void =>
-        updateTrack(id, {
+        endWith(id, {
           status,
           stage,
           outcomes: outcomes.length > 0 ? outcomes : undefined,

@@ -363,6 +363,15 @@ describe('stillCounted', () => {
     expect(stillCounted(run(), 'failed', [f])).toBe(1)
   })
 
+  // With no row to tell of it, the count is what leads to its reason in Activity.
+  it('goes on counting a row taken off the list before the run ended, until it is back and well', () => {
+    const gone = run({ leftOut: [{ id: 'f', outcome: 'failed', name: 'f', gone: true }] })
+    expect(stillCounted(gone, 'failed', [])).toBe(1)
+    expect(stillCounted(gone, 'failed', [row('f')])).toBe(1)
+    expect(stillCounted(gone, 'failed', [row('f', { status: 'done' })])).toBe(0)
+    expect(stillCounted(gone, 'failed', [row('f', { inFiles: false })])).toBe(1)
+  })
+
   // Its file can still be a row of a playlist, where the filter of Tracks does not show it.
   it('leaves out a row taken off Tracks after a run of Tracks, not after one of a playlist', () => {
     const rows = [row('f', { inFiles: false })]

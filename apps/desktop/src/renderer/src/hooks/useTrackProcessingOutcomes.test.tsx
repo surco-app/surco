@@ -7,6 +7,7 @@ import type { Api } from '../../../preload/api'
 import { NAME_LEFT_MARKED } from '../../../shared/errorKeys'
 import type { ProcessResult, Settings, TrackMetadata } from '../../../shared/types'
 import i18n from '../i18n'
+import type { BatchSummary } from '../lib/batch'
 import type { TrackItem } from '../types'
 import { useTrackProcessing } from './useTrackProcessing'
 
@@ -55,12 +56,14 @@ function crate(over: Partial<TrackItem> = {}, settings: Settings | null = null) 
   }
   const client = new QueryClient()
   const invalidated = vi.spyOn(client, 'invalidateQueries')
+  const onOneLeftOut = vi.fn<(summary: BatchSummary) => void>()
   const { result } = renderHook(
     () =>
       useTrackProcessing({
         tracks: rows.current,
         tracksRef: rows,
         settings,
+        onOneLeftOut,
         updateTrack: (id, patch) => {
           rows.current = rows.current.map((t) => (t.id === id ? { ...t, ...patch } : t))
         },
@@ -77,7 +80,27 @@ function crate(over: Partial<TrackItem> = {}, settings: Settings | null = null) 
       processTrack.mockResolvedValueOnce({ outputPath: '/out/a.aiff', inPlace: false, ...answer })
     return act(() => result.current.processOne('a'))
   }
-  return { row: () => rows.current[0], convert, result, processTrack, invalidated }
+  // Taken off the list while its job is under way, which the job does not wait for.
+  const convertTakenOff = async (answer: Partial<ProcessResult> | Error, batch = false) => {
+    processTrack.mockImplementationOnce(async () => {
+      rows.current = []
+      if (answer instanceof Error) throw answer
+      return { outputPath: '/out/a.aiff', inPlace: false, ...answer }
+    })
+    await act(async () => {
+      await (batch ? result.current.processAll(rows.current) : result.current.processOne('a'))
+    })
+    return batch ? result.current.batchSummary : onOneLeftOut.mock.calls.at(-1)?.[0]
+  }
+  return {
+    row: () => rows.current[0],
+    convert,
+    convertTakenOff,
+    result,
+    processTrack,
+    invalidated,
+    onOneLeftOut,
+  }
 }
 
 describe('what a conversion leaves to tell of its track', () => {
@@ -224,6 +247,38 @@ describe('what a conversion leaves to tell of its track', () => {
       await again
     })
     expect(row().outcomes).toBeUndefined()
+  })
+})
+
+// Its row is where it is read, and with no row the DJ would never know the original is still there
+// or that Music has to be mended by hand.
+describe('a track taken off the list while it converts', () => {
+  it.each([false, true])('gives its warning with its name, in a batch %o', async (batch) => {
+    const { convertTakenOff } = crate()
+    const summary = await convertTakenOff({ appleMusicFailed: true }, batch)
+    expect(summary).toMatchObject({ converted: 1, warned: 1 })
+    expect(summary?.leftOut).toEqual([
+      {
+        id: 'a',
+        outcome: 'warned',
+        name: 'a.wav',
+        reason: expect.stringContaining(i18n.t('outcomes.appleMusicFailedAfterConvert.what')),
+        gone: true,
+      },
+    ])
+  })
+
+  it.each([false, true])('gives the reason it failed, in a batch %o', async (batch) => {
+    const { convertTakenOff } = crate()
+    const summary = await convertTakenOff(new Error('disk full'), batch)
+    expect(summary?.leftOut).toEqual([
+      { id: 'a', outcome: 'failed', name: 'a.wav', reason: 'disk full', gone: true },
+    ])
+  })
+
+  it('has nothing to tell when it came out well', async () => {
+    const { convertTakenOff } = crate()
+    expect(await convertTakenOff({})).toBeUndefined()
   })
 })
 

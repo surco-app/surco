@@ -186,6 +186,8 @@ export interface BatchLeftOut {
   outcome: LeftOutcome
   name: string
   reason?: string
+  // It was off the list when the run ended, so no row tells of it.
+  gone?: true
 }
 
 export interface BatchSummary {
@@ -230,19 +232,21 @@ const STILL: Record<LeftOutcome, (track: TrackItem) => boolean> = {
 
 // How many rows of a count are still as the run left them. One being tried again counts until
 // that ends. One taken off Tracks does not, but one that left its playlist does, as its failure
-// stands and Activity has it.
+// stands and Activity has it. One that left before the run ended does too, until it is back.
 export function stillCounted(
   { leftOut, list }: BatchSummary,
   outcome: LeftOutcome,
   tracks: TrackItem[],
 ): number {
-  const ids = new Set(leftOut.flatMap((left) => (left.outcome === outcome ? [left.id] : [])))
-  return tracks.filter(
-    (t) =>
-      ids.has(t.id) &&
-      (list !== null || t.inFiles) &&
-      (t.status === 'processing' || STILL[outcome](t)),
-  ).length
+  const left = leftOut.filter((l) => l.outcome === outcome)
+  const ids = new Set(left.map((l) => l.id))
+  const rows = new Map(
+    tracks.filter((t) => ids.has(t.id) && (list !== null || t.inFiles)).map((t) => [t.id, t]),
+  )
+  return left.filter(({ id, gone }) => {
+    const row = rows.get(id)
+    return row ? row.status === 'processing' || STILL[outcome](row) : gone
+  }).length
 }
 
 // What the editor's batch footer holds: the format shown, whether it was picked by hand or
