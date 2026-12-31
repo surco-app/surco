@@ -79,3 +79,18 @@ describe('outcomes.originalKept', () => {
     })
   }
 })
+
+// Several programs can hold one file, and a verb after their names is in the singular.
+describe('the programs a note names', () => {
+  const { ja: _, ...conjugated } = locales
+  for (const [code, { outcomes }] of Object.entries(conjugated)) {
+    it(`${code} reads well for one program and for several`, () => {
+      for (const { why } of [
+        outcomes.originalHeld,
+        outcomes.originalHeldRenamed,
+        outcomes.nameHeld,
+      ])
+        expect(why).toMatch(/\{\{programs\}\}(,|$)/)
+    })
+  }
+})

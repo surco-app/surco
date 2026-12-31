@@ -4211,7 +4211,9 @@ describe('TrackList mark of what the last conversion left to tell', () => {
     renderList([track({ id: 'a', status: 'done', outcomes: [clicks, held] })])
     const mark = screen.getByTestId('track-outcome')
     expect(mark).toHaveAttribute('data-tone', 'warn')
-    expect(mark).toHaveTextContent('The original is still in its folder · rekordbox still uses it')
+    expect(mark).toHaveTextContent(
+      'The original is still in its folder · Still in use in rekordbox',
+    )
   })
 
   it('tells a failure apart from a warning by more than its colour', () => {

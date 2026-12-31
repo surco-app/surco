@@ -1851,7 +1851,7 @@ describe('ConvertFooter notes of the last conversion', () => {
     fireEvent.click(screen.getByTestId('verify-shield'))
     const popover = within(screen.getByTestId('verify-popover'))
     expect(popover.getAllByTestId('outcome-line').map((l) => l.textContent)).toEqual([
-      'The original is still in its folderrekordbox still uses it',
+      'The original is still in its folderStill in use in rekordbox',
       'Clicks repaired12 samples rebuilt',
     ])
     expect(popover.getAllByTestId('verify-line')).toHaveLength(1)

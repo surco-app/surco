@@ -73,7 +73,7 @@ describe('flaggedText', () => {
   it('tells what happened and why, worst first, and leaves neutral notes out', () => {
     const text = flaggedText([clicks, held, bad], tr)
     expect(text).toBe(
-      'The copy in your library was not updated · Music is not running · The original is still in its folder · rekordbox still uses it',
+      'The copy in your library was not updated · Music is not running · The original is still in its folder · Still in use in rekordbox',
     )
   })
 

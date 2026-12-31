@@ -22510,7 +22510,7 @@ describe('App conversion failure', () => {
       const left = await screen.findAllByTestId('activity-left-out')
       expect(left).toHaveLength(1)
       expect(left[0]).toHaveTextContent('/m/b.wav')
-      expect(left[0]).toHaveTextContent('rekordbox still uses it')
+      expect(left[0]).toHaveTextContent('Still in use in rekordbox')
     })
 
     describe('of one track', () => {

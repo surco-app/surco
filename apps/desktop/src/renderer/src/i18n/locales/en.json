@@ -4729,15 +4729,15 @@
     },
     "originalHeld": {
       "what": "The original is still in its folder",
-      "why": "{{programs}} still uses it"
+      "why": "Still in use in {{programs}}"
     },
     "originalHeldRenamed": {
       "what": "New name, but the original is still in its folder",
-      "why": "{{programs}} still uses it"
+      "why": "Still in use in {{programs}}"
     },
     "nameHeld": {
       "what": "The file keeps its name",
-      "why": "{{programs}} uses it and cannot follow a new one"
+      "why": "In use in {{programs}}, where it cannot be renamed"
     },
     "nameHeldUnread": {
       "what": "The file keeps its name",

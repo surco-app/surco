@@ -4729,15 +4729,15 @@
     },
     "originalHeld": {
       "what": "Das Original liegt noch in seinem Ordner",
-      "why": "{{programs}} verwendet es noch"
+      "why": "Noch in Verwendung in {{programs}}"
     },
     "originalHeldRenamed": {
       "what": "Neuer Name, aber das Original liegt noch im Ordner",
-      "why": "{{programs}} verwendet es noch"
+      "why": "Noch in Verwendung in {{programs}}"
     },
     "nameHeld": {
       "what": "Die Datei behält ihren Namen",
-      "why": "{{programs}} verwendet sie und kann keinem neuen folgen"
+      "why": "In Verwendung in {{programs}}, wo sie sich nicht umbenennen lässt"
     },
     "nameHeldUnread": {
       "what": "Die Datei behält ihren Namen",

@@ -4729,15 +4729,15 @@
     },
     "originalHeld": {
       "what": "L'original continua a la seva carpeta",
-      "why": "{{programs}} encara el fa servir"
+      "why": "Encara en ús a {{programs}}"
     },
     "originalHeldRenamed": {
       "what": "Nom nou, però l'original continua a la seva carpeta",
-      "why": "{{programs}} encara el fa servir"
+      "why": "Encara en ús a {{programs}}"
     },
     "nameHeld": {
       "what": "El fitxer conserva el seu nom",
-      "why": "{{programs}} el fa servir i no pot seguir-ne un de nou"
+      "why": "En ús a {{programs}}, on no es pot canviar de nom"
     },
     "nameHeldUnread": {
       "what": "El fitxer conserva el seu nom",
