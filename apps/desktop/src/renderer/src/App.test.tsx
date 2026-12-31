@@ -13749,6 +13749,11 @@ describe('App source playlists', () => {
         fireEvent.keyDown(window, { key: 'z', metaKey: true })
         await putBack(links)
         expect(lineMessage()).toHaveTextContent('“Factory” is back')
+        fireEvent.keyDown(window, { key: 'Z', metaKey: true, shiftKey: true })
+        await waitFor(() => expect(links()).toBe('l1,s1,l3,l2'))
+        await waitFor(() =>
+          expect(lineMessage()).toHaveTextContent('“Factory” has its new order again'),
+        )
       })
 
       it('goes with the row that moved when the focus was on the list, and says nothing', async () => {

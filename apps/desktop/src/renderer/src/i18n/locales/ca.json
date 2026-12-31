@@ -578,6 +578,7 @@
     "redoneMeta_one": "{{count}} pista refeta",
     "redoneMeta_other": "{{count}} pistes refetes",
     "orderBack": "«{{name}}» torna al seu ordre anterior",
+    "orderRedone": "«{{name}}» torna al seu ordre nou",
     "metaReadFailed_one": "No s'han pogut llegir les metadades de {{count}} fitxer, així que només se'n mostra el nom.",
     "metaReadFailed_other": "No s'han pogut llegir les metadades de {{count}} fitxers, així que només se'n mostren els noms.",
     "appliesLater": "S'aplica en tancar {{program}}",

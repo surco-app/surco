@@ -578,6 +578,7 @@
     "redoneMeta_one": "{{count}} morceau rétabli",
     "redoneMeta_other": "{{count}} morceaux rétablis",
     "orderBack": "« {{name}} » retrouve son ordre précédent",
+    "orderRedone": "« {{name}} » retrouve son nouvel ordre",
     "metaReadFailed_one": "Impossible de lire les tags de {{count}} fichier, seul son nom est affiché.",
     "metaReadFailed_other": "Impossible de lire les tags de {{count}} fichiers, seuls leurs noms sont affichés.",
     "appliesLater": "S'applique à la fermeture de {{program}}",

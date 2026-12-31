@@ -2899,8 +2899,8 @@ export default function App(): React.JSX.Element {
       } else {
         const step: OrderStep = {
           playlistId: edit.playlistId,
-          undo: () => putOrder(made, made.change, name),
-          redo: () => putOrder(made, reversedChange(made.change), name),
+          undo: () => putOrder(made, made.change, name, 'orderBack'),
+          redo: () => putOrder(made, reversedChange(made.change), name, 'orderRedone'),
         }
         made = {
           change,
@@ -8399,7 +8399,12 @@ export default function App(): React.JSX.Element {
   )
   // Takes a playlist back to how it read before `change`, whichever one is open.
   const putOrder = useStableCallback(
-    async (made: OrderMade, change: OrderChange, name: string): Promise<OrderUndone> => {
+    async (
+      made: OrderMade,
+      change: OrderChange,
+      name: string,
+      said: 'orderBack' | 'orderRedone',
+    ): Promise<OrderUndone> => {
       const focused = focusedRow() ?? null
       await made.written.catch(() => {})
       const { playlistId } = made
@@ -8415,7 +8420,7 @@ export default function App(): React.JSX.Element {
         made.writes = 0
         made.waiting = []
         await queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
-        if (!seesOrder(playlistId)) sayBack(tr('notices.orderBack', { name }))
+        if (!seesOrder(playlistId)) sayBack(tr(`notices.${said}`, { name }))
         return 'done'
       }
       const refuse = (reason: 'unreadable' | 'stale'): void => {
@@ -8449,7 +8454,7 @@ export default function App(): React.JSX.Element {
       if ('reason' in result) return result.reason === 'stale' ? 'gone' : 'kept'
       made.writes = 1
       made.waiting = 'queued' in result ? [result.opId] : []
-      if (!seesOrder(playlistId)) sayBack(tr('notices.orderBack', { name }))
+      if (!seesOrder(playlistId)) sayBack(tr(`notices.${said}`, { name }))
       return 'done'
     },
   )

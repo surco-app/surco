@@ -578,6 +578,7 @@
     "redoneMeta_one": "{{count}} track redone",
     "redoneMeta_other": "{{count}} tracks redone",
     "orderBack": "“{{name}}” is back in its previous order",
+    "orderRedone": "“{{name}}” has its new order again",
     "metaReadFailed_one": "Couldn't read the tags of {{count}} file, so only its file name is shown.",
     "metaReadFailed_other": "Couldn't read the tags of {{count}} files, so only their file names are shown.",
     "appliesLater": "Applies when {{program}} closes",
