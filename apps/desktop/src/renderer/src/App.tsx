@@ -170,7 +170,7 @@ import { useGridReviews } from './hooks/useGridReviews'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLatest } from './hooks/useLatest'
 import { useLaunchModals } from './hooks/useLaunchModals'
-import { useLibraryCheckToast } from './hooks/useLibraryCheckToast'
+import { useLibraryCheckFailure } from './hooks/useLibraryCheckFailure'
 import { useLibraryCopyVerdicts } from './hooks/useLibraryCopyVerdicts'
 import { useLibraryHeld } from './hooks/useLibraryHeld'
 import { useListNavigation } from './hooks/useListNavigation'
@@ -3759,7 +3759,7 @@ export default function App(): React.JSX.Element {
   // Merges each track's cached spectrum and library verdict onto it (identity-stable
   // via viewCache), driving the quality triage, the list and the editor's library badge.
   const audioPairs = useTrackAudioPairs(tracks)
-  const { tracksView, libraryIndex, libraryFailed } = useTracksView(
+  const { tracksView, libraryIndex, libraryFailed, libraryError } = useTracksView(
     tracks,
     viewCache,
     librarySource,
@@ -3828,7 +3828,7 @@ export default function App(): React.JSX.Element {
         setTimeout(() => markSeenInAll(id), SEEN_DWELL_MS),
       )
   })
-  useLibraryCheckToast(store, libraryFailed, librarySource)
+  useLibraryCheckFailure(lineStore, libraryFailed, libraryError, librarySource)
   // Similar to lists the starting track and, under it, the tab's collection by sound, in
   // place of the open playlist's entries: the same rows, sort, search and filters apply.
   const { data: similarAll } = useQuery({
@@ -10701,6 +10701,7 @@ export default function App(): React.JSX.Element {
                                 cueActionsRef={cueActionsRef}
                                 libraryIndex={libraryIndex}
                                 libraryLoading={libraryLoading}
+                                libraryFailed={libraryFailed ? librarySource : null}
                                 searchInputRef={searchInputRef}
                                 selectedTracks={editedTracks}
                                 convertTracks={selectedSongs}

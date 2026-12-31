@@ -28237,17 +28237,38 @@ describe('App Apple Music library filter', () => {
   })
 
   // A library Music refused to hand over leaves every row without a verdict, which looked
-  // exactly like a check still loading: no badge, no filter buckets, nothing said.
-  it('says so when the library could not be read', async () => {
+  // exactly like a check still loading. The section says it of the open track and the line of the
+  // whole list, and neither outlives it.
+  it('a library that cannot be read is said in the section and in the bar, and both go when it reads', async () => {
+    const focus: ((focused: boolean) => void)[] = []
     setApi({
       platform: 'darwin',
       getSettings: vi.fn().mockResolvedValue(settings({ addToAppleMusic: true })),
       readTags: vi.fn().mockResolvedValue({ artist: 'deadmau5', title: 'Strobe' }),
-      loadAppleMusicLibrary: vi.fn().mockRejectedValue(new Error('Music got an error (-1728)')),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Music got an error (-1728)'))
+        .mockResolvedValue([{ title: 'Ghosts', artist: 'deadmau5' }]),
+      onWindowFocus: (cb: (focused: boolean) => void) => {
+        focus.push(cb)
+        return () => {}
+      },
     })
     await renderApp()
-    await addTwoTracks()
-    expect((await screen.findByTestId('library-check-failed')).textContent).toContain('Apple Music')
+    const [first] = await addTwoTracks()
+    fireEvent.click(first)
+    // The line is telling of the import, so the failure waits beside it as its mark.
+    expect(await screen.findByTestId('action-line-failure')).toHaveAccessibleName(
+      i18n.t('editor.libraryCheckFailed'),
+    )
+    const verdict = () => screen.getByTestId('library-verdict').getAttribute('data-state')
+    await waitFor(() => expect(verdict()).toBe('unread'))
+
+    act(() => {
+      for (const cb of focus) cb(true)
+    })
+    await waitFor(() => expect(screen.queryByTestId('action-line-failure')).toBeNull())
+    await waitFor(() => expect(verdict()).toBe('absent'))
   })
 
   // Off macOS there is no library to read, so a Windows build shows no Apple Music section

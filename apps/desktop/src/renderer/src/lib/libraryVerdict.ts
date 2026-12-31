@@ -60,6 +60,7 @@ export function aggregateLibraryVerdict(rows: (LibraryVerdict | null)[]): Librar
     'measuring',
     'here',
     'different',
+    'unread',
     'missing',
     'unreadable',
     'unmeasurable',

@@ -27,6 +27,8 @@ export type LibraryVerdict =
   | 'even'
   | 'searching'
   | 'absent'
+  // The library itself, not this copy, could not be read.
+  | 'unread'
 
 // Each copy's relation to this file in a short word: a glyph alone did not read as "the same
 // copy". Plain text, not a pill: only a verdict that asks the DJ to act takes a colour, and its
@@ -49,6 +51,11 @@ const STATE: Record<LibraryVerdict, { label: string; tone: string; mark?: boolea
   measuring: { label: 'editor.libraryStateMeasuring', tone: 'text-fg-faint' },
   searching: { label: 'editor.libraryStateSearching', tone: 'text-fg-faint' },
   absent: { label: 'editor.libraryStateAbsent', tone: 'text-fg-faint' },
+  unread: {
+    label: 'editor.libraryStateUnreadable',
+    tone: 'text-[var(--color-warn-label)]',
+    mark: true,
+  },
 }
 
 export interface LibraryRow {
@@ -162,6 +169,7 @@ const RESERVED_STATES = [
   'several',
   'searching',
   'absent',
+  'unread',
 ] as const
 
 // Every state a place can take, unseen in one cell: the place is as wide as the widest in
@@ -307,10 +315,10 @@ const BAR = 'skeleton-sweep block rounded bg-[var(--color-panel-2)]'
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
 
-// A row still searching, or one that lacks the track, has a state to say even with no copy to
-// compare, so the header keeps a place for it.
+// A row still searching, one that lacks the track or one whose library went unread has a state to
+// say even with no copy to compare, so the header keeps a place for it.
 const waitsOrLacks = (verdict: LibraryVerdict | null): boolean =>
-  verdict === 'searching' || verdict === 'absent'
+  verdict === 'searching' || verdict === 'absent' || verdict === 'unread'
 
 // A tied copy has no icon of its own: it sits under its library's row, in line with its name.
 function LibraryRowItem({

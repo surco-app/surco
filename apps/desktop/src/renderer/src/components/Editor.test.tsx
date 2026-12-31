@@ -276,6 +276,7 @@ function renderEditor(
     discogsFormats?: string[]
     libraryIndex?: AppleMusicIndex | null
     libraryLoading?: boolean
+    libraryFailed?: React.ComponentProps<typeof Editor>['libraryFailed']
     replaceLowResCover?: boolean
     autoApplyFilename?: boolean
     filenameFormat?: string
@@ -375,6 +376,7 @@ function renderEditor(
         item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
+        libraryFailed={props.libraryFailed}
         backToSelection={props.backToSelection}
         rekordboxCue={cue.rekordboxCue}
         searchInputRef={createRef<HTMLInputElement>()}
@@ -7344,6 +7346,30 @@ describe('Editor Apple Music library section', () => {
     expect(screen.getByTestId('library-row')).toBeInTheDocument()
     expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
   })
+
+  // Its row went, and with nothing else in it so did the section: the only sign that the library
+  // was not read was a notice over the list.
+  it.each([
+    ['appleMusic', 'Apple Music'],
+    ['engineDj', 'Engine DJ'],
+  ] as const)(
+    'keeps the row of a %s library that could not be read, and says so',
+    (library, name) => {
+      setApi('darwin')
+      renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+        libraryIndex: null,
+        libraryFailed: library,
+        addToEngineDj: library === 'engineDj',
+      })
+      const row = screen.getByTestId('library-row')
+      expect(row).toHaveTextContent(name)
+      const state = screen.getByTestId('library-verdict')
+      expect(state).toHaveAttribute('data-state', 'unread')
+      expect(state).toHaveAccessibleName(
+        `${i18n.t('editor.libraryStateUnreadable')}. ${i18n.t('editor.libraryCheckRetries')}`,
+      )
+    },
+  )
 
   // A track Surco itself added carries its library copy's persistent ID, so it reads as
   // owned even before the snapshot lands — mirroring the list's verdict for the same row.

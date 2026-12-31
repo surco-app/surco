@@ -760,6 +760,32 @@ describe('LibrarySection', () => {
     expect(music.onToggleComparison).not.toHaveBeenCalled()
   })
 
+  // Not that the DJ lacks it, nor a copy that cannot be read: the whole library went unread. It
+  // asks for a look, and folded the section still says it, naming what it will do about it.
+  it('says a library that could not be read, open and folded, and what comes next', () => {
+    const rows = [
+      row({
+        verdict: 'unread',
+        format: '',
+        comparable: false,
+        comparison: undefined,
+        detail: 'Surco lo vuelve a intentar.',
+      }),
+      row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
+    ]
+    mount({ rows })
+    const state = within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state')
+    expect(state).toHaveTextContent(/^No se puede leer$/)
+    expect(state).toHaveAccessibleName('No se puede leer. Surco lo vuelve a intentar.')
+    expect(hoverTooltip(state)).toBe('No se puede leer. Surco lo vuelve a intentar.')
+    cleanup()
+    mount({ rows, open: false })
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'unread')
+    cleanup()
+    mount({ rows: rows.slice(0, 1), open: false })
+    expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^No se puede leer$/)
+  })
+
   describe('a library without the track', () => {
     const absent = (over: Partial<LibraryRow> = {}) =>
       row({ verdict: 'absent', format: '', comparable: false, comparison: undefined, ...over })
