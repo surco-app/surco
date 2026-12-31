@@ -141,35 +141,6 @@ describe('useMetaUndo with playlist orders', () => {
     expect(move.undo).toHaveBeenCalledOnce()
   })
 
-  // A move pressed during an undo is recorded once that ends, and an edit made meanwhile is newer.
-  it('puts a move recorded late under what was done after it was pressed', async () => {
-    const { result } = setup([track('a', { title: 'One' })])
-    const pressedAt = nextStepAt()
-    retitled(result, 'Two')
-    const move = orderStep()
-    act(() => result.current.recordOrder(move, pressedAt))
-    await press(() => result.current.undo())
-    expect(result.current.tracks[0].meta.title).toBe('One')
-    expect(move.undo).not.toHaveBeenCalled()
-    await press(() => result.current.undo())
-    expect(move.undo).toHaveBeenCalledOnce()
-  })
-
-  it('still calls off the edit on top of a move recorded late', () => {
-    const { result } = setup([track('a', { title: 'One' })])
-    const pressedAt = nextStepAt()
-    act(() => {
-      result.current.record(result.current.tracks, { group: 'g' })
-      result.current.setTracks((prev) =>
-        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Two' } })),
-      )
-    })
-    act(() => result.current.recordOrder(orderStep(), pressedAt))
-    act(() => void result.current.revert('g'))
-    expect(result.current.tracks[0].meta.title).toBe('One')
-    expect(result.current.canUndo()).toBe(true)
-  })
-
   // An edit called off brings back the redo it had emptied, and a move may have changed piles
   // meanwhile: on both, a ⌘Z and a ⇧⌘Z would each write it once more.
   describe('with an edit called off while a move is being written', () => {

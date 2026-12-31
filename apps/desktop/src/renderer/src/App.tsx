@@ -258,7 +258,6 @@ import {
   clearActionUndo,
   nextStepAt,
   pushActionUndo,
-  queueMove,
   queueUndo,
   takeActionUndo,
   topActionAt,
@@ -2844,33 +2843,8 @@ export default function App(): React.JSX.Element {
   const lastOrder = useRef<OrderMade | null>(null)
   // A move, dropped, typed or stepped, and a renumber are steps of ⌘Z like a tag edit. Recorded
   // as they are asked for, since a ⌘Z pressed during the write means this and nothing older.
-  // It waits for an undo on its way, which has read the playlist already and would write that
-  // over this move. What `run` needs of the list it reads then, once drawn as that undo, or the
-  // move before, left it: a row's key may name another copy by then. The DJ may also be in
-  // another program, whose playlists have other ids.
-  const inOrderTurn = useStableCallback(
-    (name: string, run: (pressedAt: number) => void, dropped?: () => void): void => {
-      const pressedAt = nextStepAt()
-      const from = viewOwner.current
-      const go = (): void => {
-        if (viewOwner.current === from) {
-          run(pressedAt)
-          return
-        }
-        notifyEdit(tr('notices.orderNotMade', { name }), 'warn')
-        dropped?.()
-      }
-      if (undoPending()) queueMove(() => listDrawn().then(go))
-      else go()
-    },
-  )
-  const writeOrder = useStableCallback(
-    (
-      edit: OrderEdit,
-      name: string,
-      nudge: boolean,
-      pressedAt: number,
-    ): Promise<RekordboxEditResult> => {
+  const editOrder = useStableCallback(
+    (edit: OrderEdit, name: string, nudge?: boolean): Promise<RekordboxEditResult> => {
       const before = queryClient.getQueryData<SourcePlaylistEntry[]>([
         'source-playlist',
         editProgram,
@@ -2890,7 +2864,7 @@ export default function App(): React.JSX.Element {
       // A held ⌥⌘↑ is one gesture: step by step it would take as many ⌘Z to come back, and
       // push every older edit out of the history.
       const goesOn =
-        nudge &&
+        nudge === true &&
         last?.nudge === true &&
         last.playlistId === edit.playlistId &&
         metaUndo.isLastOrder(last.step)
@@ -2909,14 +2883,14 @@ export default function App(): React.JSX.Element {
         }
         made = {
           change,
-          nudge,
+          nudge: nudge === true,
           playlistId: edit.playlistId,
           step,
           written,
           writes: 1,
           waiting: [],
         }
-        metaUndo.recordOrder(step, pressedAt)
+        metaUndo.recordOrder(step)
       }
       lastOrder.current = made
       const refused = (): void => {
@@ -8375,70 +8349,30 @@ export default function App(): React.JSX.Element {
     )
     return sent
   }
-  // The lines of a playlist, each by its link: as drawn when it is the one open, with no search
-  // nor sort over it, else as it was last read.
-  const linesOf = (playlistId: string): { links: string[]; drawn: boolean } => {
-    if (browser.playlist?.id === playlistId && reorderEnabled)
-      return { links: shownOrder().map(linkFor), drawn: true }
-    const entries = queryClient.getQueryData<SourcePlaylistEntry[]>([
-      'source-playlist',
-      editProgram,
-      playlistId,
-    ])
-    return { links: entries?.flatMap((e) => e.linkId ?? []) ?? [], drawn: false }
+  // A new order is worked out over the lines drawn, which an undo or a redo under way is about to
+  // change, so it is not made and the DJ is told.
+  const orderHeld = (): boolean => {
+    if (!undoPending()) return false
+    notifyEdit(tr('notices.orderNotMade', { name: browser.playlist?.name ?? '' }), 'warn')
+    return true
   }
-  // A new order is drawn a moment after it is read. Not waited for without end: a list that
-  // never matches must not hold the undos behind this one.
-  const drawnBehind = useStableCallback((): boolean => {
-    const { playlist } = browser
-    if (!playlist || !reorderEnabled) return false
-    const drawn = shownOrder().map(linkFor)
-    const shown = new Set(drawn)
-    const read = queryClient
-      .getQueryData<SourcePlaylistEntry[]>(['source-playlist', editProgram, playlist.id])
-      ?.flatMap((e) => (e.linkId && shown.has(e.linkId) ? [e.linkId] : []))
-    return read !== undefined && read.join('\n') !== drawn.join('\n')
-  })
-  const listDrawn = useStableCallback(async (): Promise<void> => {
-    for (let i = 0; i < 20; i++) {
-      await new Promise((next) => setTimeout(next, 10))
-      if (!drawnBehind()) return
+  const moveRows = (keys: string[], beforeKey: string | null, nudge: boolean): void => {
+    if (!browser.playlist || orderHeld()) return
+    const { id, name } = browser.playlist
+    const edit: OrderEdit = {
+      kind: 'move',
+      playlistId: id,
+      linkIds: keys.map(linkFor),
+      beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
     }
-  })
-  const sendLines = (
-    { id, name }: { id: string; name: string },
-    lines: string[] | null,
-    edit: OrderEdit,
-    pressedAt: number,
-    nudge = false,
-  ): void => {
-    const write = (): Promise<RekordboxEditResult> => writeOrder(edit, name, nudge, pressedAt)
-    if (!linesOf(id).drawn) return void write()
-    const keyOf = new Map(shownOrder().map((key) => [linkFor(key), key]))
-    void sendNewOrder(lines?.flatMap((link) => keyOf.get(link) ?? []) ?? null, write)
-  }
-  const moveLinks = (
-    playlist: { id: string; name: string },
-    linkIds: string[],
-    beforeLinkId: string | null,
-    nudge: boolean,
-  ): void =>
-    inOrderTurn(playlist.name, (pressedAt) =>
-      sendLines(
-        playlist,
-        moveBefore(linesOf(playlist.id).links, (link) => link, new Set(linkIds), beforeLinkId),
-        { kind: 'move', playlistId: playlist.id, linkIds, beforeLinkId },
-        pressedAt,
-        nudge,
-      ),
+    void sendNewOrder(
+      moveBefore(shownOrder(), (key) => key, new Set(keys), beforeKey),
+      () => editOrder(edit, name, nudge),
     )
-  // The lines as the ⌥⌘↑/↓ that wait will leave them, for the next one to step from.
-  const steppedLines = useRef<{ playlistId: string; links: string[] } | null>(null)
-  const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
-    const { playlist } = browser
-    if (!playlist) return
-    moveLinks(playlist, keys.map(linkFor), beforeKey === null ? null : linkFor(beforeKey), false)
-  })
+  }
+  const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) =>
+    moveRows(keys, beforeKey, false),
+  )
   // Armed by a new order: the list goes to the row that moved once it is drawn. `row` is the one
   // that had the focus when an undo began, null when it was anywhere else.
   const revealMoved = useRef<{ undoing: boolean; row: Element | null } | null>(null)
@@ -8510,44 +8444,35 @@ export default function App(): React.JSX.Element {
   )
   const moveToSpot = useStableCallback(
     (picked: string[], spot: MoveSpot, wholeBlocks: boolean): void => {
-      const { playlist } = browser
-      if (!playlist || !reorderEnabled) return
-      const picks = shownOrder()
-        .filter((key) => picked.includes(key))
-        .map(linkFor)
-      const before = spot.before === null ? null : linkFor(spot.before)
-      const after = spot.after === null ? null : linkFor(spot.after)
-      inOrderTurn(playlist.name, (pressedAt) => {
-        const { links: lines, drawn } = linesOf(playlist.id)
-        const send = (moved: string[], edit: OrderEdit): void => {
-          if (drawn) revealMoved.current = { undoing: false, row: null }
-          sendLines(playlist, moved, edit, pressedAt)
-        }
-        if (!wholeBlocks) {
-          const moved = moveBefore(lines, (link) => link, new Set(picks), before)
-          if (!moved || moved.every((link, i) => link === lines[i])) return
-          send(moved, {
-            kind: 'move',
-            playlistId: playlist.id,
-            linkIds: picks,
-            beforeLinkId: before,
-          })
-          return
-        }
-        // Worked out over every entry of the playlist and not only the rows on screen: one with
-        // no file is not drawn, and a row the order does not name is sent to the end.
-        const entries =
-          queryClient.getQueryData<SourcePlaylistEntry[]>([
-            'source-playlist',
-            editProgram,
-            playlist.id,
-          ]) ?? []
-        const breaks = new Set(entries.flatMap((e) => (e.separator && e.linkId ? [e.linkId] : [])))
-        const links = entries.flatMap((e) => e.linkId ?? [])
-        const linkIds = blocksMoved(links, (link) => breaks.has(link), new Set(picks), after)
-        if (linkIds.every((link, i) => link === links[i])) return
-        send(linkIds, { kind: 'reorder', playlistId: playlist.id, linkIds })
-      })
+      if (!browser.playlist || !reorderEnabled || orderHeld()) return
+      const { id, name } = browser.playlist
+      const order = shownOrder()
+      const keys = order.filter((key) => picked.includes(key))
+      if (!wholeBlocks) {
+        const moved = moveBefore(order, (key) => key, new Set(keys), spot.before)
+        if (!moved || moved.every((key, i) => key === order[i])) return
+        revealMoved.current = { undoing: false, row: null }
+        moveInRekordbox(keys, spot.before)
+        return
+      }
+      // Worked out over every entry of the playlist and not only the rows on screen: one with
+      // no file is not drawn, and a row the order does not name is sent to the end.
+      const entries = browser.entries ?? []
+      const breaks = new Set(entries.flatMap((e) => (e.separator && e.linkId ? [e.linkId] : [])))
+      const links = entries.flatMap((e) => e.linkId ?? [])
+      const linkIds = blocksMoved(
+        links,
+        (link) => breaks.has(link),
+        new Set(keys.map(linkFor)),
+        spot.after === null ? null : linkFor(spot.after),
+      )
+      if (linkIds.every((link, i) => link === links[i])) return
+      revealMoved.current = { undoing: false, row: null }
+      const keyOf = new Map(order.map((key) => [linkFor(key), key]))
+      void sendNewOrder(
+        linkIds.flatMap((link) => keyOf.get(link) ?? []),
+        () => editOrder({ kind: 'reorder', playlistId: id, linkIds }, name),
+      )
     },
   )
   const readMoveList = useStableCallback(
@@ -8589,17 +8514,15 @@ export default function App(): React.JSX.Element {
   const onScreen = useRef({ playlistId: browser.playlist?.id, sortBy, inPlayer })
   onScreen.current = { playlistId: browser.playlist?.id, sortBy, inPlayer }
   const renumberInRekordbox = useStableCallback(async () => {
-    if (!browser.playlist) return
+    if (!browser.playlist || orderHeld()) return
     const launched = { playlistId: browser.playlist.id, sortBy, inPlayer }
-    const { id: playlistId, name } = browser.playlist
-    const linkIds = shownLinks()
-    const result = await new Promise<RekordboxEditResult>((resolve) =>
-      inOrderTurn(
-        name,
-        (pressedAt) =>
-          resolve(writeOrder({ kind: 'reorder', playlistId, linkIds }, name, false, pressedAt)),
-        () => resolve({ applied: false, reason: 'stale' }),
-      ),
+    const result = await editOrder(
+      {
+        kind: 'reorder',
+        playlistId: browser.playlist.id,
+        linkIds: shownLinks(),
+      },
+      browser.playlist.name,
     )
     const now = onScreen.current
     if (
@@ -8754,20 +8677,14 @@ export default function App(): React.JSX.Element {
   // The keyboard twin of a drag: the same lines the list counts, the same keys it moves and
   // the same write, so ⌥⌘↑/↓ lands where dropping the rows one line over would.
   const moveSelectedRows = useStableCallback((dir: -1 | 1): void => {
-    const { playlist } = browser
-    if (!playlist) return
-    const moving = shownOrder()
-      .filter((key) => selectedKeySet.has(key))
-      .map(linkFor)
-    const waiting = undoPending() ? steppedLines.current : null
-    const lines = waiting?.playlistId === playlist.id ? waiting.links : shownOrder().map(linkFor)
-    const before = stepBefore(lines, new Set(moving), dir)
-    if (before === undefined) return
-    steppedLines.current = {
-      playlistId: playlist.id,
-      links: moveBefore(lines, (link) => link, new Set(moving), before) ?? lines,
-    }
-    moveLinks(playlist, moving, before, true)
+    const order = orderKeysOf(
+      rowKeys(visibleRows),
+      shownSeparators,
+      playlistScope?.trailingSeparators,
+    )
+    const moving = order.filter((k) => selectedKeySet.has(k))
+    const before = stepBefore(order, new Set(moving), dir)
+    if (before !== undefined) moveRows(moving, before, true)
   })
   const tellReorderBlocked = useStableCallback((): void => {
     sayResult(tr('sources.reorder.hint'), 'plain', 'reorder-hint')
@@ -9117,7 +9034,6 @@ export default function App(): React.JSX.Element {
   // ⌘Z takes back the DJ's last step, whichever pile holds it.
   const undoMeta = useStableCallback(() => {
     const pressedAt = nextStepAt()
-    steppedLines.current = null
     queueUndo(() => {
       const spent = undoTags(topActionAt(0, pressedAt) ?? -1, pressedAt)
       if (spent) return spent === true ? undefined : spent
@@ -9126,7 +9042,6 @@ export default function App(): React.JSX.Element {
   })
   const redoMeta = useStableCallback(() => {
     const pressedAt = nextStepAt()
-    steppedLines.current = null
     queueUndo(() => {
       const taken = redoTags(pressedAt, -1)
       if (typeof taken !== 'boolean') return taken

@@ -1,12 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import {
-  awaited,
-  awaitedByUndo,
-  nextStepAt,
-  steppedElsewhereSince,
-  topActionAt,
-} from '../lib/actionUndo'
+import { awaited, nextStepAt, steppedElsewhereSince, topActionAt } from '../lib/actionUndo'
 import { revokeDisplacedCovers } from '../lib/coverUrl'
 import type { TrackItem } from '../types'
 import { useLatest } from './useLatest'
@@ -151,8 +145,7 @@ interface MetaUndo {
     targets: TrackItem[],
     opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
   ) => TagStep | undefined
-  // It counts as taken at `at`, when the DJ pressed.
-  recordOrder: (step: OrderStep, at?: number) => void
+  recordOrder: (step: OrderStep) => void
   // Takes a step out of the history, as when its write was refused.
   dropOrder: (step: OrderStep) => void
   // Whether the DJ did nothing else since, nor pressed a ⌘Z that waits and may be for it.
@@ -306,29 +299,20 @@ export function useMetaUndo(
     revokeDisplacedCovers(coversOf([dropped]), held())
   }, [held, leave])
 
-  // In its place by time: a step that had to wait may be older than the ones on the pile.
-  const insert = useCallback(
-    (pile: { current: MetaSnapshot[][] }, entry: MetaSnapshot[], at: number): void => {
-      stamps.current.set(entry, at)
-      const under = pile.current.findLastIndex((other) => (stamps.current.get(other) ?? 0) < at)
-      pile.current.splice(under + 1, 0, entry)
-    },
-    [],
-  )
-
   const recordOrder = useCallback(
-    (order: OrderStep, at = nextStepAt()): void => {
+    (order: OrderStep): void => {
       letGo()
+      topGroup.current = undefined
       const undone = redoStack.current
       redoStack.current = []
       revokeDisplacedCovers(coversOf(undone), held())
       const entry: MetaSnapshot[] = []
       orderSteps.current.set(entry, order)
-      insert(stack, entry, at)
-      if (stack.current.at(-1) === entry) topGroup.current = undefined
+      stack.current.push(entry)
+      stamps.current.set(entry, nextStepAt())
       trim()
     },
-    [held, letGo, insert, trim],
+    [held, letGo, trim],
   )
   const dropOrdersOf = useCallback((gone: (order: OrderStep) => boolean): void => {
     const stays = (entry: MetaSnapshot[]): boolean => {
@@ -349,7 +333,7 @@ export function useMetaUndo(
     const top = stack.current.at(-1)
     if (!top || redoStack.current.length > 0 || orderSteps.current.get(top) !== step) return false
     const at = stamps.current.get(top) ?? 0
-    return !awaitedByUndo(at) && (topActionAt() ?? 0) < at && !steppedElsewhereSince(at)
+    return !awaited(at) && (topActionAt() ?? 0) < at && !steppedElsewhereSince(at)
   }, [])
 
   const restore = useCallback(
@@ -462,7 +446,10 @@ export function useMetaUndo(
         // the redo: the order is written, and ⌘Z has to reach it under that edit.
         if (undone !== 'done' || putting.current !== entry) return
         from.current = from.current.filter((other) => other !== entry)
-        insert(to, entry, at ?? nextStepAt())
+        const taken = at ?? nextStepAt()
+        stamps.current.set(entry, taken)
+        const under = to.current.findLastIndex((other) => (stamps.current.get(other) ?? 0) < taken)
+        to.current.splice(under + 1, 0, entry)
         if (to === stack) trim()
       }
       if (moving.current) return
@@ -472,7 +459,7 @@ export function useMetaUndo(
         moving.current = undefined
       })
     },
-    [dropOrdersOf, insert, trim],
+    [dropOrdersOf, trim],
   )
 
   // Takes a step out from under newer ones. A field one of those wrote again is theirs to give

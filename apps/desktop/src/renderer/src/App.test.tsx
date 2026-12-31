@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+
 import { packCueFlow } from '../../shared/cueFlowPackage'
 import { BUNDLED_FLOWS, type CueFlow } from '../../shared/cueFlows'
 import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
+import { queueUndo } from './lib/actionUndo'
 import '@testing-library/jest-dom/vitest'
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -13709,19 +13711,6 @@ describe('App source playlists', () => {
         expect(links()).toBe('l1,s1,l3,l2')
       })
 
-      // Written while the undo reads the playlist, the move was wiped by what the undo wrote.
-      it('keeps a move made while the one before is being put back, as a step of its own', async () => {
-        const { links } = await openLive()
-        await moved(links)
-        undo()
-        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
-        await waitFor(() => expect(links()).toBe('l1,l3,s1,l2'))
-        await frames()
-        expect(links()).toBe('l1,l3,s1,l2')
-        fireEvent.keyDown(window, { key: 'z', metaKey: true })
-        await putBack(links)
-      })
-
       // The next read of the playlist, the one of the undo, waits for `answer`.
       const slowUndo = async () => {
         const read = vi.mocked(window.api.dj.playlist)
@@ -13738,113 +13727,31 @@ describe('App source playlists', () => {
         return () => act(async () => answer?.())
       }
 
-      it.each([2, 3])(
-        'moves the row as many lines as presses made while an undo is slow (%i), and one ⌘Z takes them back',
-        async (presses) => {
-          const four = [
-            ...FACTORY_ENTRIES.slice(0, 3),
-            linked('/m/d.wav', 'l4'),
-            FACTORY_ENTRIES[3],
-          ]
-          const { links } = await openLive(four)
-          const charlie = screen.getAllByTestId('track-row')[3]
-          fireEvent.click(charlie)
-          act(() => charlie.focus())
-          up()
-          await waitFor(() => expect(links()).toBe('l1,s1,l2,l3,l4'))
-          await frames()
-          const answer = await slowUndo()
-          for (let i = 0; i < presses; i++) {
-            up()
-            await frames()
-          }
-          await answer()
-          const order = presses === 2 ? 'l1,l3,s1,l2,l4' : 'l3,l1,s1,l2,l4'
-          await waitFor(() => expect(links()).toBe(order))
-          await frames()
-          expect(links()).toBe(order)
-          undo()
-          await waitFor(() => expect(links()).toBe('l1,s1,l2,l4,l3'))
-        },
-      )
-
-      it('moves the row that was selected at the press, not one picked while the undo is slow', async () => {
-        const { links } = await openLive()
-        await moved(links)
-        const answer = await slowUndo()
-        up()
-        fireEvent.click(screen.getAllByTestId('track-row')[0])
-        await answer()
-        await waitFor(() => expect(links()).toBe('l1,l3,s1,l2'))
-        expect(selectedRowIndexes()).toEqual([0])
-      })
-
-      // Both rows are the same track and their keys count copies: a key renamed before the list
-      // is drawn again names the other one.
-      it('takes out the copy that is selected when ⌘⌫ comes before a waiting move', async () => {
-        const { edit, links } = await openLive([
-          linked('/m/_.mp3', 's1', true),
-          linked('/m/a.wav', 'l1'),
-          linked('/m/b.wav', 'l2'),
-          linked('/m/a.wav', 'l3'),
-        ])
-        up()
-        await waitFor(() => expect(links()).toBe('s1,l1,l3,l2'))
-        await frames()
-        expect(selectedRowIndexes()).toEqual([1])
-        const answer = await slowUndo()
-        up()
-        await frames()
-        expect(selectedRowIndexes()).toEqual([1])
-        press({ key: 'Backspace', metaKey: true })
-        await frames()
-        await answer()
-        await frames()
-        const taken = edit.mock.calls.map(([e]) => e).filter((e) => e.kind === 'remove')
-        expect(taken).toEqual([expect.objectContaining({ linkIds: ['l3'] })])
-      })
-
-      it('says that a waiting move was not made when the DJ has gone to another program', async () => {
-        const { edit, links } = await openLive()
-        await moved(links)
-        const answer = await slowUndo()
-        up()
-        up()
-        fireEvent.click(screen.getByTestId('source-rail-tracks'))
-        await answer()
-        await waitFor(() =>
-          expect(screen.getByTestId('rekordbox-edit-notice')).toHaveTextContent(
-            'Nothing was moved in “Factory”',
-          ),
-        )
-        await frames()
-        expect(edit.mock.calls.filter(([e]) => e.kind === 'move')).toHaveLength(1)
-      })
-
       // The order is written and drawn, and the read of the playlist that comes after it is still
       // on its way, as over a slow volume. The first read is the one of the undo itself.
       const writtenNotReread = async (edit: { mock: { calls: unknown[] } }) => {
         const read = vi.mocked(window.api.dj.playlist)
         const real = read.getMockImplementation() as Api['dj']['playlist']
         const sent = edit.mock.calls.length
-        const asked = read.mock.calls.length
-        let arrive = (): void => {}
-        read.mockImplementationOnce(real).mockImplementationOnce(
-          (...args) =>
-            new Promise((resolve) => {
-              arrive = () => resolve(real(...args))
-            }),
-        )
+        let arrive: (() => void) | undefined
+        let asked = 0
+        read.mockImplementation((...args) => {
+          if (args[1] === ALL_TRACKS_ID || ++asked !== 2) return real(...args)
+          return new Promise((resolve) => {
+            arrive = () => resolve(real(...args))
+          })
+        })
         undo()
-        await waitFor(() => expect(edit.mock.calls.length).toBe(sent + 1))
-        await waitFor(() => expect(read.mock.calls.length).toBe(asked + 2))
+        await waitFor(() => expect(arrive).toBeDefined())
+        expect(edit.mock.calls.length).toBe(sent + 1)
         await frames()
-        return () => act(async () => arrive())
+        return () => act(async () => arrive?.())
       }
-      const moveTo = async (row: number, place: string) => {
+      const moveTo = async (row: number, place: string, block = false) => {
         fireEvent.contextMenu(screen.getAllByTestId('track-row')[row])
         fireEvent.click(await screen.findByTestId('track-menu-move-to'))
         const input = await screen.findByTestId('move-to-input')
+        if (block) fireEvent.click(screen.getByTestId('move-to-scope-block'))
         fireEvent.change(input, { target: { value: place } })
         fireEvent.keyDown(input, { key: 'Enter' })
         await frames()
@@ -13914,15 +13821,217 @@ describe('App source playlists', () => {
         expect(edit.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'remove', linkIds: ['l3'] })
       })
 
-      it('takes that move back with a ⌘Z pressed before it was written', async () => {
+      const NOT_MADE = 'Nothing was moved in “Factory”'
+      const orderNotice = () => screen.getByTestId('rekordbox-edit-notice')
+
+      // The undo has read the playlist already and writes it whole: it would wipe the move.
+      it.each<[string, () => void | Promise<void>]>([
+        ['⌥⌘↑', () => void up()],
+        [
+          'a drag',
+          () => {
+            const charlie = screen.getAllByTestId('track-row').findIndex((row) => {
+              return row.textContent?.includes('Charlie')
+            })
+            fireEvent.dragStart(rowWrapper(charlie), { dataTransfer: fakeDataTransfer() })
+            const back = fakeDataTransfer([new File([''], 'c.wav')])
+            fireEvent.dragOver(rowWrapper(0), { dataTransfer: back, clientY: -1 })
+            fireEvent.drop(rowWrapper(0), { dataTransfer: back })
+          },
+        ],
+        ['Move to for its tracks', () => moveTo(1, '1')],
+        ['Move to for its block', () => moveTo(1, 'alpha', true)],
+      ])('makes no move with %s while an undo is under way, and says so', async (_, move) => {
         const { edit, links } = await openLive()
         await moved(links)
-        undo()
-        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
-        fireEvent.keyDown(window, { key: 'z', metaKey: true })
-        await waitFor(() => expect(edit).toHaveBeenCalledTimes(4))
+        const names = () => titles().map((title) => title.match(/Alpha|Bravo|Charlie/)?.[0])
+        window.api.getPathForFile = vi.fn((f: File) => `/m/${f.name}`)
+        const answer = await slowUndo()
+        await move()
+        await waitFor(() => expect(orderNotice()).toHaveTextContent(NOT_MADE))
+        expect(names()).toEqual(['Alpha', 'Charlie', 'Bravo'])
+        expect(selectedRowIndexes()).toEqual([1])
+        await answer()
         await putBack(links)
+        expect(edit.mock.calls.map(([e]) => e.kind)).toEqual(['move', 'reorder'])
+        // The step under way is neither joined nor lost.
+        press({ key: 'Z', metaKey: true, shiftKey: true })
+        await waitFor(() => expect(links()).toBe('l1,s1,l3,l2'))
       })
+
+      it('renumbers nothing while an undo is under way, and stays in the order it was in', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        fireEvent.click(screen.getByTestId('track-sort'))
+        fireEvent.click(screen.getByTestId('track-sort-option-name'))
+        fireEvent.click(screen.getByTestId('track-sort-direction'))
+        await waitFor(() => expect(titles()[0]).toContain('Charlie'))
+        const answer = await slowUndo()
+        fireEvent.click(screen.getByTestId('track-sort'))
+        fireEvent.click(screen.getByTestId('track-sort-option-renumber'))
+        await waitFor(() => expect(orderNotice()).toHaveTextContent(NOT_MADE))
+        await answer()
+        await putBack(links)
+        expect(titles()[0]).toContain('Charlie')
+        expect(edit.mock.calls.map(([e]) => e.kind)).toEqual(['move', 'reorder'])
+      })
+
+      it('makes no move while a second undo waits its turn', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        await moveTo(0, '99')
+        await waitFor(() => expect(links()).toBe('s1,l3,l2,l1'))
+        await frames()
+        const answer = await slowUndo()
+        undo()
+        up()
+        expect(orderNotice()).toHaveTextContent(NOT_MADE)
+        await answer()
+        await putBack(links)
+        expect(edit).toHaveBeenCalledTimes(4)
+      })
+
+      // What is pending may be a cue or the files of a rename, with no order among it.
+      it('makes the next move as usual after one that was held by an undo of something else', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        let release = (): void => {}
+        act(() =>
+          queueUndo(
+            () =>
+              new Promise<void>((resolve) => {
+                release = resolve
+              }),
+          ),
+        )
+        up()
+        expect(orderNotice()).toHaveTextContent(NOT_MADE)
+        await act(async () => release())
+        expect(edit).toHaveBeenCalledOnce()
+        up()
+        await waitFor(() => expect(links()).toBe('l1,l3,s1,l2'))
+      })
+
+      // Both rows are the same track and their keys count copies: a move that was not made must
+      // rename neither.
+      it('takes out the copy that is selected after a move that was not made', async () => {
+        const { edit, links } = await openLive([
+          linked('/m/_.mp3', 's1', true),
+          linked('/m/a.wav', 'l1'),
+          linked('/m/b.wav', 'l2'),
+          linked('/m/a.wav', 'l3'),
+        ])
+        up()
+        await waitFor(() => expect(links()).toBe('s1,l1,l3,l2'))
+        await frames()
+        const answer = await slowUndo()
+        up()
+        await frames()
+        expect(selectedRowIndexes()).toEqual([1])
+        press({ key: 'Backspace', metaKey: true })
+        await frames()
+        await answer()
+        await frames()
+        const taken = edit.mock.calls.map(([e]) => e).filter((e) => e.kind === 'remove')
+        expect(taken).toEqual([expect.objectContaining({ linkIds: ['l3'] })])
+      })
+
+      // A row is named by its place, as Traktor, Serato and VirtualDJ do, so what is drawn before
+      // the playlist is read again names others. The same track twice hides it from the writer.
+      const openByPlace = async (
+        program: 'traktor' | 'serato' | 'virtualdj',
+        names = program === 'serato' ? 'a_b_cd' : 'a_a_bc',
+      ) => {
+        const numbered = (entries: SourcePlaylistEntry[]): SourcePlaylistEntry[] =>
+          entries.map((e, i) => ({ ...e, linkId: `${i}:${e.path}`, contentId: undefined }))
+        let live = numbered(
+          [...names].map((name) =>
+            linked(name === '_' ? '/m/_.mp3' : `/m/${name}.wav`, '', name === '_'),
+          ),
+        )
+        const edit = vi.fn<ProgramReads['editPlaylist']>(async (e) => {
+          if (e.kind !== 'move' && e.kind !== 'reorder') return { applied: true }
+          const ids = new Set(live.map((entry) => entry.linkId))
+          const before = e.kind === 'move' ? e.beforeLinkId : null
+          if ([...e.linkIds, ...(before ? [before] : [])].some((id) => !ids.has(id)))
+            return { applied: false, reason: 'stale' }
+          live = numbered(
+            e.kind === 'move'
+              ? movedEntries(live, e.linkIds, e.beforeLinkId)
+              : reorderedEntries(live, e.linkIds),
+          )
+          return { applied: true }
+        })
+        const { replacedTracks: _, ...api } = reviewable()
+        await openFactory({
+          ...api,
+          platform: 'darwin',
+          dj: djReads({
+            [program]: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi
+                .fn<ProgramReads['tree']>()
+                .mockResolvedValue([{ id: 'p', name: 'Factory', kind: 'playlist', count: 4 }]),
+              editPlaylist: edit,
+              playlist: vi.fn<ProgramReads['playlist']>(async () => live),
+            },
+          }),
+        })
+        fireEvent.click(screen.getByTestId(`source-rail-${program}`))
+        fireEvent.click(await screen.findByTestId('source-node-p'))
+        const rows = names.replaceAll('_', '').length
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(rows))
+        const last = screen.getAllByTestId('track-row')[rows - 1]
+        fireEvent.click(last)
+        act(() => last.focus())
+        const order = () => live.map((e) => e.path?.slice(3, 4)).join('')
+        const lastUp = names.replace(/(.)(.)$/, '$2$1')
+        up()
+        await waitFor(() => expect(order()).toBe(lastUp))
+        await frames()
+        return { edit, order, names, lastUp }
+      }
+
+      it.each(
+        (['traktor', 'serato', 'virtualdj'] as const).flatMap((program) =>
+          (['⌥⌘↑', 'a block'] as const).map((how) => [how, program] as const),
+        ),
+      )('writes %s nowhere else in %s before the playlist is read again', async (how, program) => {
+        const { edit, order, names, lastUp } = await openByPlace(program)
+        const arrive = await writtenNotReread(edit)
+        expect(order()).toBe(names)
+        if (how === '⌥⌘↑') up()
+        else await moveTo(1, 'alpha', true)
+        await waitFor(() => expect(orderNotice()).toHaveTextContent(NOT_MADE))
+        await arrive()
+        await frames()
+        expect(order()).toBe(names)
+        expect(edit).toHaveBeenCalledTimes(2)
+        // The menu selects the row it opens on, the second track.
+        up()
+        const next = how === '⌥⌘↑' ? lastUp : names.replace(/(_)(.)/, '$2$1')
+        await waitFor(() => expect(order()).toBe(next))
+      })
+
+      it.each(['traktor', 'serato', 'virtualdj'] as const)(
+        'takes back two moves in %s with two quick presses, and makes one again',
+        async (program) => {
+          const { edit, order, names, lastUp } = await openByPlace(program)
+          await moveTo(0, '99')
+          const both = `${lastUp.slice(1)}${lastUp[0]}`
+          await waitFor(() => expect(order()).toBe(both))
+          await frames()
+          const arrive = await writtenNotReread(edit)
+          undo()
+          press({ key: 'Z', metaKey: true, shiftKey: true })
+          await arrive()
+          await waitFor(() => expect(edit).toHaveBeenCalledTimes(5))
+          await frames()
+          expect(order()).toBe(lastUp)
+          undo()
+          await waitFor(() => expect(order()).toBe(names))
+        },
+      )
 
       it('says so when Copies covers the list by then', async () => {
         const { links } = await openLive()
