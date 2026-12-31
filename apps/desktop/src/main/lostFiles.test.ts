@@ -53,6 +53,7 @@ function lost(rows: CollectionTrack[], deps: Partial<LostFilesDeps> = {}) {
     taken: () => [],
     canWrite: () => true,
     canRemove: () => false,
+    whenIdle: async () => {},
     follow: () => {},
     durationOf: async () => 300.4,
     tagsOf: async () => ({ title: '', artist: '' }),
@@ -544,5 +545,43 @@ describe('taking out of the library the tracks whose file is gone', () => {
   it('does not offer it while the library has nowhere to be written', async () => {
     const { files } = lost([], { canRemove: () => true, canWrite: () => false })
     expect(await files.list('traktor')).not.toHaveProperty('removable')
+  })
+})
+
+describe('counting them while the DJ is away', () => {
+  // A NAS answers a listing at a time: one asked for while the DJ works holds up their covers.
+  it('asks for one folder at a time and for none while the DJ is back', async () => {
+    let back: () => void = () => {}
+    const turns = [Promise.resolve(), Promise.resolve(), new Promise<void>((r) => (back = r))]
+    const { files } = lost(
+      ['a', 'b', 'c'].map((f) => track(f, join(SLOW_SHARE, f, 'gone.mp3'))),
+      { whenIdle: () => turns.shift() ?? Promise.resolve() },
+    )
+    slow.read = 0
+    const counting = files.listIdle('engine')
+    await vi.waitFor(() => expect(slow.read).toBe(1))
+    await new Promise((done) => setTimeout(done, 40))
+    expect(slow.read).toBe(1)
+    back()
+    expect((await counting).tracks).toHaveLength(3)
+  })
+
+  // It may end long after the DJ opened the list, with folders read before it was.
+  it('leaves what the list just shown knows of the disk alone', async () => {
+    const file = join(dir, 'music', 'late.mp3')
+    put('music', 'other.mp3')
+    let last: () => void = () => {}
+    const turns = [Promise.resolve(), new Promise<void>((r) => (last = r))]
+    const { files } = lost([track('1', file)], {
+      whenIdle: () => turns.shift() ?? Promise.resolve(),
+    })
+    const counting = files.listIdle('engine')
+    expect((await files.list('engine')).tracks).toHaveLength(1)
+    put('music', 'late.mp3')
+    last()
+    expect((await counting).tracks).toHaveLength(0)
+    put('found', 'late.mp3')
+    const { matches } = await files.search('engine', join(dir, 'found'))
+    expect(matches).toHaveProperty('1')
   })
 })

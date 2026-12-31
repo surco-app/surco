@@ -3197,6 +3197,7 @@ function registerIpc(): void {
       taken: pendingLibraryTargets,
       canWrite: (program) => program !== 'traktor' || traktorWritePath() !== '',
       canRemove: canRemoveFrom,
+      whenIdle: whenFillIdle,
       follow: (moves) => {
         let moved = false
         for (const { from, to } of moves) {

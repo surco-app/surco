@@ -354,6 +354,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     quit: { onAsk: unsubscribe, onWithdrawn: unsubscribe, seen: noop, answer: noop },
     lostFiles: {
       list: async () => ({ tracks: [], away: 0 }),
+      listIdle: () => new Promise(() => {}),
       searchBefore: async () => ({ matches: {} }),
       search: async () => null,
       repair: async () => ({}),

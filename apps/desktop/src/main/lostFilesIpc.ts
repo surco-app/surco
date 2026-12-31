@@ -2,6 +2,7 @@ import { type IpcMainInvokeEvent, ipcMain } from 'electron'
 import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
 import {
   LOST_FILES_LIST,
+  LOST_FILES_LIST_IDLE,
   LOST_FILES_REMOVE,
   LOST_FILES_REPAIR,
   LOST_FILES_SEARCH,
@@ -30,6 +31,7 @@ export function registerLostFilesIpc(
   ) => Promise<string[]>,
 ): void {
   ipcMain.handle(LOST_FILES_LIST, (_e, program: unknown) => files.list(programOf(program)))
+  ipcMain.handle(LOST_FILES_LIST_IDLE, (_e, program: unknown) => files.listIdle(programOf(program)))
   ipcMain.handle(LOST_FILES_SEARCH, async (_e, program: unknown, asked: unknown) => {
     const [of, ids] = [programOf(program), idsOf(asked)]
     const folder = await pickFolder(await files.folderNear(of, ids))

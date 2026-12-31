@@ -5633,7 +5633,9 @@ Serato y VirtualDJ, y con una copia de una colección real de rekordbox (2.443 p
 **Filtro «Sin archivo»** (v1.62.0). En «Audio y cues», solo en las pestañas de los programas DJ. Cambia la lista por las
 pistas de la playlist abierta cuyo archivo no está, con la ruta donde estaba (`LostFilesList.tsx`,
 `lostFilesView.ts`). No son filas de la lista, porque sin archivo no hay nada que oír, analizar ni convertir. El
-buscador también las filtra. Su cifra es «–» hasta que se elige, porque contarlas lee la biblioteca entera.
+buscador también las filtra. Su cifra sale sola: contarlas lee la biblioteca entera, así que se hace una vez por
+programa con Surco en segundo plano o un minuto sin tocar el Mac y sin nada sonando (`listIdle`). Hasta entonces, y con el disco
+sin conectar, es «–». Al elegir el filtro se vuelven a leer.
 El clic derecho repara la pista o las seleccionadas y, en una playlist editable, las quita de ella. «Reparar…»,
 arriba, va con todas las que se ven.
 

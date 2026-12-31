@@ -5,6 +5,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
 import {
   LOST_FILES_LIST,
+  LOST_FILES_LIST_IDLE,
   LOST_FILES_REMOVE,
   LOST_FILES_REPAIR,
   LOST_FILES_SEARCH,
@@ -22,6 +23,7 @@ function handler(channel: string): (...args: unknown[]) => unknown {
 function register(folder: string | null, step: RemovalStep | undefined = undefined) {
   const files = {
     list: vi.fn(),
+    listIdle: vi.fn(),
     search: vi.fn(),
     searchBefore: vi.fn(),
     folderNear: vi.fn(async () => '/near'),
@@ -49,6 +51,9 @@ describe('registerLostFilesIpc', () => {
   it('takes only known programs and track ids', () => {
     const files = register('/new')
     expect(() => handler(LOST_FILES_LIST)({}, 'appleMusic')).toThrow()
+    expect(() => handler(LOST_FILES_LIST_IDLE)({}, 'appleMusic')).toThrow()
+    handler(LOST_FILES_LIST_IDLE)({}, 'engine')
+    expect(files.listIdle).toHaveBeenCalledWith('engine')
     handler(LOST_FILES_REPAIR)({}, 'engine', ['1', 7, null])
     expect(files.repair).toHaveBeenCalledWith('engine', ['1'])
     handler(LOST_FILES_REPAIR)({}, 'engine', 'x')

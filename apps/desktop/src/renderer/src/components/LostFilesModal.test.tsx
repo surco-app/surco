@@ -24,6 +24,7 @@ function open(lists: LostFiles[], api: Partial<LostFilesApi> = {}, ids?: string[
   const list = vi.fn(async () => (lists.length > 1 ? lists.shift() : lists[0]) as LostFiles)
   const lostFiles: LostFilesApi = {
     list,
+    listIdle: () => new Promise(() => {}),
     searchBefore: async () => ({ matches: {} }),
     search: async () => null,
     repair: async () => ({}),

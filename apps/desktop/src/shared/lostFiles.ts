@@ -2,6 +2,7 @@ import type { DjProgram } from './djProgram'
 import type { CollectionTrack } from './types'
 
 export const LOST_FILES_LIST = 'lostFiles:list'
+export const LOST_FILES_LIST_IDLE = 'lostFiles:listIdle'
 export const LOST_FILES_SEARCH = 'lostFiles:search'
 export const LOST_FILES_SEARCH_BEFORE = 'lostFiles:searchBefore'
 export const LOST_FILES_REPAIR = 'lostFiles:repair'
@@ -44,6 +45,8 @@ export type LostRepair = 'repaired' | 'waiting' | 'failed'
 
 export interface LostFilesApi {
   list: (program: DjProgram) => Promise<LostFiles>
+  // The same, read only while the DJ is away: it can take as long as they keep working.
+  listIdle: (program: DjProgram) => Promise<LostFiles>
   // Looks in the folders those tracks had their files in, and forgets what was found before.
   searchBefore: (program: DjProgram, ids: string[]) => Promise<Omit<LostSearch, 'folder'>>
   // Asks for a folder and looks in it for those tracks; null when none was picked. What was
