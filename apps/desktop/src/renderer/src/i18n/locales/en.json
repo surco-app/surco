@@ -478,7 +478,7 @@
     "emptyConfirm_one": "Delete {{count}} file for good?",
     "emptyConfirm_other": "Delete {{count}} files for good?",
     "reveal": "Open folder",
-    "restored": "Restored “{{name}}” to its folder",
+    "restored": "Restored · {{name}}",
     "restoreFailed": "Could not restore “{{name}}”: {{reason}}",
     "restoreFailedMany_one": "Could not restore “{{name}}” and {{count}} more: {{reason}}",
     "restoreFailedMany_other": "Could not restore “{{name}}” and {{count}} more: {{reason}}",
@@ -499,10 +499,10 @@
     "emptyBody": "When a conversion replaces or renames an original, or you delete a track on a disk with no Trash, it shows up here."
   },
   "notices": {
-    "duplicatesSkipped": "Already in the list, skipped: {{count}}",
-    "notAudioSkipped_one": "{{count}} file isn't audio and was skipped",
-    "notAudioSkipped_other": "{{count}} files aren't audio and were skipped",
-    "noAudioFound": "No audio found in what you dropped. Check the folder is readable and holds supported formats.",
+    "duplicatesSkipped": "{{count}} already in the list",
+    "notAudioSkipped_one": "{{count}} skipped, not audio",
+    "notAudioSkipped_other": "{{count}} skipped, not audio",
+    "noAudioFound": "No audio Surco can read there",
     "trimDropped": "Your last trim on “{{name}}” was dropped. The copy keeps the one it was converted with.",
     "trimDroppedMany": "The last trim on {{count}} tracks was dropped. The copies keep the ones they were converted with.",
     "trimReplaced": "The trim on “{{name}}” was dropped because its file has changed.",
@@ -532,19 +532,19 @@
     "titleFormatted_other": "Formatted {{count}} titles",
     "titleFormatMissing_one": "{{fields}} is empty on this track",
     "titleFormatMissing_other": "{{fields}} is empty on these tracks",
-    "titleFormatApplied_one": "The format is already applied",
-    "titleFormatApplied_other": "The format is already applied to every track",
+    "titleFormatApplied_one": "Format already applied",
+    "titleFormatApplied_other": "Format already applied",
     "titleFormattedPartial_one": "{{count}} title formatted, {{skipped}} unchanged",
     "titleFormattedPartial_other": "{{count}} titles formatted, {{skipped}} unchanged",
     "titleFormatted_one": "Formatted {{count}} title",
     "copiedPath": "Path copied",
     "copiedTracklist": "Tracklist copied",
-    "copiedTracklistWithout_one": "Tracklist copied without {{count}} track that is not on disk",
-    "copiedTracklistWithout_other": "Tracklist copied without {{count}} tracks that are not on disk",
+    "copiedTracklistWithout_one": "Copied without {{count}} track that is not on disk",
+    "copiedTracklistWithout_other": "Copied without {{count}} tracks that are not on disk",
     "tracklistNotOnDisk": "No track of this playlist is on disk",
     "copiedActivity": "Activity copied",
     "copiedFilename": "File name copied",
-    "regeneratedNames_zero": "Every file name already matches the pattern",
+    "regeneratedNames_zero": "Names already follow the pattern",
     "regeneratedNames_one": "Regenerated {{count}} file name",
     "regeneratedNames_other": "Regenerated {{count}} file names",
     "trimDetecting_one": "Detecting silence in {{count}} track…",
@@ -569,10 +569,10 @@
     "removedFromList_other": "{{count}} tracks removed",
     "movedToBackups_one": "{{count}} track in Backups",
     "movedToBackups_other": "{{count}} tracks in Backups",
-    "undoneMeta_one": "Metadata restored on {{count}} track",
-    "undoneMeta_other": "Metadata restored on {{count}} tracks",
-    "redoneMeta_one": "Metadata edit redone on {{count}} track",
-    "redoneMeta_other": "Metadata edit redone on {{count}} tracks",
+    "undoneMeta_one": "{{count}} track restored",
+    "undoneMeta_other": "{{count}} tracks restored",
+    "redoneMeta_one": "{{count}} track redone",
+    "redoneMeta_other": "{{count}} tracks redone",
     "metaReadFailed_one": "Couldn't read the tags of {{count}} file, so only its file name is shown.",
     "metaReadFailed_other": "Couldn't read the tags of {{count}} files, so only their file names are shown.",
     "appliesLater": "Applies when {{program}} closes",
@@ -1189,7 +1189,7 @@
     "appleMusicShow": "Show in Apple Music",
     "showInLibrary": "Show in {{app}}",
     "appleMusicError": "Could not add to Apple Music",
-    "oldCopyRemoved": "Old copy removed from Apple Music; its file is in the Trash",
+    "oldCopyRemoved": "Old copy removed · its file is in the Trash",
     "removeOldCopyError": "Could not remove the old Apple Music copy",
     "removeOldCopyMismatch": "The copy in Apple Music no longer matches the expected one, so nothing was removed",
     "removeOldCopyCarry": "Could not move the playlists, play count and rating to the new copy, so the old one is still in Apple Music. Both are there and nothing was lost",
@@ -1366,8 +1366,8 @@
       "setUp": "Set up",
       "copyRemoved_one": "{{count}} removed from “{{name}}”",
       "copyRemoved_other": "{{count}} removed from “{{name}}”",
-      "copyQueuedStays_one": "This track still goes into “{{name}}” when {{app}} closes",
-      "copyQueuedStays_other": "These {{count}} tracks still go into “{{name}}” when {{app}} closes"
+      "copyQueuedStays_one": "When {{app}} closes, this track still goes into “{{name}}”",
+      "copyQueuedStays_other": "When {{app}} closes, {{count}} tracks still go into “{{name}}”"
     },
     "cues": {
       "title": "Cues",
@@ -3030,7 +3030,7 @@
     "support": "Support Surco"
   },
   "confirm": {
-    "fillNone": "None of the file names match a known pattern, so there is nothing to fill.",
+    "fillNone": "No file name matches a known pattern",
     "deleteTracksTitle_one": "Delete the track?",
     "deleteTracksTitle_other": "Delete {{count}} tracks?",
     "trashTitle_one": "Move file to Trash?",
@@ -3362,12 +3362,12 @@
     "engineStems": "This playlist uses Stems and only Engine DJ can work it out",
     "loadingPlaylist": "Reading the playlist…",
     "gone": {
-      "appleMusic": "“{{name}}” is no longer in Music",
-      "rekordbox": "“{{name}}” is no longer in rekordbox",
-      "engine": "“{{name}}” is no longer in Engine DJ",
-      "traktor": "“{{name}}” is no longer in Traktor",
-      "serato": "“{{name}}” is no longer in Serato",
-      "virtualdj": "“{{name}}” is no longer in VirtualDJ"
+      "appleMusic": "No longer in Music · {{name}}",
+      "rekordbox": "No longer in rekordbox · {{name}}",
+      "engine": "No longer in Engine DJ · {{name}}",
+      "traktor": "No longer in Traktor · {{name}}",
+      "serato": "No longer in Serato · {{name}}",
+      "virtualdj": "No longer in VirtualDJ · {{name}}"
     },
     "missing_one": "{{count}} track from “{{name}}” has no file on disk",
     "missing_other": "{{count}} tracks from “{{name}}” have no file on disk",
@@ -3482,7 +3482,7 @@
     "reorder": {
       "removeSeparator": "Remove separator",
       "insertSeparator": "Insert separator here",
-      "hint": "To reorder, sort by “Order” and clear the search and filters"
+      "hint": "To move tracks, sort by “Order” with no search or filters"
     },
     "menu": {
       "addTo": "Add to playlist",
@@ -3882,14 +3882,11 @@
       "unanalyzed": "Not analyzed"
     },
     "notice": {
-      "loaded_one": "{{count}} track loaded",
-      "loaded_other": "{{count}} tracks loaded",
       "duplicates_one": "{{count}} duplicate",
       "duplicates_other": "{{count}} duplicates",
       "spellings_one": "{{count}} spelling",
       "spellings_other": "{{count}} spellings",
       "both": "{{duplicates}} and {{spellings}}",
-      "found": "{{loaded}}. {{issues}} to review",
       "review": "Review"
     },
     "scopePlaylist_one": "{{count}} track in “{{name}}”",

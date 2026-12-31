@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { LineMessage } from './actionLine'
 import type { ActionStep } from './actionUndo'
 
 // The one way a component deep in the tree can say "this failed" out loud.
@@ -16,9 +17,10 @@ import type { ActionStep } from './actionUndo'
 export interface ToastReporter {
   // A failed action the user took, said in their language. Persistent and red: they should
   // see it before it goes.
-  reportError: (message: string) => void
-  // The same line an edit to the library leaves, for the cases that have no Undo to offer.
-  reportNotice: (message: string) => void
+  // 'neutral' for one that only waits for the program to close.
+  reportError: (message: string, tone?: 'neutral' | 'danger') => void
+  // What happened with nothing to undo, said in the bar.
+  reportNotice: (message: string, tone?: LineMessage['tone']) => void
   // What the user just did, said in the bar with Undo to take it back. ⌘Z takes it back too, in
   // its turn, long after another message took its place. Returns the way to drop both.
   reportUndo: (

@@ -228,7 +228,12 @@ import { waveformOptions } from './hooks/useWaveform'
 import { useWindowSnapshot } from './hooks/useWindowSnapshot'
 import { useZoomFit } from './hooks/useZoomFit'
 import { nextLocale } from './i18n/locale'
-import { ActionLineContext, type ActionLineStore, createActionLineStore } from './lib/actionLine'
+import {
+  ActionLineContext,
+  type ActionLineStore,
+  createActionLineStore,
+  type LineMessage,
+} from './lib/actionLine'
 import {
   type ActionStep,
   awaited,
@@ -296,7 +301,7 @@ import type { GridReviewsHere } from './lib/gridCollection'
 import { gridNote } from './lib/gridNote'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
-import { pushImportNotice } from './lib/importNotices'
+import { createImportLine, pushMetaReadFailed } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
 import {
   columnOf,
@@ -353,6 +358,7 @@ import { isMacOS, isWindows } from './lib/platform'
 import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
 import {
   alreadyIn,
+  type EditTone,
   moveBefore,
   notIn,
   playlistIdsUnder,
@@ -888,6 +894,13 @@ export default function App(): React.JSX.Element {
       pushToast(store, { tone: 'neutral', message, duration: 4000, testid: 'app-notice' }),
     [store],
   )
+  // How something went, with nothing to undo.
+  const sayResult = useCallback(
+    (text: string, tone: LineMessage['tone'] = 'plain', testid = 'app-notice') =>
+      lineStore.say({ text, tone, testid }),
+    [lineStore],
+  )
+  const [importLine] = useState(() => createImportLine(lineStore))
   // A notice a batch raises once per track: the cards share a key, so a run over a folder
   // shows one that counts the tracks instead of the same sentence stacked for each. The
   // count starts over once the card is gone.
@@ -1009,21 +1022,25 @@ export default function App(): React.JSX.Element {
   // the AppError kinds. Memoized: an unstable value here would re-render every consumer.
   const toastReporter = useMemo<ToastReporter>(
     () => ({
-      reportError: (message: string) =>
-        void pushToast(store, { key: 'app-error', tone: 'danger', message, testid: 'app-error' }),
-      // Same keyed card as notifyEdit, so a burst of edits leaves the latest line.
-      reportNotice: (message: string) =>
-        void pushToast(store, {
-          key: 'rekordbox-edit',
-          tone: 'neutral',
-          message,
-          duration: 5000,
-          testid: 'rekordbox-edit-notice',
-        }),
+      reportError: (message, tone = 'danger') =>
+        void pushToast(
+          store,
+          tone === 'danger'
+            ? { key: 'app-error', tone, message, testid: 'app-error' }
+            : // Same keyed card as notifyEdit, so a burst of edits leaves the latest line.
+              {
+                key: 'rekordbox-edit',
+                tone,
+                message,
+                duration: 5000,
+                testid: 'rekordbox-edit-notice',
+              },
+        ),
+      reportNotice: (message, tone) => sayResult(message, tone, 'rekordbox-edit-notice'),
       reportUndo: (message, undo, { testid, ...opts } = {}) =>
         offerStep(message, { ...opts, undo }, testid).drop,
     }),
-    [store, offerStep],
+    [store, offerStep, sayResult],
   )
   // The activity log: always-accumulating feed of background work, shown in a
   // movable floating panel the user toggles.
@@ -1493,18 +1510,11 @@ export default function App(): React.JSX.Element {
       settings.virtualdjLibraryDir,
       settings.traktorNmlPath,
     ],
-    onPlaylistGone: (name, source) =>
-      pushToast(store, {
-        key: 'source-playlist-gone',
-        tone: 'neutral',
-        message: tr(`sources.gone.${source}`, { name }),
-        duration: 4000,
-        testid: 'app-notice',
-      }),
+    onPlaylistGone: (name, source) => sayResult(tr(`sources.gone.${source}`, { name })),
   })
 
   const reportNoAudioFound = (): void =>
-    pushImportNotice(store, 'no-audio-found', tr('notices.noAudioFound'))
+    importLine.say('no-audio-found', tr('notices.noAudioFound'))
   // The track collection (import pipeline, write paths, removal) lives in the hook;
   // App supplies the per-track registry cleanup and the auto-match opt-in, which is
   // gated on a token and only fires once a file's own metadata is read so the search
@@ -1657,15 +1667,10 @@ export default function App(): React.JSX.Element {
       autoAnalyzeHeld.current.push(t)
       setAutoAnalyzeHeldCount(autoAnalyzeHeld.current.length)
     },
-    // Keyed, unlike the plain notices above: a folder walk settles one batch per directory,
-    // so an unkeyed card here stacks one per folder rather than one per import.
     onDuplicatesSkipped: (count) =>
-      pushImportNotice(store, 'duplicates-skipped', tr('notices.duplicatesSkipped', { count })),
-    // Same keying: a drop of several folders resolves one call per folder, and the user
-    // needs one card saying "nothing came in", not one per directory.
+      importLine.say('duplicates-skipped', tr('notices.duplicatesSkipped', { count })),
     onNoAudioFound: reportNoAudioFound,
-    onMetaReadFailed: (count) =>
-      pushImportNotice(store, 'meta-read-failed', tr('notices.metaReadFailed', { count })),
+    onMetaReadFailed: (count) => pushMetaReadFailed(store, tr('notices.metaReadFailed', { count })),
     // Music may have moved them, in a folder a read took as unmoved from one file: the open
     // playlist is then read again at their new files, and that read says what is still missing.
     // The snapshot painted while Music is read is left alone, so Music is not asked twice.
@@ -1747,17 +1752,28 @@ export default function App(): React.JSX.Element {
   useEffect(
     () =>
       window.api.onNotAudioSkipped((count) =>
-        pushImportNotice(store, 'not-audio-skipped', tr('notices.notAudioSkipped', { count })),
+        importLine.say('not-audio-skipped', tr('notices.notAudioSkipped', { count })),
       ),
-    [store, tr],
+    [importLine, tr],
   )
 
   const [revealing, setRevealing] = useState<CueSpot | null>(null)
   // What an edit to rekordbox did, or why it did nothing: one keyed line, so a burst of
   // edits leaves the latest answer, not a stack. Reasons go in rows under it, and it leaves
-  // on its own like any notice, later when there are rows to read.
+  // on its own like any notice, later when there are rows to read. What went well is the bar's.
+  const takeEditBack = useRef<(() => void) | undefined>(undefined)
+  const dropEditCard = useCallback(() => {
+    for (const toast of store.getState().toasts)
+      if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
+  }, [store])
   const notifyEdit = useCallback(
-    (text: string, tone: 'neutral' | 'danger', rows?: QueueRow[]) => {
+    (text: string, tone: EditTone, rows?: QueueRow[]) => {
+      if (tone === 'done' || tone === 'warn') {
+        // A card still saying that the change waits would deny it.
+        dropEditCard()
+        takeEditBack.current = sayResult(text, tone, 'rekordbox-edit-notice')
+        return
+      }
       const id = pushToast(store, {
         key: 'rekordbox-edit',
         tone,
@@ -1785,7 +1801,7 @@ export default function App(): React.JSX.Element {
         testid: 'rekordbox-edit-notice',
       })
     },
-    [store],
+    [store, sayResult, dropEditCard],
   )
   const {
     sourceProgram,
@@ -2674,7 +2690,7 @@ export default function App(): React.JSX.Element {
   })
   // Says how many rows came back: silence would leave the DJ unsure whether anything did.
   const sayRestored = (count: number): void => {
-    if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
+    if (count > 0) sayResult(tr('notices.undoneMeta', { count }))
   }
   // A run gathers into one Undo while it is recent and the DJ has done nothing else: past
   // that, ⌘Z would take back what lies in between out of its turn. Nor does it while a press
@@ -3322,6 +3338,7 @@ export default function App(): React.JSX.Element {
     updateTrack,
     deriveTracks: deriveTracksUndoable,
     notify: setNotice,
+    sayResult,
     onTrimDropped: reportTrimDropped,
     onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
@@ -3335,13 +3352,7 @@ export default function App(): React.JSX.Element {
     // the outcome meanwhile, since the refetch can take a moment on a big library.
     onOldMusicCopyRemoved: () => {
       void queryClient.invalidateQueries({ queryKey: ['library-membership'] })
-      pushToast(store, {
-        tone: 'neutral',
-        message: tr('editor.oldCopyRemoved'),
-        done: true,
-        duration: 4000,
-        testid: 'old-copy-removed',
-      })
+      sayResult(tr('editor.oldCopyRemoved'), 'done', 'old-copy-removed')
     },
     // The Music tab's tree counts and open playlist, and the DJ tabs a removal wrote, were
     // read before it; the renderer is not told which DJ libraries wrote, so every one a
@@ -4895,7 +4906,7 @@ export default function App(): React.JSX.Element {
         if ('trim' in patch) reportTrimReplaced(row.listLabel)
         updateTrack(row.id, patch)
       }
-      setNotice(tr('trash.restored', { name: entry.name }))
+      sayResult(tr('trash.restored', { name: entry.name }), 'done')
     } catch (e) {
       setNotice(
         tr('trash.restoreFailed', {
@@ -5732,11 +5743,12 @@ export default function App(): React.JSX.Element {
       })),
     )
     for (const p of patches) updateTrack(p.id, { outputName: p.outputName })
+    const text = tr('notices.regeneratedNames', { count: patches.length })
+    // One track shows its new name; with nothing to change, the press would seem dead.
+    if (targets.length === 1 && patches.length === 0) sayResult(text)
     if (targets.length > 1) {
-      const output = {
-        forIds: selectedIds.join('\n'),
-        text: tr('notices.regeneratedNames', { count: patches.length }),
-      }
+      if (!bulkSectionShown('output-multi')) sayResult(text, patches.length > 0 ? 'done' : 'plain')
+      const output = { forIds: selectedIds.join('\n'), text }
       setBulkDone((done) => ({ ...done, output }))
       reportActivity({
         kind: 'batch',
@@ -5789,10 +5801,10 @@ export default function App(): React.JSX.Element {
     if (scope.length > 1 && cut.length === 0) {
       const trim = { forIds, text: tr('notices.trimApplied', { count: 0 }), empty: true }
       if (!kept) setBulkDone((done) => ({ ...done, trim }))
-      return
+      if (selectionNow.current === forIds && bulkSectionShown('trim-multi')) return
     }
     if (cut.length === 0) {
-      setNotice(tr('notices.trimApplied', { count: 0 }))
+      trimSaid.current = sayResult(tr('notices.trimApplied', { count: 0 }))
       return
     }
     const trims = new Map([...(joined ?? []), ...set])
@@ -6369,13 +6381,7 @@ export default function App(): React.JSX.Element {
         return
       }
       if (added.length === 0) {
-        pushToast(store, {
-          key: 'prepare-already',
-          tone: 'neutral',
-          message: tr('notices.alreadyPrepared'),
-          duration: 4000,
-          testid: 'app-notice',
-        })
+        sayResult(tr('notices.alreadyPrepared'))
         return
       }
       offerPrepareUndo(
@@ -6409,14 +6415,9 @@ export default function App(): React.JSX.Element {
       )
     },
   )
-  // Takes out what was listed when the DJ asked, so a track sent since then stays. Its own
-  // notice key: a later send must not replace the only way to get the whole list back.
+  // Takes out what was listed when the DJ asked, so a track sent since then stays.
   const emptyPrepare = useStableCallback(
-    async (
-      program: DjProgram,
-      held: PreparedTrack[],
-      saved?: { name: string; addedCard?: string },
-    ): Promise<void> => {
+    async (program: DjProgram, held: PreparedTrack[], savedIn?: string): Promise<void> => {
       const removed = await window.api.prepare.remove(program, held)
       if (removed === null) {
         toastReporter.reportError(tr('notices.prepareFailed'))
@@ -6424,14 +6425,12 @@ export default function App(): React.JSX.Element {
       }
       if (removed.length === 0) return
       prepareRun.current = null
-      // One card that says where the tracks went: the playlist's own "added" card with
-      // "Prepare emptied" in front of it read as the picks thrown away. By id, because the
-      // queue raises its refusals under the same key and those must stay.
-      if (saved?.addedCard) dismissToast(store, saved.addedCard)
+      // It says where the tracks went: «Prepare emptied» after saving read as the picks thrown
+      // away.
       offerStep(
-        saved === undefined
+        savedIn === undefined
           ? tr('notices.prepareEmptied')
-          : tr('notices.prepareSaved', { name: saved.name }),
+          : tr('notices.prepareSaved', { name: savedIn }),
         {
           undo: async () => {
             if (!(await window.api.prepare.restore(program, removed)))
@@ -7581,15 +7580,11 @@ export default function App(): React.JSX.Element {
     const report = result.applied ? result.report : undefined
     // The report counts the tracks left out without naming them, so every pick stays.
     if (report && (report.notInCollection > 0 || report.ambiguous > 0)) return
-    // Read before anything else is awaited, while the card can only be this edit's own.
-    const addedCard = report
-      ? store.getState().toasts.find((t) => t.key === 'rekordbox-edit')?.id
-      : undefined
     // Ordering it is what comes next. Before Prepare empties, or All tracks would show in
     // between, and not over another list the DJ opened while it was being written.
     if (result.applied && result.createdId && showingOpening.current === leftOpen)
       selectTreePlaylist({ id: result.createdId, name, kind: 'playlist', count: tracks.length }, [])
-    if (result.applied) await emptyPrepare(program, held, { name, addedCard })
+    if (result.applied) await emptyPrepare(program, held, name)
     else if ('queued' in result) await emptyPrepare(program, held)
   })
   const prepareNode = useMemo<PrepareNode | undefined>(
@@ -8041,13 +8036,7 @@ export default function App(): React.JSX.Element {
     if (before !== undefined) moveInRekordbox(moving, before)
   })
   const tellReorderBlocked = useStableCallback((): void => {
-    pushToast(store, {
-      key: 'reorder-hint',
-      tone: 'neutral',
-      message: tr('sources.reorder.hint'),
-      duration: 5000,
-      testid: 'reorder-hint',
-    })
+    sayResult(tr('sources.reorder.hint'), 'plain', 'reorder-hint')
   })
   // Llevar a offers the other programs the rail draws. Held by its names, since the rail's
   // list is a new array whenever Settings change and the tree is memoized.
@@ -8334,7 +8323,7 @@ export default function App(): React.JSX.Element {
     // the format. And a partial pass must not celebrate as a full one: report how
     // many tracks were left untouched.
     if (patches.length === 0) {
-      setNotice(
+      sayResult(
         missingFields.length > 0
           ? tr('notices.titleFormatMissing', {
               fields: missingFields.map((key) => tr(`fields.${key}`)).join(', '),
@@ -8363,7 +8352,7 @@ export default function App(): React.JSX.Element {
   const redoTags = useStableCallback((at: number, floor: number) => {
     if ((metaUndo.undoneAt() ?? -1) <= floor) return false
     const count = metaUndo.redo(at, floor)
-    if (count > 0) setNotice(tr('notices.redoneMeta', { count }))
+    if (count > 0) sayResult(tr('notices.redoneMeta', { count }))
     return count > 0
   })
   const tagUndo = useMemo<TagUndo>(() => ({ undo: undoTags, redo: redoTags }), [undoTags, redoTags])
@@ -8478,15 +8467,12 @@ export default function App(): React.JSX.Element {
       )
       if (copy !== lastTracklistCopy.current) return
       if (!text) {
-        setNotice(tr('notices.tracklistNotOnDisk'))
+        sayResult(tr('notices.tracklistNotOnDisk'))
         return
       }
       await window.api.copyText(text)
-      setNotice(
-        skipped
-          ? tr('notices.copiedTracklistWithout', { count: skipped })
-          : tr('notices.copiedTracklist'),
-      )
+      if (skipped) sayResult(tr('notices.copiedTracklistWithout', { count: skipped }))
+      else setNotice(tr('notices.copiedTracklist'))
     } catch {
       if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
     }
@@ -9043,7 +9029,7 @@ export default function App(): React.JSX.Element {
       )
   })
   const { watchLoad, onPathsAdded: noticeOnPathsAdded } = useListReviewNotice({
-    store,
+    importLine,
     tr,
     tracksRef,
     settled: importProgress === null && !anyLoadingMeta,
@@ -10219,8 +10205,8 @@ export default function App(): React.JSX.Element {
                     nodes={transferModal.nodes}
                     onClose={() => setTransferModal(null)}
                     onUndone={() => {
-                      for (const toast of store.getState().toasts)
-                        if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
+                      dropEditCard()
+                      takeEditBack.current?.()
                       // The copy put back is announced by no queue apply, and the window keeps
                       // its focus, so the tabs would still offer what the transfer wrote.
                       void queryClient.invalidateQueries({ queryKey: ['source-tree'] })

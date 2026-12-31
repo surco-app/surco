@@ -97,7 +97,7 @@ describe('useCopyPlaylistEdits', () => {
       ],
     })
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
-    expect(reportNotice).toHaveBeenCalled()
+    expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'), 'warn')
     expect(reportUndo).not.toHaveBeenCalled()
   })
 
@@ -256,7 +256,7 @@ describe('useCopyPlaylistEdits', () => {
       ],
     })
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
-    expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'))
+    expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'), 'warn')
     expect(reportUndo).not.toHaveBeenCalled()
     expect(reportError).not.toHaveBeenCalled()
   })
@@ -492,7 +492,7 @@ describe('useCopyPlaylistEdits', () => {
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
     expect(hook.result.current.queued.has(queuedKey(COPY, 'p1'))).toBe(false)
     expect(reportNotice).toHaveBeenCalledWith(
-      'This track still goes into “Verano” when rekordbox closes',
+      'When rekordbox closes, this track still goes into “Verano”',
     )
     expect(dj.editPlaylist).toHaveBeenCalledTimes(1)
   })

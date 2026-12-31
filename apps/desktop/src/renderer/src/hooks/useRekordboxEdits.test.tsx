@@ -269,7 +269,7 @@ describe('useRekordboxEdits', () => {
     })
     expect(notify).toHaveBeenCalledWith(
       '1 added to “House”. 1 is not in the rekordbox collection',
-      'neutral',
+      'done',
     )
   })
 
@@ -570,7 +570,7 @@ describe('useRekordboxEdits on Traktor', () => {
     expect(editRekordboxPlaylist).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledWith(
       '1 added to “Friday”. 1 is not in the Traktor collection',
-      'neutral',
+      'done',
     )
   })
 
@@ -650,7 +650,7 @@ describe('useRekordboxEdits on Serato', () => {
     expect(editRekordboxPlaylist).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledWith(
       '1 added to “Friday”. 1 is on another drive or no longer exists',
-      'neutral',
+      'done',
     )
   })
 

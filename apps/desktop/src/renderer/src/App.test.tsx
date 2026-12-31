@@ -538,8 +538,15 @@ const selectedRowIndexes = (): number[] =>
     .flatMap((row, i) => (row.getAttribute('aria-selected') === 'true' ? [i] : []))
 
 // What the bar's line says, apart from the toasts that share its testid.
-const lineMessage = (): HTMLElement =>
-  within(screen.getByTestId('action-line')).getByTestId('app-notice')
+const lineMessage = (testid = 'app-notice'): HTMLElement =>
+  within(screen.getByTestId('action-line')).getByTestId(testid)
+// It has it alone: said in a toast too, one result would read as two.
+const inLine = (text: string, testid = 'app-notice'): Promise<void> =>
+  waitFor(() => {
+    expect(lineMessage(testid)).toHaveTextContent(text)
+    const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
+    expect(toasts.filter((toast) => toast.textContent?.includes(text))).toEqual([])
+  })
 
 function runMenu(id: string): void {
   act(() => menuListener?.(id))
@@ -834,17 +841,6 @@ async function addOneTrack(): Promise<HTMLElement[]> {
 const openTab = (row: string, tab: string): void => {
   fireEvent.click(screen.getByTestId(`settings-tab-${row}`))
   fireEvent.click(screen.getByTestId(`settings-subtab-${tab}`))
-}
-
-// A notice that leaves on its own has no ✕; the user takes it away early with a sideways
-// swipe, which jsdom only measures against a card that has a width.
-function swipeAway(testid: string): void {
-  const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300)
-  try {
-    for (let i = 0; i < 7; i++) fireEvent.wheel(screen.getByTestId(testid), { deltaX: -20 })
-  } finally {
-    width.mockRestore()
-  }
 }
 
 const pushOlderStep = () => {
@@ -2209,9 +2205,7 @@ describe('App Engine DJ cues', () => {
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray'))
-    expect(
-      await screen.findByText('Tracklist copied without 1 track that is not on disk'),
-    ).toBeInTheDocument()
+    await inLine('Copied without 1 track that is not on disk')
   })
 
   // Copying nothing would wipe what the DJ had on the clipboard and still claim it worked.
@@ -2231,7 +2225,7 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
-    expect(await screen.findByText('No track of this playlist is on disk')).toBeInTheDocument()
+    await inLine('No track of this playlist is on disk')
     expect(copyText).not.toHaveBeenCalled()
   })
 
@@ -3207,7 +3201,7 @@ describe('App Traktor cues', () => {
     try {
       await renderApp()
       act(() => applied({ tracks: 2, changes: 0, notices: [], written: [] }))
-      expect(await screen.findByTestId('rekordbox-edit-notice')).toBeInTheDocument()
+      await inLine('Done in rekordbox · 2 tracks', 'rekordbox-edit-notice')
       fireEvent.click(await screen.findByTestId('source-rail-traktor'))
       fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
       fireEvent.click(screen.getByTestId('source-tree-take-to'))
@@ -7582,9 +7576,7 @@ describe('App source playlists', () => {
     act(() => {
       for (const cb of focusListeners) cb(true)
     })
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      '“Factory” is no longer in rekordbox',
-    )
+    await inLine('No longer in rekordbox · Factory')
   })
 
   // A playlist made while rekordbox is open shows at once under the id rekordbox will give it,
@@ -7632,7 +7624,7 @@ describe('App source playlists', () => {
     await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(1))
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
     expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
-      'is no longer in rekordbox',
+      'No longer in rekordbox',
     )
   })
 
@@ -8047,7 +8039,7 @@ describe('App source playlists', () => {
       const store = await open(fakePrepare({ rekordbox: [{ path: '/m/a.wav' }] }))
       pickOnly('Alpha')
       pressP('Alpha')
-      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      await inLine(i18n.t('notices.alreadyPrepared'))
       const notice = noticeSaying(i18n.t('notices.alreadyPrepared'))
       expect(within(notice).queryByTestId('action-line-action')).not.toBeInTheDocument()
       expect(figure()).toHaveTextContent('1')
@@ -8061,7 +8053,7 @@ describe('App source playlists', () => {
       await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
       pressP('Alpha')
       await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
-      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('action-line-action'))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
       await waitFor(() => expect(paths(store)).toEqual([]))
     })
 
@@ -8396,9 +8388,7 @@ describe('App source playlists', () => {
       await open(store, { getPathForFile })
       await waitFor(() => expect(figure()).toHaveTextContent('1'))
       dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
-      expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
-        i18n.t('sources.edit.notInCollection', { count: 1 }),
-      )
+      await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
       expect(figure()).toHaveTextContent('1')
       expect(add).not.toHaveBeenCalled()
       expect(notices()).toHaveLength(0)
@@ -8821,7 +8811,7 @@ describe('App source playlists', () => {
       isOpen('f')
     })
 
-    // Two cards, the front one reading "Prepare emptied", looked like the picks were thrown away.
+    // "Prepare emptied" read as the picks thrown away.
     it('says where the tracks went in one notice, not that Prepare was emptied', async () => {
       const report = { added: 2, already: 0, notInCollection: 0, ambiguous: 0 }
       await openList(
@@ -8835,28 +8825,6 @@ describe('App source playlists', () => {
       )
       expect(screen.getAllByTestId('app-notice')).toHaveLength(1)
       expect(emptied()).toBeUndefined()
-    })
-
-    // The queue tells of its refused writes under the same key as the "added" card, so the
-    // save takes away only the card it raised itself.
-    it('leaves a card about another edit that its own save did not raise', async () => {
-      const editPlaylist = vi
-        .fn<ProgramReads['editPlaylist']>()
-        .mockResolvedValueOnce({
-          applied: true,
-          report: { added: 1, already: 0, notInCollection: 1, ambiguous: 0 },
-        })
-        .mockResolvedValue({ applied: true })
-      await openList('rekordbox', editPlaylist)
-      saveAs('Viernes')
-      const earlier = (await screen.findByTestId('rekordbox-edit-notice')).textContent
-      saveAs('Viernes')
-      await waitFor(() => expect(saved()).toBeDefined())
-      // A dismissed card stays drawn while it leaves, so look once that is over.
-      await act(async () => {
-        await new Promise((done) => setTimeout(done, 600))
-      })
-      expect(screen.getByTestId('rekordbox-edit-notice')).toHaveTextContent(earlier as string)
     })
 
     it('empties it too when the program is open and the playlist waits in its queue', async () => {
@@ -11285,8 +11253,8 @@ describe('App source playlists', () => {
     expectNoReorderLine()
     expect(screen.queryByTestId('reorder-hint')).not.toBeInTheDocument()
     tryToReorder()
-    expect(await screen.findByTestId('reorder-hint')).toHaveTextContent(
-      'To reorder, sort by “Order” and clear the search and filters',
+    expect(await waitFor(() => lineMessage('reorder-hint'))).toHaveTextContent(
+      'To move tracks, sort by “Order” with no search or filters',
     )
   })
 
@@ -11580,9 +11548,7 @@ describe('App source playlists', () => {
         'House',
       ),
     )
-    expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
-      '1 added to “House”',
-    )
+    await inLine('1 added to “House”', 'rekordbox-edit-notice')
   })
 
   // The DJ's playlist has no undo in Surco: a selected row the search hides is out of sight,
@@ -12103,6 +12069,35 @@ describe('App source playlists', () => {
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
         await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
       })
+    })
+
+    // The card said the change waits for rekordbox to close. Left there once it is done, the
+    // toolbar would say one thing and the card the opposite.
+    it('takes away the card of a change that waits once the queue is written', async () => {
+      let applied: (a: RekordboxQueueApplied) => void = () => {}
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: vi
+              .fn<ProgramReads['editPlaylist']>()
+              .mockResolvedValue({ applied: false, reason: 'cancelled' }),
+            onCueQueueApplied: (cb) => {
+              applied = cb
+              return () => {}
+            },
+          },
+        }),
+      })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+      expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
+        'rekordbox is still open',
+      )
+      act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
+      await inLine('Done in rekordbox · 1 track', 'rekordbox-edit-notice')
+      await waitFor(() =>
+        expect(screen.queryByText(/rekordbox is still open/)).not.toBeInTheDocument(),
+      )
     })
 
     // A cue rekordbox could not take names its track by content id only; Go to cue has to
@@ -13031,7 +13026,7 @@ describe('App source playlists', () => {
         await waitFor(() => expect(now()).toEqual(['A', 'phrases']))
         undoKey()
         await waitFor(() => expect(now()).toEqual(['A']))
-        await screen.findByText(i18n.t('notices.undoneMeta', { count: 1 }))
+        await inLine(i18n.t('notices.undoneMeta', { count: 1 }))
         undoKey()
         await waitFor(() => expect(now()).toEqual([]))
       })
@@ -16853,7 +16848,7 @@ describe('App import skeleton', () => {
 
     // Importing the same files again adds no rows and surfaces a notice.
     fireEvent.click(screen.getByTestId('add-files'))
-    expect(await screen.findByTestId('app-notice')).toBeInTheDocument()
+    await inLine(i18n.t('notices.duplicatesSkipped', { count: 2 }), 'import-notice')
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
@@ -16876,10 +16871,8 @@ describe('App import skeleton', () => {
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('notices.noAudioFound'),
-    )
-    expect(within(screen.getByTestId('app-notice')).queryByTestId('toast-done')).toBeNull()
+    await inLine(i18n.t('notices.noAudioFound'), 'import-notice')
+    expect(lineMessage('import-notice').querySelector('svg')).toBeNull()
   })
 
   // A Tracks row reopened from last session whose file was deleted or moved since was
@@ -18394,9 +18387,7 @@ describe('App non-audio notice', () => {
       ]),
     })
 
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('notices.notAudioSkipped', { count: 2 }),
-    )
+    await inLine(i18n.t('notices.notAudioSkipped', { count: 2 }), 'import-notice')
     expect(await screen.findAllByTestId('track-row')).toHaveLength(1)
   })
 
@@ -18408,9 +18399,7 @@ describe('App non-audio notice', () => {
       dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
     })
 
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('notices.notAudioSkipped', { count: 1 }),
-    )
+    await inLine(i18n.t('notices.notAudioSkipped', { count: 1 }), 'import-notice')
   })
 })
 
@@ -24105,7 +24094,7 @@ describe('App keyboard navigation', () => {
       undoKey()
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
       await slow.finish()
-      await screen.findByText(i18n.t('notices.redoneMeta', { count: 1 }))
+      await inLine(i18n.t('notices.redoneMeta', { count: 1 }))
       expect(screen.getByTestId('field-title')).toHaveValue('')
     })
 
@@ -25599,7 +25588,7 @@ describe('App metadata undo', () => {
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
     expect((screen.getByTestId('field-title') as HTMLInputElement).value).toBe('Imported Title')
-    expect(screen.getByText('Metadata restored on 1 track')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('1 track restored')
   })
 
   // Reviewed's notice says what ⌘Z would take back. While it is up, ⌘Z belongs to it: falling
@@ -25903,8 +25892,11 @@ describe('App metadata undo', () => {
   })
 
   // From ⌘K the trim also runs where no section can say it.
-  it('says a trim in the bar when its section is not on screen', async () => {
-    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+  it.each([
+    ['a trim', 0.0005, 2],
+    ['that there was no silence', 0.3, 0],
+  ])('says %s in the bar when its section is not on screen', async (_, ends, count) => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : ends))
     const noTrim = settings({
       editorSections: DEFAULT_EDITOR_SECTIONS.map((section) =>
         section.id === 'trim' ? { ...section, hidden: true } : section,
@@ -25923,7 +25915,7 @@ describe('App metadata undo', () => {
     fireEvent.click(document.getElementById('palette-option-trim-detected') as HTMLElement)
     expect(screen.queryByTestId('trim-multi')).toBeNull()
     await waitFor(() =>
-      expect(lineMessage()).toHaveTextContent(i18n.t('notices.trimApplied', { count: 2 })),
+      expect(lineMessage()).toHaveTextContent(i18n.t('notices.trimApplied', { count })),
     )
   })
 
@@ -25967,6 +25959,46 @@ describe('App metadata undo', () => {
     const [start, end] = screen.getAllByTestId('track-note')
     expect(start).toHaveAccessibleName(/9\.9.s of silence at the start/)
     expect(end).toHaveAccessibleName(/9\.9.s of silence at the end/)
+  })
+
+  // Nothing to cut leaves the track as it was, and without a word the press would seem dead.
+  it('says in the bar that one track has no silence to trim', async () => {
+    const peaks = Array.from({ length: 200 }, () => 0.3)
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    fireEvent.click((await addTwoTracks())[0])
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-trim-detected') as HTMLElement)
+    await waitFor(() => expect(lineMessage()).toHaveTextContent('No silence to trim'))
+    expect(lineMessage().querySelector('svg')).toBeNull()
+  })
+
+  it('says in the bar that the name of one track already follows the pattern', async () => {
+    setApi({ readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }) })
+    await renderApp()
+    fireEvent.click((await addTwoTracks())[0])
+    const regenerate = async () => {
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+      fireEvent.click(document.getElementById('palette-option-regenerate-names') as HTMLElement)
+    }
+    await regenerate()
+    expect(screen.queryByTestId('app-notice')).toBeNull()
+    await regenerate()
+    await inLine(i18n.t('notices.regeneratedNames', { count: 0 }))
+  })
+
+  it('says in the bar that no file name has tags to fill from', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/01.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+    })
+    await renderApp()
+    await addOneTrack()
+    fireEvent.click(screen.getByTestId('list-actions-more'))
+    fireEvent.click(screen.getByTestId('fill-all'))
+    await inLine(i18n.t('confirm.fillNone'))
   })
 
   it('ends a trim over a selection that cut nothing with a line and no ✓, since nothing was done', async () => {
@@ -26185,7 +26217,7 @@ describe('App metadata undo', () => {
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true })
     expect(screen.getByTestId('field-title')).toHaveValue('')
-    expect(screen.getByText('Metadata edit redone on 1 track')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('1 track redone')
   })
 
   // Clearing wipes the artwork alongside the tags (coverRemoved plus coverUrl), so the
@@ -26359,7 +26391,7 @@ describe('App metadata undo', () => {
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
     expect((screen.getByTestId('field-title') as HTMLInputElement).value).toBe('Deep Mix')
-    expect(screen.getByText('Metadata restored on 2 tracks')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('2 tracks restored')
   })
 
   // ⌘F is where every Mac app puts its search, so it reaches the list search even while
@@ -26441,7 +26473,7 @@ describe('App metadata undo', () => {
 
     await waitFor(() => expect(screen.queryAllByTestId('track-automatched')).toHaveLength(0))
     expect(screen.getByTestId('field-album')).toHaveValue('')
-    expect(screen.getByText('Metadata restored on 2 tracks')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('2 tracks restored')
   })
 
   // "Settings are always honoured": the list has to reach the two paths that apply a
@@ -26927,11 +26959,7 @@ describe('App metadata undo', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
       expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
 
-      const removal = screen
-        .getAllByTestId('app-notice')
-        .find((card) => card.textContent?.includes(i18n.t('notices.removedFromList', { count: 1 })))
-      if (!removal) throw new Error('no removal toast')
-      fireEvent.click(within(removal).getByTestId('action-line-action'))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
 
       await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked'))
       expect(screen.getAllByTestId('track-row')).toHaveLength(2)
@@ -28845,12 +28873,10 @@ describe('App list review notice', { timeout: 15000 }, () => {
     listApi()
     await renderApp()
     await addThree()
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '3 tracks loaded. 1 spelling to review',
-    )
-    fireEvent.click(screen.getByTestId('list-review-notice-action'))
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
+    fireEvent.click(screen.getByTestId('action-line-action'))
     expect(await screen.findByTestId('list-review-scope')).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument())
   })
 
   it('counts duplicates and spellings together after a drop', async () => {
@@ -28869,8 +28895,19 @@ describe('App list review notice', { timeout: 15000 }, () => {
     fireEvent.drop(root, {
       dataTransfer: { files: Object.keys(tags).map((name) => ({ name })), types: ['Files'] },
     })
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '4 tracks loaded. 1 duplicate and 1 spelling to review',
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent(
+      '1 duplicate and 1 spelling',
+    )
+  })
+
+  it('says of a second load only what that load brought', async () => {
+    listApi()
+    await renderApp()
+    await addThree()
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
+    fireEvent.click(screen.getByTestId('add-files'))
+    await waitFor(() =>
+      expect(screen.getByTestId('import-notice').textContent).toBe('3 already in the list'),
     )
   })
 
@@ -28895,11 +28932,11 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')[1]).toHaveTextContent('Bravo'), {
       timeout: 3000,
     })
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     await act(async () => release())
-    expect(
-      await screen.findByTestId('list-review-notice', {}, { timeout: 3000 }),
-    ).toHaveTextContent('3 tracks loaded. 1 spelling to review')
+    expect(await screen.findByTestId('import-notice', {}, { timeout: 3000 })).toHaveTextContent(
+      '1 spelling',
+    )
   })
 
   it('splits the genres on the separator from Settings, in the notice and in the review', async () => {
@@ -28914,10 +28951,8 @@ describe('App list review notice', { timeout: 15000 }, () => {
     })
     await renderApp()
     await addThree()
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '3 tracks loaded. 1 spelling to review',
-    )
-    fireEvent.click(screen.getByTestId('list-review-notice-action'))
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
+    fireEvent.click(screen.getByTestId('action-line-action'))
     await screen.findByTestId('list-review-scope')
     expect(await screen.findAllByText('Euro-disco')).not.toHaveLength(0)
   })
@@ -28935,7 +28970,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await addThree()
     await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveTextContent('Charlie'))
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 
   // What the user already chose to ignore in the list review is not news.
@@ -28959,7 +28994,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await addThree()
     await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveTextContent('Charlie'))
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 
   // The groups the list already had were told about with their own load; a second drop
@@ -28985,16 +29020,12 @@ describe('App list review notice', { timeout: 15000 }, () => {
         dataTransfer: { files: paths.map((name) => ({ name })), types: ['Files'] },
       })
     drop(['/music/a.wav', '/music/b.wav', '/music/c.wav', '/music/g.wav'])
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '4 tracks loaded. 1 duplicate and 1 spelling to review',
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent(
+      '1 duplicate and 1 spelling',
     )
-    swipeAway('list-review-notice')
-    // The swiped notice plays its 200 ms leave before it unmounts, which on a loaded machine
-    // runs past waitFor's default second.
-    await waitFor(
-      () => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument(),
-      { timeout: 3000 },
-    )
+    // Another message takes its place.
+    runMenu('number-tracks')
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     drop(['/music/d.wav'])
     await waitFor(() =>
       expect(
@@ -29005,11 +29036,9 @@ describe('App list review notice', { timeout: 15000 }, () => {
       ).toContain('Delta'),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     drop(['/music/e.wav', '/music/f.wav'])
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '2 tracks loaded. 1 spelling to review',
-    )
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
   })
 
   // The user is already in a review; a prompt to open one would only cover it.
@@ -29025,14 +29054,10 @@ describe('App list review notice', { timeout: 15000 }, () => {
     listApi({ readTags, getPathForFile: (f: { name: string }) => f.name })
     await renderApp()
     await addThree()
-    await screen.findByTestId('list-review-notice')
-    swipeAway('list-review-notice')
-    // The swiped notice plays its 200 ms leave before it unmounts, which on a loaded machine
-    // runs past waitFor's default second.
-    await waitFor(
-      () => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument(),
-      { timeout: 3000 },
-    )
+    await screen.findByTestId('import-notice')
+    // Another message takes its place.
+    runMenu('number-tracks')
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     runMenu('list-review')
     await screen.findByTestId('list-review-scope')
     const root = screen.getByTestId('app-root')
@@ -29044,7 +29069,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     })
     await waitFor(() => expect(readTags).toHaveBeenCalledWith('/music/f.wav'))
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('music-review-close'))
     await waitFor(() =>
       expect(
@@ -29055,7 +29080,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
       ).toContain('Foxtrot'),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 
   // Files that arrive another way while the drop's tags are still being read are not
@@ -29088,9 +29113,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await act(async () => openWith?.(['/music/e.wav', '/music/f.wav']))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
     await act(async () => release())
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '3 tracks loaded. 1 spelling to review',
-    )
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
   })
 
   it('tells once per load', async () => {
@@ -29110,14 +29133,10 @@ describe('App list review notice', { timeout: 15000 }, () => {
     })
     await renderApp()
     await addThree()
-    await screen.findByTestId('list-review-notice')
-    swipeAway('list-review-notice')
-    // The swiped notice plays its 200 ms leave before it unmounts, which on a loaded machine
-    // runs past waitFor's default second.
-    await waitFor(
-      () => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument(),
-      { timeout: 3000 },
-    )
+    await screen.findByTestId('import-notice')
+    // Another message takes its place.
+    runMenu('number-tracks')
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     await act(async () => openWith?.(['/music/d.wav']))
     await waitFor(() =>
       expect(
@@ -29128,7 +29147,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
       ).toContain('Delta'),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 })
 
@@ -29711,7 +29730,7 @@ describe('App Copias music files', () => {
 
     runMenu('backups')
     fireEvent.click(await screen.findByTestId('trash-restore'))
-    await screen.findByText(i18n.t('trash.restored', { name: 'a.wav' }))
+    await inLine(i18n.t('trash.restored', { name: 'a.wav' }))
     expect(reportBaked).toHaveBeenLastCalledWith({ '/music/a.wav': {} })
     fireEvent.keyDown(window, { key: 'Escape' })
     await convertEdited('Third', 3)
@@ -30273,7 +30292,7 @@ describe('App clean-up on load', () => {
     listApi({ getSettings: vi.fn().mockResolvedValue(settings({ autoCleanCase: true })) })
     await renderApp()
     await addThree()
-    expect(await screen.findByTestId('list-review-notice')).toBeInTheDocument()
+    expect(await screen.findByTestId('import-notice')).toBeInTheDocument()
     expect(screen.queryByTestId('track-cleaned')).not.toBeInTheDocument()
   })
 })
@@ -31125,7 +31144,7 @@ describe('automatic session from the tree', () => {
     })
     expect(screen.getByTestId('source-node-new')).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
-      'is no longer in rekordbox',
+      'No longer in rekordbox',
     )
   })
 
@@ -31406,9 +31425,7 @@ describe('App title format over a selection', () => {
     applyFromPalette()
     await act(async () => {})
 
-    expect(
-      await screen.findByText(i18n.t('notices.titleFormatApplied', { count: 2 })),
-    ).toBeInTheDocument()
+    await inLine(i18n.t('notices.titleFormatApplied', { count: 2 }))
     expect(await titles()).toEqual(['(1) Alpha', '(2) Bravo'])
   })
 
@@ -31420,11 +31437,9 @@ describe('App title format over a selection', () => {
     })
     applyFromPalette()
 
-    expect(
-      await screen.findByText(
-        i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 2 }),
-      ),
-    ).toBeInTheDocument()
+    await inLine(
+      i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 2 }),
+    )
   })
 
   // A partial pass must not celebrate as a full one: the DJ needs to know some rows stayed.

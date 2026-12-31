@@ -478,7 +478,7 @@
     "emptyConfirm_one": "{{count}} Datei endgültig löschen?",
     "emptyConfirm_other": "{{count}} Dateien endgültig löschen?",
     "reveal": "Ordner öffnen",
-    "restored": "„{{name}}“ in seinem Ordner wiederhergestellt",
+    "restored": "Wiederhergestellt · {{name}}",
     "restoreFailed": "„{{name}}“ konnte nicht wiederhergestellt werden: {{reason}}",
     "restoreFailedMany_one": "„{{name}}“ und {{count}} weitere konnten nicht wiederhergestellt werden: {{reason}}",
     "restoreFailedMany_other": "„{{name}}“ und {{count}} weitere konnten nicht wiederhergestellt werden: {{reason}}",
@@ -499,10 +499,10 @@
     "emptyBody": "Wenn eine Konvertierung ein Original ersetzt oder umbenennt, oder du einen Track auf einem Laufwerk ohne Papierkorb löschst, erscheint er hier."
   },
   "notices": {
-    "duplicatesSkipped": "Schon in der Liste, übersprungen: {{count}}",
-    "notAudioSkipped_one": "{{count}} Datei ist kein Audio und wurde übersprungen",
-    "notAudioSkipped_other": "{{count}} Dateien sind kein Audio und wurden übersprungen",
-    "noAudioFound": "Kein Audio im abgelegten Inhalt gefunden. Prüfe, ob der Ordner lesbar ist und unterstützte Formate enthält.",
+    "duplicatesSkipped": "{{count}} schon in der Liste",
+    "notAudioSkipped_one": "{{count}} übersprungen, kein Audio",
+    "notAudioSkipped_other": "{{count}} übersprungen, kein Audio",
+    "noAudioFound": "Kein Audio, das Surco lesen kann",
     "trimDropped": "Dein letzter Schnitt an „{{name}}“ wurde verworfen. Die Kopie behält den Schnitt von der Konvertierung.",
     "trimDroppedMany": "Dein letzter Schnitt an {{count}} Tracks wurde verworfen. Die Kopien behalten den Schnitt von der Konvertierung.",
     "trimReplaced": "Der Schnitt an „{{name}}“ wurde verworfen, weil sich die Datei geändert hat.",
@@ -532,19 +532,19 @@
     "titleFormatted_other": "{{count}} Titel formatiert",
     "titleFormatMissing_one": "{{fields}} ist bei diesem Track leer",
     "titleFormatMissing_other": "{{fields}} ist bei diesen Tracks leer",
-    "titleFormatApplied_one": "Das Format ist bereits angewendet",
-    "titleFormatApplied_other": "Das Format ist bereits auf alle Tracks angewendet",
+    "titleFormatApplied_one": "Format schon angewendet",
+    "titleFormatApplied_other": "Format schon angewendet",
     "titleFormattedPartial_one": "{{count}} Titel formatiert, {{skipped}} unverändert",
     "titleFormattedPartial_other": "{{count}} Titel formatiert, {{skipped}} unverändert",
     "titleFormatted_one": "{{count}} Titel formatiert",
     "copiedPath": "Pfad kopiert",
     "copiedTracklist": "Tracklist kopiert",
-    "copiedTracklistWithout_one": "Tracklist ohne {{count}} Track kopiert, der nicht auf der Festplatte liegt",
-    "copiedTracklistWithout_other": "Tracklist ohne {{count}} Tracks kopiert, die nicht auf der Festplatte liegen",
+    "copiedTracklistWithout_one": "Kopiert ohne {{count}} Track, der nicht auf der Festplatte liegt",
+    "copiedTracklistWithout_other": "Kopiert ohne {{count}} Tracks, die nicht auf der Festplatte liegen",
     "tracklistNotOnDisk": "Kein Track dieser Playlist liegt auf der Festplatte",
     "copiedActivity": "Aktivität kopiert",
     "copiedFilename": "Dateiname kopiert",
-    "regeneratedNames_zero": "Alle Dateinamen folgen bereits dem Muster",
+    "regeneratedNames_zero": "Die Namen folgen schon dem Muster",
     "regeneratedNames_one": "{{count}} Dateiname neu erzeugt",
     "regeneratedNames_other": "{{count}} Dateinamen neu erzeugt",
     "trimDetecting_one": "Stille in {{count}} Track wird erkannt…",
@@ -569,10 +569,10 @@
     "removedFromList_other": "{{count}} Tracks entfernt",
     "movedToBackups_one": "{{count}} Track in Backups",
     "movedToBackups_other": "{{count}} Tracks in Backups",
-    "undoneMeta_one": "Metadaten in {{count}} Track wiederhergestellt",
-    "undoneMeta_other": "Metadaten in {{count}} Tracks wiederhergestellt",
-    "redoneMeta_one": "Metadaten-Änderung in {{count}} Track wiederholt",
-    "redoneMeta_other": "Metadaten-Änderung in {{count}} Tracks wiederholt",
+    "undoneMeta_one": "{{count}} Track wiederhergestellt",
+    "undoneMeta_other": "{{count}} Tracks wiederhergestellt",
+    "redoneMeta_one": "{{count}} Track wieder geändert",
+    "redoneMeta_other": "{{count}} Tracks wieder geändert",
     "metaReadFailed_one": "Die Tags von {{count}} Datei konnten nicht gelesen werden, daher wird nur ihr Dateiname angezeigt.",
     "metaReadFailed_other": "Die Tags von {{count}} Dateien konnten nicht gelesen werden, daher werden nur ihre Dateinamen angezeigt.",
     "appliesLater": "Wird übernommen, wenn {{program}} geschlossen wird",
@@ -1189,7 +1189,7 @@
     "appleMusicShow": "In Apple Music zeigen",
     "showInLibrary": "In {{app}} zeigen",
     "appleMusicError": "Konnte nicht zu Apple Music hinzugefügt werden",
-    "oldCopyRemoved": "Alte Kopie aus Apple Music entfernt; ihre Datei liegt im Papierkorb",
+    "oldCopyRemoved": "Alte Kopie entfernt · ihre Datei liegt im Papierkorb",
     "removeOldCopyError": "Die alte Kopie in Apple Music konnte nicht entfernt werden",
     "removeOldCopyMismatch": "Die Kopie in Apple Music entspricht nicht mehr der erwarteten, daher wurde nichts entfernt",
     "removeOldCopyCarry": "Playlists, Wiedergaben und Bewertung ließen sich nicht auf die neue Kopie übertragen, daher bleibt die alte in Apple Music. Beide sind da, nichts ist verloren",
@@ -1366,8 +1366,8 @@
       "setUp": "Einrichten",
       "copyRemoved_one": "{{count}} entfernt aus „{{name}}“",
       "copyRemoved_other": "{{count}} entfernt aus „{{name}}“",
-      "copyQueuedStays_one": "Dieser Track kommt trotzdem in „{{name}}“, sobald du {{app}} schließt",
-      "copyQueuedStays_other": "Diese {{count}} Tracks kommen trotzdem in „{{name}}“, sobald du {{app}} schließt"
+      "copyQueuedStays_one": "Sobald {{app}} zu ist, kommt dieser Track in „{{name}}“",
+      "copyQueuedStays_other": "Sobald {{app}} zu ist, kommen {{count}} Tracks in „{{name}}“"
     },
     "cues": {
       "title": "Cues",
@@ -3030,7 +3030,7 @@
     "support": "Surco unterstützen"
   },
   "confirm": {
-    "fillNone": "Kein Dateiname passt zu einem bekannten Muster, es gibt also nichts zu füllen.",
+    "fillNone": "Kein Dateiname passt zu einem bekannten Muster",
     "deleteTracksTitle_one": "Track löschen?",
     "deleteTracksTitle_other": "{{count}} Tracks löschen?",
     "trashTitle_one": "Datei in den Papierkorb legen?",
@@ -3362,12 +3362,12 @@
     "engineStems": "Diese Playlist nutzt Stems und nur Engine DJ kann sie berechnen",
     "loadingPlaylist": "Playlist wird gelesen…",
     "gone": {
-      "appleMusic": "„{{name}}“ ist nicht mehr in Music",
-      "rekordbox": "„{{name}}“ ist nicht mehr in rekordbox",
-      "engine": "„{{name}}“ ist nicht mehr in Engine DJ",
-      "traktor": "„{{name}}“ ist nicht mehr in Traktor",
-      "serato": "„{{name}}“ ist nicht mehr in Serato",
-      "virtualdj": "„{{name}}“ ist nicht mehr in VirtualDJ"
+      "appleMusic": "Nicht mehr in Music · {{name}}",
+      "rekordbox": "Nicht mehr in rekordbox · {{name}}",
+      "engine": "Nicht mehr in Engine DJ · {{name}}",
+      "traktor": "Nicht mehr in Traktor · {{name}}",
+      "serato": "Nicht mehr in Serato · {{name}}",
+      "virtualdj": "Nicht mehr in VirtualDJ · {{name}}"
     },
     "missing_one": "{{count}} Track aus „{{name}}“ hat keine Datei auf der Festplatte",
     "missing_other": "{{count}} Tracks aus „{{name}}“ haben keine Datei auf der Festplatte",
@@ -3482,7 +3482,7 @@
     "reorder": {
       "removeSeparator": "Trenner entfernen",
       "insertSeparator": "Trenner hier einfügen",
-      "hint": "Zum Umsortieren nach „Abfolge“ sortieren und Suche und Filter leeren"
+      "hint": "Zum Verschieben nach „Abfolge“ sortieren, ohne Suche und Filter"
     },
     "menu": {
       "addTo": "Zu Playlist hinzufügen",
@@ -3882,14 +3882,11 @@
       "unanalyzed": "Nicht analysiert"
     },
     "notice": {
-      "loaded_one": "{{count}} Track geladen",
-      "loaded_other": "{{count}} Tracks geladen",
       "duplicates_one": "{{count}} Duplikat",
       "duplicates_other": "{{count}} Duplikate",
       "spellings_one": "{{count}} Schreibweise",
       "spellings_other": "{{count}} Schreibweisen",
       "both": "{{duplicates}} und {{spellings}}",
-      "found": "{{loaded}}. {{issues}} zu prüfen",
       "review": "Prüfen"
     },
     "scopePlaylist_one": "{{count}} Track aus „{{name}}“",

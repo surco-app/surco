@@ -11,6 +11,7 @@ import type {
 import { announceAppliesLater } from '../lib/appliesLater'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import {
+  type EditTone,
   editedTree,
   editMessage,
   movedEntries,
@@ -39,7 +40,7 @@ function movesOf(client: QueryClient): Map<string, number> {
 // corrects them if the write was refused. An undo does not wait for the re-read: the ones after it
 // wait for it, and a collection on a volume that hangs would hold them all.
 export function useRekordboxEdits(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
   source: DjProgram = 'rekordbox',
   beforeWrite?: () => Promise<unknown>,
 ): (

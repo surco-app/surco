@@ -6,7 +6,7 @@ import type {
   RekordboxQueuePart,
   RekordboxQueueState,
 } from '../../../shared/types'
-import { refusalKey } from './playlistEdits'
+import { type EditTone, refusalKey } from './playlistEdits'
 
 export interface NoticeWords {
   title: string
@@ -291,7 +291,7 @@ export function appliedMessage(
   tr: TFunction,
   applied: RekordboxQueueApplied,
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
-): { text: string; tone: 'neutral' | 'danger'; rows?: QueueRow[] } | null {
+): { text: string; tone: EditTone; rows?: QueueRow[] } | null {
   if ('refused' in applied) {
     const key =
       applied.refused === 'backup-failed'
@@ -325,5 +325,5 @@ export function appliedMessage(
         ? tr(words.appliedChanges, { count: applied.changes })
         : ''
   if (!text && rows.length === 0) return null
-  return { text, tone: 'neutral', rows }
+  return { text, tone: rows.length > 0 ? 'neutral' : 'done', rows }
 }

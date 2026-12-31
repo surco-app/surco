@@ -90,6 +90,9 @@ const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> =
   'bad-name': 'sources.edit.refused.badName',
 }
 
+// How an edit ended: it went in, something was left out, it waits for the program, it failed.
+export type EditTone = 'done' | 'warn' | 'neutral' | 'danger'
+
 const WAITING: ReadonlySet<RekordboxEditRefusal> = new Set(['cancelled', 'rekordbox-running'])
 
 export function subtreeCounts(node: SourceNode): { playlists: number; folders: number } {
@@ -117,7 +120,7 @@ export function refusalMessage(
   tr: TFunction | ((key: string) => string),
   result: RekordboxEditResult,
   messagePrefix: EditMessagePrefix = 'sources.edit.',
-): { text: string; tone: 'neutral' | 'danger' } | null {
+): { text: string; tone: EditTone } | null {
   if (result.applied || 'queued' in result || result.reason === 'nothing-to-add' || result.told)
     return null
   return {
@@ -135,7 +138,7 @@ export function editMessage(
   result: RekordboxEditResult,
   playlistName: string,
   messagePrefix: EditMessagePrefix = 'sources.edit.',
-): { text: string; tone: 'neutral' | 'danger' } | null {
+): { text: string; tone: EditTone } | null {
   const own = (key: string): string => key.replace('sources.edit.', messagePrefix)
   if (!result.applied && 'queued' in result) return null
   if (!result.applied && result.reason !== 'nothing-to-add')
@@ -151,7 +154,10 @@ export function editMessage(
   if (r.notInCollection > 0)
     parts.push(tr(own('sources.edit.notInCollection'), { count: r.notInCollection }))
   if (r.ambiguous > 0) parts.push(tr(own('sources.edit.ambiguous'), { count: r.ambiguous }))
-  return { text: parts.join('. '), tone: 'neutral' }
+  return {
+    text: parts.join('. '),
+    tone: r.added === 0 || r.ambiguous > 0 ? 'warn' : 'done',
+  }
 }
 
 export function reopenedPlaylist(

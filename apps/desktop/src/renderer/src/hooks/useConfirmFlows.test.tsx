@@ -39,6 +39,7 @@ function setup(
     settings?: Settings | null
     deriveTracks?: ReturnType<typeof vi.fn<(patches: unknown[]) => void>>
     notify?: ReturnType<typeof vi.fn<(message: string) => void>>
+    sayResult?: ReturnType<typeof vi.fn<(message: string) => void>>
     onTrimDropped?: ReturnType<typeof vi.fn<(name: string) => void>>
     onTrimBaked?: ReturnType<typeof vi.fn<(id: string, trim: TrimRange) => void>>
     refreshLength?: ReturnType<typeof vi.fn<(id: string, path: string) => void>>
@@ -55,6 +56,7 @@ function setup(
       updateTrack: extra.updateTrack ?? vi.fn(),
       deriveTracks: extra.deriveTracks ?? vi.fn(),
       notify: extra.notify ?? vi.fn(),
+      sayResult: extra.sayResult ?? vi.fn(),
       onTrimDropped: extra.onTrimDropped ?? vi.fn(),
       onTrimBaked: extra.onTrimBaked ?? vi.fn(),
       refreshLength: extra.refreshLength ?? vi.fn(),
@@ -91,14 +93,12 @@ describe('useConfirmFlows scope wording', () => {
   it('says there is nothing to fill instead of asking when no name matches', () => {
     const all = [track('a', { fileName: 'untitled.wav' })]
     const deriveTracks = vi.fn()
-    const notify = vi.fn()
-    const { flows, opened } = setup(all, { deriveTracks, notify })
+    const sayResult = vi.fn()
+    const { flows, opened } = setup(all, { deriveTracks, sayResult })
     flows.askFillAll(all)
     expect(opened).toHaveLength(0)
     expect(deriveTracks).not.toHaveBeenCalled()
-    expect(notify).toHaveBeenCalledWith(
-      'None of the file names match a known pattern, so there is nothing to fill.',
-    )
+    expect(sayResult).toHaveBeenCalledWith('No file name matches a known pattern')
   })
 })
 

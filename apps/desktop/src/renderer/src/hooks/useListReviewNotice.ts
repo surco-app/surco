@@ -1,18 +1,15 @@
 import type { TFunction } from 'i18next'
 import { useEffect, useRef, useState } from 'react'
-import type { AppStore } from '../lib/appStore'
+import type { ImportLine } from '../lib/importNotices'
 import { listReviewEntries } from '../lib/listReviewEntries'
-import { dismissToast, pushToast } from '../lib/toastQueue'
 import type { TrackItem } from '../types'
 import { pendingGroups } from './useMusicReview'
 import { useStableCallback } from './useStableCallback'
 
-const NOTICE_TIMEOUT_MS = 8_000
-
 // Counted once the drop or the pick has handed over every path and every tag read has
 // landed: a count taken mid-read misses the files still loading and is not taken again.
 export function useListReviewNotice({
-  store,
+  importLine,
   tr,
   tracksRef,
   settled,
@@ -22,7 +19,7 @@ export function useListReviewNotice({
   openListReview,
   onSettled,
 }: {
-  store: AppStore
+  importLine: ImportLine
   tr: TFunction
   tracksRef: { readonly current: TrackItem[] }
   settled: boolean
@@ -36,6 +33,7 @@ export function useListReviewNotice({
   const [handedOver, setHandedOver] = useState(0)
 
   const watchLoad = useStableCallback(async (run: () => Promise<void>): Promise<void> => {
+    if (!load.current) importLine.start()
     load.current ??= { paths: new Set(), running: 0 }
     const current = load.current
     current.running += 1
@@ -75,27 +73,24 @@ export function useListReviewNotice({
       duplicates > 0 && tr('listReview.notice.duplicates', { count: duplicates }),
       spelling > 0 && tr('listReview.notice.spellings', { count: spelling }),
     ].filter((p): p is string => !!p)
-    const id = pushToast(store, {
-      key: 'list-review-notice',
-      tone: 'neutral',
-      testid: 'list-review-notice',
-      message: tr('listReview.notice.found', {
-        loaded: tr('listReview.notice.loaded', { count: loaded }),
-        issues:
-          parts.length === 2
-            ? tr('listReview.notice.both', { duplicates: parts[0], spellings: parts[1] })
-            : parts[0],
-      }),
-      action: {
-        label: { key: 'listReview.notice.review' },
-        onAction: () => {
-          dismissToast(store, id)
-          openListReview()
-        },
-      },
-      duration: NOTICE_TIMEOUT_MS,
-    })
-  }, [handedOver, settled, reviewOpen, tracksRef, ignored, tr, store, openListReview, onSettled])
+    importLine.say(
+      'review',
+      parts.length === 2
+        ? tr('listReview.notice.both', { duplicates: parts[0], spellings: parts[1] })
+        : parts[0],
+      { label: { key: 'listReview.notice.review' }, run: openListReview },
+    )
+  }, [
+    handedOver,
+    settled,
+    reviewOpen,
+    tracksRef,
+    ignored,
+    tr,
+    importLine,
+    openListReview,
+    onSettled,
+  ])
 
   return { watchLoad, onPathsAdded }
 }

@@ -478,7 +478,7 @@
     "emptyConfirm_one": "{{count}} 件のファイルを完全に削除しますか？",
     "emptyConfirm_other": "{{count}} 件のファイルを完全に削除しますか？",
     "reveal": "フォルダーを開く",
-    "restored": "「{{name}}」をフォルダーに復元しました",
+    "restored": "復元しました · {{name}}",
     "restoreFailed": "「{{name}}」の復元に失敗しました：{{reason}}",
     "restoreFailedMany_one": "「{{name}}」ほか {{count}} 件の復元に失敗しました：{{reason}}",
     "restoreFailedMany_other": "「{{name}}」ほか {{count}} 件の復元に失敗しました：{{reason}}",
@@ -499,10 +499,10 @@
     "emptyBody": "変換で元のファイルが置き換えまたは名前変更された場合、またはゴミ箱のないディスクでトラックを削除した場合に表示されます。"
   },
   "notices": {
-    "duplicatesSkipped": "すでにリストにあるためスキップ：{{count}} 件",
-    "notAudioSkipped_one": "{{count}} 件のファイルは音声ではないためスキップしました",
-    "notAudioSkipped_other": "{{count}} 件のファイルは音声ではないためスキップしました",
-    "noAudioFound": "ドロップしたファイルに音声が見つかりませんでした。フォルダーが読み取り可能で対応形式が含まれているか確認してください。",
+    "duplicatesSkipped": "{{count}} 件はリストにあります",
+    "notAudioSkipped_one": "{{count}} 件は音声ではないためスキップ",
+    "notAudioSkipped_other": "{{count}} 件は音声ではないためスキップ",
+    "noAudioFound": "Surco が読み取れる音声はありません",
     "trimDropped": "「{{name}}」の最後のカットは破棄されました。コピーには変換時のカットが残ります。",
     "trimDroppedMany": "{{count}} 件のトラックの最後のカットは破棄されました。コピーには変換時のカットが残ります。",
     "trimReplaced": "ファイルが変わったため、「{{name}}」のカットは破棄されました。",
@@ -532,19 +532,19 @@
     "titleFormatted_other": "{{count}} 件のタイトルをフォーマットしました",
     "titleFormatMissing_one": "このトラックの {{fields}}は空です",
     "titleFormatMissing_other": "これらのトラックの {{fields}}は空です",
-    "titleFormatApplied_one": "フォーマットはすでに適用されています",
-    "titleFormatApplied_other": "フォーマットはすべてのトラックにすでに適用されています",
+    "titleFormatApplied_one": "フォーマットは適用済みです",
+    "titleFormatApplied_other": "フォーマットは適用済みです",
     "titleFormattedPartial_one": "{{count}} 件のタイトルをフォーマット、{{skipped}} 件は変更なし",
     "titleFormattedPartial_other": "{{count}} 件のタイトルをフォーマット、{{skipped}} 件は変更なし",
     "titleFormatted_one": "{{count}} 件のタイトルをフォーマットしました",
     "copiedPath": "パスをコピーしました",
     "copiedTracklist": "トラックリストをコピーしました",
-    "copiedTracklistWithout_one": "ディスクにない {{count}} トラックを除いてトラックリストをコピーしました",
-    "copiedTracklistWithout_other": "ディスクにない {{count}} トラックを除いてトラックリストをコピーしました",
+    "copiedTracklistWithout_one": "ディスクにない {{count}} 件を除いてコピーしました",
+    "copiedTracklistWithout_other": "ディスクにない {{count}} 件を除いてコピーしました",
     "tracklistNotOnDisk": "このプレイリストのトラックはどれもディスクにありません",
     "copiedActivity": "アクティビティをコピーしました",
     "copiedFilename": "ファイル名をコピーしました",
-    "regeneratedNames_zero": "すべてのファイル名がパターンに一致しています",
+    "regeneratedNames_zero": "ファイル名はパターンに一致しています",
     "regeneratedNames_one": "{{count}} 件のファイル名を再生成しました",
     "regeneratedNames_other": "{{count}} 件のファイル名を再生成しました",
     "trimDetecting_one": "{{count}} トラックの無音部分を検出しています…",
@@ -569,10 +569,10 @@
     "removedFromList_other": "{{count}} トラックを外しました",
     "movedToBackups_one": "{{count}} トラックをバックアップへ",
     "movedToBackups_other": "{{count}} トラックをバックアップへ",
-    "undoneMeta_one": "{{count}} トラックのメタデータを復元しました",
-    "undoneMeta_other": "{{count}} トラックのメタデータを復元しました",
-    "redoneMeta_one": "{{count}} トラックのメタデータ編集をやり直しました",
-    "redoneMeta_other": "{{count}} トラックのメタデータ編集をやり直しました",
+    "undoneMeta_one": "{{count}} トラックを元に戻しました",
+    "undoneMeta_other": "{{count}} トラックを元に戻しました",
+    "redoneMeta_one": "{{count}} トラックをやり直しました",
+    "redoneMeta_other": "{{count}} トラックをやり直しました",
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",
@@ -1189,7 +1189,7 @@
     "appleMusicShow": "Apple Music で表示",
     "showInLibrary": "{{app}} で表示",
     "appleMusicError": "Apple Music に追加できませんでした",
-    "oldCopyRemoved": "古いコピーが Apple Music から削除され、ファイルはゴミ箱にあります",
+    "oldCopyRemoved": "古いコピーを削除 · ファイルはゴミ箱にあります",
     "removeOldCopyError": "古い Apple Music コピーを削除できませんでした",
     "removeOldCopyMismatch": "Apple Music のコピーが期待されたものと一致しなくなったため、何も削除されていません",
     "removeOldCopyCarry": "プレイリスト、再生回数、評価を新しいコピーに移せなかったため、古いコピーを Apple Music に残しています。両方が残っており、何も失われていません",
@@ -1367,7 +1367,7 @@
       "copyRemoved_one": "{{count}} 件を削除 · {{name}}",
       "copyRemoved_other": "{{count}} 件を削除 · {{name}}",
       "copyQueuedStays_one": "{{app}} を閉じると、このトラックは「{{name}}」に入ります",
-      "copyQueuedStays_other": "{{app}} を閉じると、{{count}} 件のトラックは「{{name}}」に入ります"
+      "copyQueuedStays_other": "{{app}} を閉じると、{{count}} 件が「{{name}}」に入ります"
     },
     "cues": {
       "title": "キュー",
@@ -3030,7 +3030,7 @@
     "support": "Surco を応援"
   },
   "confirm": {
-    "fillNone": "ファイル名が既知のパターンに一致しないため、入力できる項目がありません。",
+    "fillNone": "既知のパターンに合うファイル名がありません",
     "deleteTracksTitle_one": "曲を削除しますか？",
     "deleteTracksTitle_other": "{{count}} 曲を削除しますか？",
     "trashTitle_one": "ファイルをゴミ箱に移動しますか？",
@@ -3362,12 +3362,12 @@
     "engineStems": "このプレイリストは Stems を使うため、Engine DJ でしか計算できません",
     "loadingPlaylist": "プレイリストを読み込み中…",
     "gone": {
-      "appleMusic": "「{{name}}」は Music にもうありません",
-      "rekordbox": "「{{name}}」は rekordbox にもうありません",
-      "engine": "「{{name}}」は Engine DJ にもうありません",
-      "traktor": "「{{name}}」は Traktor にもうありません",
-      "serato": "「{{name}}」は Serato にもうありません",
-      "virtualdj": "「{{name}}」は VirtualDJ にもうありません"
+      "appleMusic": "Music にもうありません · {{name}}",
+      "rekordbox": "rekordbox にもうありません · {{name}}",
+      "engine": "Engine DJ にもうありません · {{name}}",
+      "traktor": "Traktor にもうありません · {{name}}",
+      "serato": "Serato にもうありません · {{name}}",
+      "virtualdj": "VirtualDJ にもうありません · {{name}}"
     },
     "missing_one": "「{{name}}」の {{count}} 件のトラックはディスク上にファイルがありません",
     "missing_other": "「{{name}}」の {{count}} 件のトラックはディスク上にファイルがありません",
@@ -3482,7 +3482,7 @@
     "reorder": {
       "removeSeparator": "区切り線を削除",
       "insertSeparator": "ここに区切り線を挿入",
-      "hint": "並べ替えるには「順番」で並べ、検索とフィルターをクリアしてください"
+      "hint": "移動するには検索とフィルターなしで「順番」に並べてください"
     },
     "menu": {
       "addTo": "プレイリストに追加",
@@ -3882,14 +3882,11 @@
       "unanalyzed": "未分析"
     },
     "notice": {
-      "loaded_one": "{{count}} トラックを読み込みました",
-      "loaded_other": "{{count}} トラックを読み込みました",
       "duplicates_one": "重複 {{count}} 件",
       "duplicates_other": "重複 {{count}} 件",
       "spellings_one": "表記ゆれ {{count}} 件",
       "spellings_other": "表記ゆれ {{count}} 件",
       "both": "{{duplicates}}と{{spellings}}",
-      "found": "{{loaded}}。{{issues}}を確認してください",
       "review": "確認"
     },
     "scopePlaylist_one": "「{{name}}」の {{count}} トラック",

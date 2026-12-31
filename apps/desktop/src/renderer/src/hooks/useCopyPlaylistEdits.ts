@@ -10,6 +10,7 @@ import type {
 import { pushActionUndo } from '../lib/actionUndo'
 import { withinAnswerLimit } from '../lib/answerLimit'
 import { askToApply } from '../lib/appliesLater'
+import type { EditTone } from '../lib/playlistEdits'
 import { linkAfter, linkIdsOf, type Membership } from '../lib/rekordboxPlaylists'
 import { canEdit, SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import { useToast } from '../lib/toastContext'
@@ -22,7 +23,7 @@ export interface CopyPlaylistEdits {
 
 export const queuedKey = (path: string, playlistId: string): string => `${path}\n${playlistId}`
 
-type Said = { text: string; tone: 'neutral' | 'danger' } | null
+type Said = { text: string; tone: EditTone } | null
 
 function rowsLeft(entries: readonly SourcePlaylistEntry[], linkIds: readonly string[]): string[] {
   const gone = new Set(linkIds)
@@ -70,7 +71,7 @@ export function useCopyPlaylistEdits(
   const { t: tr } = useTranslation()
   const { reportUndo, reportNotice, reportError } = useToast()
   const said = useRef<Said>(null)
-  const notify = useCallback((text: string, tone: 'neutral' | 'danger') => {
+  const notify = useCallback((text: string, tone: EditTone) => {
     said.current = { text, tone }
   }, [])
   const beforeWrite = useCallback(() => askToApply([library]), [library])
@@ -112,8 +113,9 @@ export function useCopyPlaylistEdits(
   const sayRefusal = useCallback(
     (message: Said) => {
       if (!message) return
-      if (message.tone === 'danger') reportError(message.text)
-      else reportNotice(message.text)
+      const { text, tone } = message
+      if (tone === 'danger' || tone === 'neutral') reportError(text, tone)
+      else reportNotice(text, tone)
     },
     [reportError, reportNotice],
   )
@@ -275,10 +277,11 @@ export function useCopyPlaylistEdits(
           offerUndo(text, async () => {
             await sendQuietly({ kind: 'delete', playlistId: createdId }, name)
           })
-        else reportNotice(text)
+        else reportNotice(text, 'done')
       } else if (change.kind === 'add') {
         const { playlistId } = change
-        if (!canRemove || result.report?.added === 0) reportNotice(text)
+        if (!canRemove || result.report?.added === 0)
+          reportNotice(text, message?.tone === 'warn' ? 'warn' : 'done')
         else offerUndo(text, () => takeOut(paths, playlistId, name, before))
       } else if (change.kind === 'remove') {
         const { playlistId } = change

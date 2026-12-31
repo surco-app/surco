@@ -478,7 +478,7 @@
     "emptyConfirm_one": "Eliminare {{count}} file per sempre?",
     "emptyConfirm_other": "Eliminare {{count}} file per sempre?",
     "reveal": "Apri cartella",
-    "restored": "«{{name}}» ripristinato nella sua cartella",
+    "restored": "Ripristinato · {{name}}",
     "restoreFailed": "Non è stato possibile ripristinare «{{name}}». {{reason}}",
     "restoreFailedMany_one": "Non è stato possibile ripristinare «{{name}}» e un altro. {{reason}}",
     "restoreFailedMany_other": "Non è stato possibile ripristinare «{{name}}» e altri {{count}}. {{reason}}",
@@ -499,10 +499,10 @@
     "emptyBody": "Quando una conversione sostituisce o rinomina un originale, o elimini un brano su un disco senza cestino, comparirà qui."
   },
   "notices": {
-    "duplicatesSkipped": "Già nell'elenco, omessi {{count}}",
-    "notAudioSkipped_one": "{{count}} file non è audio ed è stato omesso",
-    "notAudioSkipped_other": "{{count}} file non sono audio e sono stati omessi",
-    "noAudioFound": "Non è stato trovato audio in quello che hai rilasciato. Controlla che la cartella sia leggibile e contenga formati compatibili.",
+    "duplicatesSkipped": "{{count}} già in elenco",
+    "notAudioSkipped_one": "{{count}} saltato, non è audio",
+    "notAudioSkipped_other": "{{count}} saltati, non sono audio",
+    "noAudioFound": "Nessun audio che Surco possa leggere",
     "trimDropped": "Il tuo ultimo taglio su «{{name}}» è stato scartato. La copia mantiene quello della conversione.",
     "trimDroppedMany": "Il tuo ultimo taglio su {{count}} brani è stato scartato. Le copie mantengono quello della conversione.",
     "trimReplaced": "Il taglio su «{{name}}» è stato scartato perché il suo file è cambiato.",
@@ -532,19 +532,19 @@
     "titleFormatted_other": "{{count}} titoli formattati",
     "titleFormatMissing_one": "{{fields}} è vuoto in questo brano",
     "titleFormatMissing_other": "{{fields}} è vuoto in questi brani",
-    "titleFormatApplied_one": "Il formato è già applicato",
-    "titleFormatApplied_other": "Il formato è già applicato a tutti i brani",
+    "titleFormatApplied_one": "Formato già applicato",
+    "titleFormatApplied_other": "Formato già applicato",
     "titleFormattedPartial_one": "{{count}} titolo formattato, {{skipped}} invariati",
     "titleFormattedPartial_other": "{{count}} titoli formattati, {{skipped}} invariati",
     "titleFormatted_one": "{{count}} titolo formattato",
     "copiedPath": "Percorso copiato",
     "copiedTracklist": "Tracklist copiata",
-    "copiedTracklistWithout_one": "Tracklist copiata senza {{count}} brano che non è sul disco",
-    "copiedTracklistWithout_other": "Tracklist copiata senza {{count}} brani che non sono sul disco",
+    "copiedTracklistWithout_one": "Copiata senza {{count}} brano che non è sul disco",
+    "copiedTracklistWithout_other": "Copiata senza {{count}} brani che non sono sul disco",
     "tracklistNotOnDisk": "Nessun brano di questa playlist è sul disco",
     "copiedActivity": "Attività copiata",
     "copiedFilename": "Nome del file copiato",
-    "regeneratedNames_zero": "Tutti i nomi dei file seguono già lo schema",
+    "regeneratedNames_zero": "I nomi seguono già lo schema",
     "regeneratedNames_one": "{{count}} nome del file rigenerato",
     "regeneratedNames_other": "{{count}} nomi dei file rigenerati",
     "trimDetecting_one": "Rilevamento del silenzio in {{count}} brano…",
@@ -569,10 +569,10 @@
     "removedFromList_other": "{{count}} brani tolti",
     "movedToBackups_one": "{{count}} brano in Copie",
     "movedToBackups_other": "{{count}} brani in Copie",
-    "undoneMeta_one": "Metadati ripristinati in {{count}} brano",
-    "undoneMeta_other": "Metadati ripristinati in {{count}} brani",
-    "redoneMeta_one": "Modifica dei metadati ripetuta in {{count}} brano",
-    "redoneMeta_other": "Modifica dei metadati ripetuta in {{count}} brani",
+    "undoneMeta_one": "{{count}} brano ripristinato",
+    "undoneMeta_other": "{{count}} brani ripristinati",
+    "redoneMeta_one": "{{count}} brano rifatto",
+    "redoneMeta_other": "{{count}} brani rifatti",
     "metaReadFailed_one": "Non è stato possibile leggere i metadati di {{count}} file, quindi viene mostrato solo il suo nome.",
     "metaReadFailed_other": "Non è stato possibile leggere i metadati di {{count}} file, quindi vengono mostrati solo i loro nomi.",
     "appliesLater": "Si applica alla chiusura di {{program}}",
@@ -1189,7 +1189,7 @@
     "appleMusicShow": "Mostra in Apple Music",
     "showInLibrary": "Mostra in {{app}}",
     "appleMusicError": "Impossibile aggiungere ad Apple Music",
-    "oldCopyRemoved": "Copia vecchia eliminata da Apple Music. Il suo file è nel cestino",
+    "oldCopyRemoved": "Copia vecchia tolta · il suo file è nel cestino",
     "removeOldCopyError": "Impossibile eliminare la copia vecchia da Apple Music",
     "removeOldCopyMismatch": "La copia in Apple Music non corrisponde più a quella prevista, quindi non è stato eliminato niente",
     "removeOldCopyCarry": "Non è stato possibile passare playlist, riproduzioni e valutazione alla copia nuova, quindi la vecchia resta in Apple Music. Hai entrambe e non si è perso niente",
@@ -1366,8 +1366,8 @@
       "setUp": "Configura",
       "copyRemoved_one": "{{count}} tolto da «{{name}}»",
       "copyRemoved_other": "{{count}} tolti da «{{name}}»",
-      "copyQueuedStays_one": "Questo brano entra comunque in «{{name}}» quando chiudi {{app}}",
-      "copyQueuedStays_other": "Questi {{count}} brani entrano comunque in «{{name}}» quando chiudi {{app}}"
+      "copyQueuedStays_one": "Chiudendo {{app}}, questo brano entrerà in «{{name}}»",
+      "copyQueuedStays_other": "Chiudendo {{app}}, {{count}} brani entreranno in «{{name}}»"
     },
     "cues": {
       "title": "Cue",
@@ -3030,7 +3030,7 @@
     "support": "Sostieni Surco"
   },
   "confirm": {
-    "fillNone": "Nessun nome corrisponde a uno schema conosciuto, quindi non c'è niente da compilare.",
+    "fillNone": "Nessun nome segue uno schema conosciuto",
     "deleteTracksTitle_one": "Eliminare il brano?",
     "deleteTracksTitle_other": "Eliminare {{count}} brani?",
     "trashTitle_one": "Spostare il file nel Cestino?",
@@ -3362,12 +3362,12 @@
     "engineStems": "Questa playlist usa gli Stems e solo Engine DJ sa calcolarla",
     "loadingPlaylist": "Lettura della playlist…",
     "gone": {
-      "appleMusic": "«{{name}}» non è più in Music",
-      "rekordbox": "«{{name}}» non è più in rekordbox",
-      "engine": "«{{name}}» non è più in Engine DJ",
-      "traktor": "«{{name}}» non è più in Traktor",
-      "serato": "«{{name}}» non è più in Serato",
-      "virtualdj": "«{{name}}» non è più in VirtualDJ"
+      "appleMusic": "Non è più in Music · {{name}}",
+      "rekordbox": "Non è più in rekordbox · {{name}}",
+      "engine": "Non è più in Engine DJ · {{name}}",
+      "traktor": "Non è più in Traktor · {{name}}",
+      "serato": "Non è più in Serato · {{name}}",
+      "virtualdj": "Non è più in VirtualDJ · {{name}}"
     },
     "missing_one": "{{count}} brano di «{{name}}» non ha un file sul disco",
     "missing_other": "{{count}} brani di «{{name}}» non hanno un file sul disco",
@@ -3482,7 +3482,7 @@
     "reorder": {
       "removeSeparator": "Togli separatore",
       "insertSeparator": "Inserisci separatore qui",
-      "hint": "Per riordinare, ordina per «Ordine» e togli la ricerca e i filtri"
+      "hint": "Per spostare i brani, ordina per «Ordine» senza ricerca né filtri"
     },
     "menu": {
       "addTo": "Aggiungi alla playlist",
@@ -3882,14 +3882,11 @@
       "unanalyzed": "Non analizzato"
     },
     "notice": {
-      "loaded_one": "{{count}} brano caricato",
-      "loaded_other": "{{count}} brani caricati",
       "duplicates_one": "{{count}} duplicato",
       "duplicates_other": "{{count}} duplicati",
       "spellings_one": "{{count}} grafia",
       "spellings_other": "{{count}} grafie",
       "both": "{{duplicates}} e {{spellings}}",
-      "found": "{{loaded}}. {{issues}} da revisionare",
       "review": "Revisiona"
     },
     "scopePlaylist_one": "{{count}} brano di «{{name}}»",

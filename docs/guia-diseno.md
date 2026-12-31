@@ -119,8 +119,9 @@ Se aplica la primera regla que encaje.
 La línea dice una sola cosa, la última, en pocas palabras y con el nombre al final, que es lo que se corta. Lo que ya dice una sección con `BatchDoneLine` no se repite aquí. El texto cede el ancho y se lee entero en su `Tooltip`. La acción nunca se corta y nada de la barra se mueve al llegar un mensaje.
 
 - **Con acción**, se queda hasta que llega otro mensaje o se usa. Un Deshacer se dice con `reportUndo`, que deja también el paso para ⌘Z, y los dos gastan el mismo.
-- **Sin acción**, se va a los 6 s, a los 8 si pasa de 60 letras. El reloj se para con el puntero o el foco encima y mientras la tapa una ventana.
+- **Sin acción**, se va a los 6 s, a los 8 si pasa de 60 letras. Lleva ✓ solo si algo ha salido bien. Lo que no hizo nada va sin marca. El reloj se para con el puntero o el foco encima y mientras la tapa una ventana.
 - **Un aviso sin acción** se queda hasta cerrarlo.
+- **Una importación** puede tener varias cosas que decir. Van en un solo mensaje, separadas por «·», con Revisar si hay algo que revisar (`createImportLine`).
 - **Un fallo** se queda hasta cerrarlo o hasta que la misma operación sale bien. Con un mensaje en la línea se encoge a su marca, que abre un menú con el texto entero, el detalle y Copiar.
 
 La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana tapa la barra y la lleva en la fila de la pista, antes de sus botones, con el hueco reservado siempre. En la revisión de pistas una a una va abajo a la izquierda, para que el motivo se lea entero, y sus menús se abren hacia arriba. Una sección sin fila de pista la lleva en lo alto de la ventana, donde se queda aunque la sección se desplace por debajo. En el editor de cues, Intro, Espacio, Tab y Esc son de la línea y de sus menús mientras tienen el foco. Con uno de esos menús abierto, esté donde esté el foco, las teclas sin ⌘ ni Ctrl no marcan, mueven, borran ni deciden nada, y Esc cierra primero el menú. Al acabar el foco vuelve al editor.

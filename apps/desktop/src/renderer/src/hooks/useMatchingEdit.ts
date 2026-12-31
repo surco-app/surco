@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxEditResult } from '../../../shared/types'
 import { announceAppliesLater, askToApply } from '../lib/appliesLater'
-import { refusalMessage } from '../lib/playlistEdits'
+import { type EditTone, refusalMessage } from '../lib/playlistEdits'
 import { MATCHING_PAIRS_QUERY } from './useMatchingPathPairs'
 
 export type MatchingAction = 'add' | 'remove'
@@ -15,7 +15,7 @@ export interface MatchingEdit {
 }
 
 export function useMatchingEdits(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (action: MatchingAction, edits: MatchingEdit[]) => Promise<RekordboxEditResult> {
   const finish = useMatchingFinish(notify)
   return useCallback(
@@ -55,7 +55,7 @@ export interface MatchingStep {
 }
 
 export function useMatchingSteps(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (
   steps: MatchingStep[],
   undoable?: boolean,
@@ -99,7 +99,7 @@ export function useMatchingSteps(
 }
 
 function useMatchingFinish(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (
   inRekordbox: boolean,
   adds: boolean,
@@ -138,7 +138,7 @@ function notable(result: RekordboxEditResult): boolean {
 function notifyResult(
   result: RekordboxEditResult,
   added: boolean,
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
   tr: (key: string) => string,
 ): void {
   const refusal = refusalMessage(tr, result)
@@ -148,7 +148,7 @@ function notifyResult(
 }
 
 export function useMatchingEdit(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (
   action: MatchingAction,
   pair: [string, string] | null,

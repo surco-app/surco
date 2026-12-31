@@ -116,7 +116,7 @@ describe('useRekordboxQueue', () => {
   it('tells the user and re-reads rekordbox when the queue lands, because the collection is the only truth', async () => {
     const { notify, invalidate, applied } = setup()
     act(() => applied({ tracks: 2, changes: 0, notices: [], written: [] }))
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 2 tracks', 'neutral')
+    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 2 tracks', 'done')
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-membership'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['source-tree'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['source-playlist'] })
@@ -143,7 +143,7 @@ describe('useRekordboxQueue', () => {
       applied({ tracks: 2, changes: 0, notices: [], written: [], cues: ['/m/a.wav', '/m/b.wav'] }),
     )
     forgetCueSave('rekordbox', ['/m/a.wav'])
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 2 tracks', 'neutral')
+    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 2 tracks', 'done')
   })
 
   it('still tells the user when the cues land after the editor that sent them is gone, because nobody is looking at that button', () => {
@@ -151,7 +151,7 @@ describe('useRekordboxQueue', () => {
     expectCueSave('rekordbox', ['/m/a.wav'])
     forgetCueSave('rekordbox', ['/m/a.wav'])
     act(() => applied({ tracks: 1, changes: 0, notices: [], written: [], cues: ['/m/a.wav'] }))
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 1 track', 'neutral')
+    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 1 track', 'done')
   })
 
   it('keeps the warnings of a save the editor confirms, since the Saved mark cannot carry them', () => {
@@ -268,7 +268,7 @@ describe('useRekordboxQueue', () => {
       })),
     })
     await act(() => hook.result.current.applyNow())
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 1 track', 'neutral')
+    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 1 track', 'done')
   })
 
   it('asks to close rekordbox before Apply now writes, and applies once it is answered', async () => {
@@ -398,7 +398,7 @@ describe('useRekordboxQueue on the Engine DJ cue queue', () => {
     await waitFor(() => expect(hook.result.current.state).toEqual(WAITING))
     expect(engineCueQueueReady).toHaveBeenCalled()
     act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
-    expect(notify).toHaveBeenCalledWith('Done in Engine DJ · 1 track', 'neutral')
+    expect(notify).toHaveBeenCalledWith('Done in Engine DJ · 1 track', 'done')
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-track-cues'] })
   })
 

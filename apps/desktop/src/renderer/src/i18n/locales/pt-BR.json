@@ -478,7 +478,7 @@
     "emptyConfirm_one": "Apagar {{count}} arquivo para sempre?",
     "emptyConfirm_other": "Apagar {{count}} arquivos para sempre?",
     "reveal": "Abrir pasta",
-    "restored": "“{{name}}” restaurado na sua pasta",
+    "restored": "Restaurado · {{name}}",
     "restoreFailed": "Não foi possível restaurar “{{name}}”: {{reason}}",
     "restoreFailedMany_one": "Não foi possível restaurar “{{name}}” e mais {{count}}: {{reason}}",
     "restoreFailedMany_other": "Não foi possível restaurar “{{name}}” e mais {{count}}: {{reason}}",
@@ -499,10 +499,10 @@
     "emptyBody": "Quando uma conversão substituir ou renomear um original, ou você apagar uma faixa num disco sem Lixeira, ela aparece aqui."
   },
   "notices": {
-    "duplicatesSkipped": "Já estavam na lista, ignoradas: {{count}}",
-    "notAudioSkipped_one": "{{count}} arquivo não é áudio e foi ignorado",
-    "notAudioSkipped_other": "{{count}} arquivos não são áudio e foram ignorados",
-    "noAudioFound": "Nenhum áudio encontrado no que você soltou. Verifique se a pasta pode ser lida e tem formatos compatíveis.",
+    "duplicatesSkipped": "{{count}} já na lista",
+    "notAudioSkipped_one": "{{count}} ignorado, não é áudio",
+    "notAudioSkipped_other": "{{count}} ignorados, não são áudio",
+    "noAudioFound": "Nenhum áudio que o Surco consiga ler",
     "trimDropped": "Seu último corte em “{{name}}” foi descartado. A cópia mantém o da conversão.",
     "trimDroppedMany": "Seu último corte em {{count}} faixas foi descartado. As cópias mantêm o da conversão.",
     "trimReplaced": "O corte em “{{name}}” foi descartado porque o arquivo mudou.",
@@ -532,19 +532,19 @@
     "titleFormatted_other": "{{count}} títulos formatados",
     "titleFormatMissing_one": "{{fields}} está vazio nesta faixa",
     "titleFormatMissing_other": "{{fields}} está vazio nessas faixas",
-    "titleFormatApplied_one": "O formato já está aplicado",
-    "titleFormatApplied_other": "O formato já está aplicado em todas as faixas",
+    "titleFormatApplied_one": "Formato já aplicado",
+    "titleFormatApplied_other": "Formato já aplicado",
     "titleFormattedPartial_one": "{{count}} título formatado, {{skipped}} sem alterações",
     "titleFormattedPartial_other": "{{count}} títulos formatados, {{skipped}} sem alterações",
     "titleFormatted_one": "{{count}} título formatado",
     "copiedPath": "Caminho copiado",
     "copiedTracklist": "Tracklist copiada",
-    "copiedTracklistWithout_one": "Tracklist copiada sem {{count}} faixa que não está no disco",
-    "copiedTracklistWithout_other": "Tracklist copiada sem {{count}} faixas que não estão no disco",
+    "copiedTracklistWithout_one": "Copiada sem {{count}} faixa que não está no disco",
+    "copiedTracklistWithout_other": "Copiada sem {{count}} faixas que não estão no disco",
     "tracklistNotOnDisk": "Nenhuma faixa desta playlist está no disco",
     "copiedActivity": "Atividade copiada",
     "copiedFilename": "Nome do arquivo copiado",
-    "regeneratedNames_zero": "Todos os nomes de arquivo já seguem o padrão",
+    "regeneratedNames_zero": "Os nomes já seguem o padrão",
     "regeneratedNames_one": "{{count}} nome de arquivo regenerado",
     "regeneratedNames_other": "{{count}} nomes de arquivo regenerados",
     "trimDetecting_one": "Detectando silêncio em {{count}} faixa…",
@@ -569,10 +569,10 @@
     "removedFromList_other": "{{count}} faixas removidas",
     "movedToBackups_one": "{{count}} faixa em Cópias",
     "movedToBackups_other": "{{count}} faixas em Cópias",
-    "undoneMeta_one": "Metadados restaurados em {{count}} faixa",
-    "undoneMeta_other": "Metadados restaurados em {{count}} faixas",
-    "redoneMeta_one": "Edição de metadados refeita em {{count}} faixa",
-    "redoneMeta_other": "Edição de metadados refeita em {{count}} faixas",
+    "undoneMeta_one": "{{count}} faixa restaurada",
+    "undoneMeta_other": "{{count}} faixas restauradas",
+    "redoneMeta_one": "{{count}} faixa refeita",
+    "redoneMeta_other": "{{count}} faixas refeitas",
     "metaReadFailed_one": "Não foi possível ler as tags de {{count}} arquivo, então só o nome dele aparece.",
     "metaReadFailed_other": "Não foi possível ler as tags de {{count}} arquivos, então só os nomes deles aparecem.",
     "appliesLater": "Aplicado quando o {{program}} fechar",
@@ -1189,7 +1189,7 @@
     "appleMusicShow": "Mostrar no Apple Music",
     "showInLibrary": "Mostrar no {{app}}",
     "appleMusicError": "Não foi possível adicionar ao Apple Music",
-    "oldCopyRemoved": "Cópia antiga removida do Apple Music; o arquivo dela está na Lixeira",
+    "oldCopyRemoved": "Cópia antiga removida · o arquivo está na Lixeira",
     "removeOldCopyError": "Não foi possível remover a cópia antiga do Apple Music",
     "removeOldCopyMismatch": "A cópia no Apple Music não corresponde mais à esperada, então nada foi removido",
     "removeOldCopyCarry": "Não foi possível passar as playlists, as reproduções e a avaliação para a cópia nova, então a antiga continua no Apple Music. As duas estão lá e nada se perdeu",
@@ -1366,8 +1366,8 @@
       "setUp": "Configurar",
       "copyRemoved_one": "{{count}} removida de “{{name}}”",
       "copyRemoved_other": "{{count}} removidas de “{{name}}”",
-      "copyQueuedStays_one": "Esta faixa entra mesmo assim em “{{name}}” quando você fechar o {{app}}",
-      "copyQueuedStays_other": "Estas {{count}} faixas entram mesmo assim em “{{name}}” quando você fechar o {{app}}"
+      "copyQueuedStays_one": "Ao fechar o {{app}}, esta faixa entrará em “{{name}}”",
+      "copyQueuedStays_other": "Ao fechar o {{app}}, {{count}} faixas entrarão em “{{name}}”"
     },
     "cues": {
       "title": "Cues",
@@ -3030,7 +3030,7 @@
     "support": "Apoiar o Surco"
   },
   "confirm": {
-    "fillNone": "Nenhum nome segue um padrão conhecido, então não há nada para preencher.",
+    "fillNone": "Nenhum nome segue um padrão conhecido",
     "deleteTracksTitle_one": "Excluir a faixa?",
     "deleteTracksTitle_other": "Excluir {{count}} faixas?",
     "trashTitle_one": "Mover o arquivo para a Lixeira?",
@@ -3362,12 +3362,12 @@
     "engineStems": "Esta playlist usa Stems e só o Engine DJ sabe calculá-la",
     "loadingPlaylist": "Lendo a playlist…",
     "gone": {
-      "appleMusic": "“{{name}}” não está mais no Music",
-      "rekordbox": "“{{name}}” não está mais no rekordbox",
-      "engine": "“{{name}}” não está mais no Engine DJ",
-      "traktor": "“{{name}}” não está mais no Traktor",
-      "serato": "“{{name}}” não está mais no Serato",
-      "virtualdj": "“{{name}}” não está mais no VirtualDJ"
+      "appleMusic": "Não está mais no Music · {{name}}",
+      "rekordbox": "Não está mais no rekordbox · {{name}}",
+      "engine": "Não está mais no Engine DJ · {{name}}",
+      "traktor": "Não está mais no Traktor · {{name}}",
+      "serato": "Não está mais no Serato · {{name}}",
+      "virtualdj": "Não está mais no VirtualDJ · {{name}}"
     },
     "missing_one": "{{count}} faixa de “{{name}}” não tem arquivo no disco",
     "missing_other": "{{count}} faixas de “{{name}}” não têm arquivo no disco",
@@ -3482,7 +3482,7 @@
     "reorder": {
       "removeSeparator": "Remover separador",
       "insertSeparator": "Inserir separador aqui",
-      "hint": "Para reordenar, ordene por “Ordem” e limpe a busca e os filtros"
+      "hint": "Para mover faixas, ordene por “Ordem” sem busca nem filtros"
     },
     "menu": {
       "addTo": "Adicionar à playlist",
@@ -3882,14 +3882,11 @@
       "unanalyzed": "Não analisada"
     },
     "notice": {
-      "loaded_one": "{{count}} faixa carregada",
-      "loaded_other": "{{count}} faixas carregadas",
       "duplicates_one": "{{count}} duplicata",
       "duplicates_other": "{{count}} duplicatas",
       "spellings_one": "{{count}} grafia",
       "spellings_other": "{{count}} grafias",
       "both": "{{duplicates}} e {{spellings}}",
-      "found": "{{loaded}}. {{issues}} para revisar",
       "review": "Revisar"
     },
     "scopePlaylist_one": "{{count}} faixa de “{{name}}”",

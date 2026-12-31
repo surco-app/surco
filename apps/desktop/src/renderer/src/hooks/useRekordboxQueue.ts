@@ -12,6 +12,7 @@ import type {
 import { askToApply } from '../lib/appliesLater'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { keepQueueWritten } from '../lib/cueSession'
+import type { EditTone } from '../lib/playlistEdits'
 import {
   appliedMessage,
   ENGINE_QUEUE_WORDS,
@@ -78,7 +79,7 @@ export const PROGRAM_QUEUES = {
 } satisfies Record<CueProgram, { source: QueueSource; testid: string } | null>
 
 export function useRekordboxQueue(
-  notify: (text: string, tone: 'neutral' | 'danger', rows?: QueueRow[]) => void,
+  notify: (text: string, tone: EditTone, rows?: QueueRow[]) => void,
   onDiscarded: (paths: string[]) => void,
   onWritten: (written: RekordboxQueueWritten[]) => void,
   source: QueueSource = REKORDBOX_QUEUE,
