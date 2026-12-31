@@ -4,9 +4,11 @@ import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import type { MeasuredPair } from './duplicateReplace'
 import { loadSqlJs } from './engine'
+import { deletePlaylistEntity, dropEngineTrack, dropEngineWaves, stampListsOf } from './engineDrop'
 import { assertEngineClosed, engineOpened, writeEngineDatabase } from './engineLibrary'
 import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder, writeEngineRepoints } from './engineRepoint'
+import { foldersAbove, recountFolder } from './engineTrackPlaylists'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
@@ -16,29 +18,12 @@ import { writeBackup } from './rekordboxSessionBackup'
 // The Engine DJ side of removing a duplicate copy, with engineTags.ts's lifecycle: Engine
 // closed, a backup first, write-then-rename. With only the removed copy in the library its
 // row is repointed (engineRepoint.ts), moved by the pair's measure as a Replace moves it.
-// With both, the removed copy's playlist entries move to the kept track. Its Track row stays:
-// Engine's other databases (history, sync) can name a track id, and nothing here can show
-// that deleting it leaves them valid. The file then stays on disk too, since the library
-// still uses it.
+// With both, the removed copy's playlist entries move to the kept track and the copy leaves
+// the collection as Engine itself takes one out (engineDrop.ts).
 
 export interface EngineDuplicateOptions extends PathMatchOptions {
   sessionBackup?: (dbPath: string) => Promise<void>
-}
-
-// The neighbour inherits the entity's link so the list stays one chain. Engine's own delete
-// trigger does the same, but only for trackId > 0, and the result must not depend on it, so
-// the relink is explicit. The link is read now, not taken from an earlier read: removing
-// the entity after it first leaves this one pointing further on.
-export function deletePlaylistEntity(db: Database, id: number): void {
-  const [listId, next] = db
-    .exec('SELECT listId, nextEntityId FROM PlaylistEntity WHERE id = ?', [id])[0]
-    .values[0].map(Number)
-  db.run('UPDATE PlaylistEntity SET nextEntityId = ? WHERE nextEntityId = ? AND listId = ?', [
-    next,
-    id,
-    listId,
-  ])
-  db.run('DELETE FROM PlaylistEntity WHERE id = ?', [id])
+  now?: () => Date
 }
 
 // A list holds a track once (C_NAME_UNIQUE_FOR_LIST), so where the kept copy is already
@@ -59,6 +44,11 @@ function replace(db: Database, uuid: string, fromId: number, toId: number): void
       db.run('UPDATE PlaylistEntity SET trackId = ? WHERE id = ?', [toId, e.id])
     else deletePlaylistEntity(db, e.id)
   }
+  const folders = foldersAbove(
+    db,
+    entities.map((e) => e.listId),
+  )
+  for (const folder of folders) recountFolder(db, folder, toId, uuid)
 }
 
 export function replaceEngineDuplicates(
@@ -122,11 +112,23 @@ async function writeEngineDuplicates(
       } else replaces.push({ index, fromId: source[0].id, toId: kept[0].id })
     }
 
-    if (replaces.length > 0) {
+    // A pair whose kept copy another pair removes would hand its playlists to a track that is gone.
+    const dropped = new Set(replaces.map((r) => r.fromId))
+    for (const r of replaces.filter((r) => dropped.has(r.toId)))
+      results[r.index] = { written: false, reason: 'kept-taken' }
+    const settled = replaces.filter((r) => !dropped.has(r.toId))
+    if (settled.length > 0) {
+      const now = options.now?.() ?? new Date()
+      const gone = [...new Set(settled.map((r) => r.fromId))]
       const reason = await writeEngineChange(db, dbPath, options, () => {
-        for (const r of replaces) replace(db, uuid, r.fromId, r.toId)
+        for (const r of settled) {
+          stampListsOf(db, uuid, r.fromId, now)
+          replace(db, uuid, r.fromId, r.toId)
+        }
+        for (const id of gone) dropEngineTrack(db, uuid, id, now)
       })
-      for (const r of replaces)
+      if (reason === null) await dropEngineWaves(libraryDir, uuid, gone)
+      for (const r of settled)
         results[r.index] = reason
           ? { written: false, reason }
           : { written: true, outcome: 'replaced' }

@@ -105,7 +105,7 @@ function uuidOf(db: Database): string {
   return String(rows(db, 'SELECT uuid FROM Information')[0][0])
 }
 
-function editTime(now: Date): string {
+export function editTime(now: Date): string {
   const pad = (n: number): string => String(n).padStart(2, '0')
   return `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())}`
 }

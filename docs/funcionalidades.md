@@ -2376,8 +2376,8 @@ solo en macOS, `main/index.ts:2683-2700`):
 Un programa con la sincronización apagada no se toca, pero si lista el fichero lo retiene. La fila sale de la lista en cuanto su entrada sale de Music, aunque el fichero
 se quede. Con el teclado, la selección pasa a la fila siguiente. Hay un escenario de punta a punta
 con Traktor, Music y la papelera (`e0f3002f4`). rekordbox y Engine DJ solo desapuntan, sin borrar
-la entrada, porque lo que hacen con una entrada borrada aún no está medido en los programas reales
-(kits de medida, `53606e744`).
+la entrada. En rekordbox, lo que hace con una entrada borrada aún no está medido
+(kits de medida, `53606e744`); en Engine DJ sí, y Surco ya la borra al quitar un duplicado.
 
 ### Añadir a rekordbox, Traktor y Engine DJ al convertir
 
@@ -5415,6 +5415,12 @@ enlace duro, el mismo recurso montado dos veces), si una biblioteca aún lo usa 
 leer, o si Music aún lo tiene en otra entrada (`listReviewIpc.ts:74-122`,
 `libraryFileUse.ts:19`). En la lista, una ruta con dos entradas de Music es ambigua y no se
 toca ninguna.
+
+**La copia quitada sale de la colección de Engine DJ** cuando Engine tenía las dos, con sus cues, su onda y su
+carátula si ninguna otra pista la usa, y las playlists que la tenían quedan con la fecha del cambio
+(`engineDrop.ts`). Es lo que hace Engine con «Remove from Collection», comparado sobre una biblioteca real
+(esquema 3.0.2). El historial está en otra base y no se toca. rekordbox conserva la entrada fuera de las
+playlists, así que ahí el fichero se queda (`keepsReplaced.ts`). Sin probar con un USB o SSD sincronizado.
 
 **Cuando el programa solo tenía la copia quitada**, su fila pasa al fichero que se queda como
 en un Reemplazar, porque ese fichero puede ser otra descarga, otro rip u otro máster. Antes de

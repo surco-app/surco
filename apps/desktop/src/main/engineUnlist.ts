@@ -3,11 +3,8 @@ import { join } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import { loadSqlJs } from './engine'
-import {
-  deletePlaylistEntity,
-  type EngineDuplicateOptions,
-  writeEngineChange,
-} from './engineDuplicates'
+import { deletePlaylistEntity } from './engineDrop'
+import { type EngineDuplicateOptions, writeEngineChange } from './engineDuplicates'
 import { assertEngineClosed, foldLeftJournal, writeEngineDatabase } from './engineLibrary'
 import { engineRowFinder } from './engineRows'
 import { pathKey } from './libraryPathKey'
