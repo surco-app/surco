@@ -1,7 +1,6 @@
+import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app } from 'electron'
 
 const platform = process.env.SURCO_SIMULATE_PLATFORM
 const mainEntry = new URL('../../../out/main/index.js', import.meta.url)
@@ -18,7 +17,8 @@ for (const dep of [
 }
 
 Object.defineProperty(process, 'platform', { value: platform })
-app.setPath('userData', `${dirname(app.getPath('userData'))}/Electron-${platform}`)
-process.env.SURCO_SIMULATE_LOG = `${app.getPath('userData')}/simulated-calls.log`
+// Outside the profile, which goes with the script: it is read once the run is over.
+process.env.SURCO_SIMULATE_LOG = '/tmp/surco-simulated-calls.log'
+writeFileSync(process.env.SURCO_SIMULATE_LOG, '')
 process.env.PATH = `${fileURLToPath(new URL('simulate-bin', import.meta.url))}:${process.env.PATH}`
 await import(mainEntry.href)

@@ -101,11 +101,12 @@ printf 'launch\ntone 5\nss win\nquit\n' | SURCO_SIMULATE_PLATFORM=win32 node dri
 
 - Both halves see `win32`: the main process (`process.platform` is redefined before the
   app loads) and the renderer (`window.api.platform`, read by the preload from the env).
-- Its own profile: `~/Library/Application Support/Electron-win32`, so a first run shows
-  the Windows wizard and never touches the normal driver profile. Delete it to start over;
-  write Mac-synced settings into it with `window.api.saveSettings` to test that case.
+- A new temporary profile, as every launch of the driver, with the wizard already seen. Write
+  Mac-synced settings into it with `window.api.saveSettings` to test that case; for the Windows
+  wizard, `eval window.api.saveSettings({ hasSeenOnboarding: false })` and then
+  `eval location.reload()`.
 - `simulate-bin/` goes first on `PATH`: `osascript` exits 127 like a missing binary and
-  logs every call to `Electron-win32/simulated-calls.log` (any line there is an Apple
+  logs every call to `/tmp/surco-simulated-calls.log`, emptied at each launch (any line there is an Apple
   Music path reached on Windows); `tasklist`/`taskkill` answer as if no DJ app runs.
 - What it does NOT simulate: Windows paths and drive letters, `EPERM`/`EBUSY` on rename,
   the Recycle Bin, the title bar and menu bar. Those still need a real Windows.
@@ -334,17 +335,11 @@ Renderer components (e.g. `src/renderer/src/components/Player.tsx`) likewise hav
   ~20 kHz cutoff and real loudness numbers once that section is open. (A first screenshot taken
   before the panel finishes may briefly read "Could not analyze the audio" — that's the analysis
   still running, not a failure.)
-- **The driven app's userData persists ACROSS sessions.** It lives in
-  `~/Library/Application Support/Electron/` (the bare Electron binary's default), so
-  two things survive from past driver runs and will lie to you:
-  - `analysis-cache/`: a warm entry only exercises the CACHED route to the renderer.
-    A real regression once dropped fields on the fresh route only, and driver checks
-    passed because the entry was already cached. When verifying NEW analysis UI,
-    delete `analysis-cache/` first (or use a file never analysed) so the FIRST
-    analysis is what you see.
-  - `settings.json`: toggles flipped by past sessions (inline explanations, output
-    policies) gate what renders. If a feature "doesn't show", read this file before
-    debugging code.
+- **Every `launch` starts on a new temporary profile**, written with `testProfile` and gone when
+  the driver ends: settings at their defaults, no Apple Music, a rekordbox path that does not
+  exist and an empty `analysis-cache/`. What a scene needs is saved in that launch with
+  `window.api.saveSettings`. Never point it at `~/Library/Application Support/Electron/`, the bare
+  Electron's own profile: it may hold the paths of the real libraries of whoever runs it.
 - **Capturing for `/guia`?** The published set is 1440x867: run `win 1440 867` right
   after `launch`, and `park` before every `ss` or the hovered row covers its own title
   with the play button. The settings tabs are `role="tab"`, so `clicktext` never matches
