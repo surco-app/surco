@@ -3509,6 +3509,51 @@ describe('App VirtualDJ tab', () => {
     return playlist
   }
 
+  it('says in the bar that the open playlist is gone from its program', async () => {
+    const list = (name: string): SourceNode => ({ id: name, name, kind: 'playlist', count: 1 })
+    const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([list('Techno'), list('House')])
+    const onFocus: ((focused: boolean) => void)[] = []
+    openVirtualdj({
+      dj: djReads({ virtualdj: { tree } }),
+      onWindowFocus: (cb: (focused: boolean) => void) => {
+        onFocus.push(cb)
+        return () => {}
+      },
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+    fireEvent.click(await screen.findByTestId('source-node-Techno'))
+    tree.mockResolvedValue([list('House')])
+    // Surco reads the program again when the DJ comes back from it.
+    act(() => {
+      for (const cb of onFocus) cb(true)
+    })
+    await inLine(i18n.t('sources.gone.virtualdj', { name: 'Techno' }))
+  })
+
+  it('says how many tracks took the measured BPM, with Undo', async () => {
+    const withBpm = settings({ visibleFields: ['title', 'artist', 'bpm'] })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(withBpm),
+      saveSettings: vi.fn().mockResolvedValue(withBpm),
+      readTags: ownTitles,
+      bpm: vi.fn().mockResolvedValue({ bpm: 124, confidence: 1 }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    const field = () => screen.getByTestId('field-bpm') as HTMLInputElement
+    await waitFor(() => expect(window.api.bpm).toHaveBeenCalled())
+    await screen.findByTestId('field-bpm')
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-fill-measured') as HTMLElement)
+    await inLine(i18n.t('notices.filledMeasured', { count: 1 }))
+    await waitFor(() => expect(field()).toHaveValue('124'))
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    await waitFor(() => expect(field()).toHaveValue(''))
+  })
+
   it('sorts a VirtualDJ folder in one edit, and Undo writes the order it had', async () => {
     const list = (name: string): SourceNode => ({
       id: `Carpeta/${name}`,
@@ -3538,6 +3583,7 @@ describe('App VirtualDJ tab', () => {
     fireEvent.contextMenu(await screen.findByTestId('source-node-Carpeta'))
     fireEvent.click(screen.getByTestId('source-tree-sort'))
     const undo = await screen.findByRole('button', { name: i18n.t('notices.undo') })
+    await inLine(i18n.t('notices.folderSorted', { name: 'Carpeta' }))
     expect(editPlaylist.mock.calls.map(([edit]) => edit)).toEqual([
       { kind: 'sortNodes', parentId: 'Carpeta', ids: ['Carpeta/House', 'Carpeta/Techno'] },
     ])
@@ -10268,6 +10314,7 @@ describe('App source playlists', () => {
       expect(window.api.saveSettings).toHaveBeenLastCalledWith(
         expect.objectContaining({ matchingDismissed: ['c-l1|c-l2'] }),
       )
+      await inLine(i18n.t('notices.suggestionDismissed'))
       fireEvent.click(await screen.findByTestId('action-line-action'))
       expect(await screen.findByTestId('matching-suggested')).toHaveTextContent('Alpha')
       expect(window.api.saveSettings).toHaveBeenLastCalledWith(
@@ -10295,6 +10342,7 @@ describe('App source playlists', () => {
       await waitFor(() =>
         expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'c-l3'], expect.any(String)),
       )
+      await inLine(i18n.t('notices.matchingRemoved', { name: 'Charlie' }))
       fireEvent.click(await screen.findByTestId('action-line-action'))
       await waitFor(() =>
         expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'c-l3'], expect.any(String)),
@@ -28291,6 +28339,7 @@ describe('App Music review', () => {
     fireEvent.click(screen.getByTestId('music-review-ignore'))
     await waitFor(() => expect(screen.queryAllByTestId('music-review-row')).toHaveLength(0))
 
+    await inLine(i18n.t('musicReview.ignored'))
     const undo = await screen.findByTestId('action-line-action')
     expect(undo.closest('[inert]')).toBeNull()
     fireEvent.click(undo)

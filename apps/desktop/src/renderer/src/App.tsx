@@ -3408,7 +3408,7 @@ export default function App(): React.JSX.Element {
     reportTrashFailure: (fileName) => setAppError({ kind: 'trash', detail: fileName }),
     offerTrashUndo,
     // The old entry left the snapshot's library, so refresh it — that recompute is
-    // also what retires the footer's "remove the old copy" link. The toast confirms
+    // also what retires the footer's "remove the old copy" link. The line confirms
     // the outcome meanwhile, since the refetch can take a moment on a big library.
     onOldMusicCopyRemoved: () => {
       void queryClient.invalidateQueries({ queryKey: ['library-membership'] })
