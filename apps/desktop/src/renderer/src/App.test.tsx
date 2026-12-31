@@ -21066,6 +21066,11 @@ describe('App normalize peak preferences', () => {
 })
 
 describe('App player mode', () => {
+  // A file tagged as its entry is named: its row and the deck it loads read the same.
+  const taggedAsEntries = async (path: string) => ({
+    ...emptyMetadata(),
+    title: path.split('/').pop() ?? '',
+  })
   const entry = (path: string) => ({
     path,
     separator: false,
@@ -21085,6 +21090,7 @@ describe('App player mode', () => {
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues },
       startTrackDrag: vi.fn(),
+      readTags: taggedAsEntries,
       dj: djReads({
         traktor: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
@@ -21983,6 +21989,7 @@ describe('App player mode', () => {
   it("opens the player from Matching's Probar with the editor's track on A and a Traktor pair on B", async () => {
     const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
+      readTags: taggedAsEntries,
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues: read },
       dj: djReads({
@@ -22018,6 +22025,7 @@ describe('App player mode', () => {
   it("loads Probar's pair on the decks when To review is the open playlist", async () => {
     const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
+      readTags: taggedAsEntries,
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues: read },
       replacedTracks: vi.fn().mockResolvedValue(
@@ -22255,7 +22263,7 @@ describe('App player mode', () => {
     // click lands on another row.
     it('holds the order a later deck load brings after the pointer has been over the list before', async () => {
       await loadedOnA({}, false)
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-title-text-a')).toHaveTextContent(/^a$/))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
       fireEvent.click(screen.getByTestId('fit-reference-b'))
@@ -22266,7 +22274,7 @@ describe('App player mode', () => {
       fireEvent.pointerEnter(list)
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
       fireEvent.click(await screen.findByTestId('track-menu-load-b'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-title-text-b')).toHaveTextContent(/^b$/))
       await act(async () => {})
       expect(titles()).toEqual(['b', 'c', 'a'])
       fireEvent.pointerLeave(list)
@@ -22815,6 +22823,7 @@ describe('App player mode', () => {
   it("loads Traktor's All tracks rows on the decks under their Traktor ids", async () => {
     const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
+      readTags: taggedAsEntries,
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues: read },
       dj: djReads({
@@ -22881,6 +22890,26 @@ describe('App player mode', () => {
     fireEvent.click(screen.getByTestId('track-menu-backdrop'))
     expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+  })
+
+  // The program keeps its own title for a file. A deck showing that one while the list shows
+  // the file's read as another track.
+  it('names a loaded track as its row does', async () => {
+    openTraktor()
+    Object.assign(window.api, {
+      readMeta: vi.fn(async () => ({
+        tags: { ...emptyMetadata(), title: 'As the file has it' },
+        duration: 180,
+        cover: null,
+        foreignTags: [],
+      })),
+    })
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(rowMenuItem(0, 'load-a'))
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-title-text-a')).toHaveTextContent('As the file has it'),
+    )
   })
 
   it('puts the Activity panel away when a review takes the list, which it covered', async () => {
@@ -32134,7 +32163,7 @@ describe('App Similar to list', () => {
       await openSaturday(rows)
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
     }
 
@@ -32192,7 +32221,7 @@ describe('App Similar to list', () => {
       await openSaturday(rows)
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
     }
 
     // A DJ who numbered a playlist 1 to 10 must not see it reshuffle because a track landed on a
@@ -32283,7 +32312,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
       fireEvent.click(screen.getAllByTestId('track-row')[4])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.click(screen.getByTestId('fit-reference-off'))
@@ -32407,7 +32436,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
@@ -32451,7 +32480,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
       await waitFor(() =>
@@ -32470,7 +32499,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('player-switch-list'))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
       expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('aria-checked', 'false')
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
@@ -32492,7 +32521,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual(allFive))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
@@ -32595,7 +32624,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('track-sort-option-name'))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       await findSimilarOfAlpha()
@@ -32618,7 +32647,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
       fireEvent.click(screen.getAllByTestId('track-row')[4])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       const scrollTo = vi.fn()
@@ -32669,7 +32698,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(fit).toHaveBeenCalled())
       await act(async () => {
@@ -32708,7 +32737,7 @@ describe('App Similar to list', () => {
       pointerOverList()
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
       fireEvent.click(await screen.findByTestId('track-menu-load-a'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       await waitFor(() =>
         expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
       )
@@ -32743,7 +32772,7 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       fireEvent.click(screen.getByTestId('mix-save-pair'))
       await waitFor(() =>
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
@@ -32763,7 +32792,7 @@ describe('App Similar to list', () => {
       fit.mockImplementation(() => new Promise(() => {}))
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[titles().indexOf('Eclair')])
       fireEvent.click(await screen.findByTestId('track-menu-load-a'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('éclair.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Eclair'))
       await waitFor(() => expect(titles()).toEqual(allFive))
       expect(reasons()).toEqual([undefined, undefined, undefined, undefined, undefined])
     })
@@ -32776,13 +32805,13 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('player-switch-player'))
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
       fireEvent.click(await screen.findByTestId('track-menu-load-b'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('c.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Charlie'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() =>
         expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
       )
       await waitFor(() => expect(fit).toHaveBeenLastCalledWith('/m/c.wav', everything))
-      expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('.wav')
+      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Drop to load')
       await waitFor(() =>
         expect(titles()).toEqual(['Alpha', 'Eclair', 'Bravo', 'Delta', 'Charlie']),
       )
@@ -32794,7 +32823,7 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-master'))
       const againstB = ['Eclair', 'Delta', 'Alpha', 'Charlie', 'Bravo']
       await waitFor(() => expect(titles()).toEqual(againstB))
@@ -32813,7 +32842,7 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       vi.mocked(useFitScores).mockClear()
       fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-master'))
       await waitFor(() =>
@@ -32834,7 +32863,7 @@ describe('App Similar to list', () => {
       pointerOverList()
       fireEvent.click(screen.getByTestId('fit-reference-b'))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       await act(async () => {})
       expect(titles()).toEqual(bestFirst)
       pointerOffList()

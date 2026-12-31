@@ -577,13 +577,17 @@ const deckTrackReader =
   (row: TrackItem): DeckTrack | undefined => {
     if (!program) return undefined
     const entryId = scope?.contentOf.get(row.id)
+    // The list names a track by its file and the program by its own entry: a deck under the
+    // other name read as another track.
+    const shown = rowDisplay(row)
+    const named = shown.waiting ? {} : { title: shown.title, artist: shown.artist }
     if (program === 'rekordbox') {
       const known = collectionById.get(entryId ?? '')
-      return known?.path ? { ...known, program } : undefined
+      return known?.path ? { ...known, ...named, program } : undefined
     }
     const path = scope?.rowPathOf.get(row.id) ?? row.inputPath
     const known = programById.get(path.normalize('NFC'))
-    return known && entryId ? { ...known, contentId: entryId, program } : undefined
+    return known && entryId ? { ...known, ...named, contentId: entryId, program } : undefined
   }
 
 const filterFactsOf = (i: {
