@@ -167,7 +167,7 @@ export function useCopyPlaylistEdits(
   // sat twice in the playlist comes back as one row. The playlist is read again before each
   // move because in Traktor the previous move renumbered the rows.
   const putInPlace = useCallback(
-    async (places: Place[], playlistId: string, name: string) => {
+    async (places: Place[], playlistId: string, name: string): Promise<boolean> => {
       const paths = places.map((place) => place.path)
       for (const { path, slot } of places) {
         if (slot === null) continue
@@ -179,15 +179,17 @@ export function useCopyPlaylistEdits(
           { kind: 'move', playlistId, linkIds, beforeLinkId: before },
           name,
         )
-        if (!moved.applied) return
+        if (!moved.applied) return false
       }
+      return true
     },
     [rowsNow, sendQuietly],
   )
 
   // Once added, the copies are back whatever comes of their order. Not read, the playlist is told
   // as changed, and ⌘Z puts them in their places. Only once more: a playlist that is never read
-  // would keep ⌘Z from everything before it.
+  // would keep ⌘Z from everything before it. Out of their places something has been said already,
+  // so it does not answer that it went back.
   const putBack = useCallback(
     async (places: Place[], playlistId: string, name: string) => {
       const tracks = places.map(({ path }) => ({ paths: [path] }))
@@ -198,11 +200,11 @@ export function useCopyPlaylistEdits(
         window.api.logError(String(error))
         reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.stale`))
       }
-      await order().catch((error) => {
+      return order().catch((error) => {
         unread(error)
         pushActionUndo({ undo: () => order().catch(unread) })
+        return false
       })
-      return true
     },
     [putInPlace, sendQuietly, canMove, reportError, sourceEdit, tr],
   )

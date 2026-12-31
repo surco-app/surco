@@ -192,6 +192,40 @@ describe('useCopyPlaylistEdits', () => {
     }
   })
 
+  // Said to be undone as well, one press would answer with an error and a «done».
+  describe('answers that its Undo did not go back when the copy is back and out of its place', () => {
+    const undoAnswer = async (made: ReturnType<typeof setup>) => {
+      await act(() => made.hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
+      return act(async () => await made.reportUndo.mock.calls[0][1]())
+    }
+    const filed = [row(COPY, 'L1'), row('/r/b.aiff', 'L2')]
+
+    it('because the playlist could not be read', async () => {
+      const made = setup({ edits: [{ applied: true }], playlists: [filed] })
+      made.playlist.mockRejectedValueOnce(new Error('locked'))
+      expect(await undoAnswer(made)).toBe(false)
+      expect(made.reportError).toHaveBeenCalledOnce()
+    })
+
+    it('because the program turned the move down', async () => {
+      const made = setup({
+        edits: [{ applied: true }, { applied: true }, { applied: false, reason: 'write-failed' }],
+        playlists: [filed, [row('/r/b.aiff', 'L2'), row(COPY, 'L9')]],
+      })
+      expect(await undoAnswer(made)).toBe(false)
+      expect(made.reportError).toHaveBeenCalledOnce()
+    })
+
+    it('and that it did when the copy is in its place', async () => {
+      const made = setup({
+        edits: [{ applied: true }],
+        playlists: [filed, [row('/r/b.aiff', 'L2'), row(COPY, 'L9')]],
+      })
+      expect(await undoAnswer(made)).toBe(true)
+      expect(made.reportError).not.toHaveBeenCalled()
+    })
+  })
+
   describe('with the copy back but its place not known, as the playlist could not be read', () => {
     const backAtTheEnd = async () => {
       const made = setup({
