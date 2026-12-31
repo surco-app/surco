@@ -2120,6 +2120,20 @@ describe('the screen of a quick review', () => {
     }
   })
 
+  // The focus stays on the editor through the whole run, and at its end the only thing to do is
+  // on the summary: Tab was taken as one more key of the editor, and nothing answered it.
+  it('takes Tab at the summary to its first button, and lets it go on from there', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }))
+    await maximize()
+    act(() => dispatchRun({ type: 'step', dir: 1 }))
+    const exit = await screen.findByTestId('review-run-end-exit')
+    screen.getByTestId('cues-editor').focus()
+    key('Tab')
+    expect(exit).toHaveFocus()
+    expect(fireEvent.keyDown(exit, { key: 'Tab' })).toBe(true)
+    expect(fireEvent.keyDown(exit, { key: 'Tab', shiftKey: true })).toBe(true)
+  })
+
   it('sums up the run at its end, with nothing of the editor to act on behind it', async () => {
     arrive(item('101', { kind: 'cueJump', ms: 48 }))
     await maximize()

@@ -2279,7 +2279,15 @@ function Editing({
         // Behind the summary nothing of the editor answers: its track is out of sight, and
         // Space there would sound it.
         if (runEnd && !typing && !e.metaKey && !e.ctrlKey && e.key !== 'Escape') {
+          // Tab is the way in: from the editor, where the focus stays through the run, to the
+          // first button of the summary, and from one button to the next as anywhere.
+          const fromEditor = e.target === e.currentTarget && !e.shiftKey
+          if (e.key === 'Tab' && !fromEditor) return
           e.preventDefault()
+          if (e.key === 'Tab')
+            e.currentTarget
+              .querySelector<HTMLElement>('[data-testid="review-run-end"] button')
+              ?.focus()
           return
         }
       }
