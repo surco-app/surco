@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useRaisedWords } from '../hooks/useRaisedWords'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { ignoreDisabledClick } from '../lib/menuStep'
 import { type GridReviewProps, useGridReviewWords } from './GridReviewNotice'
@@ -44,6 +45,8 @@ export function GridReviewBadge({
   // pressed: the closed pill says it, or the press looked like it did nothing.
   const told = failed ? failed.line : whole
   const named = [pillFigure(state, tr), told].filter(Boolean).join(' · ')
+  // Its tone alone tells nothing on a grid set aside, which was in it already.
+  const raised = useRaisedWords(failed ? failed.line : null)
   const actions = goesBack || reviewable
   // With nothing to press, the menu itself takes the focus, so Escape still reaches it.
   useEffect(() => {
@@ -121,7 +124,7 @@ export function GridReviewBadge({
         className="press relative flex shrink-0 items-center rounded-full"
       >
         <GridReviewPill state={state} bare={bare} warn={failed !== null} />
-        {!open && <Tooltip label={told} />}
+        {!open && <Tooltip key={String(raised)} label={told} shown={raised} />}
       </button>
       {open &&
         pos &&

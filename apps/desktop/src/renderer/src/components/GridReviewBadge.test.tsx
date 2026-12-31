@@ -162,6 +162,17 @@ describe('GridReviewBadge', () => {
     )
   })
 
+  // The menu closes as Reviewed is pressed and a grid set aside was in the warn tone already: with
+  // the words only on hover, the press looked like it did nothing.
+  it('shows once under the pill of a grid set aside that Reviewed did not go through', async () => {
+    const { view, props } = show(aside)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    view.rerender(<GridReviewBadge {...props} notReviewed />)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      i18n.t('editor.cues.gridReview.notReviewed'),
+    )
+  })
+
   it('tells by the closed pill, and first in the menu, that the track could not be reviewed', () => {
     show(adjusted, { notReviewed: true })
     expect(screen.getByTestId('grid-review-pill')).toHaveAttribute('data-warn', 'true')
