@@ -1256,17 +1256,20 @@ describe('App Engine DJ cues', () => {
 
   // Counted with the DJ away, so the menu says how many there are before anyone asks.
   it('says how many tracks have no file before the filter is chosen', async () => {
-    const gone = (id: string) => ({
+    const gone = (id: string, path: string) => ({
       contentId: `engine:${id}`,
       title: 't',
       artist: 'x',
-      path: '/m/b.wav',
+      path,
     })
     const list = vi.fn<Api['lostFiles']['list']>(async () => ({ tracks: [], away: 0 }))
     openEngine({
       lostFiles: {
         list,
-        listIdle: async () => ({ tracks: [gone('12'), gone('13')], away: 0 }),
+        listIdle: async () => ({
+          tracks: [gone('12', '/m/b.wav'), gone('13', '/m/elsewhere.wav')],
+          away: 0,
+        }),
         searchBefore: vi.fn(),
         search: vi.fn(),
         choose: async () => null,
