@@ -521,6 +521,27 @@ describe('what updating the copy of a library leaves to tell', () => {
     expect(c.row().outcomes).toEqual([before])
   })
 
+  // Updating the entry writes its whole name again, without the mark.
+  it.each([
+    ['takes back the name left marked in Music once that entry is updated', 'PID1', {}, 0],
+    ['keeps it when Music was not updated', undefined, { appleMusicFailed: true }, 1],
+    ['keeps it when the copy went in as another entry', 'PID2', {}, 1],
+  ] as [string, string | undefined, Partial<ProcessResult>, number][])(
+    '%s',
+    async (_, musicPersistentId, answer, left) => {
+      const c = crate({ outcomes: [{ key: 'musicNameLeftMarked', tone: 'warn' }] })
+      c.processTrack.mockResolvedValueOnce({
+        outputPath: '/r/Song.aif',
+        inPlace: true,
+        musicPersistentId,
+        ...answer,
+      })
+      await update(c)
+      const notes = c.row().outcomes ?? []
+      expect(notes.filter((o) => o.key === 'musicNameLeftMarked')).toHaveLength(left)
+    },
+  )
+
   it('takes back that Apple Music was not updated once it is', async () => {
     const c = crate({ outcomes: [{ key: 'appleMusicFailedAfterConvert', tone: 'warn' }] })
     c.processTrack.mockResolvedValueOnce({ outputPath: '/r/Song.aif', inPlace: true })

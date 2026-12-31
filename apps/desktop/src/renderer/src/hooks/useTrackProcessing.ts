@@ -1123,6 +1123,9 @@ export function useTrackProcessing({
           updateTrack(id, own)
           return 'skipped'
         }
+        // Music gives back the entry it updated, whose name was written again without the mark.
+        if (copy.musicPersistentId && result.musicPersistentId === copy.musicPersistentId)
+          settled.push(NAME_LEFT.key)
         addNotes(track, outcomes, own, settled)
         wroteRef.current += 1
         return result.engineDjError ? 'failed' : 'converted'
