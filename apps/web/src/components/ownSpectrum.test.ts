@@ -48,6 +48,15 @@ describe('trying the spectrum with a file of your own', () => {
     expect(await drop('PNG')).toMatch(/FLAC y WAV/)
   })
 
+  // Whether anyone uses it, and how often it fails, is all there is to know. The name of the
+  // file is the visitor's own.
+  it('counts how it went without saying which file it was', async () => {
+    const gtag = vi.fn()
+    vi.stubGlobal('gtag', gtag)
+    await drop('PNG')
+    expect(gtag.mock.calls).toEqual([['event', 'own_spectrum', { surco_result: 'unsupported' }]])
+  })
+
   // Safari cannot open some of the very files this page is about.
   it('blames the browser and not the file when the browser cannot decode it', async () => {
     const decodeAudioData = vi.fn(() => Promise.reject(new Error('Decoding failed')))

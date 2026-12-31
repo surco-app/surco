@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { trackOwnSpectrum } from '../lib/analytics'
 import { sampleRateOf, spectrogram } from '../lib/ownSpectrum'
 import { btnPrimary } from '../lib/ui'
 import { H2, TEXT } from './Wide'
@@ -55,7 +56,10 @@ export default function OwnSpectrum() {
     try {
       const opened = await open(file)
       if (mine !== turn.current) return
-      if (!opened) return setState('unsupported')
+      if (!opened) {
+        trackOwnSpectrum('unsupported')
+        return setState('unsupported')
+      }
       // Safari refuses the FLAC some converters write out of an MP3, whose header gives a block
       // size they do not use. Correcting it there makes Safari stop after a few seconds of music.
       const audio = await new OfflineAudioContext(1, 1, opened.rate).decodeAudioData(opened.data)
@@ -66,8 +70,11 @@ export default function OwnSpectrum() {
       if (mine !== turn.current || !canvas.current) return
       paint(canvas.current, levels)
       setState({ name: file.name, top: opened.rate / 2 })
+      trackOwnSpectrum('drawn')
     } catch {
-      if (mine === turn.current) setState('failed')
+      if (mine !== turn.current) return
+      setState('failed')
+      trackOwnSpectrum('failed')
     }
   }
 

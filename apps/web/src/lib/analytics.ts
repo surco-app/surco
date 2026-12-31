@@ -177,6 +177,11 @@ export function trackSectionView(location: SectionLocation): void {
   sendEvent('section_view', { surco_location: location })
 }
 
+// How a visitor's own file went on the detector page. Never which file: that stays with them.
+export function trackOwnSpectrum(result: 'drawn' | 'unsupported' | 'failed'): void {
+  sendEvent('own_spectrum', { surco_result: result })
+}
+
 export function searchEvent({ query, source }: UseCaseFilters, results: number) {
   return {
     ...(query.trim() ? { search_term: query.trim() } : {}),
