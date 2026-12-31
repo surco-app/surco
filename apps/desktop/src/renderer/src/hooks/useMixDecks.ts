@@ -1296,12 +1296,14 @@ export function useMixDecks(
 
   // A deck that cannot play its track empties and says so. The lead goes to the deck the room
   // hears first, as on any load (see loadOn): left on an empty deck, it would drag that one's tempo.
+  // One that was playing hands it on as any stop does, with the pair still synced.
   const giveUp = useCallback(
     (deck: Deck, why: Unopened['why']) => {
       const { which } = deck
       // A try waiting for this deck is over.
       trial.current++
       const other = otherOf(which)
+      if (rolling(deck) && !deck.previewing) handOn.current(which)
       if (settings.current.pair.master === which && heard(decks.current[other]))
         masterTo.current(other)
       close(which)

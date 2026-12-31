@@ -3662,6 +3662,29 @@ describe('useMixDecks: a file that cannot be opened', () => {
     expect(hook.result.current.master).toBe('b')
   })
 
+  // B played matched to A. A stop of A leaves its SYNC on so its next track comes in at the room's
+  // tempo, and a drive dropping out is that same stop: with it off, the replacement clashed.
+  it('keeps the pair synced when the leading deck dies while it plays', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(true))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(audioOf('gb').paused).toBe(false))
+    act(() => audioOf('ga').onerror?.(new Error('network gone')))
+    expect(hook.result.current.a.sync).toBe(true)
+  })
+
+  // Never heard, it was no part of what the room was matched to.
+  it('lights no sync on a leading deck that dies stopped', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(true))
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(audioOf('gb').paused).toBe(false))
+    act(() => audioOf('ga').onerror?.(new Error('network gone')))
+    expect(hook.result.current.master).toBe('b')
+    expect(hook.result.current.a.sync).toBe(false)
+  })
+
   // Matching moves on to the next candidate when one is missing, while the seed still decodes. The
   // try for the missing one was still waiting on the seed: once it was ready, the deck already
   // replaced was decoded again, reported missing a second time and marked B ready under the new
