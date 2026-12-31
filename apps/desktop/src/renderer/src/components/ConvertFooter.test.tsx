@@ -1660,6 +1660,15 @@ describe('ConvertFooter selection split button', () => {
     expect(onConvertSelection).not.toHaveBeenCalled()
   })
 
+  // The count keeps to one line and says itself whole on hover. The mixed selection's reason
+  // ends in what to do about it, and cut to one line that was the part that went.
+  it('cuts the count of the tracks left out, never an explanation', () => {
+    const { rerender } = render(plan({ leftOut: '2 fuera' }))
+    expect(screen.getByText('2 fuera')).toHaveAttribute('title', '2 fuera')
+    rerender(plan({ leftOut: 'Mixed. Separate them to convert.', leftOutWraps: true }))
+    expect(screen.getByText('Mixed. Separate them to convert.')).not.toHaveAttribute('title')
+  })
+
   // A format or destination can be what leaves every track out ("Same as source" over
   // files with no format of their own): the menu that undoes it must stay reachable.
   it('keeps the menu reachable while nothing is ready', () => {

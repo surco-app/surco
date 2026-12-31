@@ -20,6 +20,12 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
       expect(columns(hint), hint).toBeLessThanOrEqual(columns('Chercher un réglage'))
     })
 
+    // The empty artwork well is 96 px wide, and its text broke over three lines.
+    it(`keeps the ${lang} text of the empty artwork well on one line`, () => {
+      const { coverAdd } = strings.editor
+      expect(columns(coverAdd), coverAdd).toBeLessThanOrEqual(columns('Añadir carátula'))
+    })
+
     // The player's plays column is as wide as «Wiederg.», the widest of the eight in its type
     // (49 px), and the sort arrow beside it.
     it(`keeps the ${lang} name of the plays column whole beside its arrow`, () => {

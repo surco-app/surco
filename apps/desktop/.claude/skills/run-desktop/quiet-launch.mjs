@@ -7,12 +7,13 @@ import {
   openSync,
   readFileSync,
   readSync,
+  realpathSync,
   rmSync,
   watch,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -38,12 +39,48 @@ function backgroundElectron(electronPath) {
   return join(copy, electronPath.slice(bundle.length + 1))
 }
 
+// Node takes the home from the environment, and Electron on macOS does not: background-entry.mjs
+// hands it the same one with isolateHome before Surco loads.
 export function quietLaunch(mainEntry, electronPath) {
-  if (foreground) return { executablePath: electronPath, entry: mainEntry, env: {} }
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'surco-home-')))
+  process.on('exit', () => rmSync(home, { recursive: true, force: true, maxRetries: 3 }))
   return {
-    executablePath: backgroundElectron(electronPath),
+    executablePath: foreground ? electronPath : backgroundElectron(electronPath),
     entry: join(here, 'background-entry.mjs'),
-    env: { SURCO_MAIN_ENTRY: pathToFileURL(mainEntry).href, SURCO_QUIET_NOTES: dialogNotes() },
+    env: {
+      SURCO_MAIN_ENTRY: pathToFileURL(mainEntry).href,
+      SURCO_TEST_HOME: home,
+      HOME: home,
+      USERPROFILE: home,
+      ...(foreground ? {} : { SURCO_QUIET_NOTES: dialogNotes() }),
+    },
+  }
+}
+
+const USER_FOLDERS = {
+  home: '',
+  appData: 'Library/Application Support',
+  desktop: 'Desktop',
+  documents: 'Documents',
+  downloads: 'Downloads',
+  music: 'Music',
+  pictures: 'Pictures',
+  videos: 'Movies',
+}
+
+// Surco reads the DJ programs' libraries from these folders. userData is not one of them: it is
+// the profile, which each script chooses.
+export function isolateHome(app, home, nodeHome) {
+  const temporary = realpathSync(tmpdir()) + sep
+  const inside = (path) => !!path && existsSync(path) && realpathSync(path).startsWith(temporary)
+  if (!inside(home) || !inside(nodeHome))
+    throw new Error(`[quiet launch] the home is not a temporary one: ${home}, ${nodeHome}`)
+  for (const [name, folder] of Object.entries(USER_FOLDERS)) {
+    const path = join(realpathSync(home), folder)
+    mkdirSync(path, { recursive: true })
+    app.setPath(name, path)
+    if (app.getPath(name) !== path)
+      throw new Error(`[quiet launch] ${name} still points at ${app.getPath(name)}`)
   }
 }
 

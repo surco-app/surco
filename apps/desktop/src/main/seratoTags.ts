@@ -191,6 +191,8 @@ function oldBlockOf(f: TagFile, ext: string): SeratoV1Cues | 'unreadable' | null
 export function readSeratoTrack(file: string): {
   payload: Uint8Array | null
   markers: SeratoMarkers | null
+  // The file holds the tag and nothing could be made of it.
+  markersUnread: boolean
   oldBlockDisagrees: boolean
   oldBlock: SeratoV1Cues | 'unreadable' | null
   tempoMap: SeratoTempoMap | null
@@ -210,6 +212,7 @@ export function readSeratoTrack(file: string): {
       return {
         payload: source ? seratoPayloadOf(source) : null,
         markers,
+        markersUnread: source !== null && markers === null,
         oldBlockDisagrees: oldBlockDisagrees(f, ext, markers),
         oldBlock: oldBlockOf(f, ext),
         tempoMap: readTempo ? readTempo(f) : null,

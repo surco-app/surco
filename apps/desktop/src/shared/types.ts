@@ -2351,6 +2351,9 @@ export interface TrackCues {
   // Traktor holds more than one grid marker, and Surco writes a single one: the grid is only
   // read. Told apart from its beats, since markers on one tempo read as a plain grid.
   severalGridMarkers?: true
+  // The program holds marks for the track that are neither in cues nor in loops: Surco has no
+  // place for them, or could not read them. An empty cues is then not a track without any.
+  marksLeftOut?: true
 }
 
 export interface SurcoGrid {

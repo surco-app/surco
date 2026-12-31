@@ -5186,6 +5186,14 @@ export function CuesSection({
     head.set(ms)
     keepPlayhead(cue.contentId, ms)
   }
+  // A cue drafted or waiting for the program is not in what was read of it.
+  const noCues =
+    !isError &&
+    !unsaved &&
+    queued === null &&
+    read?.cues.length === 0 &&
+    !read.loops?.length &&
+    !read.marksLeftOut
   const cueUndo = useCueUndo(cue.contentId, open)
   const leadMs = useAuditionLead(cue.contentId)
   const audition = useCueAudition(cue.path, open, follow, leadMs)
@@ -5483,6 +5491,10 @@ export function CuesSection({
                   </>
                 ) : undefined
               }
+              // Only their absence: how many there are would be one more counter.
+              summary={noCues ? tr('sidebar.filter.noCues') : undefined}
+              summaryTestId="cues-summary"
+              summaryTone="muted"
               titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
               titleMarkLabel={
                 unsaved

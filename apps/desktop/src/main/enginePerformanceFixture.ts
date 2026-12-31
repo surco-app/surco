@@ -64,6 +64,7 @@ export interface EnginePerformanceRow {
   beatData?: Buffer
   quickCues?: Buffer
   overviewWaveFormData?: Buffer
+  loops?: Buffer
 }
 
 export function analysedTrack(
