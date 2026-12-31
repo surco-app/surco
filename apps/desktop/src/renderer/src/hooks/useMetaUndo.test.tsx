@@ -1425,6 +1425,22 @@ describe('a step that moved files', () => {
     expect(result.current.canUndo()).toBe(false)
   })
 
+  it('leaves an order undone before it to be redone, and not the tags', async () => {
+    const { files, retitle, now, undo, result } = withStep()
+    const move = orderStep()
+    retitle('Second', files)
+    act(() => result.current.recordOrder(move))
+    retitle('Third')
+    await undo()
+    await undo()
+    await undo()
+    expect(now()).toBe('First')
+    await act(async () => void result.current.redo())
+    expect(move.redo).toHaveBeenCalledOnce()
+    await act(async () => void result.current.redo())
+    expect(now()).toBe('First')
+  })
+
   // It could fail the same each time, and nothing below it could be undone again.
   it('gives way to the steps below when nothing could be taken back', async () => {
     const { files, retitle, now, undo, result } = withStep(async () => 'none')

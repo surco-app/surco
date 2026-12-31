@@ -408,9 +408,10 @@ export function useMetaUndo(
       if (failed.current?.entry === entry) failed.current = null
       fileSteps.current.delete(entry)
       stack.current = stack.current.filter((other) => other !== entry)
-      // The steps undone before this one were taken over its files, and rows now gone.
-      const above = redoStack.current
-      redoStack.current = []
+      // The steps undone before this one were taken over its files, and rows now gone. An order
+      // is of the playlist and leans on neither.
+      const above = redoStack.current.filter((other) => !orderSteps.current.has(other))
+      redoStack.current = redoStack.current.filter((other) => orderSteps.current.has(other))
       restore(entry, { current: [] }, { toMatched: false, report: () => {} })
       revokeDisplacedCovers(coversOf(above), held())
       if (undone === 'some') dropFiles(files.side)
