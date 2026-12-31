@@ -100,7 +100,7 @@ interface Options {
   filter: ReviewFilter
   source?: ReviewSource
   ignored: string[]
-  saveIgnored: (keys: string[]) => void
+  saveIgnored: (change: (saved: string[]) => string[]) => void
   onFilesChanged: (updates: ReviewedFileUpdate[]) => void
   genreSeparator?: string
   isBusy?: () => boolean

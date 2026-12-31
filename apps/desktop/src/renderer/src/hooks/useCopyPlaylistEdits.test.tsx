@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,9 +10,10 @@ import type {
   SourcePlaylistEntry,
 } from '../../../shared/types'
 import '../i18n'
+import { clearActionUndo, takeActionUndo } from '../lib/actionUndo'
+import { ANSWER_LIMIT_MS } from '../lib/answerLimit'
 import { onAppliesLater } from '../lib/appliesLater'
 import type { Membership } from '../lib/rekordboxPlaylists'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { ToastProvider } from '../lib/toastContext'
 import { djReads, installApi } from '../test/api'
 import { queuedKey, useCopyPlaylistEdits } from './useCopyPlaylistEdits'
@@ -50,7 +51,7 @@ function setup({
   playlist.mockResolvedValue([])
   const dj = djReads({ [library as DjProgram]: { editPlaylist, playlist } })
   installApi({ dj })
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
+  const reportUndo = vi.fn((_message: string, _onUndo: () => unknown) => () => {})
   const reportNotice = vi.fn()
   const reportError = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -69,12 +70,10 @@ function setup({
     })
     await waitFor(() => expect(dj.editPlaylist).toHaveBeenCalledTimes(edits.length + 1))
   }
-  return { hook, dj, playlist, reportUndo, reportNotice, reportError, undo }
+  return { hook, client, dj, playlist, reportUndo, reportNotice, reportError, undo }
 }
 
-afterEach(() => {
-  takeShortcutUndo()
-})
+afterEach(clearActionUndo)
 
 describe('useCopyPlaylistEdits', () => {
   it('adds the copy to the playlist right away and offers Undo, so the DJ never leaves Surco to file it', async () => {
@@ -86,8 +85,7 @@ describe('useCopyPlaylistEdits', () => {
       'Verano',
     )
     expect(reportUndo).toHaveBeenCalledWith(
-      expect.stringContaining('1 track added'),
-      expect.any(Function),
+      expect.stringContaining('1 added'),
       expect.any(Function),
     )
   })
@@ -99,7 +97,7 @@ describe('useCopyPlaylistEdits', () => {
       ],
     })
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
-    expect(reportNotice).toHaveBeenCalled()
+    expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'), 'warn')
     expect(reportUndo).not.toHaveBeenCalled()
   })
 
@@ -120,6 +118,18 @@ describe('useCopyPlaylistEdits', () => {
     )
   })
 
+  // Taken as gone back, it would be said to be undone under its own refusal.
+  it('answers that an Undo did not go back when the program turns it down', async () => {
+    const { hook, reportUndo } = setup({
+      edits: [ADDED_ONE, { applied: false, reason: 'write-failed' }],
+      playlists: [[], [row(COPY, 'L5')]],
+    })
+    await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
+    await act(async () => {
+      expect(await reportUndo.mock.calls[0][1]()).toBe(false)
+    })
+  })
+
   it('says in red when Undo cannot read the playlist, so the DJ knows the copy is still there', async () => {
     const { hook, playlist, reportUndo, reportError } = setup({ edits: [ADDED_ONE] })
     playlist.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('locked'))
@@ -128,6 +138,157 @@ describe('useCopyPlaylistEdits', () => {
       reportUndo.mock.calls[0][1]()
     })
     await waitFor(() => expect(reportError).toHaveBeenCalledWith(expect.stringContaining('Surco')))
+  })
+
+  // The undos pressed after it wait for this one.
+  it('gives up its Undo and says so when the playlist never answers, and takes nothing out later', async () => {
+    const { hook, dj, playlist, reportUndo, reportError } = setup({ edits: [ADDED_ONE] })
+    let answer = (_: SourcePlaylistEntry[]): void => {}
+    playlist.mockResolvedValueOnce([]).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
+    vi.useFakeTimers()
+    try {
+      const ended = vi.fn()
+      void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+      expect(ended).toHaveBeenCalled()
+      expect(reportError).toHaveBeenCalledOnce()
+      answer([row(COPY, 'L7')])
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+      expect(dj.editPlaylist).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives up putting the copy back in its place when the playlist never answers, with the copy back in it', async () => {
+    const { hook, dj, playlist, reportUndo, reportError } = setup({
+      edits: [{ applied: true }],
+      playlists: [[row(COPY, 'L1'), row('/r/b.aiff', 'L2')]],
+    })
+    playlist.mockReturnValue(new Promise(() => {}))
+    await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
+    vi.useFakeTimers()
+    try {
+      const ended = vi.fn()
+      void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+      expect(ended).toHaveBeenCalled()
+      expect(vi.mocked(dj.editPlaylist).mock.calls.map(([, edit]) => edit.kind)).toEqual([
+        'remove',
+        'add',
+      ])
+      // The copy is back, at the end: «nothing changed» would send the DJ to add it by hand.
+      expect(reportError).toHaveBeenCalledExactlyOnceWith(
+        'The playlist changed in rekordbox. Check it and try again',
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Said to be undone as well, one press would answer with an error and a «done».
+  describe('answers that its Undo did not go back when the copy is back and out of its place', () => {
+    const undoAnswer = async (made: ReturnType<typeof setup>) => {
+      await act(() => made.hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
+      return act(async () => await made.reportUndo.mock.calls[0][1]())
+    }
+    const filed = [row(COPY, 'L1'), row('/r/b.aiff', 'L2')]
+
+    it('because the playlist could not be read', async () => {
+      const made = setup({ edits: [{ applied: true }], playlists: [filed] })
+      made.playlist.mockRejectedValueOnce(new Error('locked'))
+      expect(await undoAnswer(made)).toBe(false)
+      expect(made.reportError).toHaveBeenCalledOnce()
+    })
+
+    it('because the program turned the move down', async () => {
+      const made = setup({
+        edits: [{ applied: true }, { applied: true }, { applied: false, reason: 'write-failed' }],
+        playlists: [filed, [row('/r/b.aiff', 'L2'), row(COPY, 'L9')]],
+      })
+      expect(await undoAnswer(made)).toBe(false)
+      expect(made.reportError).toHaveBeenCalledOnce()
+    })
+
+    it('and that it did when the copy is in its place', async () => {
+      const made = setup({
+        edits: [{ applied: true }],
+        playlists: [filed, [row('/r/b.aiff', 'L2'), row(COPY, 'L9')]],
+      })
+      expect(await undoAnswer(made)).toBe(true)
+      expect(made.reportError).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('with the copy back but its place not known, as the playlist could not be read', () => {
+    const backAtTheEnd = async () => {
+      const made = setup({
+        edits: [{ applied: true }],
+        playlists: [[row(COPY, 'L1'), row('/r/b.aiff', 'L2')]],
+      })
+      made.playlist.mockRejectedValueOnce(new Error('locked'))
+      const logError = vi.spyOn(window.api, 'logError')
+      await act(() => made.hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
+      await act(async () => {
+        await made.reportUndo.mock.calls[0][1]()
+      })
+      expect(made.reportError).toHaveBeenCalledOnce()
+      expect(logError).toHaveBeenCalledWith('Error: locked')
+      const kinds = () => vi.mocked(made.dj.editPlaylist).mock.calls.map(([, edit]) => edit.kind)
+      expect(kinds()).toEqual(['remove', 'add'])
+      const undoKey = () => act(async () => takeActionUndo()?.())
+      return { ...made, kinds, undoKey }
+    }
+
+    it('puts it in its place with the next ⌘Z, without adding it again', async () => {
+      const { dj, playlist, reportError, kinds, undoKey } = await backAtTheEnd()
+      playlist.mockResolvedValueOnce([row('/r/b.aiff', 'L2'), row(COPY, 'L9')])
+      await undoKey()
+      expect(kinds()).toEqual(['remove', 'add', 'move'])
+      expect(dj.editPlaylist).toHaveBeenLastCalledWith(
+        'rekordbox',
+        { kind: 'move', playlistId: 'p1', linkIds: ['L9'], beforeLinkId: 'L2' },
+        'Verano',
+      )
+      expect(reportError).toHaveBeenCalledOnce()
+    })
+
+    // Offered for ever, a playlist that is never read would keep ⌘Z from anything before it.
+    it('says so and is done when the playlist cannot be read then either, so ⌘Z reaches what is before', async () => {
+      const { playlist, reportError, kinds, undoKey } = await backAtTheEnd()
+      playlist.mockRejectedValueOnce(new Error('locked'))
+      await undoKey()
+      expect(reportError).toHaveBeenCalledTimes(2)
+      expect(kinds()).toEqual(['remove', 'add'])
+      expect(takeActionUndo()).toBeNull()
+    })
+  })
+
+  it('ends its Undo once written, though reading the open tree again hangs', async () => {
+    const { hook, client, dj, reportUndo } = setup({
+      edits: [ADDED_ONE],
+      playlists: [[], [row(COPY, 'L7')]],
+    })
+    await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
+    let reads = 0
+    const stop = new QueryObserver(client, {
+      queryKey: ['source-tree', 'rekordbox'],
+      queryFn: () => (reads++ === 0 ? Promise.resolve([]) : new Promise<never>(() => {})),
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => {})
+    await waitFor(() => expect(reads).toBe(1))
+    const ended = vi.fn()
+    void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
+    await waitFor(() => expect(ended).toHaveBeenCalled())
+    expect(reads).toBe(2)
+    expect(dj.editPlaylist).toHaveBeenCalledTimes(2)
+    stop()
   })
 
   it('says nothing went in, without Undo, when the program had nothing to add', async () => {
@@ -141,7 +302,7 @@ describe('useCopyPlaylistEdits', () => {
       ],
     })
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
-    expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'))
+    expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'), 'warn')
     expect(reportUndo).not.toHaveBeenCalled()
     expect(reportError).not.toHaveBeenCalled()
   })
@@ -184,7 +345,7 @@ describe('useCopyPlaylistEdits', () => {
       { kind: 'remove', playlistId: 'p1', linkIds: ['L2', 'L4'] },
       'Verano',
     )
-    expect(reportUndo.mock.calls[0][0]).toBe('1 track removed from “Verano”')
+    expect(reportUndo.mock.calls[0][0]).toBe('1 removed from “Verano”')
     await act(async () => {
       reportUndo.mock.calls[0][1]()
     })
@@ -377,7 +538,7 @@ describe('useCopyPlaylistEdits', () => {
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
     expect(hook.result.current.queued.has(queuedKey(COPY, 'p1'))).toBe(false)
     expect(reportNotice).toHaveBeenCalledWith(
-      'This track still goes into “Verano” when rekordbox closes',
+      'When rekordbox closes, this track still goes into “Verano”',
     )
     expect(dj.editPlaylist).toHaveBeenCalledTimes(1)
   })

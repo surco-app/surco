@@ -1,9 +1,18 @@
 import type { TFunction } from 'i18next'
-import { AudioWaveform, FilePlus, Gauge, type LucideIcon, Snail, Sparkles } from 'lucide-react'
+import {
+  AudioWaveform,
+  FilePlus,
+  Gauge,
+  type LucideIcon,
+  Scissors,
+  Snail,
+  Sparkles,
+} from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { useMenuEscape } from '../hooks/useMenuEscape'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
@@ -21,15 +30,17 @@ export function sweepText(
       ? tr('header.sweepImport')
       : task.kind === 'match'
         ? tr('header.sweepMatch')
-        : task.kind === 'similar'
-          ? task.stage === 'download'
-            ? tr('header.sweepSimilarDownload')
-            : tr('header.sweepSimilar')
-          : slowed
-            ? tr('header.sweepAnalyzeSlowed')
-            : task.stage === 'details'
-              ? tr('header.sweepAnalyzeDetails')
-              : tr('header.sweepAnalyze')
+        : task.kind === 'trim'
+          ? tr('header.sweepTrim')
+          : task.kind === 'similar'
+            ? task.stage === 'download'
+              ? tr('header.sweepSimilarDownload')
+              : tr('header.sweepSimilar')
+            : slowed
+              ? tr('header.sweepAnalyzeSlowed')
+              : task.stage === 'details'
+                ? tr('header.sweepAnalyzeDetails')
+                : tr('header.sweepAnalyze')
   const megabytes = downloadMegabytes(task)
   const count =
     task.kind === 'similar' && task.stage === 'download'
@@ -47,6 +58,7 @@ export function sweepText(
 function iconFor(task: SweepTask, slowed: boolean): LucideIcon {
   if (task.kind === 'import') return FilePlus
   if (task.kind === 'match') return Sparkles
+  if (task.kind === 'trim') return Scissors
   if (task.kind === 'similar') return AudioWaveform
   return slowed ? Snail : Gauge
 }
@@ -65,23 +77,20 @@ export function SweepsPill({
   const keyed = useKeyedChange(open)
   const rootRef = useRef<HTMLDivElement>(null)
 
+  useMenuEscape(open, () => setOpen(false))
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      setOpen(false)
-    }
     const onPointer = (e: PointerEvent): void => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
-    document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPointer)
-    }
+    return () => document.removeEventListener('pointerdown', onPointer)
   }, [open])
+  // Out of sight with its last job, it would answer Escape and open by itself with the next one.
+  const idle = tasks.length === 0
+  useEffect(() => {
+    if (idle) setOpen(false)
+  }, [idle])
 
   const lead = tasks[0]
   if (!lead) return null

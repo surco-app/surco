@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { processesAudio } from '../../../shared/audioProcessing'
 import { effectiveMeta, strayTags } from '../../../shared/customFields'
@@ -27,6 +27,8 @@ import { removeAnalysisQueries } from '../lib/analysisQueries'
 import { askToApply } from '../lib/appliesLater'
 import { baseName } from '../lib/baseName'
 import {
+  type BatchLeftOut,
+  type BatchList,
   type BatchOutcome,
   type BatchSummary,
   eligibleForBatch,
@@ -163,6 +165,8 @@ interface Params {
   // user is told a conversion failed and left to guess which of thirty rows it was.
   onProcessError?: (message: string, name: string, detail: string) => void
   onBatchConverted?: (ids: string[]) => void
+  // The playlist on screen, null in Tracks. Read when a run begins, as the DJ may leave it.
+  openList?: () => BatchList | null
   // How many conversions overlap in a bulk run. Defaults to CONVERT_CONCURRENCY (all cores
   // but one); only overridden in tests, which pin it to make the concurrency deterministic.
   concurrency?: number
@@ -177,7 +181,6 @@ interface Params {
   // The destination the user picked for a track in the editor, which the row itself does
   // not store; a retry that converts again must not fall back to the Settings default.
   rememberedPick?: (id: string) => RememberedPick | undefined
-  onLibraryCopyUpdated?: (name: string) => void
 }
 
 interface TrackProcessing {
@@ -266,12 +269,12 @@ export function useTrackProcessing({
   completeTrackMeta,
   onConversion,
   onBatchConverted,
+  openList,
   onProcessError,
   concurrency = CONVERT_CONCURRENCY,
   releaseFile,
   reclaimFile,
   rememberedPick,
-  onLibraryCopyUpdated,
 }: Params): TrackProcessing {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -373,22 +376,6 @@ export function useTrackProcessing({
   const ownTracksRef = useRef(tracks)
   ownTracksRef.current = tracks
   const tracksRef = liveTracksRef ?? ownTracksRef
-
-  // The batch summary is a transient confirmation, not a persistent banner — it clears
-  // itself a few seconds after a run so it never lingers over later work. A run that had
-  // failures or skips is the exception: its "N failed" and "N skipped" counts lead to those
-  // rows, so it stays until the next run replaces it rather than vanishing on the timer.
-  useEffect(() => {
-    if (
-      !batchSummary ||
-      batchSummary.failed > 0 ||
-      batchSummary.skipped > 0 ||
-      batchSummary.cancelled === true
-    )
-      return
-    const id = setTimeout(() => setBatchSummary(null), 6000)
-    return () => clearTimeout(id)
-  }, [batchSummary])
 
   const refuseHeld = (id: string): 'skipped' => {
     updateTrack(id, { skipReason: tr('errors.writtenByAnotherJob') })
@@ -999,7 +986,6 @@ export function useTrackProcessing({
             onProcessError?.(message, track.listLabel, result.engineDjError)
             return 'failed'
           }
-          onLibraryCopyUpdated?.(track.listLabel)
           return 'converted'
         } catch (e) {
           restore()
@@ -1126,6 +1112,7 @@ export function useTrackProcessing({
       lossyReplaceConfirmed?: boolean,
     ): Promise<void> => {
       if (batchingRef.current) return
+      const list = openList?.() ?? null
       // Same completeness gate as the count/button: incomplete tracks aren't attempted (and
       // so aren't marked failed) — they stay flagged in the list for the user to finish.
       const ids = eligibleForBatch(
@@ -1235,8 +1222,18 @@ export function useTrackProcessing({
         // cancelBatchRef is still true here when the user stopped the run — the next
         // batch resets it — so the summary can say which kind of end this was.
         const written = ids.filter((_, i) => results[i] === 'converted')
+        const rowOf = new Map([...targets, ...tracksRef.current].map((t) => [t.id, t]))
+        const leftOut = ids.flatMap((id, i): BatchLeftOut[] => {
+          const outcome = results[i]
+          const row = rowOf.get(id)
+          if (!row || (outcome !== 'skipped' && outcome !== 'failed')) return []
+          const reason = outcome === 'failed' ? row.error : row.skipReason
+          return [{ id, outcome, name: row.listLabel, ...(reason && { reason }) }]
+        })
         setBatchSummary({
           ...summarizeBatch(results),
+          leftOut,
+          list,
           cancelled: cancelBatchRef.current,
           ...(written.length > 0 &&
             written.every((id) => tagsOnlyRuns.current.has(id)) && { updatedOnly: true }),

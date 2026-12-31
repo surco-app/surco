@@ -27,6 +27,7 @@ import type { Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import i18n from '../i18n'
+import { clearActionUndo } from '../lib/actionUndo'
 import type { Command, CueActions } from '../lib/commands'
 import { detailSourceOf } from '../lib/cueDetail'
 import { claimCueSave } from '../lib/cueSaveEcho'
@@ -44,12 +45,13 @@ import { gridGate } from '../lib/gridGate'
 import type { SavedCues } from '../lib/phraseCountBatch'
 import { cueRefusalsQuery } from '../lib/proposalRefusals'
 import { SettingsProvider } from '../lib/settingsContext'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
+import { ToastProvider } from '../lib/toastContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
 import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
+import { UNDO_REPORTER } from '../test/undoReporter'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
@@ -134,7 +136,7 @@ const TRACK = { title: 'Pray', artist: 'Gowan', bpm: '120', key: '6A' }
 
 afterEach(() => {
   cleanup()
-  takeShortcutUndo()
+  clearActionUndo()
   resetEditorSections()
   resetCueSession()
   vi.unstubAllGlobals()
@@ -191,20 +193,22 @@ function setup(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (shown: Partial<React.ComponentProps<typeof CuesSection>>) => (
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...settings }}>
-        <Profiler id="section" onRender={sectionCommits}>
-          <CuesSection
-            cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
-            open
-            onToggle={vi.fn()}
-            track={TRACK}
-            onJumpBars={onJumpBars}
-            onQuantize={onQuantize}
-            actionsRef={actionsRef}
-            {...shown}
-          />
-        </Profiler>
-      </SettingsProvider>
+      <ToastProvider value={UNDO_REPORTER}>
+        <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...settings }}>
+          <Profiler id="section" onRender={sectionCommits}>
+            <CuesSection
+              cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+              open
+              onToggle={vi.fn()}
+              track={TRACK}
+              onJumpBars={onJumpBars}
+              onQuantize={onQuantize}
+              actionsRef={actionsRef}
+              {...shown}
+            />
+          </Profiler>
+        </SettingsProvider>
+      </ToastProvider>
     </QueryClientProvider>
   )
   const view = render(tree(props))
@@ -2156,12 +2160,16 @@ describe('CuesSection maximized placing', () => {
 })
 
 describe('CuesSection maximized undo', () => {
-  it('offers the same undo button in the header right before Guardar en rekordbox, undoing one step', async () => {
+  it('offers the same undo button in the header, past the room of Descartar before Guardar en rekordbox, undoing one step', async () => {
     setup()
     await maximize()
     const undo = screen.getByTestId('cues-step-back')
     expect(screen.getByTestId('cues-actions')).toContainElement(undo)
-    expect(undo.nextElementSibling).toContainElement(screen.getByTestId('cues-save'))
+    // Only the room Discard will take stands between them.
+    expect(undo.nextElementSibling).toBeEmptyDOMElement()
+    expect(undo.nextElementSibling?.nextElementSibling).toContainElement(
+      screen.getByTestId('cues-save'),
+    )
     expect(hoverTooltip(undo)).toEqual('Undo⌘Z')
     expect(undo).toBeDisabled()
     seek(128000)
@@ -4598,6 +4606,30 @@ describe('CuesSection maximized grid', () => {
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
   }
+
+  // Undo, the title and the line of the last thing done stand beside these: each has its box from
+  // the start, so the first mark of a track moves nothing in the heading.
+  it('holds the room of the unsaved dot and of Discard while there is nothing to discard', async () => {
+    setup()
+    await maximize()
+    const sizer = screen.getByTestId('cues-actions-sizer')
+    expect(sizer).toHaveClass('invisible')
+    expect([...sizer.children].slice(0, 3).map((c) => c.className)).toEqual([
+      expect.stringContaining('h-1.5 w-1.5'),
+      expect.stringContaining('h-8 w-8'),
+      expect.stringContaining('h-8 w-8'),
+    ])
+    const boxes = () => [...screen.getByTestId('cues-actions').children]
+    const before = boxes()
+    const discardAt = before.length - 2
+    expect(screen.queryByTestId('cues-undo')).toBeNull()
+    expect(before[discardAt]).toHaveClass('h-8', 'w-8', 'shrink-0')
+    key('m')
+    const discard = screen.getByTestId('cues-undo')
+    expect(discard).toHaveClass('h-8', 'w-8', 'shrink-0')
+    expect(boxes()).toHaveLength(before.length)
+    expect(boxes()[discardAt]).toBe(discard)
+  })
 
   it('says Saved beside the Save button once rekordbox wrote the cues it sent and takes it away again, so the save is confirmed where it was asked and leaves no label behind', async () => {
     await saveOneMark()

@@ -1710,6 +1710,74 @@ describe('useSourceBrowser', () => {
 
 // A palette jump lands in another source in one step: the source and its playlist change
 // together, or the playlist would be filed under the source being left.
+// What a list holds is asked before going to it, for the lists Surco makes as well.
+describe('useSourceBrowser reading a list that is not open', () => {
+  const path = (p: string) => ({ path: p, separator: false, meta: {}, contentId: `rekordbox:${p}` })
+  const reads = (tree = [{ id: 'house', name: 'House', kind: 'playlist', count: 1 }]) => ({
+    dj: {
+      rekordbox: {
+        trackCount: vi.fn().mockResolvedValue(2),
+        recentCount: vi.fn().mockResolvedValue(0),
+        matching: vi.fn().mockResolvedValue([]),
+        hasSeparator: vi.fn().mockResolvedValue(false),
+        tree: vi.fn().mockResolvedValue(tree),
+        playlist: vi.fn(async (id: string) =>
+          id === ALL_TRACKS_ID ? [path('/m/a.wav'), path('/m/b.wav')] : [path('/m/a.wav')],
+        ),
+      },
+    },
+  })
+  const read = async (hook: ReturnType<typeof setup>, id: string) => {
+    await waitFor(() => expect(hook.result.current.sources).toContain('rekordbox'))
+    const entries = await hook.result.current.readList('rekordbox', id)
+    return entries.map((e) => e.path)
+  }
+
+  it('reads a playlist and All tracks', async () => {
+    const hook = setup(reads())
+    expect(await read(hook, 'house')).toEqual(['/m/a.wav'])
+    expect(await read(hook, ALL_TRACKS_ID)).toEqual(['/m/a.wav', '/m/b.wav'])
+  })
+
+  // The program still answers for a deleted playlist whose rows it kept.
+  it('has nothing for a playlist that is not in the tree', async () => {
+    expect(await read(setup(reads([])), 'house')).toEqual([])
+  })
+
+  it('has nothing for a hidden program', async () => {
+    const hook = setup(reads())
+    await waitFor(() => expect(hook.result.current.sources).toContain('rekordbox'))
+    hook.hide(['rekordbox'])
+    expect(await hook.result.current.readList('rekordbox', 'house')).toEqual([])
+  })
+
+  it('has what is in Prepare now', async () => {
+    const hook = setup(reads())
+    hook.prepare({ rekordbox: [{ path: '/m/b.wav', contentId: 'rekordbox:/m/b.wav' }] })
+    expect(await read(hook, PREPARE_ID)).toEqual(['/m/b.wav'])
+    hook.prepare({ rekordbox: [] })
+    expect(await read(hook, PREPARE_ID)).toEqual([])
+  })
+
+  // The decks have no To review, and would send the DJ to another list.
+  it.each([
+    ['in the list', false, ['/m/b.wav']],
+    ['with the decks on screen', true, []],
+  ])('has what is still to review %s', async (_, player, found) => {
+    const entry = {
+      newPath: '/m/b.wav',
+      oldPath: '/m/b.old',
+      replacedAt: 1,
+      shift: null,
+      pending: ['rekordbox'],
+    } as unknown as ReplacedEntry
+    const hook = setup(reads(), 'darwin', () => {}, [], [], [entry], [], {}, player)
+    expect(await read(hook, TO_REVIEW_ID)).toEqual(found)
+    hook.replace([])
+    expect(await read(hook, TO_REVIEW_ID)).toEqual([])
+  })
+})
+
 describe('useSourceBrowser palette jumps', () => {
   it('opens a playlist of another source in one step', async () => {
     const { result } = setup({}, 'win32')

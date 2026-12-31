@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxEditResult } from '../../../shared/types'
 import { announceAppliesLater, askToApply } from '../lib/appliesLater'
-import { refusalMessage } from '../lib/playlistEdits'
+import { type EditTone, refusalMessage } from '../lib/playlistEdits'
 import { MATCHING_PAIRS_QUERY } from './useMatchingPathPairs'
 
 export type MatchingAction = 'add' | 'remove'
@@ -15,7 +15,7 @@ export interface MatchingEdit {
 }
 
 export function useMatchingEdits(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (action: MatchingAction, edits: MatchingEdit[]) => Promise<RekordboxEditResult> {
   const finish = useMatchingFinish(notify)
   return useCallback(
@@ -41,7 +41,7 @@ export function useMatchingEdits(
       } catch {
         result = { applied: false, reason: 'write-failed' }
       }
-      return finish(inRekordbox.length > 0, action === 'add', telling ?? result)
+      return finish(inRekordbox.length > 0, telling ?? result)
     },
     [finish],
   )
@@ -55,7 +55,7 @@ export interface MatchingStep {
 }
 
 export function useMatchingSteps(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (
   steps: MatchingStep[],
   undoable?: boolean,
@@ -87,41 +87,31 @@ export function useMatchingSteps(
       } catch {
         result = { applied: false, reason: 'write-failed' }
       }
-      return finish(
-        inRekordbox,
-        steps.some((s) => s.action === 'add'),
-        telling ?? result,
-        undoable,
-      )
+      return finish(inRekordbox, telling ?? result, undoable)
     },
     [finish],
   )
 }
 
 function useMatchingFinish(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (
   inRekordbox: boolean,
-  adds: boolean,
   result: RekordboxEditResult,
   undoable?: boolean,
 ) => Promise<RekordboxEditResult> {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
   return useCallback(
-    async (inRekordbox, adds, result, undoable = false) => {
+    async (inRekordbox, result, undoable = false) => {
       void queryClient.invalidateQueries({ queryKey: MATCHING_PAIRS_QUERY })
-      if (!inRekordbox) {
-        if (adds) notify(tr('sources.matchingSaved'), 'neutral')
-        return result
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['source-tree', 'rekordbox'] }),
-        queryClient.invalidateQueries({ queryKey: ['source-playlist', 'rekordbox'] }),
-      ])
+      if (!inRekordbox) return result
+      // Not awaited: an undo that waited for the open list to be read again would hold the rest.
+      void queryClient.invalidateQueries({ queryKey: ['source-tree', 'rekordbox'] })
+      void queryClient.invalidateQueries({ queryKey: ['source-playlist', 'rekordbox'] })
       // The caller's Undo notice says what happened, and that it can be taken back while it
       // waits; the line about rekordbox being open would only cover it.
-      if (!(undoable && 'queued' in result)) notifyResult(result, adds, notify, tr)
+      if (!(undoable && 'queued' in result)) notifyResult(result, notify, tr)
       return result
     },
     [queryClient, tr, notify],
@@ -138,18 +128,16 @@ function notable(result: RekordboxEditResult): boolean {
 
 function notifyResult(
   result: RekordboxEditResult,
-  added: boolean,
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
   tr: (key: string) => string,
 ): void {
   const refusal = refusalMessage(tr, result)
   if (!result.applied && 'queued' in result) announceAppliesLater('rekordbox')
   else if (refusal) notify(refusal.text, refusal.tone)
-  else if (result.applied && added) notify(tr('sources.matchingAdded'), 'neutral')
 }
 
 export function useMatchingEdit(
-  notify: (text: string, tone: 'neutral' | 'danger') => void,
+  notify: (text: string, tone: EditTone) => void,
 ): (
   action: MatchingAction,
   pair: [string, string] | null,

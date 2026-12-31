@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { isMacOS } from '../lib/platform'
 import type { TrackItem } from '../types'
+import { MaximizedBarSlot } from './MaximizedBarSlot'
 import { MAXIMIZED_TITLE_ID, SectionHelp } from './SectionHeader'
 import { useLiftsToasts } from './ToastStack'
 import { TrackHeading, trackInfoOf } from './TrackHeading'
@@ -44,7 +45,7 @@ export function MaximizedSection({
       )}
       <div data-testid="maximized-heading" className="flex shrink-0 items-center gap-3 pb-1">
         <TrackHeading testid="maximized" track={trackInfoOf(item)} durationSec={item.duration} />
-        <span className="flex-1" />
+        <MaximizedBarSlot />
         <button
           type="button"
           data-testid="section-maximize"

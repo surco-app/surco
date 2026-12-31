@@ -19,6 +19,8 @@ export interface ActivityRow {
   kind: ActivityEvent['kind']
   labelKey?: string
   labelParams?: ActivityParams
+  // What follows the label after a middle dot: the other counts of a run.
+  labelMore?: { key: string; params?: ActivityParams }[]
   label?: string
   status: 'running' | 'done' | 'warn' | 'error'
   detail?: string
@@ -101,19 +103,26 @@ export interface LocalActivityReport {
   kind: ActivityEvent['kind']
   labelKey: string
   labelParams?: ActivityParams
+  labelMore?: ActivityRow['labelMore']
+  // How it ended, when it is not a plain success.
+  status?: 'warn' | 'error'
   detail?: string
   detailKey?: string
   detailParams?: ActivityParams
   ms?: number
   url?: string
+  // The tracks a run could not convert or left as they were, each with its reason.
+  leftOut?: { label: string; detail?: string; status: 'warn' | 'error' }[]
 }
 
 export function reportRow(
   rows: ActivityRow[],
   id: string,
-  report: LocalActivityReport,
+  { leftOut, ...report }: LocalActivityReport,
 ): ActivityRow[] {
-  return [{ id, status: 'done' as const, ...report }, ...rows].slice(0, MAX_ROWS)
+  const children = leftOut?.map((left, i) => ({ id: `${id}-${i}`, kind: report.kind, ...left }))
+  const row: ActivityRow = { id, status: 'done', ...report, ...(children?.length && { children }) }
+  return [row, ...rows].slice(0, MAX_ROWS)
 }
 
 function applyGrouped(rows: ActivityRow[], event: ActivityEvent): ActivityRow[] {
@@ -159,6 +168,14 @@ function applyGrouped(rows: ActivityRow[], event: ActivityEvent): ActivityRow[] 
 // the very details (URLs, errors, per-step timings) the panel folds away.
 type Translate = (key: string, params?: ActivityParams) => string
 
+// A row's translatable text: a key wins, else the raw fallback (a file name, release title,
+// URL, error) passes through verbatim.
+export function rowLabel(row: ActivityRow, tr: Translate): string {
+  const label = row.labelKey ? tr(row.labelKey, row.labelParams) : (row.label ?? '')
+  const more = row.labelMore?.map(({ key, params }) => tr(key, params)) ?? []
+  return [label, ...more].join(' · ')
+}
+
 // A param carrying a failure main stamped with a key is said with the catalogue's sentence,
 // the way mainErrorMessage says one a rejected call carries.
 export function rowDetailText(row: ActivityRow, tr: Translate): string | undefined {
@@ -182,7 +199,7 @@ const STATUS_TAG: Record<ActivityRow['status'], string> = {
 }
 
 function rowLine(row: ActivityRow, tr: Translate, depth: number): string[] {
-  const label = row.labelKey ? tr(row.labelKey, row.labelParams) : (row.label ?? '')
+  const label = rowLabel(row, tr)
   const ms = row.ms !== undefined ? ` — ${tr('activity.elapsedMs', { ms: row.ms })}` : ''
   const pad = '  '.repeat(depth)
   const lines = [`${pad}${STATUS_TAG[row.status]} ${label}${ms}`]

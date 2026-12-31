@@ -71,6 +71,8 @@ import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import type { RememberedPick } from '../hooks/useEditorPicks'
 import {
   type EditorSection,
+  maximizedEditorGone,
+  setMaximizedDrawn,
   useEditorSections,
   useMaximizedSection,
 } from '../hooks/useEditorSections'
@@ -127,6 +129,7 @@ import type { CueActions } from '../lib/commands'
 import { configsDiffer } from '../lib/configsDiffer'
 import { copySentence } from '../lib/copySentence'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
+import type { TagUndo } from '../lib/cueUndo'
 import { deriveTagPatches } from '../lib/deriveTags'
 import {
   copyOutOfLibrary,
@@ -151,7 +154,7 @@ import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
 import { focusHeld, releaseHeldFocus } from '../lib/focusHold'
 import { genreChips as buildGenreChips } from '../lib/genre'
 import { lastInputWasKeyboard } from '../lib/inputModality'
-import { FOCUSABLE, ownsKeystroke } from '../lib/keymap'
+import { MAXIMIZED_ENTRY, ownsKeystroke } from '../lib/keymap'
 import { LAYER } from '../lib/layers'
 import {
   comparedCopyOf,
@@ -215,6 +218,7 @@ import { ForeignTagsInspector } from './ForeignTagsInspector'
 import { type LibraryRow, LibrarySection } from './LibrarySection'
 import { LimiterGlimpse } from './LimiterGlimpse'
 import { MatchingSection } from './MatchingSection'
+import { MaximizedTopContext } from './MaximizedBarSlot'
 import { MetadataForm } from './MetadataForm'
 import { MetaMoreMenu } from './MetaMoreMenu'
 import { NormalizeSection } from './NormalizeSection'
@@ -295,6 +299,8 @@ interface Props {
   // release pick, a cover change or a field typed into overwrites them (derive is already
   // recorded inside onDeriveTags).
   onRecordUndo?: (ids: string[], opts?: { cover?: boolean; group?: string }) => void
+  // The cue editor has a ⌘Z of its own and goes by time over these too.
+  tagUndo?: TagUndo
   onClearAll?: () => void
   autoMatchDeclined?: boolean
   // Reports which tracks a focused field writes to (every selected one in a multi-select,
@@ -532,6 +538,7 @@ export const Editor = memo(function Editor({
   onChangeTracksPlaylists,
   onApplyTitleFormat,
   onRecordUndo,
+  tagUndo,
   onClearAll,
   autoMatchDeclined,
   onFieldFocusChange,
@@ -875,7 +882,7 @@ export const Editor = memo(function Editor({
       maximizedReturn.current = maximized
       const overlay = maximizeMotion.overlayRef.current
       if (overlay && !overlay.contains(document.activeElement)) {
-        overlay.querySelector<HTMLElement>(FOCUSABLE.join(', '))?.focus()
+        document.querySelector<HTMLElement>(MAXIMIZED_ENTRY)?.focus()
       }
       return
     }
@@ -897,8 +904,12 @@ export const Editor = memo(function Editor({
   // same render, so the focus handed back above lands on a live column.
   const [overlayUp, setOverlayUp] = useState(false)
   useLayoutEffect(() => {
-    setOverlayUp(maximized !== null && maximizeMotion.overlayRef.current !== null)
+    const up = maximized !== null && maximizeMotion.overlayRef.current !== null
+    setOverlayUp(up)
+    setMaximizedDrawn(up)
   })
+  useLayoutEffect(() => maximizedEditorGone, [])
+  const [topBar, setTopBar] = useState<HTMLDivElement | null>(null)
   // The toasts stand at the foot of the maximized section while it is up, and nothing else
   // tells them when it comes, gives way to another section, starts to go or leaves with the
   // editor itself.
@@ -3016,6 +3027,7 @@ export const Editor = memo(function Editor({
                             onSaveThen={onCueSaveThen}
                             onStepTrack={stepTrackInPlace}
                             onSaved={onCuesSaved}
+                            tagUndo={tagUndo}
                             footer={
                               appSettings.cuePhrasesShown && (
                                 <PhraseCountRow
@@ -3261,7 +3273,18 @@ export const Editor = memo(function Editor({
                     className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pt-2 pb-8 has-[[data-section-header]]:pt-14 compact:has-[[data-section-header]]:pt-8"
                     style={{ zIndex: LAYER.maximizedSection }}
                   >
-                    <SectionStripContext value="off">{lifted}</SectionStripContext>
+                    {/* In the room left over a section with no heading of its own, and it stays there
+                    with the section passing under it: what went wrong must not scroll out of sight.
+                    It sticks from inside the padding above it, so it goes back by as much. */}
+                    <div
+                      ref={setTopBar}
+                      data-testid="maximized-top"
+                      style={{ zIndex: LAYER.overlay }}
+                      className="sticky -top-14 -mx-8 -mt-14 mb-2 flex h-12 items-center bg-[var(--color-panel)] pr-8 pl-24 empty:hidden compact:-top-8 compact:-mt-8 compact:mb-1 compact:h-7"
+                    />
+                    <SectionStripContext value="off">
+                      <MaximizedTopContext value={topBar}>{lifted}</MaximizedTopContext>
+                    </SectionStripContext>
                   </div>,
                   document.body,
                   maximized ?? maximizeMotion.leaving,

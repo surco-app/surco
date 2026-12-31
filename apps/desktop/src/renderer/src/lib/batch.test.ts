@@ -5,6 +5,7 @@ import type { TrackItem, TrackStatus } from '../types'
 import { buildLibraryIndex } from './appleMusicLibrary'
 import {
   type BatchPick,
+  type BatchSummary,
   batchFormats,
   batchKeepsFormats,
   batchUpdatesInPlace,
@@ -19,6 +20,7 @@ import {
   leftOutNote,
   offersSourceFormat,
   runDestination,
+  stillCounted,
   summarizeBatch,
 } from './batch'
 import { isDialStale } from './dirty'
@@ -313,6 +315,44 @@ describe('canProcessTrack', () => {
   it('allows re-converting a done track edited since it was processed', () => {
     const stale = { ...track('a', 'done', { title: 'x', artist: 'y' }), processedSignature: 'old' }
     expect(canProcessTrack(stale, ['title', 'artist'])).toBe(true)
+  })
+})
+
+describe('stillCounted', () => {
+  const run = (over: Partial<BatchSummary> = {}): BatchSummary => ({
+    converted: 0,
+    skipped: 1,
+    failed: 1,
+    leftOut: [
+      { id: 's', outcome: 'skipped', name: 's' },
+      { id: 'f', outcome: 'failed', name: 'f' },
+    ],
+    list: null,
+    ...over,
+  })
+  const row = (id: string, over: Partial<TrackItem> = {}): TrackItem => ({
+    ...track(id, 'error'),
+    inFiles: true,
+    ...over,
+  })
+
+  // The count leads to the files of its own run, so what failed before it is not in it.
+  it('counts only the rows of the run', () => {
+    expect(stillCounted(run(), 'failed', [row('f'), row('older')])).toBe(1)
+  })
+
+  it('counts a skipped row until its reason goes', () => {
+    const skipped = row('s', { status: 'idle', skipReason: 'kept' })
+    expect(stillCounted(run(), 'skipped', [skipped])).toBe(1)
+    expect(stillCounted(run(), 'skipped', [{ ...skipped, skipReason: undefined }])).toBe(0)
+  })
+
+  // Its file can still be a row of a playlist, where the filter of Tracks does not show it.
+  it('leaves out a row taken off Tracks after a run of Tracks, not after one of a playlist', () => {
+    const rows = [row('f', { inFiles: false })]
+    const playlist = { id: 'p', name: 'Techno', folders: [] }
+    expect(stillCounted(run(), 'failed', rows)).toBe(0)
+    expect(stillCounted(run({ list: { source: 'virtualdj', playlist } }), 'failed', rows)).toBe(1)
   })
 })
 

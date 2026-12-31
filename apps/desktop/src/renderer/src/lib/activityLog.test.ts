@@ -229,11 +229,43 @@ describe('reportRow', () => {
     expect(rows[1].id).toBe('a')
   })
 
+  it('takes how a run ended and gives each track it left out an id of its own', () => {
+    const [row] = reportRow([], 'local-7', {
+      kind: 'batch',
+      labelKey: 'header.batchConverted',
+      status: 'error',
+      leftOut: [
+        { label: 'Rain', detail: 'disk full', status: 'error' },
+        { label: 'Rain', status: 'warn' },
+      ],
+    })
+    expect(row.status).toBe('error')
+    expect(row.children).toEqual([
+      { id: 'local-7-0', kind: 'batch', label: 'Rain', detail: 'disk full', status: 'error' },
+      { id: 'local-7-1', kind: 'batch', label: 'Rain', status: 'warn' },
+    ])
+  })
+
   it('respects the feed cap like streamed events do', () => {
     let rows: ActivityRow[] = []
     for (let i = 0; i <= MAX_ROWS; i++) rows = reportRow(rows, `local-${i}`, verdict)
     expect(rows).toHaveLength(MAX_ROWS)
     expect(rows[0].id).toBe(`local-${MAX_ROWS}`)
+  })
+})
+
+describe('the copied text of a run', () => {
+  it('has its counts, and each track it left out with the reason', () => {
+    const rows = reportRow([], 'r', {
+      kind: 'batch',
+      labelKey: 'converted',
+      labelMore: [{ key: 'failed' }],
+      status: 'error',
+      leftOut: [{ label: 'Rain', detail: 'disk full', status: 'error' }],
+    })
+    expect(activityFeedText(rows, (key) => key)).toBe(
+      ['[error] converted · failed', '  [error] Rain', '    disk full'].join('\n'),
+    )
   })
 })
 

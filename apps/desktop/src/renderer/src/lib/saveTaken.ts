@@ -21,20 +21,21 @@ export async function saveTaken(
 ): Promise<boolean | null> {
   try {
     await window.api.cues.settle(contentId)
-    const [read, queued] = await Promise.all([
-      client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
-      client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
-    ])
     const grid = left.grid
     const cues = left.cues.filter(stored)
+    // Before the track, whose file may be on a volume that does not answer: a save that waits is
+    // known without it.
+    const queued = await client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })
     const waiting = queued && { ...queued, wanted: queued.wanted.filter(stored) }
-    const now = read && { ...read, cues: read.cues.filter(stored) }
-    if (grid === null) {
-      if (waiting && cuesAsLeft(waiting.wanted, cues)) return true
-      return now == null ? null : cuesAsLeft(now.cues, cues)
-    }
-    if (waiting && queuedAsLeft(waiting, { grid, cues })) return true
-    return now == null ? null : readsAsLeft(now, { grid, cues })
+    if (
+      waiting &&
+      (grid === null ? cuesAsLeft(waiting.wanted, cues) : queuedAsLeft(waiting, { grid, cues }))
+    )
+      return true
+    const read = await client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 })
+    if (!read) return null
+    const now = { ...read, cues: read.cues.filter(stored) }
+    return grid === null ? cuesAsLeft(now.cues, cues) : readsAsLeft(now, { grid, cues })
   } catch {
     return null
   }

@@ -1762,6 +1762,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         updateTrack: library.updateTrack,
         deriveTracks: () => {},
         notify: () => {},
+        sayResult: () => {},
         onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
         onTrimBaked: () => {},
         refreshLength: library.refreshLengthFromDisk,

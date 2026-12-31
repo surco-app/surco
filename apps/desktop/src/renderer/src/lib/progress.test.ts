@@ -55,6 +55,17 @@ describe('sweepTasks similar', () => {
     expect(tasks.map((t) => t.kind)).toEqual(['import', 'analyze', 'similar'])
   })
 
+  it('lists the silence a selection is searched for before the sound sweep', () => {
+    const tasks = sweepTasks({
+      importing: null,
+      analysis: { done: 1, total: 5 },
+      matching: null,
+      trimming: { done: 0, total: 3 },
+      similar: { done: 2, total: 9 },
+    })
+    expect(tasks.map((t) => t.kind)).toEqual(['analyze', 'trim', 'similar'])
+  })
+
   it('leaves it out when it has nothing to compute', () => {
     expect(
       sweepTasks({

@@ -617,7 +617,7 @@ describe('a secondary button is a bare word in the accent, windows included', ()
     'components/CuesSection.tsx: data-testid="cues-colour"',
     'components/RenameModal.tsx: data-testid={`rename-token-*`}',
     'components/RekordboxAwaitingPill.tsx: data-testid="rekordbox-awaiting-pill"',
-    'components/RekordboxQueuePill.tsx: data-testid={`*-pill`}',
+    'components/QueuePill.tsx: data-testid="queue-pill"',
     'components/ExportModal.tsx: data-testid={`export-*`}',
     'components/TrimSection.tsx: data-testid={`trim-apply-*`}',
     'components/TrimSection.tsx: data-testid={`trim-nudge-back-*`}',

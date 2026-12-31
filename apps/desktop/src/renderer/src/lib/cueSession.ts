@@ -10,6 +10,7 @@ import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import { type EditableGrid, sameGrid } from '../../../shared/gridEdit'
 import type { GridLeft, GridProposal, GridReview, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
+import { sameStep } from './cueStepMarks'
 import type { GridAdjustResult } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
 
@@ -255,8 +256,8 @@ function rebased(draft: CueDraft, wanted: WantedCue[], ids: string[]): CueDraft 
   return {
     ...draft,
     cues: cuesOf(draft.cues),
-    past: draft.past.map((s) => ({ ...s, cues: cuesOf(s.cues) })),
-    future: draft.future.map((s) => ({ ...s, cues: cuesOf(s.cues) })),
+    past: draft.past.map((s) => sameStep(s, { ...s, cues: cuesOf(s.cues) })),
+    future: draft.future.map((s) => sameStep(s, { ...s, cues: cuesOf(s.cues) })),
   }
 }
 

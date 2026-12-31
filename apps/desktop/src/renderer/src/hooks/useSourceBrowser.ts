@@ -56,6 +56,8 @@ export interface SourceBrowser {
   selectPlaylist: (node: SourceNode, folders: string[]) => void
   openPlaylist: (source: PlaylistSource, node: SourceNode, folders: string[]) => void
   loadTrees: () => Promise<{ source: PlaylistSource; tree: SourceNode[] }[]>
+  // What a list holds now, without opening it. Empty for one that cannot be opened.
+  readList: (source: PlaylistSource, id: string) => Promise<SourcePlaylistEntry[]>
 }
 
 function findNode(nodes: SourceNode[], id: string): SourceNode | undefined {
@@ -567,6 +569,32 @@ export function useSourceBrowser({
     openPlaylist: (next, node, folders) => {
       setSource(next)
       setPlaylists((all) => ({ ...all, [next]: { id: node.id, name: node.name, folders } }))
+    },
+    readList: async (of, id) => {
+      if (!sources.includes(of)) return []
+      const read = (list: string): Promise<SourcePlaylistEntry[]> => {
+        const queryKey = ['source-playlist', of, list]
+        return queryClient.fetchQuery({
+          queryKey,
+          queryFn: readEntriesOf(of, list, queryClient, queryKey),
+          staleTime: Number.POSITIVE_INFINITY,
+        })
+      }
+      if (of !== 'appleMusic') {
+        const whole = (): Promise<SourcePlaylistEntry[]> => read(ALL_TRACKS_ID)
+        if (id === TO_REVIEW_ID)
+          return toReviewShown && !player
+            ? toReviewEntriesFor(await whole(), replacedEntries, of, gridReviews)
+            : []
+        if (id === PREPARE_ID) return preparedEntriesFor(await whole(), preparedLists[of] ?? [])
+        if (id === MATCHING_ID && of !== 'rekordbox')
+          return matchingEntriesFor(await whole(), matchingPathPairs)
+      }
+      // A program may still answer for a playlist it no longer has.
+      const made = [ALL_TRACKS_ID, RECENTLY_ADDED_ID, MATCHING_ID]
+      if (!made.includes(id) && !findNode(await queryClient.fetchQuery(treeQuery(of)), id))
+        return []
+      return read(id)
     },
     loadTrees: () =>
       Promise.all(

@@ -187,7 +187,7 @@ function setup({
     },
   })
   putGridBack.mockImplementation(async () => ({ back: [], skipped: [], failed: false }))
-  reviewGrid.mockImplementation(async () => {})
+  reviewGrid.mockImplementation(async () => true)
   const keepPending = (t: AutoMarkTarget) => {
     keepDraft(t.contentId, `k${t.contentId}`, AFTER, { ...t, fingerprint: 'f0' })
     keepGridAdjust(t.contentId, { kind: 'adjusted', before: null, after: AFTER })

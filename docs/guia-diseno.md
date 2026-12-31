@@ -14,6 +14,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 - **Tokyo Night en oscuro y tonos de macOS en claro.** Ningún color a mano, siempre un token. La única excepción es la luz de la carátula ampliada, que sale del propio disco.
 - **Pocas palabras.** Lo que ya dice un icono, un color o el texto de al lado no se repite. Un estado que no se entiende sin palabras lleva una palabra corta.
 - **Un trabajo en marcha se dice una vez.** Lo cuenta la pastilla de la barra. El botón que lo lanzó no cambia de color y el punto de Actividad solo sale por lo que la pastilla no enseña.
+- **Actividad guarda lo que un lote dejó fuera.** La fila del lote lleva sus cifras y la marca de error o de aviso. Al abrirla sale cada pista con el motivo a la vista debajo (`LeftOutRow`), sin tener que abrir una por una.
 - **Nada se mueve.** Lo que llega tarde, un análisis, un aviso o unas sugerencias, tiene su sitio reservado desde el principio. Un bloque de `BatchRow` cuyas filas van y vienen reserva la altura de las que suele tener.
 - **Una y varias pistas funcionan igual.** Mismos controles y mismo botón.
 - **El último texto de una fila acaba en el borde.** En todas las filas de un grupo y a cualquier ancho. Una flecha que solo llevan algunas va junto al nombre, nunca al final.
@@ -103,9 +104,37 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir de qué pista es lo que tapa la lista y el editor | `TrackHeading` | `components/TrackHeading.tsx` |
 | La canción entera sobre una onda con zoom, con su caja para moverse | `WaveOverview` | `components/WaveOverview.tsx` |
 | Decir lo que hizo un lote, con su Deshacer | `BatchDoneLine` | `components/BatchDoneLine.tsx` |
+| Decir cuántos cambios esperan a que se cierre un programa DJ. Una sola para todos, con su icono y la suma, y lo de cada programa en su `Tooltip` y en su menú | `QueuePill` | `components/QueuePill.tsx` |
+| Decir lo último que se hizo, con su acción, y guardar un fallo hasta que se ve | `ActionLine`, con `useActionLine` | `components/ActionLine.tsx`, `lib/actionLine.ts` |
+| Decir lo mismo que la barra en una sección a toda la ventana, que la tapa. Lleva la línea y, en el editor de cues, la cola de su programa | `MaximizedBarSlot` | `components/MaximizedBarSlot.tsx` |
 | Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Decir en la fila por qué un filtro la enseña, como los «15 ms» de «Cues mal». `soft` va en gris si es una sugerencia, y `side` pone la flecha del inicio o del final de la pista. Con dos notas en una lista estrecha cede el formato | `GridNote`, con `noteOf` | `lib/gridNote.ts`, `components/TrackList.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
+
+## Dónde se dice cada cosa
+
+Se aplica la primera regla que encaje.
+
+1. **El resultado ya se ve, o es copiar algo.** No se dice nada. Si se copió con un botón, su icono es un ✓ durante 1,5 s.
+2. **Es de una pista.** Se dice en su fila y en el pie de su editor.
+3. **Es de una sección, un deck o una ventana.** Se dice ahí.
+4. **Queda pendiente.** Una pastilla de la barra. La de la cola enseña solo su icono y un número a cualquier ancho, y deja el sitio a la línea.
+5. **Lo demás.** La línea de la barra, `ActionLine`.
+
+La línea dice una sola cosa, la última, en pocas palabras y con el nombre al final, que es lo que se corta. Lo que ya dice una sección con `BatchDoneLine` no se repite aquí. El texto cede el ancho y se lee entero en su `Tooltip`. La acción nunca se corta y nada de la barra se mueve al llegar un mensaje.
+
+- **Con acción**, se queda hasta que llega otro mensaje o se usa. Un Deshacer se dice con `reportUndo`, que deja también el paso para ⌘Z, y los dos gastan el mismo.
+- **Lo deshecho** se dice sin acción, «Deshecho · 3 pistas quitadas», con el botón o con ⌘Z. Si el programa no lo ha dejado volver, solo se dice eso. Si para entonces la línea ofrece otro Deshacer, se queda él y lo deshecho solo se lee en voz alta.
+- **Un Deshacer que ⌘Z no alcanza**, el de las pistas que un lote quita solo (`onlyWayBack`), se queda hasta que se usa, hasta que haces otra cosa que se dice en la línea o hasta el resumen del lote siguiente. Lo que ⌘Z o ⇧⌘Z devuelven solo se lee en voz alta. Lo que llega por su cuenta se dice con `arrive`, como una cola aplicada al cerrar el programa o una playlist que ya no está. Si salió bien o no hizo nada, solo se lee en voz alta. Un aviso espera y sale en cuanto ese mensaje se va. También espera detrás de otro aviso, por orden de llegada. Si lo que ocupa su sitio es otra cosa que has hecho, sale cuando esa ha tenido su tiempo, aunque lleve Deshacer o cifras.
+- **Sin acción**, se va a los 6 s, a los 8 si pasa de 60 letras. Lleva ✓ solo si algo ha salido bien. Lo que no hizo nada va sin marca. El reloj se para con el puntero o el foco encima y mientras la tapa una ventana.
+- **Un aviso sin acción** se queda hasta cerrarlo o hasta que haces otra cosa. Con él en la línea, lo deshecho solo se lee en voz alta.
+- **Una importación** puede tener varias cosas que decir. Van en un solo mensaje, separadas por «·», con Revisar si hay algo que revisar (`createImportLine`).
+- **Un lote** dice cuántas pistas hizo y, detrás, las que saltó y las que fallaron, cada cifra un botón que lleva a sus filas (`counts`). Si están en la lista que tienes delante, se filtran ahí. Si no, en la lista donde empezó el lote. Si tampoco están ya, se abre Actividad con la fila de ese lote desplegada (`countPlace`). La cifra baja con cada una que se convierte bien o se quita, y se va con la última. Con alguna, se queda hasta que llega otro mensaje. Si además vacía la lista, lleva Deshacer. Al empezar otro lote, el resumen sin Deshacer se va y el que lo lleva se queda hasta el resumen nuevo. Donde no caben las palabras quedan la marca y la cifra.
+- **Un fallo** se queda hasta cerrarlo o hasta que la misma operación sale bien. Con un mensaje en la línea se encoge a su marca, que abre un menú con el texto entero, el detalle y Copiar.
+
+La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana tapa la barra y la lleva en la fila de la pista, antes de sus botones, con el hueco reservado siempre. En la revisión de pistas una a una va abajo a la izquierda, para que el motivo se lea entero, y sus menús se abren hacia arriba. Una sección sin fila de pista la lleva en lo alto de la ventana, donde se queda aunque la sección se desplace por debajo. En el editor de cues, Intro, Espacio, Tab y Esc son de la línea y de sus menús mientras tienen el foco. Con uno de esos menús abierto, esté donde esté el foco, las teclas sin ⌘ ni Ctrl no marcan, mueven, borran ni deciden nada, y Esc cierra primero el menú. Al acabar el foco vuelve al editor.
+
+Lo que se dice en una fila, una sección o un deck no lleva región hablada propia. Lo lee `ActionLineAnnouncer`, la única.
 
 ## Una sección del editor
 
@@ -123,7 +152,8 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 
 De arriba abajo, como el editor de cues:
 
-1. **La pista**, con el botón de reducir a la derecha.
+1. **La pista**, con la línea de la barra (`MaximizedBarSlot`) y el botón de reducir a la derecha. Si falta sitio, cede el título.
+   En el editor de cues, los cambios sin guardar son un punto en `warn` y Descartar un icono, con su nombre y su `Tooltip`. Los dos tienen su hueco siempre, y al marcar el primer cue no se mueve nada.
 2. **El nombre de la sección y lo que ha encontrado**, con sus cifras a la derecha.
 3. **La canción entera** en una tira de 40 px, si debajo hay una onda. Su caja sale con zoom, y en Recorte hay una por carril.
 4. **La onda o la gráfica**, con todo el alto que sobra. Su lienzo se mide con `useBoxRaster`.

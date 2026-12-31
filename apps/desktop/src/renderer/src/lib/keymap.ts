@@ -62,6 +62,30 @@ export function caretAtEdge(el: Element | null, side: 'start' | 'end'): boolean 
   return el.selectionStart === (side === 'start' ? 0 : el.value.length)
 }
 
+// Whether a menu of the line or the queue is open where a section at full window carries them for
+// the toolbar. Read from the page: the menus keep their own state, out of the section's reach.
+// One left open behind a window is out of anybody's reach, and the keys are the window's.
+export function barMenuOpen(within: ParentNode): boolean {
+  const opener = within.querySelector('[data-testid="maximized-bar"] [aria-expanded="true"]')
+  return opener !== null && opener.closest('[inert]') === null
+}
+
+// Whose a key is in a section that carries them. The keys that press, leave and close a control
+// are its 'own'. While one of their menus is open the rest are nobody's, wherever the focus is:
+// a click on the words of a menu leaves it on the editor behind, which would delete a cue. Only
+// what is being typed goes on. Null leaves the key to the section, ⌘ and Ctrl shortcuts included.
+export function barKeyOf(
+  el: Element | null,
+  e: { key: string; metaKey: boolean; ctrlKey: boolean },
+  { menuOpen, typing }: { menuOpen: boolean; typing: boolean },
+): 'own' | 'swallow' | null {
+  if (e.metaKey || e.ctrlKey) return null
+  const inBar = !!el?.closest('[data-testid="maximized-bar"]')
+  if (e.key === 'Tab' || e.key === 'Escape') return inBar || menuOpen ? 'own' : null
+  if (inBar && (e.key === 'Enter' || e.key === ' ')) return 'own'
+  return menuOpen && !typing ? 'swallow' : null
+}
+
 // Space is how the keyboard presses a button, so a button the user tabbed to keeps it.
 // :focus-visible tells that apart from the focus a mouse click leaves behind, where Space
 // has to keep auditioning. The track row is a button too, but as a list option its Space
@@ -135,13 +159,16 @@ export const FOCUSABLE = [
 // by its first control.
 export const EDITOR_ENTRY = '[data-testid="field-title"], [data-testid="side-editor"] button'
 
+// The first control of a section at full window, past what it says of the last thing done:
+// Return there would undo something the DJ was not looking at.
+export const MAXIMIZED_ENTRY = FOCUSABLE.map(
+  (f) => `[data-testid="section-maximized-overlay"] ${f}:not([data-testid="maximized-bar"] *)`,
+).join(', ')
+
 const REGION_TARGETS: Record<Region, string[]> = {
   rail: ['[data-testid="source-rail"] [aria-pressed="true"]', '[data-testid="source-rail"] button'],
   list: ['[data-testid="track-row"][tabindex="0"]'],
-  editor: [
-    FOCUSABLE.map((f) => `[data-testid="section-maximized-overlay"] ${f}`).join(', '),
-    EDITOR_ENTRY,
-  ],
+  editor: [MAXIMIZED_ENTRY, EDITOR_ENTRY],
 }
 
 export function regionOf(el: Element | null): Region | null {

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FOCUSABLE } from '../lib/keymap'
 import { enterModal } from '../lib/modalPresence'
 
@@ -18,6 +18,33 @@ export function returnFocusTo(el: HTMLElement | null | undefined): void {
   } finally {
     returningFocus = false
   }
+}
+
+// A control that goes away with the focus in it leaves it on the page, and the keyboard starts
+// again from the top. The place tells which of its controls has the focus with `onFocus` and
+// `onBlur`; `handBack` takes the focus to `to` if that has gone and nothing else took it.
+export function useFocusHandBack(to: React.RefObject<HTMLElement | null>): {
+  onFocus: (e: React.FocusEvent) => void
+  onBlur: (e: React.FocusEvent) => void
+  handBack: (toInstead?: HTMLElement | null) => void
+} {
+  const held = useRef<Element | null>(null)
+  const handBack = useCallback(
+    (toInstead?: HTMLElement | null) => {
+      if (!held.current || held.current.isConnected) return
+      held.current = null
+      if (document.activeElement === document.body) returnFocusTo(toInstead ?? to.current)
+    },
+    [to],
+  )
+  const onFocus = (e: React.FocusEvent): void => {
+    held.current = e.target
+  }
+  const onBlur = (e: React.FocusEvent): void => {
+    // With another app in front the control still has the focus of its window.
+    if (document.activeElement !== e.target) held.current = null
+  }
+  return { onFocus, onBlur, handBack }
 }
 
 const FOCUSABLE_SELECTOR = FOCUSABLE.join(', ')

@@ -11,6 +11,7 @@ import {
   createEvent,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -69,13 +70,23 @@ import type {
   UsbVolume,
   UsbVolumeList,
 } from '../../shared/types'
-import { resetEditorSections } from './hooks/useEditorSections'
+import { resetEditorSections, useMaximizedSection } from './hooks/useEditorSections'
 import { useFitScores } from './hooks/useFitScores'
 import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
+import type { ActionLineStore } from './lib/actionLine'
+import {
+  clearActionUndo,
+  MAX_ACTION_UNDO,
+  nextStepAt,
+  pushActionUndo,
+  topActionAt,
+  undoPending,
+} from './lib/actionUndo'
+import { ANSWER_LIMIT_MS } from './lib/answerLimit'
 import { onAppliesLater } from './lib/appliesLater'
 import { resetAudioOutput } from './lib/audioOutput'
 import { autoMarkOf, forgetDraft, keepAutoMark, keepDraft, resetCueSession } from './lib/cueSession'
@@ -92,11 +103,11 @@ import {
   TREE_NODE_TYPE,
 } from './lib/reorderDrag'
 import { reviewRunNow } from './lib/reviewRun'
-import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { claimKeys } from './lib/spaceClaim'
 import { formatCount, matchStatKey } from './lib/stats'
 import { transferStore } from './lib/transferStore'
 import { EMPTY_FILTER } from './lib/triage'
+import { keepUnanswered } from './lib/unansweredSaves'
 import { usbExportStore } from './lib/usbExportStore'
 import {
   type ApiOverrides,
@@ -205,6 +216,20 @@ vi.mock('./components/Toolbar', async (importOriginal) => {
     return <real.Toolbar {...props} />
   })
   return { ...real, Toolbar: CountingToolbar }
+})
+// The real store of the toolbar's line, kept so a test can say something in it.
+const { lineStore } = vi.hoisted(() => ({
+  lineStore: { last: null as ActionLineStore | null },
+}))
+vi.mock('./lib/actionLine', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./lib/actionLine')>()
+  return {
+    ...real,
+    createActionLineStore: () => {
+      lineStore.last = real.createActionLineStore()
+      return lineStore.last
+    },
+  }
 })
 // Pass-through PlayerDecks that counts renders, wrapped in a memo like TrackList's above: the
 // decks sit over the list, so App must hand them stable props on a render that leaves the
@@ -515,6 +540,24 @@ const selectedRowIndexes = (): number[] =>
     .getAllByTestId('track-row')
     .flatMap((row, i) => (row.getAttribute('aria-selected') === 'true' ? [i] : []))
 
+// For the tests that end in saidNothing: tags that read, or a card would say they did not.
+const ownTitles = async (path: string) => ({ ...emptyMetadata(), title: path, artist: 'Ann' })
+const saidNothing = (): void => {
+  expect(screen.queryByTestId('action-line')).toBeNull()
+  const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
+  expect(toasts.map((toast) => toast.textContent)).toEqual([])
+}
+// What the bar's line says, apart from the toasts that share its testid.
+const lineMessage = (testid = 'app-notice'): HTMLElement =>
+  within(screen.getByTestId('action-line')).getByTestId(testid)
+// It has it alone: said in a toast too, one result would read as two.
+const inLine = (text: string, testid = 'app-notice'): Promise<void> =>
+  waitFor(() => {
+    expect(lineMessage(testid)).toHaveTextContent(text)
+    const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
+    expect(toasts.filter((toast) => toast.textContent?.includes(text))).toEqual([])
+  })
+
 function runMenu(id: string): void {
   act(() => menuListener?.(id))
 }
@@ -767,6 +810,13 @@ beforeAll(async () => {
   await (await import('./lib/lazyChunk')).preloadLazy()
 }, 30_000)
 
+// Pushes every step taken so far off the ⌘Z pile, as twenty more actions of the DJ would.
+function fillUndo(): void {
+  act(() => {
+    for (let i = 0; i < MAX_ACTION_UNDO; i++) pushActionUndo({ undo: () => {} })
+  })
+}
+
 async function renderApp(): Promise<QueryClient> {
   const { default: App } = await import('./App')
   await (await import('./lib/lazyChunk')).preloadLazy()
@@ -804,15 +854,32 @@ const openTab = (row: string, tab: string): void => {
   fireEvent.click(screen.getByTestId(`settings-subtab-${tab}`))
 }
 
-// A notice that leaves on its own has no ✕; the user takes it away early with a sideways
-// swipe, which jsdom only measures against a card that has a width.
-function swipeAway(testid: string): void {
-  const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300)
-  try {
-    for (let i = 0; i < 7; i++) fireEvent.wheel(screen.getByTestId(testid), { deltaX: -20 })
-  } finally {
-    width.mockRestore()
-  }
+const pushOlderStep = () => {
+  const undo = vi.fn()
+  act(() => void pushActionUndo({ undo }))
+  return undo
+}
+// Presses the Undo on screen, holds its write to the program, and presses ⌘Z meanwhile.
+async function expectOlderToWait(
+  older: ReturnType<typeof vi.fn>,
+  write: Mock<(...args: never[]) => Promise<RekordboxEditResult>>,
+): Promise<void> {
+  const button = await screen.findByRole('button', { name: i18n.t('notices.undo') })
+  const writes = write.mock.calls.length
+  let finish = (): void => {}
+  write.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ applied: true })
+      }),
+  )
+  fireEvent.click(button)
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(writes + 1))
+  fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(older).not.toHaveBeenCalled()
+  await act(async () => finish())
+  await waitFor(() => expect(older).toHaveBeenCalledOnce())
 }
 
 describe('App audio output', () => {
@@ -2207,7 +2274,8 @@ describe('App Engine DJ cues', () => {
     await waitFor(() =>
       expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray\nAlice DJ - Better Off Alone'),
     )
-    expect(await screen.findByText('Tracklist copied')).toBeInTheDocument()
+    await act(async () => {})
+    saidNothing()
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
   })
 
@@ -2234,9 +2302,7 @@ describe('App Engine DJ cues', () => {
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray'))
-    expect(
-      await screen.findByText('Tracklist copied without 1 track that is not on disk'),
-    ).toBeInTheDocument()
+    await inLine('Copied without 1 track that is not on disk')
   })
 
   // Copying nothing would wipe what the DJ had on the clipboard and still claim it worked.
@@ -2256,7 +2322,7 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
-    expect(await screen.findByText('No track of this playlist is on disk')).toBeInTheDocument()
+    await inLine('No track of this playlist is on disk')
     expect(copyText).not.toHaveBeenCalled()
   })
 
@@ -2529,7 +2595,7 @@ describe('App Engine DJ cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('engine-queue-pill')).toHaveTextContent(
+    expect(await screen.findByTestId('queue-pill')).toHaveAccessibleName(
       '1 track waits for you to close Engine DJ',
     )
   })
@@ -2545,19 +2611,17 @@ describe('App Engine DJ cues', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('serato-queue-pill')
-    await screen.findByTestId('traktor-queue-pill')
-    await screen.findByTestId('engine-queue-pill')
-    await screen.findByTestId('rekordbox-queue-pill')
+    await waitFor(() => expect(screen.getByTestId('queue-pill')).toHaveTextContent('4'))
+    fireEvent.click(screen.getByTestId('queue-pill'))
     expect(
       screen
-        .getAllByTestId(/^(rekordbox|engine|traktor|serato)-queue-pill$/)
-        .map((pill) => pill.dataset.testid),
+        .getAllByTestId(/^(rekordbox|engine|traktor|serato)-queue-part$/)
+        .map((part) => part.dataset.testid),
     ).toEqual([
-      'rekordbox-queue-pill',
-      'engine-queue-pill',
-      'traktor-queue-pill',
-      'serato-queue-pill',
+      'rekordbox-queue-part',
+      'engine-queue-part',
+      'traktor-queue-part',
+      'serato-queue-part',
     ])
   })
 
@@ -2576,13 +2640,14 @@ describe('App Engine DJ cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('virtualdj-queue-pill')).toHaveTextContent(
+    await waitFor(() => expect(screen.getByTestId('queue-pill')).toHaveTextContent('2'))
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.getByTestId('virtualdj-queue-part')).toHaveAccessibleName(
       '1 track waits for you to close VirtualDJ',
     )
-    await screen.findByTestId('serato-queue-pill')
     expect(
-      screen.getAllByTestId(/^(serato|virtualdj)-queue-pill$/).map((pill) => pill.dataset.testid),
-    ).toEqual(['serato-queue-pill', 'virtualdj-queue-pill'])
+      screen.getAllByTestId(/^(serato|virtualdj)-queue-part$/).map((part) => part.dataset.testid),
+    ).toEqual(['serato-queue-part', 'virtualdj-queue-part'])
     expect(virtualdjCueQueueReady).toHaveBeenCalled()
   })
 })
@@ -2702,7 +2767,7 @@ describe('App Traktor cues', () => {
 
     it('pairs two tracks from the row menu in Surco alone when rekordbox does not hold them', async () => {
       const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
-      openTraktor({ dj: djReads({ rekordbox: { match } }) })
+      openTraktor({ readTags: ownTitles, dj: djReads({ rekordbox: { match } }) })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
@@ -2712,6 +2777,8 @@ describe('App Traktor cues', () => {
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
       )
       expect(match).not.toHaveBeenCalled()
+      await act(async () => {})
+      saidNothing()
     })
 
     it('writes the pair to rekordbox too when both files are in its collection', async () => {
@@ -2720,7 +2787,10 @@ describe('App Traktor cues', () => {
         { contentId: 'r1', path: '/m/a.wav', title: 'A', artist: '' },
         { contentId: 'r2', path: '/m/b.wav', title: 'B', artist: '' },
       ])
-      openTraktor({ dj: djReads({ rekordbox: { match, collection } }) })
+      openTraktor({
+        readTags: ownTitles,
+        dj: djReads({ rekordbox: { match, collection } }),
+      })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
@@ -2729,6 +2799,8 @@ describe('App Traktor cues', () => {
       await waitFor(() =>
         expect(match).toHaveBeenCalledWith('add', ['r1', 'r2'], expect.any(String)),
       )
+      await act(async () => {})
+      saidNothing()
     })
 
     it('opens the Matching entry of Traktor with its pairs and a playlist to make from them', async () => {
@@ -3233,7 +3305,7 @@ describe('App Traktor cues', () => {
     try {
       await renderApp()
       act(() => applied({ tracks: 2, changes: 0, notices: [], written: [] }))
-      expect(await screen.findByTestId('rekordbox-edit-notice')).toBeInTheDocument()
+      await inLine('Done in rekordbox · 2 tracks', 'rekordbox-edit-notice')
       fireEvent.click(await screen.findByTestId('source-rail-traktor'))
       fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
       fireEvent.click(screen.getByTestId('source-tree-take-to'))
@@ -3339,7 +3411,7 @@ describe('App Traktor cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('traktor-queue-pill')).toHaveTextContent(
+    expect(await screen.findByTestId('queue-pill')).toHaveAccessibleName(
       '1 track waits for you to close Traktor',
     )
   })
@@ -3524,6 +3596,51 @@ describe('App VirtualDJ tab', () => {
     return playlist
   }
 
+  it('says in the bar that the open playlist is gone from its program', async () => {
+    const list = (name: string): SourceNode => ({ id: name, name, kind: 'playlist', count: 1 })
+    const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([list('Techno'), list('House')])
+    const onFocus: ((focused: boolean) => void)[] = []
+    openVirtualdj({
+      dj: djReads({ virtualdj: { tree } }),
+      onWindowFocus: (cb: (focused: boolean) => void) => {
+        onFocus.push(cb)
+        return () => {}
+      },
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+    fireEvent.click(await screen.findByTestId('source-node-Techno'))
+    tree.mockResolvedValue([list('House')])
+    // Surco reads the program again when the DJ comes back from it.
+    act(() => {
+      for (const cb of onFocus) cb(true)
+    })
+    await inLine(i18n.t('sources.gone.virtualdj', { name: 'Techno' }))
+  })
+
+  it('says how many tracks took the measured BPM, with Undo', async () => {
+    const withBpm = settings({ visibleFields: ['title', 'artist', 'bpm'] })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(withBpm),
+      saveSettings: vi.fn().mockResolvedValue(withBpm),
+      readTags: ownTitles,
+      bpm: vi.fn().mockResolvedValue({ bpm: 124, confidence: 1 }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    const field = () => screen.getByTestId('field-bpm') as HTMLInputElement
+    await waitFor(() => expect(window.api.bpm).toHaveBeenCalled())
+    await screen.findByTestId('field-bpm')
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-fill-measured') as HTMLElement)
+    await inLine(i18n.t('notices.filledMeasured', { count: 1 }))
+    await waitFor(() => expect(field()).toHaveValue('124'))
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    await waitFor(() => expect(field()).toHaveValue(''))
+  })
+
   it('sorts a VirtualDJ folder in one edit, and Undo writes the order it had', async () => {
     const list = (name: string): SourceNode => ({
       id: `Carpeta/${name}`,
@@ -3553,6 +3670,7 @@ describe('App VirtualDJ tab', () => {
     fireEvent.contextMenu(await screen.findByTestId('source-node-Carpeta'))
     fireEvent.click(screen.getByTestId('source-tree-sort'))
     const undo = await screen.findByRole('button', { name: i18n.t('notices.undo') })
+    await inLine(i18n.t('notices.folderSorted', { name: 'Carpeta' }))
     expect(editPlaylist.mock.calls.map(([edit]) => edit)).toEqual([
       { kind: 'sortNodes', parentId: 'Carpeta', ids: ['Carpeta/House', 'Carpeta/Techno'] },
     ])
@@ -3565,6 +3683,64 @@ describe('App VirtualDJ tab', () => {
       parentId: 'Carpeta',
       ids: ['Carpeta/Techno', 'Carpeta/House'],
     })
+  })
+
+  it('⌘Z goes on once the Undo of a sorted folder is written, though reading the tree again hangs', async () => {
+    const editPlaylist = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    const child = (name: string): SourceNode => ({
+      id: `Carpeta/${name}`,
+      name,
+      kind: 'playlist',
+      count: 1,
+    })
+    const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([
+      {
+        id: 'Carpeta',
+        name: 'Carpeta',
+        kind: 'folder',
+        count: 2,
+        children: [child('Techno'), child('House')],
+      },
+    ])
+    openVirtualdj({ dj: djReads({ virtualdj: { tree, editPlaylist } }) })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-Carpeta'))
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    const undo = await screen.findByRole('button', { name: i18n.t('notices.undo') })
+    tree.mockReturnValue(new Promise(() => {}))
+    fireEvent.click(undo)
+    await waitFor(() => expect(editPlaylist).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(undoPending()).toBe(false))
+  })
+
+  it('⌘Z waits for the Undo of a sorted folder that is still writing', async () => {
+    const editPlaylist = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    openVirtualdj({
+      dj: djReads({
+        virtualdj: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            {
+              id: 'Carpeta',
+              name: 'Carpeta',
+              kind: 'folder',
+              count: 2,
+              children: [
+                { id: 'Carpeta/Techno', name: 'Techno', kind: 'playlist', count: 1 },
+                { id: 'Carpeta/House', name: 'House', kind: 'playlist', count: 1 },
+              ],
+            },
+          ]),
+          editPlaylist,
+        },
+      }),
+    })
+    await renderApp()
+    const older = pushOlderStep()
+    fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-Carpeta'))
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    await expectOlderToWait(older, editPlaylist)
   })
 
   it('keeps the open VirtualDJ list open under its new name once it is renamed', async () => {
@@ -4084,7 +4260,7 @@ describe('App Serato cues', () => {
       }),
     })
     await renderApp()
-    expect(await screen.findByTestId('serato-queue-pill')).toHaveTextContent(
+    expect(await screen.findByTestId('queue-pill')).toHaveAccessibleName(
       '1 track waits for you to close Serato',
     )
     expect(seratoCueQueueReady).toHaveBeenCalled()
@@ -4157,6 +4333,21 @@ describe('App Serato crate move', () => {
     await waitFor(() => expect(screen.getByTestId('source-node-A%%B')).toBeInTheDocument())
     expect(screen.queryByTestId('source-node-D%%B')).toBeNull()
     expect(load).not.toHaveBeenCalledWith('D%%B')
+  })
+})
+
+describe('App spoken region', () => {
+  // A screen reader only reads what is added to a region it already knows, and a window makes
+  // everything behind it unreachable: the region waits from the start and stays out of that.
+  it('is there before anything is said and stays reachable under an open window', async () => {
+    await renderApp()
+    const live = screen.getByTestId('action-line-live')
+    expect(live).toBeEmptyDOMElement()
+    expect(live.closest('header')).toBeNull()
+    fireEvent.click(screen.getByTestId('open-help'))
+    await waitFor(() => expect(screen.getByRole('banner').closest('[inert]')).not.toBeNull())
+    expect(live.closest('[inert]')).toBeNull()
+    expect(screen.getAllByTestId('action-line-live')).toHaveLength(1)
   })
 })
 
@@ -4917,13 +5108,12 @@ describe('App auto-match', () => {
     })
     await renderApp()
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
     await addTwoTracks()
     await waitFor(() => expect(screen.getAllByTestId('track-automatched')).toHaveLength(2))
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(undoReviewed).toHaveBeenCalledOnce()
-    takeShortcutUndo()
   })
 
   // The track you're looking at shouldn't need the toolbar button: with auto-match on,
@@ -5121,9 +5311,9 @@ describe('App auto-match', () => {
       fireEvent.click(rows[0])
       fireEvent.click(rows[1], { metaKey: true })
       runMenu('number-tracks')
-      expect(
-        await screen.findByText(i18n.t('notices.numberedTracks', { count: 2 })),
-      ).toBeInTheDocument()
+      expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+        i18n.t('notices.numberedTracks', { count: 2 }),
+      )
       fireEvent.click(rows[2])
 
       fireEvent.click(screen.getByTestId('auto-match'))
@@ -7392,15 +7582,16 @@ describe('App source playlists', () => {
     fireEvent.contextMenu(screen.getByTestId('track-row'))
     fireEvent.click(screen.getByTestId('track-menu-remove'))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
 
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     fireEvent.click(screen.getByTestId('track-row'))
     expect(await screen.findByTestId('field-title')).toHaveValue('Hand Typed')
   })
 
-  // The Undo of a removal holds the row while it is on offer. Once that file goes to the
-  // Trash from the playlist, Undo would bring back a row whose file is gone.
+  // The Undo of a removal holds the row while it can be undone. Once that file goes to the
+  // Trash from the playlist, Undo would bring back a row whose file is gone, so the removal
+  // offers none, on its notice or by ⌘Z.
   it('does not bring back a row whose file was trashed while its removal could be undone', async () => {
     const pickFiles = vi.fn<Api['pickFiles']>().mockResolvedValue(['/m/a.wav'])
     const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
@@ -7424,12 +7615,11 @@ describe('App source playlists', () => {
     await waitFor(() => expect(trashFile).toHaveBeenCalledWith('/m/a.wav', false))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
 
-    const removal = screen
-      .getAllByTestId('app-notice')
-      .find((card) => card.textContent?.includes('removed from the list'))
-    if (!removal) throw new Error('no removal toast')
-    fireEvent.click(within(removal).getByTestId('app-notice-action'))
+    await waitFor(() =>
+      expect(screen.queryByText(i18n.t('notices.removedFromList', { count: 1 }))).toBeNull(),
+    )
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await act(async () => {})
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
   })
@@ -7474,9 +7664,9 @@ describe('App source playlists', () => {
 
     const removal = screen
       .getAllByTestId('app-notice')
-      .find((card) => card.textContent?.includes('removed from the list'))
+      .find((card) => card.textContent?.includes('removed'))
     if (!removal) throw new Error('no removal toast')
-    fireEvent.click(within(removal).getByTestId('app-notice-action'))
+    fireEvent.click(within(removal).getByTestId('action-line-action'))
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
 
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
@@ -7572,9 +7762,7 @@ describe('App source playlists', () => {
     act(() => {
       for (const cb of focusListeners) cb(true)
     })
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      '“Factory” is no longer in rekordbox',
-    )
+    await inLine('No longer in rekordbox · Factory')
   })
 
   // A playlist made while rekordbox is open shows at once under the id rekordbox will give it,
@@ -7622,7 +7810,7 @@ describe('App source playlists', () => {
     await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(1))
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
     expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
-      'is no longer in rekordbox',
+      'No longer in rekordbox',
     )
   })
 
@@ -8037,9 +8225,9 @@ describe('App source playlists', () => {
       const store = await open(fakePrepare({ rekordbox: [{ path: '/m/a.wav' }] }))
       pickOnly('Alpha')
       pressP('Alpha')
-      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      await inLine(i18n.t('notices.alreadyPrepared'))
       const notice = noticeSaying(i18n.t('notices.alreadyPrepared'))
-      expect(within(notice).queryByTestId('app-notice-action')).not.toBeInTheDocument()
+      expect(within(notice).queryByTestId('action-line-action')).not.toBeInTheDocument()
       expect(figure()).toHaveTextContent('1')
       expect(paths(store)).toEqual(['/m/a.wav'])
     })
@@ -8051,7 +8239,26 @@ describe('App source playlists', () => {
       await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
       pressP('Alpha')
       await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
-      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('app-notice-action'))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(paths(store)).toEqual([]))
+    })
+
+    // A program can take seconds to answer. Left there, its Undo would look unpressed.
+    it('takes the message away as its undo starts, not when it ends', async () => {
+      const store = await open()
+      const take = store.remove
+      let answer = (): void => {}
+      store.remove = async (...asked) => {
+        await new Promise<void>((done) => (answer = done))
+        return take(...asked)
+      }
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      expect(noticeSaying(preparedOne('Alpha'))).toBeUndefined()
+      expect(paths(store)).toEqual(['/m/a.wav'])
+      await act(async () => answer())
       await waitFor(() => expect(paths(store)).toEqual([]))
     })
 
@@ -8062,7 +8269,7 @@ describe('App source playlists', () => {
       pressP('Alpha')
       await waitFor(() => expect(noticeSaying(preparedOne('Bravo'))).toBeDefined())
       await waitFor(() => expect(figure()).toHaveTextContent('2'))
-      fireEvent.click(within(noticeSaying(preparedOne('Bravo'))).getByTestId('app-notice-action'))
+      fireEvent.click(within(noticeSaying(preparedOne('Bravo'))).getByTestId('action-line-action'))
       await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav']))
     })
 
@@ -8084,7 +8291,7 @@ describe('App source playlists', () => {
       pressP('Alpha')
       await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
       fireEvent.click(screen.getByTestId('source-rail-tracks'))
-      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('app-notice-action'))
+      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('action-line-action'))
       await waitFor(() => expect(paths(store)).toEqual([]))
     })
 
@@ -8115,10 +8322,57 @@ describe('App source playlists', () => {
       pickOnly('Alpha')
       pressP('Alpha')
       await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
-      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('app-notice-action'))
+      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('action-line-action'))
       expect(await screen.findByTestId('app-error')).toHaveTextContent(
         i18n.t('notices.prepareFailed'),
       )
+    })
+
+    it('an undo the program refused says so and the next ⌘Z takes the step before', async () => {
+      await open({ ...fakePrepare(), remove: async () => null })
+      runMenu('select-all')
+      runMenu('number-tracks')
+      const numbered = lineMessage().textContent
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+      expect(screen.queryByTestId('undone-notice')).toBeNull()
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      const count = Number(numbered?.match(/\d+/)?.[0])
+      await inLine(i18n.t('notices.undoneMeta', { count }))
+    })
+
+    // Its Undo would go, and what came back is behind what the DJ is doing by then.
+    it('leaves the Undo of something done meanwhile when a slow undo ends', async () => {
+      let answer: () => void = () => {}
+      const store = fakePrepare()
+      await open({
+        ...store,
+        remove: async (...args: Parameters<typeof store.remove>) => {
+          await new Promise<void>((resolve) => {
+            answer = resolve
+          })
+          return store.remove(...args)
+        },
+      })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      runMenu('select-all')
+      runMenu('number-tracks')
+      const said = lineMessage().textContent
+
+      await act(async () => answer())
+      const undone = i18n.t('notices.undone', { what: preparedOne('Alpha') })
+      await waitFor(() => expect(screen.getByTestId('action-line-live')).toHaveTextContent(undone))
+      expect(lineMessage()).toHaveTextContent(said ?? '')
     })
 
     const openPalette = async () => {
@@ -8195,7 +8449,7 @@ describe('App source playlists', () => {
     }
     const unprepared = (title: string) => i18n.t('notices.unprepared', { title })
     const undo = (said: string) =>
-      fireEvent.click(within(noticeSaying(said)).getByTestId('app-notice-action'))
+      fireEvent.click(within(noticeSaying(said)).getByTestId('action-line-action'))
 
     it.each(['Backspace', 'Delete'])(
       'takes the focused row out with %s and puts it back in its place on Undo',
@@ -8367,9 +8621,7 @@ describe('App source playlists', () => {
       await open(store, { getPathForFile })
       await waitFor(() => expect(figure()).toHaveTextContent('1'))
       dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
-      expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
-        i18n.t('sources.edit.notInCollection', { count: 1 }),
-      )
+      await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
       expect(figure()).toHaveTextContent('1')
       expect(add).not.toHaveBeenCalled()
       expect(notices()).toHaveLength(0)
@@ -8610,14 +8862,13 @@ describe('App source playlists', () => {
       await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav', '/m/c.wav', '/m/a.wav']))
     })
 
-    it('starts a new batch once the notice has expired', async () => {
+    it('starts a new batch once some time has passed', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       try {
         const store = await inPrepare()
         await takeOut('Alpha')
         await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
         await act(() => vi.advanceTimersByTimeAsync(7000))
-        await waitFor(() => expect(notices()).toHaveLength(0))
         await takeOut('Bravo')
         await waitFor(() => expect(noticeSaying(unprepared('Bravo'))).toBeDefined())
         undo(unprepared('Bravo'))
@@ -8636,7 +8887,7 @@ describe('App source playlists', () => {
         .queryAllByTestId('app-notice')
         .find((n) => n.textContent?.includes(text)) as HTMLElement
     const emptied = () => noticeSaying(i18n.t('notices.prepareEmptied'))
-    const undoEmptied = () => fireEvent.click(within(emptied()).getByTestId('app-notice-action'))
+    const undoEmptied = () => fireEvent.click(within(emptied()).getByTestId('action-line-action'))
     const prepareRow = () => screen.queryByTestId(`source-node-${PREPARE_ID}`)
     const count = () => screen.queryByTestId(`source-node-count-${PREPARE_ID}`)
     const pressP = (title: string) => {
@@ -8720,7 +8971,7 @@ describe('App source playlists', () => {
       const { store, editPlaylist } = await openList()
       saveAs('Viernes')
       await waitFor(() => expect(saved()).toBeDefined())
-      fireEvent.click(within(saved()).getByTestId('app-notice-action'))
+      fireEvent.click(within(saved()).getByTestId('action-line-action'))
       await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav']))
       await waitFor(() => expect(count()).toHaveTextContent('2'))
       expect(editPlaylist).toHaveBeenCalledOnce()
@@ -8793,7 +9044,7 @@ describe('App source playlists', () => {
       isOpen('f')
     })
 
-    // Two cards, the front one reading "Prepare emptied", looked like the picks were thrown away.
+    // "Prepare emptied" read as the picks thrown away.
     it('says where the tracks went in one notice, not that Prepare was emptied', async () => {
       const report = { added: 2, already: 0, notInCollection: 0, ambiguous: 0 }
       await openList(
@@ -8807,28 +9058,6 @@ describe('App source playlists', () => {
       )
       expect(screen.getAllByTestId('app-notice')).toHaveLength(1)
       expect(emptied()).toBeUndefined()
-    })
-
-    // The queue tells of its refused writes under the same key as the "added" card, so the
-    // save takes away only the card it raised itself.
-    it('leaves a card about another edit that its own save did not raise', async () => {
-      const editPlaylist = vi
-        .fn<ProgramReads['editPlaylist']>()
-        .mockResolvedValueOnce({
-          applied: true,
-          report: { added: 1, already: 0, notInCollection: 1, ambiguous: 0 },
-        })
-        .mockResolvedValue({ applied: true })
-      await openList('rekordbox', editPlaylist)
-      saveAs('Viernes')
-      const earlier = (await screen.findByTestId('rekordbox-edit-notice')).textContent
-      saveAs('Viernes')
-      await waitFor(() => expect(saved()).toBeDefined())
-      // A dismissed card stays drawn while it leaves, so look once that is over.
-      await act(async () => {
-        await new Promise((done) => setTimeout(done, 600))
-      })
-      expect(screen.getByTestId('rekordbox-edit-notice')).toHaveTextContent(earlier as string)
     })
 
     it('empties it too when the program is open and the playlist waits in its queue', async () => {
@@ -8870,6 +9099,29 @@ describe('App source playlists', () => {
       expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav'])
       expect(count()).toHaveTextContent('2')
       expect(emptied()).toBeUndefined()
+    })
+
+    // It says what was left out, and stays until the DJ closes it.
+    it('leaves its warning in the line when ⌘Z undoes something else', async () => {
+      const report = { added: 1, already: 0, notInCollection: 0, ambiguous: 1 }
+      await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      runMenu('select-all')
+      runMenu('number-tracks')
+      await inLine('Numbered 3 tracks')
+      saveAs('Viernes')
+      const warned = await screen.findByTestId('rekordbox-edit-notice')
+      const said = warned.textContent as string
+      expect(within(warned).getByTestId('action-line-close')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() =>
+        expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+          i18n.t('notices.undoneMeta', { count: 3 }),
+        ),
+      )
+      expect(lineMessage('rekordbox-edit-notice')).toHaveTextContent(said)
     })
 
     it('empties it when the only tracks not added were already in the playlist', async () => {
@@ -8975,8 +9227,9 @@ describe('App source playlists', () => {
       pressP('Alpha')
       const sent = i18n.t('notices.prepared', { title: 'Alpha' })
       await waitFor(() => expect(noticeSaying(sent)).toBeDefined())
-      expect(emptied()).toBeDefined()
-      undoEmptied()
+      fireEvent.click(within(noticeSaying(sent)).getByTestId('action-line-action'))
+      await waitFor(() => expect(paths(store)).toEqual([]))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
       await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav', '/m/b.wav']))
     })
 
@@ -9566,6 +9819,15 @@ describe('App source playlists', () => {
       )
     })
 
+    it('⌘Z waits for the Undo of an unpairing that is still writing', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      const older = pushOlderStep()
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await expectOlderToWait(older, match)
+    })
+
     it('offers to unpair two selected tracks that are already a pair instead of pairing them again', async () => {
       const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
       await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
@@ -9884,9 +10146,19 @@ describe('App source playlists', () => {
         expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'x9'], expect.any(String))
         expect(match).toHaveBeenCalledWith('remove', ['c-l2', 'x9'], expect.any(String))
         expect(match).toHaveBeenCalledWith('remove', ['c-l3', 'x9'], expect.any(String))
-        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        fireEvent.click(await screen.findByTestId('action-line-action'))
         await waitFor(() => expect(match).toHaveBeenCalledTimes(6))
         expect(match).toHaveBeenLastCalledWith('add', ['c-l3', 'x9'], expect.any(String))
+      })
+
+      it('⌘Z waits for the Undo of a shared partner that is still writing', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        const older = pushOlderStep()
+        selectAll()
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        await expectOlderToWait(older, match)
       })
 
       // The pairs already gone stay gone when a later one fails, so their Undo must still be there.
@@ -9900,7 +10172,7 @@ describe('App source playlists', () => {
         selectAll()
         fireEvent.click(await screen.findByTestId('matching-partner-remove'))
         await waitFor(() => expect(match).toHaveBeenCalledTimes(2))
-        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        fireEvent.click(await screen.findByTestId('action-line-action'))
         await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
         await new Promise((resolve) => setTimeout(resolve, 50))
         expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'x9'], expect.any(String))
@@ -10188,7 +10460,8 @@ describe('App source playlists', () => {
       expect(window.api.saveSettings).toHaveBeenLastCalledWith(
         expect.objectContaining({ matchingDismissed: ['c-l1|c-l2'] }),
       )
-      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      await inLine(i18n.t('notices.suggestionDismissed'))
+      fireEvent.click(await screen.findByTestId('action-line-action'))
       expect(await screen.findByTestId('matching-suggested')).toHaveTextContent('Alpha')
       expect(window.api.saveSettings).toHaveBeenLastCalledWith(
         expect.objectContaining({ matchingDismissed: [] }),
@@ -10215,7 +10488,8 @@ describe('App source playlists', () => {
       await waitFor(() =>
         expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'c-l3'], expect.any(String)),
       )
-      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      await inLine(i18n.t('notices.matchingRemoved', { name: 'Charlie' }))
+      fireEvent.click(await screen.findByTestId('action-line-action'))
       await waitFor(() =>
         expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'c-l3'], expect.any(String)),
       )
@@ -10322,7 +10596,7 @@ describe('App source playlists', () => {
         await openFactory({ dj: playedReads(queue.reads) })
         fireEvent.click(rowTitled('Alpha'))
         fireEvent.click(await screen.findByTestId('matching-partner-remove'))
-        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        fireEvent.click(await screen.findByTestId('action-line-action'))
         await waitFor(() =>
           expect(queue.reads.match).toHaveBeenLastCalledWith(
             'add',
@@ -10340,7 +10614,7 @@ describe('App source playlists', () => {
         vi.mocked(window.api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
         fireEvent.click(rowTitled('Alpha'))
         fireEvent.click(await screen.findByTestId('matching-partner-remove'))
-        await screen.findByTestId('app-notice-action')
+        await screen.findByTestId('action-line-action')
         await act(async () => {})
         expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
         expect(screen.queryByTestId('applies-later-rekordbox')).not.toBeInTheDocument()
@@ -10405,7 +10679,7 @@ describe('App source playlists', () => {
       fireEvent.click(await screen.findByTestId('matching-partner-remove'))
       await waitFor(() => expect(match).toHaveBeenCalled())
       await screen.findByTestId('rekordbox-edit-notice')
-      expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('action-line-action')).not.toBeInTheDocument()
     })
 
     it('moves to a partner in the open list when the DJ picks it', async () => {
@@ -11353,7 +11627,7 @@ describe('App source playlists', () => {
         fireEvent.click(await screen.findByTestId('source-node-h'))
         undo()
         await waitFor(() => expect(links()).toEqual(SEEN))
-        expect(await screen.findByText(/“Factory” is back/)).toBeInTheDocument()
+        await waitFor(() => expect(lineMessage()).toHaveTextContent('“Factory” is back'))
       })
     })
 
@@ -11546,8 +11820,8 @@ describe('App source playlists', () => {
     expectNoReorderLine()
     expect(screen.queryByTestId('reorder-hint')).not.toBeInTheDocument()
     tryToReorder()
-    expect(await screen.findByTestId('reorder-hint')).toHaveTextContent(
-      'To reorder, sort by “Order” and clear the search and filters',
+    expect(await waitFor(() => lineMessage('reorder-hint'))).toHaveTextContent(
+      'To move tracks, sort by “Order” with no search or filters',
     )
   })
 
@@ -11841,9 +12115,7 @@ describe('App source playlists', () => {
         'House',
       ),
     )
-    expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
-      '1 track added to “House”',
-    )
+    await inLine('1 added to “House”', 'rekordbox-edit-notice')
   })
 
   // The DJ's playlist has no undo in Surco: a selected row the search hides is out of sight,
@@ -12364,6 +12636,35 @@ describe('App source playlists', () => {
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
         await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
       })
+    })
+
+    // The card said the change waits for rekordbox to close. Left there once it is done, the
+    // toolbar would say one thing and the card the opposite.
+    it('takes away the card of a change that waits once the queue is written', async () => {
+      let applied: (a: RekordboxQueueApplied) => void = () => {}
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: vi
+              .fn<ProgramReads['editPlaylist']>()
+              .mockResolvedValue({ applied: false, reason: 'cancelled' }),
+            onCueQueueApplied: (cb) => {
+              applied = cb
+              return () => {}
+            },
+          },
+        }),
+      })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+      expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
+        'rekordbox is still open',
+      )
+      act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
+      await inLine('Done in rekordbox · 1 track', 'rekordbox-edit-notice')
+      await waitFor(() =>
+        expect(screen.queryByText(/rekordbox is still open/)).not.toBeInTheDocument(),
+      )
     })
 
     // A cue rekordbox could not take names its track by content id only; Go to cue has to
@@ -13237,6 +13538,146 @@ describe('App source playlists', () => {
       expect(screen.getAllByTestId('track-replaced')).toHaveLength(2)
     })
 
+    describe('⌘Z in the cue editor over a tag edit', () => {
+      const twoCalls = [
+        { id: 'c1', ms: 32000, kind: 0, color: null },
+        { id: 'c2', ms: 64000, kind: 0, color: null },
+      ]
+      const openWithCalls = async () => {
+        const api = reviewable()
+        const read = api.cues.trackCues.getMockImplementation() as Api['cues']['trackCues']
+        api.cues.trackCues.mockImplementation(async (id) => ({
+          ...((await read(id)) as TrackCues),
+          cues: twoCalls,
+        }))
+        await openFactory(api)
+        await openCharlie()
+        await screen.findByTestId('phrase-count-apply')
+      }
+      const key = (init: KeyboardEventInit) =>
+        fireEvent.keyDown(screen.getByTestId('cue-wave'), init)
+      const undoKey = () => key({ key: 'z', ctrlKey: true })
+      const redoKey = () => key({ key: 'z', ctrlKey: true, shiftKey: true })
+      // The letters are keys in full screen only; the row of the phrases is under the folded one.
+      const full = async () => {
+        fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+        await screen.findByTestId('section-maximized-overlay')
+      }
+      const hot = async (letter: 'A' | 'B') => {
+        await full()
+        key({ key: letter === 'A' ? '1' : '2' })
+        await screen.findByTestId(`cue-wave-hot-${letter}`)
+        key({ key: 'ArrowRight' })
+        key({ key: 'Escape' })
+        await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+        await screen.findByTestId('phrase-count')
+      }
+      const writePhrases = async () => {
+        fireEvent.click(screen.getByTestId('phrase-count-apply'))
+        await screen.findByTestId('phrase-count-done')
+      }
+      // What the editor holds: its hot cues and whether the comment tells the phrases.
+      const now = () => [
+        ...['A', 'B'].filter((l) => screen.queryByTestId(`cue-wave-hot-${l}`)),
+        ...(screen.queryByTestId('phrase-count-done') ? ['phrases'] : []),
+      ]
+
+      // The comment is written from a row of the cue editor itself: skipped, ⌘Z took the cue
+      // under it and the comment stayed.
+      it('takes back a tag edit made in the editor in its turn between two cues', async () => {
+        await openWithCalls()
+        await hot('A')
+        await writePhrases()
+        await hot('B')
+        undoKey()
+        await waitFor(() => expect(now()).toEqual(['A', 'phrases']))
+        undoKey()
+        await waitFor(() => expect(now()).toEqual(['A']))
+        await inLine(i18n.t('notices.undoneMeta', { count: 1 }))
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+      })
+
+      // The tags may be of a track the DJ left long ago, and nothing on screen would show them go.
+      it('never takes back a tag edit from before the editor opened', async () => {
+        await openWithCalls()
+        await writePhrases()
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha'))
+        await screen.findByTestId('cue-wave')
+        await hot('A')
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+        undoKey()
+        await act(async () => {})
+        expect(screen.queryByText(i18n.t('notices.undoneMeta', { count: 1 }))).toBeNull()
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Charlie'))
+        await screen.findByTestId('phrase-count-done')
+      })
+
+      it('brings back with ⇧⌘Z first what was undone last, be it a cue or a tag', async () => {
+        await openWithCalls()
+        await hot('A')
+        await writePhrases()
+        await hot('B')
+        undoKey()
+        undoKey()
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+        redoKey()
+        await waitFor(() => expect(now()).toEqual(['A']))
+        redoKey()
+        await waitFor(() => expect(now()).toEqual(['A', 'phrases']))
+        redoKey()
+        await waitFor(() => expect(now()).toEqual(['A', 'B', 'phrases']))
+        undoKey()
+        undoKey()
+        await waitFor(() => expect(now()).toEqual(['A']))
+      })
+
+      it('says a ⌘Z was spent when the program gave no answer, until the next one', async () => {
+        await openWithCalls()
+        await writePhrases()
+        const [id] = vi.mocked(window.api.cues.trackCues).mock.lastCall ?? []
+        let answer = (): void => {}
+        const saved = keepUnanswered(
+          id as string,
+          nextStepAt(),
+          new Promise<void>((resolve) => {
+            answer = resolve
+          }),
+        )
+        undoKey()
+        const failure = await screen.findByTestId('undo-unanswered', undefined, {
+          timeout: ANSWER_LIMIT_MS + 2000,
+        })
+        expect(failure).toHaveTextContent(i18n.t('notices.undoUnanswered'))
+        expect(now()).toEqual(['phrases'])
+        await act(async () => {
+          answer()
+          await saved
+        })
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+        // Beside the message it would be only its mark.
+        expect(screen.queryByTestId('action-line-failure')).toBeNull()
+      }, 15_000)
+
+      it('leaves alone with ⇧⌘Z a tag edit undone before the editor opened', async () => {
+        await openWithCalls()
+        await writePhrases()
+        fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+        await waitFor(() => expect(now()).toEqual([]))
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha'))
+        await screen.findByTestId('cue-wave')
+        redoKey()
+        await act(async () => {})
+        expect(screen.queryByText(i18n.t('notices.redoneMeta', { count: 1 }))).toBeNull()
+      })
+    })
+
     it('keeps the maximized cue editor open on a track Reviewed there', async () => {
       const api = reviewable()
       await openFactory(api)
@@ -13248,6 +13689,46 @@ describe('App source playlists', () => {
       await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
       expect(screen.getByTestId('section-maximized-overlay')).toBeInTheDocument()
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true')
+    })
+
+    // The section covers the toolbar with its pill: a save that waits for rekordbox to close
+    // would look written.
+    it('saving cues with rekordbox open shows its queue pill in the maximized editor', async () => {
+      const waiting = (label: string) => ({
+        tracks: 1,
+        changes: 0,
+        items: [{ key: `track:${label}`, label, parts: [{ kind: 'cues' as const }] }],
+      })
+      let pushQueue: (state: RekordboxQueueState) => void = () => {}
+      await openFactory({
+        ...reviewable(),
+        dj: djReads(reviewReads(), {
+          rekordbox: {
+            onCueQueueChanged: (cb) => {
+              pushQueue = cb
+              return () => {}
+            },
+          },
+          engine: { cueQueue: vi.fn(async () => waiting('other')) },
+        }),
+      })
+      await openCharlie()
+      fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      const heading = within(overlay).getByTestId('cues-header')
+      expect(within(heading).queryByTestId('queue-pill')).toBeNull()
+      act(() => pushQueue(waiting('Charlie')))
+      const pill = within(heading).getByTestId('queue-pill')
+      expect(pill).toHaveTextContent('1')
+      fireEvent.click(pill)
+      expect(within(heading).getByTestId('rekordbox-queue-part')).toHaveTextContent('Charlie')
+      expect(within(heading).queryByTestId('engine-queue-part')).toBeNull()
+      fireEvent.keyDown(pill, { key: 'Escape' })
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+      fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+      const trim = await screen.findByTestId('maximized-heading')
+      expect(within(trim).queryByTestId('queue-pill')).toBeNull()
     })
 
     // A maximized section is a dialog over the whole window: the column jumps would drop the
@@ -13617,7 +14098,7 @@ describe('App source playlists', () => {
       await waitFor(() =>
         expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument(),
       )
-      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      fireEvent.click(await screen.findByTestId('action-line-action'))
       expect(saveSettings.mock.calls.at(-1)?.[0]).toEqual({ toReviewShown: true })
       expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
     })
@@ -16962,7 +17443,7 @@ describe('App import skeleton', () => {
 
     // Importing the same files again adds no rows and surfaces a notice.
     fireEvent.click(screen.getByTestId('add-files'))
-    expect(await screen.findByTestId('app-notice')).toBeInTheDocument()
+    await inLine(i18n.t('notices.duplicatesSkipped', { count: 2 }), 'import-notice')
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
@@ -16973,9 +17454,9 @@ describe('App import skeleton', () => {
     const rows = await addTwoTracks()
     fireEvent.contextMenu(rows[0])
     fireEvent.click(screen.getByTestId('track-menu-remove'))
-    const action = await screen.findByTestId('app-notice-action')
+    const action = await screen.findByTestId('action-line-action')
     const notice = action.closest('[data-testid="app-notice"]') as HTMLElement
-    expect(within(notice).getByTestId('toast-done')).toBeInTheDocument()
+    expect(notice.querySelector('svg.text-good')).not.toBeNull()
   })
 
   it('tells the user when an opened folder holds no audio at all, instead of doing nothing visible', async () => {
@@ -16985,10 +17466,8 @@ describe('App import skeleton', () => {
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('notices.noAudioFound'),
-    )
-    expect(within(screen.getByTestId('app-notice')).queryByTestId('toast-done')).toBeNull()
+    await inLine(i18n.t('notices.noAudioFound'), 'import-notice')
+    expect(lineMessage('import-notice').querySelector('svg')).toBeNull()
   })
 
   // A Tracks row reopened from last session whose file was deleted or moved since was
@@ -17442,6 +17921,83 @@ describe('App maximized section', () => {
     await waitFor(() => expect(screen.queryByTestId('palette-input')).toBeNull())
     expect(screen.getByTestId('section-maximized-overlay')).toBeInTheDocument()
   })
+
+  // The section covers the toolbar, so what is said there would go unseen. One place says it,
+  // whichever of the two is in sight.
+  describe('says the last thing done in the one place in sight', () => {
+    const say = (): void =>
+      act(() => {
+        lineStore.last?.say({
+          text: 'removed',
+          tone: 'done',
+          action: { label: 'Undo', run: vi.fn() },
+        })
+      })
+    const expectIn = (place: HTMLElement): void => {
+      expect(screen.getAllByTestId('action-line')).toHaveLength(1)
+      expect(within(place).getByTestId('action-line')).toHaveTextContent('removed')
+    }
+
+    it('a maximized section shows the line and the toolbar does not', async () => {
+      await renderApp()
+      await addTwoTracks()
+      say()
+      expectIn(screen.getByRole('banner'))
+      const trim = await screen.findByTestId('editor-trim')
+      fireEvent.click(within(trim).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      expectIn(within(overlay).getByTestId('maximized-heading'))
+      // Return there would undo something the DJ was not looking at.
+      expect(within(overlay).getByTestId('section-maximize')).toHaveFocus()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+      expectIn(screen.getByRole('banner'))
+    })
+
+    it('a selection at full window, with no heading of its own, shows it over the section', async () => {
+      await renderApp()
+      const rows = await addTwoTracks()
+      fireEvent.click(rows[1], { metaKey: true, ctrlKey: true })
+      const normalize = await screen.findByTestId('editor-normalize')
+      say()
+      fireEvent.click(within(normalize).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      expect(within(overlay).queryByTestId('maximized-heading')).toBeNull()
+      expectIn(overlay)
+      // It stays there with the section scrolled under it.
+      const top = within(overlay).getByTestId('maximized-top')
+      expectIn(top)
+      expect(overlay.firstElementChild).toBe(top)
+      expect(top).toHaveClass('sticky', '-top-14', '-mt-14', 'bg-[var(--color-panel)]')
+      expect(within(overlay).getByTestId('section-maximize')).not.toHaveFocus()
+      expect(document.activeElement?.closest('[data-testid="action-line"]')).toBeNull()
+    })
+
+    it('a section the open track cannot show leaves it in the toolbar', async () => {
+      await renderApp()
+      await addTwoTracks()
+      const { result } = renderHook(() => useMaximizedSection())
+      act(() => result.current.setMaximized('cues'))
+      expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+      say()
+      expectIn(screen.getByRole('banner'))
+    })
+
+    it('the toolbar says it again when the editor goes with its section', async () => {
+      setApi({ pickFiles: vi.fn().mockResolvedValue(['/m/a.wav']) })
+      await renderApp()
+      await addOneTrack()
+      const trim = await screen.findByTestId('editor-trim')
+      fireEvent.click(within(trim).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      say()
+      expectIn(overlay)
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      fireEvent.click(await screen.findByTestId('remove-selected'))
+      await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+      await waitFor(() => expectIn(screen.getByRole('banner')))
+    })
+  })
 })
 
 describe('App track removal', () => {
@@ -17535,9 +18091,9 @@ describe('App multi-select numbering', () => {
 
     fireEvent.click(await screen.findByTestId('number-tracks-btn'))
 
-    expect(
-      await screen.findByText(i18n.t('notices.numberedTracks', { count: 3 })),
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+      i18n.t('notices.numberedTracks', { count: 3 }),
+    )
     await expectNumberedTopToBottom()
   })
 
@@ -17548,9 +18104,9 @@ describe('App multi-select numbering', () => {
 
     runMenu('number-tracks')
 
-    expect(
-      await screen.findByText(i18n.t('notices.numberedTracks', { count: 3 })),
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+      i18n.t('notices.numberedTracks', { count: 3 }),
+    )
     await expectNumberedTopToBottom()
   })
 })
@@ -18397,7 +18953,7 @@ describe('App open with', () => {
 })
 
 describe('App non-audio notice', () => {
-  function notAudioApi(): void {
+  function notAudioApi(over: ApiOverrides = {}): void {
     let report: ((count: number) => void) | undefined
     setApi({
       getPathForFile: vi.fn((f: File) => `/m/${f.name}`),
@@ -18411,6 +18967,7 @@ describe('App non-audio notice', () => {
         return paths.filter((p) => !p.endsWith('.txt'))
       }),
       readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+      ...over,
     })
   }
 
@@ -18426,9 +18983,7 @@ describe('App non-audio notice', () => {
       ]),
     })
 
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('notices.notAudioSkipped', { count: 2 }),
-    )
+    await inLine(i18n.t('notices.notAudioSkipped', { count: 2 }), 'import-notice')
     expect(await screen.findAllByTestId('track-row')).toHaveLength(1)
   })
 
@@ -18440,9 +18995,57 @@ describe('App non-audio notice', () => {
       dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
     })
 
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('notices.notAudioSkipped', { count: 1 }),
-    )
+    await inLine(i18n.t('notices.notAudioSkipped', { count: 1 }), 'import-notice')
+  })
+
+  // Said together, the text file of the drop would read as one of the files just opened.
+  describe('with the message of an earlier import still in the line', () => {
+    const inList = ['/m/a.wav', '/m/b.wav']
+    const dropWithText = async (): Promise<void> => {
+      fireEvent.drop(await screen.findByTestId('empty-dropzone'), {
+        dataTransfer: fakeDataTransfer([
+          new File([''], 'notes.txt'),
+          new File([''], 'a.wav'),
+          new File([''], 'b.wav'),
+        ]),
+      })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await inLine(i18n.t('notices.notAudioSkipped', { count: 1 }), 'import-notice')
+    }
+    const saysOnly = (text: string) =>
+      waitFor(() => expect(lineMessage('import-notice').textContent).toBe(text))
+
+    it('says only its own of files opened from the system', async () => {
+      let push: (paths: string[]) => void = () => {}
+      notAudioApi({
+        onOpenFiles: (cb: (paths: string[]) => void) => {
+          push = cb
+          return () => {}
+        },
+      })
+      await renderApp()
+      await dropWithText()
+      await act(async () => push(inList))
+      await saysOnly(i18n.t('notices.duplicatesSkipped', { count: 2 }))
+    })
+
+    it('says only its own of the new files a watched folder offered', async () => {
+      let fire: (root: string, files: string[]) => void = () => {}
+      notAudioApi({
+        onFoldersChanged: vi.fn<Api['onFoldersChanged']>((cb) => {
+          fire = cb
+          return () => {}
+        }),
+      })
+      await renderApp()
+      await dropWithText()
+      act(() => fire('/m', [...inList, '/m/c.wav']))
+      // By then the walk of the disk finds the ones the list already holds.
+      vi.mocked(window.api.expandPaths).mockResolvedValue([...inList, '/m/c.wav'])
+      fireEvent.click(await screen.findByTestId('new-tracks-action'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      await saysOnly(i18n.t('notices.duplicatesSkipped', { count: 2 }))
+    })
   })
 })
 
@@ -20030,20 +20633,13 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     runMenu('process-all')
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByTestId('app-notice')
-          .some((card) =>
-            card.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })),
-          ),
-      ).toBe(true),
-    )
+    // The run converted three and one is still there, so its Undo is what tells that two left.
+    expect(within(lineMessage('batch-summary')).getByTestId('action-line-action')).toBeEnabled()
   })
 
   // The DJ did not ask for this removal, so ⌘Z still undoes their last edit instead of
   // bringing back tracks they had just finished with. The notice keeps its Undo button.
-  it('leaves the automatic clear out of ⌘Z and keeps its Undo in the notice', async () => {
+  it('leaves the automatic clear out of ⌘Z and keeps its Undo in the line', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
@@ -20059,19 +20655,60 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     runMenu('process-all')
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    const removed = i18n.t('notices.removedFromList', { count: 2 })
-    const notice = await waitFor(() => {
-      const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(removed))
-      expect(card).toBeDefined()
-      return card as HTMLElement
-    })
+    const notice = lineMessage('batch-summary')
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
 
-    fireEvent.click(within(notice).getByTestId('app-notice-action'))
+    fireEvent.click(within(notice).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  })
+
+  // Only its message can undo it. Once another takes its place nothing can bring those tracks
+  // back, and holding a whole converted crate and its covers would be for nothing.
+  it('lets go of the tracks of an automatic clear once another message takes the line', async () => {
+    const revokeObjectURL = vi.fn()
+    const url = URL as unknown as Record<string, unknown>
+    const original = { createObjectURL: url.createObjectURL, revokeObjectURL: url.revokeObjectURL }
+    Object.assign(url, { createObjectURL: vi.fn(() => 'blob:picked'), revokeObjectURL })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+        readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+        prepareCoverDrag: vi.fn().mockResolvedValue(null),
+        getPathForFile: vi.fn((f: File) => `/img/${f.name}`),
+        processTrack: vi.fn().mockResolvedValue({
+          outputPath: '/out/x',
+          inPlace: false,
+          verification: { status: 'ok', checks: [] },
+        }),
+      })
+      await renderApp()
+      await addTwoTracks()
+      fireEvent.change(await screen.findByTestId('cover-input'), {
+        target: { files: [new File(['x'], 'picked.png', { type: 'image/png' })] },
+      })
+      await waitFor(() =>
+        expect(screen.getByTestId('cover-preview')).toHaveAttribute('src', 'blob:picked'),
+      )
+      for (let i = 0; i <= MAX_META_UNDO; i++) runMenu('number-tracks')
+      runMenu('process-all')
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+      expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
+      runMenu('add')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      runMenu('select-all')
+      runMenu('number-tracks')
+      await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked'))
+    } finally {
+      vi.useRealTimers()
+      Object.assign(url, original)
+    }
   })
 
   // Nor does it take ⌘Z away from what the DJ did just before, or fold into it: ⌘Z brings
@@ -20098,13 +20735,7 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     runMenu('process-all')
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    const cleared = await waitFor(() => {
-      const card = screen
-        .getAllByTestId('app-notice')
-        .find((c) => c.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
-      expect(card).toBeDefined()
-      return card as HTMLElement
-    })
+    const cleared = lineMessage('batch-summary')
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
@@ -20112,7 +20743,7 @@ describe('App multi-select convert', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
     expect(screen.getByTestId('track-row')).toHaveTextContent('Alpha')
 
-    fireEvent.click(within(cleared).getByTestId('app-notice-action'))
+    fireEvent.click(within(cleared).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     expect(
       screen
@@ -20178,7 +20809,7 @@ describe('App multi-select convert', () => {
     )
   })
 
-  // The toolbar summary clears itself after a few seconds; Actividad is what keeps the run.
+  // The line's message leaves after a few seconds; Actividad is what keeps the run.
   it('leaves one row in Actividad for a convert run, and none more when its summary clears', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
     setApi({
@@ -20310,6 +20941,240 @@ describe('App multi-select convert', () => {
     )
   })
 
+  it('undoing an automatic clear leaves ⌘Z on the last edit', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack: vi.fn().mockResolvedValue({ outputPath: '/out/x', inPlace: false }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('select-all')
+    runMenu('number-tracks')
+    await inLine('Numbered 2 tracks')
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    fireEvent.click(within(lineMessage('batch-summary')).getByTestId('action-line-action'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await inLine(i18n.t('notices.undoneMeta', { count: 2 }))
+    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+  })
+
+  // ⌘Z skips the clear, so its button is the only way back to those rows.
+  describe('a clear the batch made, with its Undo in the line', () => {
+    const clearedWithOneLeft = async (over: Partial<Api> = {}) => {
+      const kept = settings({ clearListAfterConvert: true, virtualdjLibraryDir: '/vdj' })
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(kept),
+        // Seeing a new program saves settings, and what comes back is what the app goes on with.
+        saveSettings: vi.fn().mockResolvedValue(kept),
+        readTags: ownTitles,
+        processTrack: vi.fn(async (job: { inputPath: string }) => {
+          if (job.inputPath === '/music/b.wav') throw new Error('disk full')
+          return { outputPath: '/out/x', inPlace: false }
+        }),
+        ...over,
+      })
+      await renderApp()
+      await addTwoTracks()
+      runMenu('select-all')
+      runMenu('number-tracks')
+      await inLine('Numbered 2 tracks')
+      runMenu('process-all')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    }
+    const readAloud = (text: string) =>
+      waitFor(() => expect(screen.getByTestId('action-line-live')).toHaveTextContent(text))
+    const stillUndoes = async () => {
+      const summary = within(lineMessage('batch-summary'))
+      expect(summary.getByTestId('batch-failed-count')).toBeEnabled()
+      fireEvent.click(summary.getByTestId('action-line-action'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    }
+
+    // The next run is under way and has no summary yet, but the line still tells of this one.
+    it('goes on counting its rows while another run is under way', async () => {
+      const paths = ['a', 'b', 'c'].map((name) => `/music/${name}.wav`)
+      const processTrack = vi.fn(async (job: { inputPath: string }) => {
+        if (job.inputPath !== '/music/a.wav') throw new Error('disk full')
+        return { outputPath: '/out/x', inPlace: false }
+      })
+      const kept = settings({ clearListAfterConvert: true })
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(kept),
+        saveSettings: vi.fn().mockResolvedValue(kept),
+        pickFiles: vi.fn().mockResolvedValue(paths),
+        readTags: ownTitles,
+        processTrack,
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      runMenu('process-all')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      const count = () => within(lineMessage('batch-summary')).getByTestId('batch-failed-count')
+      expect(count()).toHaveTextContent(i18n.t('header.batchFailed', { count: 2 }))
+      processTrack.mockImplementation((job) =>
+        job.inputPath === '/music/b.wav'
+          ? Promise.resolve({ outputPath: '/out/x', inPlace: false })
+          : new Promise(() => {}),
+      )
+      runMenu('process-all')
+      await waitFor(() =>
+        expect(count()).toHaveTextContent(i18n.t('header.batchFailed', { count: 1 })),
+      )
+    })
+
+    it('keeps it when ⌘Z undoes the tags edited before the run', async () => {
+      await clearedWithOneLeft()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await readAloud(i18n.t('notices.undoneMeta', { count: 1 }))
+      await stillUndoes()
+    })
+
+    it('keeps it when ⇧⌘Z puts those tags back', async () => {
+      await clearedWithOneLeft()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
+      await readAloud(i18n.t('notices.redoneMeta', { count: 1 }))
+      await stillUndoes()
+    })
+
+    it('keeps it when a program closes and takes what waited for it', async () => {
+      let applied: (a: RekordboxQueueApplied) => void = () => {}
+      await clearedWithOneLeft({
+        dj: djReads({
+          rekordbox: {
+            onCueQueueApplied: (cb) => {
+              applied = cb
+              return () => {}
+            },
+          },
+        }),
+      })
+      act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
+      await readAloud('Done in rekordbox · 1 track')
+      await stillUndoes()
+    })
+
+    it('keeps it when the open playlist turns out to be gone from its program', async () => {
+      const list = (name: string): SourceNode => ({ id: name, name, kind: 'playlist', count: 1 })
+      const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([list('Techno'), list('House')])
+      const onFocus: ((focused: boolean) => void)[] = []
+      await clearedWithOneLeft({
+        dj: djReads({
+          virtualdj: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree,
+          },
+        }),
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          onFocus.push(cb)
+          return () => {}
+        },
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+      fireEvent.click(await screen.findByTestId('source-node-Techno'))
+      tree.mockResolvedValue([list('House')])
+      act(() => {
+        for (const cb of onFocus) cb(true)
+      })
+      await readAloud(i18n.t('sources.gone.virtualdj', { name: 'Techno' }))
+      expect(
+        within(lineMessage('batch-summary')).getByTestId('action-line-action'),
+      ).toBeInTheDocument()
+    })
+  })
+
+  // Beside the pill that counts the new run, the old one would read as its result.
+  it('takes the summary of a run away when the next one starts', async () => {
+    let finish: () => void = () => {}
+    const processTrack = vi.fn().mockRejectedValue(new Error('disk full'))
+    setApi({ readTags: ownTitles, processTrack })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('process-all')
+    await screen.findByTestId('batch-summary')
+    processTrack.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ outputPath: '/out/x', inPlace: false })
+        }),
+    )
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryByTestId('batch-summary')).toBeNull())
+    await act(async () => finish())
+  })
+
+  // Those rows have no other way back, and the run may be long.
+  it('keeps the summary with an Undo while the next run goes, and changes it for the new one', async () => {
+    let finish: () => void = () => {}
+    const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+      if (inputPath === '/music/b.wav') throw new Error('disk full')
+      return { outputPath: '/out/x', inPlace: false }
+    })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack,
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('process-all')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const undo = () => within(lineMessage('batch-summary')).queryByTestId('action-line-action')
+    expect(undo()).toBeInTheDocument()
+
+    processTrack.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          finish = () => reject(new Error('disk full'))
+        }),
+    )
+    runMenu('process-all')
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+    expect(undo()).toBeInTheDocument()
+
+    await act(async () => finish())
+    await waitFor(() => expect(undo()).toBeNull())
+    expect(lineMessage('batch-summary')).toHaveTextContent(
+      i18n.t('header.batchConverted', { count: 0 }),
+    )
+  })
+
+  // A check that ends after the summary left has a removal of its own to tell.
+  it('says how many left the list when their check ends after the summary is gone', async () => {
+    let push: Parameters<Api['onVerifyUpdate']>[0] = () => {}
+    const processTrack = vi.fn().mockResolvedValue({
+      outputPath: '/out/x',
+      inPlace: false,
+      verification: { status: 'checking', checks: [], job: 'j1', seq: 0 },
+    })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack,
+      onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>((cb) => {
+        push = cb
+        return () => {}
+      }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    runMenu('process-all')
+    await screen.findByTestId('batch-summary')
+    act(() => void vi.advanceTimersByTime(7000))
+    expect(screen.queryByTestId('batch-summary')).toBeNull()
+    for (const [job] of processTrack.mock.calls)
+      act(() => push(job.id, { status: 'ok', checks: [], job: 'j1', seq: 1 }))
+    await inLine(i18n.t('notices.removedFromList', { count: 2 }))
+  })
+
   it('saves the clear-after-batch setting from the batch footer menu and shows it marked', async () => {
     const saveSettings = vi.fn().mockResolvedValue(undefined)
     setApi({
@@ -20334,7 +21199,7 @@ describe('App multi-select convert', () => {
 
   // With the setting on, the converted rows leave the list on their own and can be brought
   // back; the row that failed stays, so the failure is still there to look at.
-  it('clears the converted tracks when the batch ends and keeps the one that failed', async () => {
+  it('a batch that empties the list says the count, the failures and Undo in one line', async () => {
     const processTrack = vi
       .fn()
       .mockImplementation((job: { inputPath: string }) =>
@@ -20353,11 +21218,10 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     runMenu('process-all')
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    const removal = screen
-      .getAllByTestId('app-notice')
-      .find((card) => card.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
-    if (!removal) throw new Error('no removal toast')
-    fireEvent.click(within(removal).getByTestId('app-notice-action'))
+    const said = lineMessage('batch-summary')
+    expect(said).toHaveTextContent(i18n.t('header.batchConverted', { count: 2 }))
+    expect(within(said).getByTestId('batch-failed-count')).toBeInTheDocument()
+    fireEvent.click(within(said).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
@@ -20612,6 +21476,335 @@ describe('App conversion failure notice', () => {
     fireEvent.click(failedCount)
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     expect(screen.getByTestId('track-row')).toHaveTextContent('Second')
+  })
+
+  // A file refused before its conversion begins, and a skipped one, leave no step of their own in
+  // the feed: without these the panel told of a run that failed as if all of it had gone well.
+  describe('the row of a run in Activity', () => {
+    const runRow = () => {
+      fireEvent.click(screen.getByTestId('open-activity'))
+      return screen.getByTestId('activity-row')
+    }
+    const runOf = async (processTrack: ReturnType<typeof vi.fn>) => {
+      setApi({ readTags: ownTitles, processTrack })
+      await renderApp()
+      await addTwoTracks()
+      runMenu('process-all')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      await screen.findByTestId('batch-summary')
+    }
+
+    it('counts what failed and names each one with the reason its row gives', async () => {
+      await runOf(
+        vi.fn(async ({ inputPath }: { inputPath: string }) => {
+          if (inputPath.endsWith('b.wav')) throw new Error('disk full')
+          return { outputPath: '/out/x.aiff', inPlace: false }
+        }),
+      )
+      const row = runRow()
+      expect(row).toHaveTextContent(
+        [
+          i18n.t('header.batchConverted', { count: 1 }),
+          i18n.t('header.batchFailed', { count: 1 }),
+        ].join(' · '),
+      )
+      expect(within(row).getByTestId('activity-status-icon')).toHaveAttribute('data-tone', 'danger')
+      fireEvent.click(row)
+      const left = await screen.findAllByTestId('activity-left-out')
+      expect(left).toHaveLength(1)
+      expect(left[0]).toHaveTextContent('/music/b.wav')
+      expect(left[0]).toHaveTextContent('disk full')
+    })
+
+    it('is there for a run where nothing was converted, and says what was skipped', async () => {
+      await runOf(vi.fn().mockResolvedValue({ skipped: true }))
+      const row = runRow()
+      expect(row).toHaveTextContent(i18n.t('header.batchSkipped', { count: 2 }))
+      expect(within(row).getByTestId('activity-status-icon')).toHaveAttribute('data-tone', 'warn')
+      fireEvent.click(row)
+      const left = await screen.findAllByTestId('activity-left-out')
+      expect(left).toHaveLength(2)
+      expect(left[0]).toHaveTextContent(i18n.t('trackList.skipReason.conflictDeclined'))
+    })
+  })
+
+  describe('the count of a run, which leads to its rows', () => {
+    const oneFailed = async (over: ApiOverrides = {}) => {
+      const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+        if (inputPath.endsWith('b.wav')) throw new Error('disk full')
+        return { outputPath: '/out/x.aiff', inPlace: false }
+      })
+      setApi({ readTags: ownTitles, processTrack, ...over })
+      await renderApp()
+      await addTwoTracks()
+      return processTrack
+    }
+    const inPlaylist = {
+      cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+      dj: djReads({
+        virtualdj: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'p', name: 'Techno', kind: 'playlist', count: 2 },
+            { id: 'q', name: 'House', kind: 'playlist', count: 1 },
+          ]),
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+            (id === 'q' ? ['/m/z.wav'] : ['/m/a.wav', '/m/b.wav']).map((path) => ({
+              path,
+              separator: false,
+              meta: {},
+              contentId: `virtualdj:${path}`,
+            })),
+          ),
+        },
+      }),
+    }
+    const openPlaylist = async () => {
+      fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+      fireEvent.click(await screen.findByTestId('source-node-p'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveTextContent('/m/a'))
+    }
+
+    it('goes back to Tracks from a library, whose list does not have them', async () => {
+      await oneFailed(inPlaylist)
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      await openPlaylist()
+      fireEvent.click(screen.getByTestId('batch-failed-count'))
+      await waitFor(() =>
+        expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true'),
+      )
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
+    })
+
+    const convertPlaylist = async () => {
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+    }
+    const goTo = async (tab: string) => {
+      fireEvent.click(screen.getByTestId(`source-rail-${tab}`))
+      await waitFor(() =>
+        expect(screen.getByTestId(`source-rail-${tab}`)).toHaveAttribute('aria-pressed', 'true'),
+      )
+      await act(async () => {})
+    }
+    const failedCount = () => screen.getByTestId('batch-failed-count')
+    const leadsToItsFile = async () => {
+      fireEvent.click(failedCount())
+      await waitFor(() => {
+        const rows = screen.getAllByTestId('track-row')
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).toHaveTextContent('/m/b.wav')
+      })
+      expect(screen.getByTestId('source-rail-virtualdj')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('source-node-p')).toHaveAttribute('aria-current', 'true')
+    }
+
+    it('stays while the DJ looks at another list, since its playlist is only out of sight', async () => {
+      await oneFailed(inPlaylist)
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      await goTo('tracks')
+      expect(failedCount()).toHaveTextContent('1')
+      await goTo('virtualdj')
+      expect(failedCount()).toHaveTextContent('1')
+      await leadsToItsFile()
+    })
+
+    it('is there for a run that ended with the DJ in another list', async () => {
+      const processTrack = await oneFailed(inPlaylist)
+      const ends: (() => void)[] = []
+      processTrack.mockImplementation(
+        ({ inputPath }) =>
+          new Promise((resolve, reject) => {
+            ends.push(() =>
+              inputPath.endsWith('b.wav')
+                ? reject(new Error('disk full'))
+                : resolve({ outputPath: '/out/x.aiff', inPlace: false }),
+            )
+          }),
+      )
+      await convertPlaylist()
+      await waitFor(() => expect(ends).toHaveLength(2))
+      await goTo('tracks')
+      await act(async () => {
+        for (const end of ends) end()
+      })
+      await screen.findByTestId('batch-failed-count')
+      await leadsToItsFile()
+    })
+
+    it('leads to the failure of its own run and not to an older one in Tracks', async () => {
+      await oneFailed(inPlaylist)
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      await convertPlaylist()
+      await waitFor(() => expect(window.api.processTrack).toHaveBeenCalledTimes(4))
+      await waitFor(() => expect(failedCount()).toBeInTheDocument())
+      await goTo('tracks')
+      await leadsToItsFile()
+    })
+
+    it('opens its playlist also with another one open', async () => {
+      await oneFailed(inPlaylist)
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      fireEvent.click(screen.getByTestId('source-node-q'))
+      await waitFor(() => expect(screen.getByTestId('track-row')).toHaveTextContent('/m/z.wav'))
+      await leadsToItsFile()
+    })
+
+    it('goes when the file of its row is no longer on disk', async () => {
+      const onChanged: Parameters<Api['onFilesChanged']>[0][] = []
+      const gone = (path: string) =>
+        act(() => {
+          for (const cb of onChanged) cb({ changed: [], gone: [path] })
+        })
+      await oneFailed({
+        ...inPlaylist,
+        onFilesChanged: vi.fn<Api['onFilesChanged']>((cb) => {
+          onChanged.push(cb)
+          return () => {}
+        }),
+      })
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      gone('/m/a.wav')
+      expect(failedCount()).toBeInTheDocument()
+      gone('/m/b.wav')
+      await waitFor(() => expect(screen.queryByTestId('batch-failed-count')).toBeNull())
+    })
+
+    it('stays when its row is tried again on its own and fails again', async () => {
+      const processTrack = await oneFailed()
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      let fail: () => void = () => {}
+      processTrack.mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error('disk full'))
+          }),
+      )
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+      expect(failedCount()).toBeInTheDocument()
+      await act(async () => fail())
+      expect(failedCount()).toBeInTheDocument()
+    })
+
+    it('goes down with each of its rows that came out well', async () => {
+      const processTrack = await oneFailed()
+      processTrack.mockRejectedValue(new Error('disk full'))
+      runMenu('process-all')
+      expect(await screen.findByTestId('batch-failed-count')).toHaveTextContent(
+        i18n.t('header.batchFailed', { count: 2 }),
+      )
+      processTrack.mockResolvedValue({ outputPath: '/out/x.aiff', inPlace: false })
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() =>
+        expect(failedCount()).toHaveTextContent(i18n.t('header.batchFailed', { count: 1 })),
+      )
+    })
+
+    // Each of these stands over the list, so the rows would be opened behind it.
+    describe('with something over the list', () => {
+      const withFailure = async (over: ApiOverrides = {}) => {
+        await oneFailed(over)
+        runMenu('process-all')
+        await screen.findByTestId('batch-failed-count')
+      }
+      const showsItsRow = () =>
+        waitFor(() => {
+          expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+          expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
+        })
+
+      it('closes the review', async () => {
+        await withFailure()
+        runMenu('list-review')
+        await screen.findByTestId('music-review')
+        fireEvent.click(failedCount())
+        await showsItsRow()
+        expect(screen.queryByTestId('music-review')).toBeNull()
+      })
+
+      it('closes Copies', async () => {
+        await withFailure()
+        fireEvent.click(await screen.findByTestId('source-rail-copies'))
+        await screen.findByTestId('copies-screen')
+        fireEvent.click(failedCount())
+        await showsItsRow()
+        expect(screen.queryByTestId('copies-screen')).toBeNull()
+      })
+
+      it('closes the section at full window', async () => {
+        await withFailure()
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        fireEvent.click((await screen.findAllByTestId('section-maximize'))[0])
+        await screen.findByTestId('section-maximized-overlay')
+        fireEvent.click(failedCount())
+        await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+        await showsItsRow()
+      })
+    })
+
+    it('opens Activity when its playlist no longer exists, and stays where the DJ is', async () => {
+      const onFocus: ((focused: boolean) => void)[] = []
+      const list = (id: string, name: string): SourceNode => ({
+        id,
+        name,
+        kind: 'playlist',
+        count: 2,
+      })
+      const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([list('p', 'Techno')])
+      await oneFailed({
+        ...inPlaylist,
+        dj: djReads(inPlaylist.dj, { virtualdj: { tree } }),
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          onFocus.push(cb)
+          return () => {}
+        },
+      })
+      await convertPlaylist()
+      await screen.findByTestId('batch-failed-count')
+      await goTo('tracks')
+      tree.mockResolvedValue([list('q', 'House')])
+      act(() => {
+        for (const cb of onFocus) cb(true)
+      })
+      fireEvent.click(failedCount())
+      expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('/m/b.wav')
+      expect(failedCount()).toBeInTheDocument()
+      expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('stays in the library when the run was of its playlist', async () => {
+      await oneFailed(inPlaylist)
+      await convertPlaylist()
+      fireEvent.click(await screen.findByTestId('batch-failed-count'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav')
+    })
+
+    it('goes once the last of them came out well on its own, and the rest is still said', async () => {
+      const processTrack = await oneFailed()
+      runMenu('process-all')
+      await screen.findByTestId('batch-failed-count')
+      processTrack.mockResolvedValue({ outputPath: '/out/x.aiff', inPlace: false })
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(3))
+      await waitFor(() => expect(screen.queryByTestId('batch-failed-count')).toBeNull())
+      expect(lineMessage('batch-summary')).toHaveTextContent(
+        i18n.t('header.batchConverted', { count: 1 }),
+      )
+    })
   })
 
   it('filters the list to the skipped tracks when the run summary skip count is clicked, each saying why it was skipped', async () => {
@@ -23531,10 +24724,10 @@ describe('App command palette list-wide actions', () => {
 
     expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    expect(await screen.findByTestId('app-notice-message')).toHaveTextContent(
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
       i18n.t('notices.removedFromList', { count: 1 }),
     )
-    fireEvent.click(screen.getByTestId('app-notice-action'))
+    fireEvent.click(screen.getByTestId('action-line-action'))
 
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     fireEvent.click(screen.getByTestId('track-row'))
@@ -23563,7 +24756,7 @@ describe('App command palette list-wide actions', () => {
     fireEvent.click(screen.getByTestId('palette-item'))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
 
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     fireEvent.click(screen.getByTestId('track-row'))
     expect(await screen.findByTestId('done-more')).toBeInTheDocument()
@@ -23602,7 +24795,7 @@ describe('App command palette list-wide actions', () => {
     runMenu('remove-all')
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
 
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     fireEvent.click(screen.getByTestId('track-row'))
     fireEvent.click(await screen.findByTestId('convert-update-anyway'))
@@ -23629,7 +24822,7 @@ describe('App command palette list-wide actions', () => {
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
     const before = loadCachedAnalyses.mock.calls.length
 
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
 
     await waitFor(() => expect(loadCachedAnalyses.mock.calls.length).toBeGreaterThan(before))
     expect(loadCachedAnalyses.mock.calls.at(-1)?.[0]).toEqual(['/music/a.wav'])
@@ -23647,7 +24840,7 @@ describe('App command palette list-wide actions', () => {
     fireEvent.contextMenu(screen.getByTestId('track-row'))
     fireEvent.click(screen.getByTestId('track-menu-remove'))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     expect(within(screen.getByTestId('track-row')).queryByTestId('track-quality')).toBeNull()
 
@@ -23682,7 +24875,8 @@ describe('App command palette list-wide actions', () => {
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
     await act(async () => finish({ outputPath: '/out/a.aiff', inPlace: false }))
 
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    await screen.findByTestId('batch-summary')
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
 
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     expect(within(screen.getByTestId('track-row')).queryByTestId('track-status-badge')).toBeNull()
@@ -23709,7 +24903,7 @@ describe('App command palette list-wide actions', () => {
     fireEvent.contextMenu(screen.getByTestId('track-row'))
     fireEvent.click(screen.getByTestId('track-menu-remove'))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
 
     await act(async () => finish({ outputPath: '/out/a.aiff', inPlace: false }))
@@ -23856,9 +25050,7 @@ describe('App keyboard navigation', () => {
     fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     const removal = () =>
-      screen
-        .queryAllByTestId('app-notice')
-        .find((n) => n.textContent?.includes('removed from the list'))
+      screen.queryAllByTestId('app-notice').find((n) => n.textContent?.includes('removed'))
     await waitFor(() => expect(removal()).toBeDefined())
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
@@ -23884,6 +25076,23 @@ describe('App keyboard navigation', () => {
       fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(left))
     }
+
+    // The rows may be far from where the DJ is looking.
+    it.each(['⌘Z', 'the button'])('says what came back after %s', async (way) => {
+      await open()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[1])
+      fireEvent.click(rows[3], { metaKey: true })
+      await removeSelected(3)
+      const removed = i18n.t('notices.removedFromList', { count: 2 })
+      await inLine(removed)
+
+      if (way === '⌘Z') fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      else fireEvent.click(within(lineMessage()).getByTestId('action-line-action'))
+
+      await inLine(i18n.t('notices.undone', { what: removed }), 'undone-notice')
+      expect(screen.queryByTestId('action-line-action')).toBeNull()
+    })
 
     it('puts a multi-selection back with ⌘Z', async () => {
       const before = await open()
@@ -23919,45 +25128,527 @@ describe('App keyboard navigation', () => {
     })
   })
 
-  // Once the notice is closed the tracks are released for good; a ⌘Z afterwards belongs to
-  // the tag undo and must not resurrect rows whose hold is gone.
-  it('leaves a removed row out with ⌘Z once its notice is closed', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
+  describe('⌘Z over steps of different kinds', () => {
+    const undoKey = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    const removeKey = () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    const clearKey = () => fireEvent.keyDown(window, { key: 'e', ctrlKey: true })
+    const titles = () => screen.queryAllByTestId('track-title').map((t) => t.textContent)
+    // A cleared row keeps the name it had in the list, so the tag is read in the editor.
+    const pick = async (title: string, tag = title) => {
+      const row = screen.getAllByTestId('track-title').find((t) => t.textContent === title)
+      if (!row) throw new Error(`no row ${title}`)
+      fireEvent.click(row)
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(tag))
+    }
+    const clear = async (title: string, tag = title) => {
+      await pick(title, tag)
+      clearKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(''))
+    }
+    const open = async (api: Partial<Api> = {}) => {
       setApi({
         pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+        readTags: vi.fn(async (path: string) => ({
+          title: { a: 'Alpha', b: 'Bravo', c: 'Charlie' }[path.slice(7, 8)] ?? '',
+          artist: 'DJ',
+        })),
+        ...api,
+      })
+      const app = await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      return app
+    }
+    const remove = async (title: string) => {
+      const left = titles().length - 1
+      await pick(title)
+      removeKey()
+      await waitFor(() => expect(titles()).toHaveLength(left))
+    }
+    const removals = () =>
+      screen
+        .queryAllByTestId('app-notice')
+        .map((n) => n.textContent)
+        .filter((text) => text?.includes('removed'))
+
+    // Two removals with a tag edit between them are three steps. Joined into one, ⌘Z would
+    // bring A back before the DJ asked for it, and the tags would come back out of order.
+    it('⌘Z walks removals and tag edits in the order they were made', async () => {
+      await open()
+      await remove('Alpha')
+      await clear('Bravo')
+      await remove('Charlie')
+
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+      await pick('Bravo', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      expect(titles()).toEqual(['Bravo', 'Charlie'])
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+    })
+
+    // Numbering tracks that already have those numbers leaves a step with nothing to give back.
+    // ⌘Z must not waste the press on it, nor fall through to the older numbering with a removal
+    // in between.
+    it('⌘Z passes over a tag step that changes nothing without skipping the removal above the older one', async () => {
+      const fields = settings({ visibleFields: ['title', 'artist', 'trackNumber'] })
+      await open({
+        getSettings: vi.fn().mockResolvedValue(fields),
+        saveSettings: vi.fn<Api['saveSettings']>().mockResolvedValue(fields),
+      })
+      runMenu('number-tracks')
+      await remove('Charlie')
+      await pick('Bravo')
+      expect(screen.getByTestId('field-trackNumber')).toHaveValue('2')
+      runMenu('number-tracks')
+
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      expect(screen.getByTestId('field-trackNumber')).toHaveValue('2')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-trackNumber')).toHaveValue(''))
+    })
+
+    // A removal is a step like any other, and one made some time after it is another step with a
+    // count of its own.
+    it('⌘Z brings back removals made some time apart one step at a time', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        await open()
+        await remove('Alpha')
+        await waitFor(() => expect(removals()).toHaveLength(1))
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(7000)
+        })
+        await remove('Bravo')
+        await waitFor(() =>
+          expect(removals()).toEqual([
+            expect.stringContaining(i18n.t('notices.removedFromList', { count: 1 })),
+          ]),
+        )
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(7000)
+        })
+
+        undoKey()
+        await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+        undoKey()
+        await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('⌘Z puts back what was moved to Backups', async () => {
+      const trashRestore = vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' })
+      await open({
+        keepsTrash: vi.fn().mockResolvedValue(false),
+        trashFiles: oneByOne(vi.fn().mockResolvedValue({ where: 'surco', id: 'backup-a' })),
+        trashRestore,
+      })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+      expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+        i18n.t('notices.movedToBackups', { count: 1 }),
+      )
+
+      undoKey()
+      await waitFor(() => expect(trashRestore).toHaveBeenCalledWith('backup-a', 'undo'))
+      await waitFor(() => expect(titles()).toHaveLength(3))
+    })
+
+    // The steps are App's own: one left behind would undo on a list that is no longer there.
+    it('forgets its steps when it closes', async () => {
+      await open()
+      await remove('Alpha')
+      expect(topActionAt()).toBeDefined()
+      cleanup()
+      expect(topActionAt()).toBeUndefined()
+    })
+
+    const cleared = () =>
+      screen
+        .queryAllByTestId('app-notice')
+        .filter((n) => n.textContent?.includes(i18n.t('notices.clearedMeta', { count: 1 })))
+    const press = (notice: HTMLElement) => {
+      const card = notice.closest<HTMLElement>('[data-testid="app-notice"]')
+      if (!card) throw new Error('no card')
+      fireEvent.click(within(card).getByTestId('action-line-action'))
+    }
+
+    // Left behind with a live button once ⌘Z has taken its edit back, the message would offer to
+    // undo what is no longer done.
+    it('⌘Z takes away the message of the tag edit it takes back', async () => {
+      await open()
+      await clear('Alpha')
+      await clear('Bravo')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      expect(cleared()).toHaveLength(0)
+      undoKey()
+      await pick('Alpha')
+    })
+
+    // The button and ⌘Z spend the same step. Spent twice, the second would reach the edit below.
+    it('the button of a tag message takes back its own edit once, and ⌘Z goes on with the one before', async () => {
+      await open()
+      await clear('Alpha')
+      await clear('Bravo')
+      press(cleared()[0])
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      await pick('Alpha', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha'))
+    })
+
+    const slowUndo = () => {
+      let finish = (): void => {}
+      const undo = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve
+          }),
+      )
+      act(() => void pushActionUndo({ undo }))
+      return { undo, finish: () => act(async () => finish()) }
+    }
+
+    // A program is still writing when the DJ presses ⌘Z again: the older steps wait for it, in
+    // order, each reading what the one before left.
+    it('⌘Z pressed while an undo is still writing waits its turn, one step a press', async () => {
+      await open()
+      await clear('Alpha')
+      fireEvent.change(screen.getByTestId('field-title'), { target: { value: 'Other' } })
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      undoKey()
+      expect(slow.undo).toHaveBeenCalledOnce()
+      await act(async () => {})
+      expect(screen.getByTestId('field-title')).toHaveValue('Other')
+      await slow.finish()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha'))
+    })
+
+    it('⇧⌘Z pressed while an undo is still writing goes after the ⌘Z before it', async () => {
+      await open()
+      await clear('Alpha')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
+      await slow.finish()
+      await inLine(i18n.t('notices.redoneMeta', { count: 1 }))
+      expect(screen.getByTestId('field-title')).toHaveValue('')
+    })
+
+    // The step comes back when its turn arrives, after the last press, which is still for it.
+    it('⌘Z pressed after a ⇧⌘Z that waits takes back what that one brought', async () => {
+      await open()
+      await clear('Alpha')
+      await clear('Bravo')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      const slow = slowUndo()
+      undoKey()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
+      undoKey()
+      await slow.finish()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      await pick('Alpha', '')
+    })
+
+    // The DJ goes on typing while the press waits: it was for what they had done by then.
+    it('⌘Z that waited leaves alone what was done after the press', async () => {
+      await open()
+      await clear('Alpha')
+      await pick('Bravo')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      await clear('Bravo')
+      await slow.finish()
+      expect(screen.getByTestId('field-title')).toHaveValue('')
+      await pick('Alpha')
+    })
+
+    // A run of removals gathers into one step. Gathered while a press waits, the step would count
+    // as newer than the press, which would then skip it and bring back something older.
+    it('⌘Z that waited takes back the removal it was pressed for, though more rows left meanwhile', async () => {
+      await open()
+      await clear('Alpha')
+      await remove('Bravo')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      await remove('Charlie')
+      await slow.finish()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      await pick('Alpha', '')
+    })
+
+    // The step the press was for has nothing left to give back: the DJ wrote over it since. The
+    // press is spent there, and what came before it stays done.
+    it('⌘Z that waited brings nothing older back when the DJ wrote the same field again meanwhile', async () => {
+      await open()
+      await pick('Alpha')
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      const write = async (value: string) => {
+        const artist = await screen.findByTestId('field-artist')
+        fireEvent.change(artist, { target: { value } })
+        fireEvent.blur(artist)
+        await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue(value))
+      }
+      await write('First')
+      const older = vi.fn()
+      act(() => void pushActionUndo({ undo: older }))
+      await write('Second')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      await write('Third')
+      await slow.finish()
+      expect(screen.getByTestId('field-artist')).toHaveValue('Third')
+      expect(older).not.toHaveBeenCalled()
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('First'))
+      undoKey()
+      expect(older).toHaveBeenCalledOnce()
+    })
+
+    const factoryWith = (path: string): Partial<Api> => ({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path, separator: false, meta: {} }]),
+        },
+      }),
+    })
+    const trashFromFactory = async () => {
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.contextMenu(screen.getByTestId('track-row'))
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    }
+
+    // With its only file gone the removal has nothing to bring back, and the DJ would press
+    // ⌘Z and see nothing happen.
+    it('⌘Z does not stop at a removal whose files are all gone', async () => {
+      await open(factoryWith('/music/a.wav'))
+      await clear('Bravo')
+      await remove('Alpha')
+      await trashFromFactory()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+      await waitFor(() => expect(removals()).toEqual([]))
+      await pick('Bravo', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+    })
+
+    // Row 5 left while row 3 was still standing above it. With row 3 gone for good, its place
+    // is one higher.
+    it('puts a row back in its place when a file of a later removal is gone', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
+      setApi({
+        ...factoryWith('/music/3.wav'),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
       })
       await renderApp()
       fireEvent.click(await screen.findByTestId('add-files'))
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-      await waitFor(() =>
-        expect(
-          screen
-            .queryAllByTestId('app-notice')
-            .some((n) => n.textContent?.includes('removed from the list')),
-        ).toBe(true),
-      )
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(7000)
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Five')
+      await clear('One')
+      await remove('Three')
+      await trashFromFactory()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Six', 'Seven']))
+      await pick('One', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('One'))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six', 'Seven']))
+    })
+
+    // Row 5 left while row 3 was still in the list, and row 3 went to the Trash later. With it
+    // gone for good, the place of row 5 is one higher.
+    it('puts a row back in its place when a track still in the list went to the Trash since', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
+      setApi({
+        trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
       })
-      await waitFor(() =>
-        expect(
-          screen
-            .queryAllByTestId('app-notice')
-            .some((n) => n.textContent?.includes('removed from the list')),
-        ).toBe(false),
-      )
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Five')
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Six', 'Seven']))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six', 'Seven']))
+    })
 
-      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
-      await act(async () => {})
+    // Converting a track sends its file to Originals, and the other row of that file leaves with
+    // it, for good and by nobody's hand.
+    it('puts a row back in its place when converting a track took the other row of its file since', async () => {
+      const names = ['One', 'Two', 'Two again', 'Four', 'Five', 'Six']
+      const paths = ['1.wav', '2.wav', '2.WAV', '4.wav', '5.wav', '6.wav'].map((n) => `/music/${n}`)
+      const processTrack = vi.fn<Api['processTrack']>().mockResolvedValue({
+        outputPath: '/out/2.aiff',
+        inPlace: false,
+        sourceRetired: true,
+      })
+      setApi({
+        platform: 'darwin',
+        processTrack,
+        pickFiles: vi.fn().mockResolvedValue(paths),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[paths.indexOf(path)],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await pick('Five')
+      fireEvent.keyDown(window, { key: 'Backspace', metaKey: true })
+      await waitFor(() => expect(titles()).not.toContain('Five'))
+      await pick('Two')
+      await waitFor(() => expect(screen.getByTestId('process-btn')).toBeEnabled())
+      fireEvent.click(screen.getByTestId('process-btn'))
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Six']))
+      fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+      await waitFor(() => expect(titles()).toHaveLength(5))
+      expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six'])
+    })
 
-      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
-    }
+    // Taken out of Files, row 2 stays for the playlist that lists it, still counted by the
+    // removals after it. In the Trash it goes from those, and once from the ones before.
+    it('puts rows back in their place when a track kept for its playlist went to the Trash since', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six']
+      setApi({
+        ...factoryWith('/music/2.wav'),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Four')
+      await clear('One')
+      await remove('Two')
+      await clear('Six')
+      await remove('Three')
+      await trashFromFactory()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Five', 'Six']))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Three', 'Five', 'Six']))
+      undoKey()
+      undoKey()
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Three', 'Four', 'Five', 'Six']))
+    })
+
+    it('puts the rows of two removals back in place when several tracks went to the Trash since', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
+      setApi({
+        trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Five')
+      await clear('Seven')
+      await remove('Two')
+      await pick('Three')
+      const rows = () => screen.getAllByTestId('track-row')
+      fireEvent.click(rows()[2], { metaKey: true })
+      fireEvent.click(rows()[3], { metaKey: true })
+      fireEvent.contextMenu(rows()[3])
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(titles()).toEqual(['One', 'Seven']))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Seven']))
+      undoKey()
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Five', 'Seven']))
+    })
+
+    // Removed rows keep their place in the list as each step found it. A file that goes to the
+    // Trash later leaves every removal that can still be undone, not only the newest.
+    it('puts the rest of an older removal back once one of its files is gone', async () => {
+      const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+      await open({
+        trashFiles: oneByOne(trashFile),
+        dj: djReads({
+          rekordbox: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([{ path: '/music/a.wav', separator: false, meta: {} }]),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      removeKey()
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      await clear('Charlie')
+      removeKey()
+      await waitFor(() => expect(titles()).toHaveLength(0))
+
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.contextMenu(screen.getByTestId('track-row'))
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(trashFile).toHaveBeenCalledWith('/music/a.wav', false))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      await pick('Charlie', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Charlie'))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+    })
   })
 
   // Auditioning a crate one by one, the DJ wants to see how far along they are: the
@@ -25144,7 +26835,7 @@ describe('App metadata undo', () => {
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
     expect((screen.getByTestId('field-title') as HTMLInputElement).value).toBe('Imported Title')
-    expect(screen.getByText('Metadata restored on 1 track')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('1 track restored')
   })
 
   // Reviewed's notice says what ⌘Z would take back. While it is up, ⌘Z belongs to it: falling
@@ -25161,12 +26852,11 @@ describe('App metadata undo', () => {
     fireEvent.keyDown(window, { key: 'e', ctrlKey: true })
     expect(screen.getByTestId('field-title')).toHaveValue('')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(undoReviewed).toHaveBeenCalledOnce()
     expect(screen.getByTestId('field-title')).toHaveValue('')
-    takeShortcutUndo()
   })
 
   // A tag notice's Undo names the tag edit on its card. Taking back a Reviewed from another
@@ -25180,13 +26870,12 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     await screen.findByText('Imported Title')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.click(await screen.findByTestId('clear-meta-btn'))
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Imported Title'))
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
   })
 
   // ⌘Z means the newest notice. A tag edit made after Reviewed is what the DJ just did, so
@@ -25200,14 +26889,13 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     await screen.findByText('Imported Title')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.click(await screen.findByTestId('clear-meta-btn'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(''))
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Imported Title'))
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
   })
 
   // A tag edit with no notice of its own is still the DJ's newest step: ⌘Z after it takes
@@ -25221,7 +26909,7 @@ describe('App metadata undo', () => {
       expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true'),
     )
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     const artist = await screen.findByTestId('field-artist')
     fireEvent.change(artist, { target: { value: 'Someone Else' } })
@@ -25230,7 +26918,6 @@ describe('App metadata undo', () => {
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Artist'))
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
   })
 
   // The trim summary is an undo notice too. Pushed after Reviewed it is what the DJ just did,
@@ -25246,18 +26933,21 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     await screen.findByText('Imported Title')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
     await screen.findByTestId('palette-input')
     const option = document.getElementById('palette-option-trim-detected')
     expect(option).not.toBeNull()
     if (option) fireEvent.click(option)
-    expect(await screen.findByText(i18n.t('notices.trimApplied', { count: 1 }))).toBeInTheDocument()
+    const applied = i18n.t('notices.trimApplied', { count: 1 })
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(applied)
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
+    await waitFor(() => expect(screen.queryByText(applied)).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(undoReviewed).toHaveBeenCalledOnce()
   })
 
   // A trim over a selection used to end in a toast that outlives the section where the DJ
@@ -25272,7 +26962,7 @@ describe('App metadata undo', () => {
 
     const line = await screen.findByTestId('trim-multi-done')
     expect(line).toHaveTextContent(i18n.t('notices.trimApplied', { count: 2 }))
-    expect(screen.queryByTestId('app-notice-action')).toBeNull()
+    expect(screen.queryByTestId('action-line-action')).toBeNull()
     expect(screen.getAllByText(i18n.t('notices.trimApplied', { count: 2 }))).toHaveLength(1)
 
     fireEvent.click(screen.getByTestId('trim-multi-done-undo'))
@@ -25281,6 +26971,82 @@ describe('App metadata undo', () => {
     expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
       i18n.t('notices.trimApplied', { count: 2 }),
     )
+  })
+
+  // The line adds up the presses on one selection under one Deshacer, so ⌘Z takes them back in
+  // one press too, and leaves nothing behind that a second one would undo.
+  it('takes back with one ⌘Z every trim the line counts', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    const wave = { peaks, rms: peaks, durationSec: 100 }
+    const waveform = vi
+      .fn()
+      .mockResolvedValueOnce(wave)
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue(wave)
+    setApi({ waveform })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByText(i18n.t('notices.trimApplied', { count: 1 }))
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    await screen.findByText(i18n.t('notices.trimApplied', { count: 2 }))
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByTestId('trim-multi-done')).toBeNull())
+    expect(topActionAt()).toBeUndefined()
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+      i18n.t('notices.trimApplied', { count: 2 }),
+    )
+  })
+
+  // The second trim joins the first on the line. Joined while a press waits, the step would count
+  // as newer than the press, which would then skip it and bring back something older.
+  it('⌘Z that waited takes back the trim it was pressed for, though the DJ trims again meanwhile', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    const wave = { peaks, rms: peaks, durationSec: 100 }
+    const waveform = vi
+      .fn()
+      .mockResolvedValueOnce(wave)
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue(wave)
+    setApi({ waveform })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const older = vi.fn()
+    pushActionUndo({ undo: older })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByText(i18n.t('notices.trimApplied', { count: 1 }))
+    let finish = (): void => {}
+    pushActionUndo({ undo: () => new Promise<void>((resolve) => (finish = resolve)) })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    const step = topActionAt()
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    await waitFor(() => expect(topActionAt()).toBeGreaterThan(step ?? 0))
+    await act(async () => finish())
+    expect(older).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(older).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(older).toHaveBeenCalledOnce()
+  })
+
+  // Pushed off the history by newer actions, the step is gone and its Deshacer with it: the
+  // line may stay, but not with a button that does nothing.
+  it('takes the Deshacer off the trim line once its step leaves the history', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByTestId('trim-multi-done-undo')
+    fillUndo()
+    expect(screen.queryByTestId('trim-multi-done-undo')).toBeNull()
+    expect(screen.getByTestId('trim-multi-done')).toBeInTheDocument()
   })
 
   it('keeps the Deshacer of a trim when the same selection is then renamed or trimmed again', async () => {
@@ -25334,7 +27100,25 @@ describe('App metadata undo', () => {
     )
   })
 
-  it('tells a trim that ends after the DJ moved on in a notice, with its Deshacer', async () => {
+  // The section under the button says it with its own Undo. Said in the bar too, one trim would
+  // read as two.
+  it('the bar does not repeat what BatchDoneLine says', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByTestId('trim-multi-done')
+    expect(screen.queryByTestId('action-line')).toBeNull()
+    // Nor what its Undo leaves in plain sight there.
+    fireEvent.click(screen.getByTestId('trim-multi-done-undo'))
+    await waitFor(() => expect(screen.queryByTestId('trim-multi-done')).toBeNull())
+    expect(screen.queryByTestId('action-line')).toBeNull()
+  })
+
+  // Back on the selection the section says it again, so the bar lets go of it.
+  it('the bar stops saying a trim once its section says it', async () => {
     const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
     let answer = (): void => {}
     const held = new Promise<void>((r) => (answer = r))
@@ -25350,8 +27134,65 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('trim-detect-all'))
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     await act(async () => answer())
-    expect(await screen.findByTestId('app-notice-action')).toHaveTextContent(
+    await waitFor(() =>
+      expect(lineMessage()).toHaveTextContent(i18n.t('notices.trimApplied', { count: 2 })),
+    )
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+    await screen.findByTestId('trim-multi-done')
+    await waitFor(() => expect(screen.queryByTestId('action-line')).toBeNull())
+  })
+
+  // From ⌘K the trim also runs where no section can say it.
+  it.each([
+    ['a trim', 0.0005, 2],
+    ['that there was no silence', 0.3, 0],
+  ])('says %s in the bar when its section is not on screen', async (_, ends, count) => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : ends))
+    const noTrim = settings({
+      editorSections: DEFAULT_EDITOR_SECTIONS.map((section) =>
+        section.id === 'trim' ? { ...section, hidden: true } : section,
+      ),
+    })
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(noTrim),
+      saveSettings: vi.fn().mockResolvedValue(noTrim),
+      waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-trim-detected') as HTMLElement)
+    expect(screen.queryByTestId('trim-multi')).toBeNull()
+    await waitFor(() =>
+      expect(lineMessage()).toHaveTextContent(i18n.t('notices.trimApplied', { count })),
+    )
+  })
+
+  it('tells a trim that ends after the DJ moved on in the bar, with its Undo', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    let answer = (): void => {}
+    const held = new Promise<void>((r) => (answer = r))
+    setApi({
+      waveform: vi.fn(async () => {
+        await held
+        return { peaks, rms: peaks, durationSec: 100 }
+      }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await act(async () => answer())
+    expect(await screen.findByTestId('action-line-action')).toHaveTextContent(
       i18n.t('notices.trimUndo'),
+    )
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    await inLine(
+      i18n.t('notices.undone', { what: i18n.t('notices.trimApplied', { count: 2 }) }),
+      'undone-notice',
     )
   })
 
@@ -25406,6 +27247,176 @@ describe('App metadata undo', () => {
     fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
     fireEvent.click(screen.getByTestId('quality-filter-silence'))
     await waitFor(() => expect(trim()).toBeNull())
+  })
+
+  // Nothing to cut leaves the track as it was, and without a word the press would seem dead.
+  it('says in the bar that one track has no silence to trim', async () => {
+    const peaks = Array.from({ length: 200 }, () => 0.3)
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    fireEvent.click((await addTwoTracks())[0])
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-trim-detected') as HTMLElement)
+    await waitFor(() => expect(lineMessage()).toHaveTextContent('No silence to trim'))
+    expect(lineMessage().querySelector('svg')).toBeNull()
+  })
+
+  it('says in the bar that the name of one track already follows the pattern', async () => {
+    setApi({ readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }) })
+    await renderApp()
+    fireEvent.click((await addTwoTracks())[0])
+    const regenerate = async () => {
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+      fireEvent.click(document.getElementById('palette-option-regenerate-names') as HTMLElement)
+    }
+    await regenerate()
+    expect(screen.queryByTestId('app-notice')).toBeNull()
+    await regenerate()
+    await inLine(i18n.t('notices.regeneratedNames', { count: 0 }))
+  })
+
+  it('says in the bar that no file name has tags to fill from', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/01.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+    })
+    await renderApp()
+    await addOneTrack()
+    fireEvent.click(screen.getByTestId('list-actions-more'))
+    fireEvent.click(screen.getByTestId('fill-all'))
+    await inLine(i18n.t('confirm.fillNone'))
+  })
+
+  // It was a toast that said how many it would look at and left long before the last one.
+  describe('looking for silence in a selection', () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    async function detect(tracks: number) {
+      const waits: (() => void)[] = []
+      setApi({
+        readTags: ownTitles,
+        waveform: vi.fn(async () => {
+          await new Promise<void>((done) => waits.push(done))
+          return { peaks, rms: peaks, durationSec: 100 }
+        }),
+      })
+      await renderApp()
+      const rows = await addTwoTracks()
+      if (tracks === 2) fireEvent.click(rows[1], { metaKey: true })
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+      fireEvent.click(document.getElementById('palette-option-trim-detected') as HTMLElement)
+      const answer = () => act(async () => waits.splice(0).forEach((done) => void done()))
+      return { answer }
+    }
+    const percent = (n: number) => new Intl.NumberFormat('en', { style: 'percent' }).format(n)
+
+    it('is counted in the pill of the jobs until the last track', async () => {
+      const { answer } = await detect(2)
+      expect(await screen.findByTestId('sweep-icon-trim')).toBeInTheDocument()
+      saidNothing()
+      await answer()
+      expect(screen.getByTestId('sweeps-percent')).toHaveTextContent(percent(0.5))
+      await answer()
+      expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+      expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+        i18n.t('notices.trimApplied', { count: 2 }),
+      )
+    })
+
+    // Both go on reading, so the last one to begin does not hide the other when it ends.
+    describe('with a second search begun before the first ends', () => {
+      async function twoSearches() {
+        const asked = new Map<string, () => void>()
+        const paths = ['a', 'b', 'c', 'd', 'e'].map((name) => `/music/${name}.wav`)
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(paths),
+          readTags: ownTitles,
+          waveform: vi.fn(async (path: string) => {
+            await new Promise<void>((done) => asked.set(path, done))
+            return { peaks, rms: peaks, durationSec: 100 }
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+        const detectOn = async (from: number, to: number) => {
+          fireEvent.click(screen.getAllByTestId('track-row')[from])
+          fireEvent.click(screen.getAllByTestId('track-row')[to], { shiftKey: true })
+          fireEvent.click(await screen.findByTestId('trim-detect-all'))
+        }
+        await detectOn(0, 1)
+        await screen.findByTestId('sweep-icon-trim')
+        await detectOn(2, 4)
+        const answer = async (name: string) => {
+          await waitFor(() => expect(asked.has(`/music/${name}.wav`)).toBe(true))
+          await act(async () => asked.get(`/music/${name}.wav`)?.())
+        }
+        return { answer }
+      }
+      const progress = () => screen.getByTestId('sweeps-percent')
+
+      it('counts the tracks of both and leaves with the last one', async () => {
+        const { answer } = await twoSearches()
+        await answer('c')
+        expect(progress()).toHaveTextContent(percent(1 / 5))
+        await answer('a')
+        expect(progress()).toHaveTextContent(percent(2 / 5))
+        await answer('d')
+        await answer('e')
+        // The second search has ended, and the first still has a track to read.
+        expect(progress()).toHaveTextContent(percent(4 / 5))
+        await answer('b')
+        await waitFor(() => expect(screen.queryByTestId('sweep-icon-trim')).toBeNull())
+      })
+
+      it('stops both with Stop', async () => {
+        const { answer } = await twoSearches()
+        fireEvent.click(screen.getByTestId('sweeps-pill'))
+        fireEvent.click(screen.getByTestId('sweep-trim-stop'))
+        expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+        await answer('a')
+        await answer('c')
+        expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+        saidNothing()
+        expect(screen.queryByTestId('trim-multi-done')).toBeNull()
+      })
+    })
+
+    it('ends with Stop, and what it had cut stays with its Undo', async () => {
+      const { answer } = await detect(2)
+      await screen.findByTestId('sweep-icon-trim')
+      await answer()
+      fireEvent.click(screen.getByTestId('sweeps-pill'))
+      fireEvent.click(screen.getByTestId('sweep-trim-stop'))
+      expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+      await answer()
+      expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+        i18n.t('notices.trimApplied', { count: 1 }),
+      )
+      expect(screen.getByTestId('trim-multi-done-undo')).toBeInTheDocument()
+    })
+
+    it('says nothing of the silence it was stopped before looking for', async () => {
+      const { answer } = await detect(2)
+      await screen.findByTestId('sweep-icon-trim')
+      fireEvent.click(screen.getByTestId('sweeps-pill'))
+      fireEvent.click(screen.getByTestId('sweep-trim-stop'))
+      await answer()
+      await answer()
+      expect(screen.queryByTestId('trim-multi-done')).toBeNull()
+      saidNothing()
+    })
+
+    it('is no job when it is one track, done before it could be read', async () => {
+      const { answer } = await detect(1)
+      expect(screen.queryByTestId('sweep-icon-trim')).toBeNull()
+      await answer()
+      await waitFor(() =>
+        expect(lineMessage()).toHaveTextContent(i18n.t('notices.trimApplied', { count: 1 })),
+      )
+    })
   })
 
   it('ends a trim over a selection that cut nothing with a line and no ✓, since nothing was done', async () => {
@@ -25487,7 +27498,7 @@ describe('App metadata undo', () => {
     )
   })
 
-  it('keeps the toast with Deshacer when the metadata of a selection is cleared, and adds a row to Actividad', async () => {
+  it('offers Undo in the bar when the metadata of a selection is cleared, and adds a row to Actividad', async () => {
     setApi({ readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }) })
     await renderApp()
     const rows = await addTwoTracks()
@@ -25495,7 +27506,7 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('open-activity'))
     fireEvent.click(await screen.findByTestId('clear-meta-btn'))
 
-    expect(await screen.findByTestId('app-notice-action')).toBeInTheDocument()
+    expect(await screen.findByTestId('action-line-action')).toBeInTheDocument()
     expect(screen.getByTestId('activity-row')).toHaveTextContent(
       i18n.t('notices.clearedMeta', { count: 2 }),
     )
@@ -25624,7 +27635,7 @@ describe('App metadata undo', () => {
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true })
     expect(screen.getByTestId('field-title')).toHaveValue('')
-    expect(screen.getByText('Metadata edit redone on 1 track')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('1 track redone')
   })
 
   // Clearing wipes the artwork alongside the tags (coverRemoved plus coverUrl), so the
@@ -25663,10 +27674,10 @@ describe('App metadata undo', () => {
     await screen.findByText('Imported Title')
 
     fireEvent.click(await screen.findByTestId('clear-meta-btn'))
-    expect(await screen.findByTestId('app-notice-message')).toHaveTextContent(
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
       i18n.t('notices.clearedMeta', { count: 1 }),
     )
-    fireEvent.click(screen.getByTestId('app-notice-action'))
+    fireEvent.click(screen.getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Imported Title'))
   })
 
@@ -25689,10 +27700,10 @@ describe('App metadata undo', () => {
     fireEvent.change(screen.getByTestId('find-replace-replace'), { target: { value: 'Changed' } })
     fireEvent.click(screen.getByTestId('find-replace-apply'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Changed Title'))
-    expect(await screen.findByTestId('app-notice-message')).toHaveTextContent(
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
       i18n.t('notices.updatedMeta', { count: 1 }),
     )
-    fireEvent.click(screen.getByTestId('app-notice-action'))
+    fireEvent.click(screen.getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Imported Title'))
   })
 
@@ -25712,10 +27723,10 @@ describe('App metadata undo', () => {
 
     expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('One More Time'))
-    expect(await screen.findByTestId('app-notice-message')).toHaveTextContent(
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
       i18n.t('notices.updatedMeta', { count: 1 }),
     )
-    fireEvent.click(screen.getByTestId('app-notice-action'))
+    fireEvent.click(screen.getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Imported Title'))
   })
 
@@ -25798,7 +27809,7 @@ describe('App metadata undo', () => {
 
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
     expect((screen.getByTestId('field-title') as HTMLInputElement).value).toBe('Deep Mix')
-    expect(screen.getByText('Metadata restored on 2 tracks')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('2 tracks restored')
   })
 
   // ⌘F is where every Mac app puts its search, so it reaches the list search even while
@@ -25880,7 +27891,7 @@ describe('App metadata undo', () => {
 
     await waitFor(() => expect(screen.queryAllByTestId('track-automatched')).toHaveLength(0))
     expect(screen.getByTestId('field-album')).toHaveValue('')
-    expect(screen.getByText('Metadata restored on 2 tracks')).toBeInTheDocument()
+    expect(lineMessage()).toHaveTextContent('2 tracks restored')
   })
 
   // "Settings are always honoured": the list has to reach the two paths that apply a
@@ -26281,7 +28292,7 @@ describe('App metadata undo', () => {
       fireEvent.click(screen.getByTestId('palette-item'))
       await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
       expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
-      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      fireEvent.click(await screen.findByTestId('action-line-action'))
 
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       fireEvent.click(screen.getByTestId('track-row'))
@@ -26298,7 +28309,7 @@ describe('App metadata undo', () => {
   // Holding the blob for the Undo must not turn into holding it for the session: an
   // unreleased blob URL pins the whole image file in memory until quit. Twenty-one
   // numberings push the pick out of the ⌘Z history, so only the removal's Undo holds it.
-  it("holds a removed row's picked cover while its Undo is on offer and frees it after", async () => {
+  it("holds a removed row's picked cover while ⌘Z can bring it back and frees it after", async () => {
     const createObjectURL = vi.fn().mockReturnValueOnce('blob:picked')
     const revokeObjectURL = vi.fn()
     const url = URL as unknown as Record<string, unknown>
@@ -26325,8 +28336,9 @@ describe('App metadata undo', () => {
         fireEvent.click(screen.getByTestId('track-menu-remove'))
         await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
-        act(() => vi.advanceTimersByTime(7000))
-        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked'))
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
+        fillUndo()
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked')
       } finally {
         vi.useRealTimers()
       }
@@ -26365,11 +28377,7 @@ describe('App metadata undo', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
       expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
 
-      const removal = screen
-        .getAllByTestId('app-notice')
-        .find((card) => card.textContent?.includes(i18n.t('notices.removedFromList', { count: 1 })))
-      if (!removal) throw new Error('no removal toast')
-      fireEvent.click(within(removal).getByTestId('app-notice-action'))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
 
       await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked'))
       expect(screen.getAllByTestId('track-row')).toHaveLength(2)
@@ -26397,18 +28405,18 @@ describe('App metadata undo', () => {
     }
     const removals = screen
       .getAllByTestId('app-notice')
-      .filter((card) => card.textContent?.includes('removed from the list'))
+      .filter((card) => card.textContent?.includes('removed'))
     expect(removals).toHaveLength(1)
     expect(removals[0]).toHaveTextContent(i18n.t('notices.removedFromList', { count: 10 }))
-    fireEvent.click(within(removals[0]).getByTestId('app-notice-action'))
+    fireEvent.click(within(removals[0]).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(10))
     await waitFor(() => expect(screen.queryAllByTestId('app-notice')).toHaveLength(0))
   })
 
-  // A removal folded into the live Undo restarts its countdown, so the earlier row's cover must
-  // stay held until the shared card goes: freeing it with the replaced card would bring that
-  // row back without its art. When the card does go, each blob is freed once.
-  it('holds every cover of gathered removals until the shared Undo goes, then frees each once', async () => {
+  // A removal folded into the live Undo takes the earlier one's step over, so the earlier row's
+  // cover must stay held with it: freeing it with the replaced step would bring that row back
+  // without its art. When the shared step does go, each blob is freed once.
+  it('holds every cover of gathered removals until ⌘Z can no longer reach them, then frees each once', async () => {
     const createObjectURL = vi
       .fn()
       .mockReturnValueOnce('blob:first')
@@ -26451,9 +28459,10 @@ describe('App metadata undo', () => {
         act(() => vi.advanceTimersByTime(4000))
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:first')
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:second')
-        act(() => vi.advanceTimersByTime(3000))
-        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:second'))
-        act(() => vi.advanceTimersByTime(7000))
+        act(() => vi.advanceTimersByTime(10_000))
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:first')
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:second')
+        fillUndo()
       } finally {
         vi.useRealTimers()
       }
@@ -26907,10 +28916,9 @@ describe('App auto-analyze on import', () => {
 })
 
 describe('App paste metadata feedback', () => {
-  // Copying tags confirms with a toast but pasting used to be silent — on a multi-row
-  // paste spree the user couldn't tell whether the shortcut landed. Both halves of the
-  // copy/paste pair must speak.
-  it('confirms a pasted tag set with the same toast the copy shows', async () => {
+  // Pasting used to be silent, and on a paste spree over many rows the user couldn't tell
+  // whether the shortcut landed.
+  it('says a pasted tag set in the bar', async () => {
     setApi({
       readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
     })
@@ -26918,11 +28926,9 @@ describe('App paste metadata feedback', () => {
     const rows = await addTwoTracks()
     fireEvent.contextMenu(rows[0])
     fireEvent.click(await screen.findByTestId('track-menu-copy-meta'))
-    expect(await screen.findByText('Metadata copied')).toBeInTheDocument()
-
     fireEvent.contextMenu(rows[1])
     fireEvent.click(await screen.findByTestId('track-menu-paste-meta'))
-    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    await waitFor(() => expect(lineMessage()).toHaveTextContent(/^Pasted on/))
   })
 
   // The vinyl-rip case the pair exists for: one side got the full treatment (tags AND
@@ -26966,6 +28972,28 @@ describe('App paste metadata feedback', () => {
 })
 
 describe('App copy and paste metadata from the editor', () => {
+  // The DJ just asked for the copy, and there is nothing to read in having it.
+  it.each([
+    ['tags', 'copy-meta-btn', undefined],
+    ['path', 'copy-path-btn', '/music/a.wav'],
+    ['file name', 'copy-filename-btn', 'Song'],
+  ])('says nothing when the %s of a track are copied', async (_, button, text) => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+      getSettings: vi.fn().mockResolvedValue(settings({ filenameFormat: '{title}' })),
+      copyText,
+    })
+    await renderApp()
+    fireEvent.click((await addOneTrack())[0])
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Song'))
+    openMore()
+    fireEvent.click(screen.getByTestId(button))
+    if (text) expect(copyText).toHaveBeenCalledExactlyOnceWith(text)
+    saidNothing()
+  })
+
   // Fixing a release means stamping one track's tags onto the next, and the pair used to
   // live only behind a right click on the list. The editor's header pair must reach the
   // same clipboard: what it copies is what the menu pastes, and the other way round.
@@ -26989,7 +29017,6 @@ describe('App copy and paste metadata from the editor', () => {
     expect(screen.getByTestId('paste-meta-btn')).toHaveAttribute('aria-disabled', 'true')
     openMore()
     fireEvent.click(screen.getByTestId('copy-meta-btn'))
-    expect(await screen.findByText('Metadata copied')).toBeInTheDocument()
 
     fireEvent.click(rows[1])
     await waitFor(() =>
@@ -27075,7 +29102,7 @@ describe('App paste metadata onto a selection', () => {
     const rows = await setup()
     openMore()
     fireEvent.click(screen.getByTestId('paste-meta-btn'))
-    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    await waitFor(() => expect(lineMessage()).toHaveTextContent(/^Pasted on/))
 
     for (const [row, title, number] of [
       [rows[1], 'Bravo', '2'],
@@ -27094,7 +29121,7 @@ describe('App paste metadata onto a selection', () => {
     const rows = await setup()
     openMore()
     fireEvent.click(screen.getByTestId('paste-meta-btn'))
-    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    await waitFor(() => expect(lineMessage()).toHaveTextContent(/^Pasted on/))
 
     expect(await open(rows[1], 'field-artist')).toBe('DJ Lara')
     expect(await open(rows[1], 'field-comment')).toBe('5 phrases - Bravo notes')
@@ -27102,11 +29129,22 @@ describe('App paste metadata onto a selection', () => {
   })
 
   // The paste asks for no confirmation because one undo gives every row back.
+  it('pasting tags offers Undo', async () => {
+    const rows = await setup()
+    openMore()
+    fireEvent.click(screen.getByTestId('paste-meta-btn'))
+    fireEvent.click(await screen.findByTestId('action-line-action'))
+    expect(await open(rows[1], 'field-artist')).toBe('Old B')
+    expect(await open(rows[2], 'field-artist')).toBe('Old C')
+  })
+
   it('undoes the paste on every selected track at once', async () => {
     const rows = await setup()
     openMore()
     fireEvent.click(screen.getByTestId('paste-meta-btn'))
-    await screen.findByText('Metadata pasted')
+    await waitFor(() =>
+      expect(lineMessage()).toHaveTextContent(i18n.t('notices.pastedMeta', { count: 2 })),
+    )
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(screen.queryByTestId('paste-meta-btn')).toBeNull())
 
@@ -27120,7 +29158,9 @@ describe('App paste metadata onto a selection', () => {
     const rows = await setup()
     openMore()
     fireEvent.click(screen.getByTestId('paste-meta-btn'))
-    await screen.findByText('Metadata pasted')
+    await waitFor(() =>
+      expect(lineMessage()).toHaveTextContent(i18n.t('notices.pastedMeta', { count: 2 })),
+    )
 
     expect(await coverSrc(rows[1])).toBe('data:image/jpeg;base64,AA')
     expect(await coverSrc(rows[2])).toBe('data:image/jpeg;base64,AA')
@@ -27149,7 +29189,7 @@ describe('App paste metadata onto a selection', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[0], { metaKey: true })
     openMore()
     fireEvent.click(screen.getByTestId('paste-meta-btn'))
-    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    await waitFor(() => expect(lineMessage()).toHaveTextContent(/^Pasted on/))
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
 
@@ -27166,7 +29206,7 @@ describe('App paste metadata onto a selection', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     openMore()
     fireEvent.click(screen.getByTestId('paste-meta-btn'))
-    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    await waitFor(() => expect(lineMessage()).toHaveTextContent(/^Pasted on/))
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
 
@@ -27181,7 +29221,7 @@ describe('App paste metadata onto a selection', () => {
     fireEvent.click(rows[2], { shiftKey: true })
     fireEvent.contextMenu(rows[2])
     fireEvent.click(await screen.findByTestId('track-menu-paste-meta'))
-    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    await waitFor(() => expect(lineMessage()).toHaveTextContent(/^Pasted on/))
     expect(await open(rows[1], 'field-artist')).toBe('DJ Lara')
   })
 })
@@ -27335,8 +29375,18 @@ async function stageGroup(): Promise<void> {
   fireEvent.click(stage)
 }
 
+// Answers each save with what it holds after it, as the real one does.
+const keptSettings = () => {
+  let kept = settings()
+  return vi.fn<Api['saveSettings']>(async (patch) => {
+    kept = { ...kept, ...patch }
+    return kept
+  })
+}
+
 function reviewApi(over: Record<string, unknown> = {}): void {
   setApi({
+    saveSettings: keptSettings(),
     platform: 'darwin',
     pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
     readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
@@ -27404,9 +29454,9 @@ describe('App Music review', () => {
     expect(await screen.findByTestId('add-files')).toBeInTheDocument()
   })
 
-  // Ignoring is saved for good, so the toast right after it is the only way back from a
-  // misclick; pressing its Undo returns the group to the review and retires the toast.
-  it('brings an ignored group back from the toast Undo', async () => {
+  // Ignoring is saved for good and the open review keeps ⌘Z to itself, so the Undo of the bar
+  // is the only way back from a misclick and the review must not cover it.
+  it('brings an ignored group back from the Undo of the line, in reach of the open review', async () => {
     reviewApi(spellingFixture())
     await renderApp()
     runMenu('music-review')
@@ -27416,10 +29466,93 @@ describe('App Music review', () => {
     fireEvent.click(screen.getByTestId('music-review-ignore'))
     await waitFor(() => expect(screen.queryAllByTestId('music-review-row')).toHaveLength(0))
 
-    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    await inLine(i18n.t('musicReview.ignored'))
+    const undo = await screen.findByTestId('action-line-action')
+    expect(undo.closest('[inert]')).toBeNull()
+    fireEvent.click(undo)
 
     expect(await screen.findAllByTestId('music-review-row')).toHaveLength(1)
     await waitFor(() => expect(screen.queryByTestId('app-notice')).toBeNull())
+  })
+
+  // The Undo outlives the review it was pressed in. A review opened since reads the same
+  // settings, so the group comes back there too, and its next ignore must not hide it again.
+  it('brings an ignored group back in a review opened since, and keeps it back', async () => {
+    reviewApi({
+      ...spellingFixture(),
+      loadMusicReview: vi
+        .fn()
+        .mockResolvedValue([
+          reviewEntry('0000000000000001', 'DJ Lara'),
+          reviewEntry('0000000000000002', 'DJ Lara'),
+          reviewEntry('0000000000000003', 'Dj Lara'),
+          reviewEntry('0000000000000004', 'Ana Sol'),
+          reviewEntry('0000000000000005', 'Ana Sol'),
+          reviewEntry('0000000000000006', 'ANA SOL'),
+        ]),
+    })
+    await renderApp()
+    const rowCount = () => screen.queryAllByTestId('music-review-row').length
+    const ignoreOne = () => {
+      fireEvent.click(screen.getByTestId('music-review-more'))
+      fireEvent.click(screen.getByTestId('music-review-ignore'))
+    }
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(2))
+    ignoreOne()
+    await waitFor(() => expect(rowCount()).toBe(1))
+    fireEvent.click(screen.getByTestId('music-review-close'))
+    await waitFor(() => expect(screen.queryByTestId('music-review-close')).toBeNull())
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(1))
+
+    fireEvent.click(await screen.findByTestId('action-line-action'))
+    await waitFor(() => expect(rowCount()).toBe(2))
+    ignoreOne()
+    await waitFor(() => expect(rowCount()).toBe(1))
+    const saved = vi
+      .mocked(window.api.saveSettings)
+      .mock.calls.flatMap(([patch]) => (patch.musicReviewIgnored ? [patch.musicReviewIgnored] : []))
+    expect(saved.at(-1)).toHaveLength(saved[0].length)
+  })
+
+  // Both presses waited for a slow undo and then run with no render between them: the second
+  // must start from what the first saved, or it would hide that group again.
+  it('brings back two ignored groups whose undos waited together', async () => {
+    reviewApi({
+      ...spellingFixture(),
+      loadMusicReview: vi
+        .fn()
+        .mockResolvedValue([
+          reviewEntry('0000000000000001', 'DJ Lara'),
+          reviewEntry('0000000000000002', 'DJ Lara'),
+          reviewEntry('0000000000000003', 'Dj Lara'),
+          reviewEntry('0000000000000004', 'Ana Sol'),
+          reviewEntry('0000000000000005', 'Ana Sol'),
+          reviewEntry('0000000000000006', 'ANA SOL'),
+        ]),
+    })
+    await renderApp()
+    const rowCount = () => screen.queryAllByTestId('music-review-row').length
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(2))
+    for (const left of [1, 0]) {
+      fireEvent.click(screen.getByTestId('music-review-more'))
+      fireEvent.click(screen.getByTestId('music-review-ignore'))
+      await waitFor(() => expect(rowCount()).toBe(left))
+    }
+    let finish = (): void => {}
+    const slow = () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    act(() => void pushActionUndo({ undo: slow }))
+    fireEvent.click(screen.getByTestId('music-review-close'))
+    await waitFor(() => expect(screen.queryByTestId('music-review-close')).toBeNull())
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    await act(async () => finish())
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(2))
   })
 
   // The review's batch is the screen's main action while it is open, so it takes the
@@ -27752,6 +29885,7 @@ const listApi = (over: Record<string, unknown> = {}) => {
     '/music/c.wav': { title: 'Charlie', artist: 'Dj Lara' },
   }
   setApi({
+    saveSettings: keptSettings(),
     pickFiles: vi.fn().mockResolvedValue(Object.keys(tags)),
     readTags: vi.fn(async (path: string) => tags[path]),
     properties: vi.fn().mockResolvedValue(null),
@@ -27944,6 +30078,42 @@ describe('App list review', () => {
     fireEvent.click(screen.getByTestId('music-review-continue'))
     fireEvent.click(screen.getByTestId('music-review-close'))
     expect(await screen.findAllByTestId('track-row')).toHaveLength(1)
+  })
+
+  // Five left with the copy of Song still above it. That file went to the Trash for good, so the
+  // place of Five is one higher.
+  it('puts a removed row back in its place once the review took a copy above it', async () => {
+    const names = ['One', 'Song', 'Song', 'Four', 'Five', 'Six']
+    const paths = [...'abcdef'].map((name) => `/music/${name}.wav`)
+    listApi({
+      pickFiles: vi.fn().mockResolvedValue(paths),
+      readTags: vi.fn(async (path: string) => ({
+        title: names[paths.indexOf(path)],
+        artist: 'Ann',
+      })),
+      spectrogram: vi.fn(() => new Promise(() => {})),
+      removeListDuplicates: vi
+        .fn()
+        .mockResolvedValue([{ from: '/music/c.wav', fileTrashed: true, keptForLibrary: false }]),
+    })
+    await renderApp()
+    const titles = () => screen.queryAllByTestId('track-title').map((t) => t.textContent)
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(titles()).toEqual(names))
+    fireEvent.click(screen.getAllByTestId('track-row')[4])
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Five'))
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(titles()).toEqual(['One', 'Song', 'Song', 'Four', 'Six']))
+    runMenu('list-review')
+    await stageGroup()
+    fireEvent.click(screen.getByTestId('music-review-apply'))
+    fireEvent.click(await screen.findByTestId('music-review-confirm-apply'))
+    await screen.findByTestId('music-review-done')
+    fireEvent.click(screen.getByTestId('music-review-continue'))
+    fireEvent.click(screen.getByTestId('music-review-close'))
+    await waitFor(() => expect(titles()).toEqual(['One', 'Song', 'Four', 'Six']))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(titles()).toEqual(['One', 'Song', 'Four', 'Five', 'Six']))
   })
 
   // The source remembers what the review wrote and trashed; a second click on the entry
@@ -28203,12 +30373,10 @@ describe('App list review notice', { timeout: 15000 }, () => {
     listApi()
     await renderApp()
     await addThree()
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '3 tracks loaded. 1 spelling to review',
-    )
-    fireEvent.click(screen.getByTestId('list-review-notice-action'))
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
+    fireEvent.click(screen.getByTestId('action-line-action'))
     expect(await screen.findByTestId('list-review-scope')).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument())
   })
 
   it('counts duplicates and spellings together after a drop', async () => {
@@ -28227,8 +30395,19 @@ describe('App list review notice', { timeout: 15000 }, () => {
     fireEvent.drop(root, {
       dataTransfer: { files: Object.keys(tags).map((name) => ({ name })), types: ['Files'] },
     })
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '4 tracks loaded. 1 duplicate and 1 spelling to review',
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent(
+      '1 duplicate and 1 spelling',
+    )
+  })
+
+  it('says of a second load only what that load brought', async () => {
+    listApi()
+    await renderApp()
+    await addThree()
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
+    fireEvent.click(screen.getByTestId('add-files'))
+    await waitFor(() =>
+      expect(screen.getByTestId('import-notice').textContent).toBe('3 already in the list'),
     )
   })
 
@@ -28253,11 +30432,11 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')[1]).toHaveTextContent('Bravo'), {
       timeout: 3000,
     })
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     await act(async () => release())
-    expect(
-      await screen.findByTestId('list-review-notice', {}, { timeout: 3000 }),
-    ).toHaveTextContent('3 tracks loaded. 1 spelling to review')
+    expect(await screen.findByTestId('import-notice', {}, { timeout: 3000 })).toHaveTextContent(
+      '1 spelling',
+    )
   })
 
   it('splits the genres on the separator from Settings, in the notice and in the review', async () => {
@@ -28272,10 +30451,8 @@ describe('App list review notice', { timeout: 15000 }, () => {
     })
     await renderApp()
     await addThree()
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '3 tracks loaded. 1 spelling to review',
-    )
-    fireEvent.click(screen.getByTestId('list-review-notice-action'))
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
+    fireEvent.click(screen.getByTestId('action-line-action'))
     await screen.findByTestId('list-review-scope')
     expect(await screen.findAllByText('Euro-disco')).not.toHaveLength(0)
   })
@@ -28293,7 +30470,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await addThree()
     await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveTextContent('Charlie'))
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 
   // What the user already chose to ignore in the list review is not news.
@@ -28317,7 +30494,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await addThree()
     await waitFor(() => expect(screen.getAllByTestId('track-row')[2]).toHaveTextContent('Charlie'))
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 
   // The groups the list already had were told about with their own load; a second drop
@@ -28343,16 +30520,12 @@ describe('App list review notice', { timeout: 15000 }, () => {
         dataTransfer: { files: paths.map((name) => ({ name })), types: ['Files'] },
       })
     drop(['/music/a.wav', '/music/b.wav', '/music/c.wav', '/music/g.wav'])
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '4 tracks loaded. 1 duplicate and 1 spelling to review',
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent(
+      '1 duplicate and 1 spelling',
     )
-    swipeAway('list-review-notice')
-    // The swiped notice plays its 200 ms leave before it unmounts, which on a loaded machine
-    // runs past waitFor's default second.
-    await waitFor(
-      () => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument(),
-      { timeout: 3000 },
-    )
+    // Another message takes its place.
+    runMenu('number-tracks')
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     drop(['/music/d.wav'])
     await waitFor(() =>
       expect(
@@ -28363,11 +30536,9 @@ describe('App list review notice', { timeout: 15000 }, () => {
       ).toContain('Delta'),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     drop(['/music/e.wav', '/music/f.wav'])
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '2 tracks loaded. 1 spelling to review',
-    )
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
   })
 
   // The user is already in a review; a prompt to open one would only cover it.
@@ -28383,14 +30554,10 @@ describe('App list review notice', { timeout: 15000 }, () => {
     listApi({ readTags, getPathForFile: (f: { name: string }) => f.name })
     await renderApp()
     await addThree()
-    await screen.findByTestId('list-review-notice')
-    swipeAway('list-review-notice')
-    // The swiped notice plays its 200 ms leave before it unmounts, which on a loaded machine
-    // runs past waitFor's default second.
-    await waitFor(
-      () => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument(),
-      { timeout: 3000 },
-    )
+    await screen.findByTestId('import-notice')
+    // Another message takes its place.
+    runMenu('number-tracks')
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     runMenu('list-review')
     await screen.findByTestId('list-review-scope')
     const root = screen.getByTestId('app-root')
@@ -28402,7 +30569,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     })
     await waitFor(() => expect(readTags).toHaveBeenCalledWith('/music/f.wav'))
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('music-review-close'))
     await waitFor(() =>
       expect(
@@ -28413,7 +30580,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
       ).toContain('Foxtrot'),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 
   // Files that arrive another way while the drop's tags are still being read are not
@@ -28446,9 +30613,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
     await act(async () => openWith?.(['/music/e.wav', '/music/f.wav']))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
     await act(async () => release())
-    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
-      '3 tracks loaded. 1 spelling to review',
-    )
+    expect(await screen.findByTestId('import-notice')).toHaveTextContent('1 spelling')
   })
 
   it('tells once per load', async () => {
@@ -28468,14 +30633,10 @@ describe('App list review notice', { timeout: 15000 }, () => {
     })
     await renderApp()
     await addThree()
-    await screen.findByTestId('list-review-notice')
-    swipeAway('list-review-notice')
-    // The swiped notice plays its 200 ms leave before it unmounts, which on a loaded machine
-    // runs past waitFor's default second.
-    await waitFor(
-      () => expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument(),
-      { timeout: 3000 },
-    )
+    await screen.findByTestId('import-notice')
+    // Another message takes its place.
+    runMenu('number-tracks')
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
     await act(async () => openWith?.(['/music/d.wav']))
     await waitFor(() =>
       expect(
@@ -28486,7 +30647,7 @@ describe('App list review notice', { timeout: 15000 }, () => {
       ).toContain('Delta'),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('list-review-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('import-notice')).not.toBeInTheDocument()
   })
 })
 
@@ -29069,7 +31230,7 @@ describe('App Copias music files', () => {
 
     runMenu('backups')
     fireEvent.click(await screen.findByTestId('trash-restore'))
-    await screen.findByText(i18n.t('trash.restored', { name: 'a.wav' }))
+    await inLine(i18n.t('trash.restored', { name: 'a.wav' }))
     expect(reportBaked).toHaveBeenLastCalledWith({ '/music/a.wav': {} })
     fireEvent.keyDown(window, { key: 'Escape' })
     await convertEdited('Third', 3)
@@ -29205,10 +31366,25 @@ describe('App list header', () => {
     fireEvent.click(screen.getByTestId('list-actions-more'))
     fireEvent.click(screen.getByTestId('list-command-number-tracks'))
     await waitFor(() =>
-      expect(screen.getAllByTestId('app-notice-message').map((el) => el.textContent)).toContain(
-        i18n.t('notices.numberedTracks', { count: 2 }),
-      ),
+      expect(lineMessage()).toHaveTextContent(i18n.t('notices.numberedTracks', { count: 2 })),
     )
+  })
+
+  // It used to say «metadata updated» with Undo and «numbered» without it, one over the other.
+  it('numbering tracks says one thing, with Undo', async () => {
+    const fields = settings({ visibleFields: ['title', 'artist', 'trackNumber'] })
+    setApi({ getSettings: vi.fn().mockResolvedValue(fields) })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('number-tracks')
+    const said = await waitFor(lineMessage)
+    expect(said).toHaveTextContent(i18n.t('notices.numberedTracks', { count: 2 }))
+    expect(screen.getByTestId('action-line-live').children).toHaveLength(1)
+    expect(screen.queryByText(i18n.t('notices.updatedMeta', { count: 2 }))).toBeNull()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    expect(await screen.findByTestId('field-trackNumber')).toHaveValue('2')
+    fireEvent.click(within(said).getByTestId('action-line-action'))
+    await waitFor(() => expect(screen.getByTestId('field-trackNumber')).toHaveValue(''))
   })
 
   // The button sends the selection to the OS Trash; with nothing selected a click did
@@ -29304,7 +31480,7 @@ describe('App list header', () => {
       if (!card) throw new Error('no backups notice')
       return card
     })
-    fireEvent.click(within(notice).getByTestId('app-notice-action'))
+    fireEvent.click(within(notice).getByTestId('action-line-action'))
     await waitFor(() => expect(trashRestore).toHaveBeenCalledWith('backup-a', 'undo'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   })
@@ -29333,13 +31509,15 @@ describe('App list header', () => {
       if (!card) throw new Error('no backups notice for both')
       return card
     })
-    fireEvent.click(within(notice).getByTestId('app-notice-action'))
+    fireEvent.click(within(notice).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     expect(trashRestore).toHaveBeenCalledWith('backup-/music/a.wav', 'undo')
     expect(trashRestore).toHaveBeenCalledWith('backup-/music/b.wav', 'undo')
   })
 
-  it('frees the cover of a row moved to Backups once the notice expires, even after a second move replaced it', async () => {
+  // Undo can bring the row back long after its notice left, so its cover has to outlive the
+  // notice, and go for good once nothing can bring the row back.
+  it('keeps the cover of a row moved to Backups while ⌘Z can bring it back, and frees it after', async () => {
     const createObjectURL = vi.fn().mockReturnValueOnce('blob:picked')
     const revokeObjectURL = vi.fn()
     const url = URL as unknown as Record<string, unknown>
@@ -29373,11 +31551,47 @@ describe('App list header', () => {
         fireEvent.click(screen.getByTestId('track-menu-trash'))
         await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
-        act(() => vi.advanceTimersByTime(7000))
-        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked'))
+        fillUndo()
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked')
       } finally {
         vi.useRealTimers()
       }
+    } finally {
+      Object.assign(url, original)
+    }
+  })
+
+  // The tag history lets go of a cover once it forgets the step that set it. The row removed
+  // with that cover on is not in the list to say it still needs it.
+  it('keeps the cover of a removed row when the tag history forgets it, so ⌘Z brings the row back whole', async () => {
+    const revokeObjectURL = vi.fn()
+    const url = URL as unknown as Record<string, unknown>
+    const original = { createObjectURL: url.createObjectURL, revokeObjectURL: url.revokeObjectURL }
+    Object.assign(url, { createObjectURL: vi.fn(() => 'blob:picked'), revokeObjectURL })
+    try {
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+        readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+        prepareCoverDrag: vi.fn().mockResolvedValue(null),
+        getPathForFile: vi.fn((f: File) => `/img/${f.name}`),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.change(await screen.findByTestId('cover-input'), {
+        target: { files: [new File(['x'], 'picked.png', { type: 'image/png' })] },
+      })
+      await waitFor(() =>
+        expect(screen.getByTestId('cover-preview')).toHaveAttribute('src', 'blob:picked'),
+      )
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      runMenu('select-all')
+      for (let i = 0; i <= MAX_META_UNDO; i++) runMenu('number-tracks')
+      expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
+      act(() => clearActionUndo())
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked')
     } finally {
       Object.assign(url, original)
     }
@@ -29404,7 +31618,7 @@ describe('App list header', () => {
       if (!card) throw new Error('no backups notice')
       return card
     })
-    fireEvent.click(within(notice).getByTestId('app-notice-action'))
+    fireEvent.click(within(notice).getByTestId('action-line-action'))
     await waitFor(() =>
       expect(
         screen
@@ -29436,7 +31650,7 @@ describe('App list header', () => {
       if (!card) throw new Error('no backups notice')
       return card
     })
-    fireEvent.click(within(notice).getByTestId('app-notice-action'))
+    fireEvent.click(within(notice).getByTestId('action-line-action'))
     await waitFor(() => expect(trashRestore).toHaveBeenCalledWith('backup-a', 'undo'))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -29578,7 +31792,7 @@ describe('App clean-up on load', () => {
     listApi({ getSettings: vi.fn().mockResolvedValue(settings({ autoCleanCase: true })) })
     await renderApp()
     await addThree()
-    expect(await screen.findByTestId('list-review-notice')).toBeInTheDocument()
+    expect(await screen.findByTestId('import-notice')).toBeInTheDocument()
     expect(screen.queryByTestId('track-cleaned')).not.toBeInTheDocument()
   })
 })
@@ -30128,13 +32342,13 @@ describe('automatic session from the tree', () => {
       )
     })
 
-    it('says the session stays as a normal playlist when it is kept', async () => {
-      openRekordboxTree({}, WITH_EMPTIED)
+    it('takes the band away and says nothing when the session is kept', async () => {
+      openRekordboxTree({ readTags: ownTitles }, WITH_EMPTIED)
       await openFill()
       fireEvent.click(screen.getByTestId('session-wizard-build'))
       fireEvent.click(await screen.findByTestId('session-band-keep'))
-      expect(await screen.findByText('Kept as a normal playlist')).toBeInTheDocument()
       expect(screen.queryByTestId('session-band')).not.toBeInTheDocument()
+      saidNothing()
     })
 
     it('shows the band over it, so it can be redone', async () => {
@@ -30430,7 +32644,7 @@ describe('automatic session from the tree', () => {
     })
     expect(screen.getByTestId('source-node-new')).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByTestId('app-notice')?.textContent ?? '').not.toContain(
-      'is no longer in rekordbox',
+      'No longer in rekordbox',
     )
   })
 
@@ -30692,9 +32906,9 @@ describe('App title format over a selection', () => {
     await loadBoth('({trackNumber}) {title}')
     applyFromPalette()
 
-    expect(
-      await screen.findByText(i18n.t('notices.titleFormatted', { count: 2 })),
-    ).toBeInTheDocument()
+    expect((await screen.findByTestId('app-notice')).textContent).toBe(
+      `${i18n.t('notices.titleFormatted', { count: 2 })}${i18n.t('notices.undo')}`,
+    )
     expect(await titles()).toEqual(['(1) Alpha', '(2) Bravo'])
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
@@ -30706,14 +32920,12 @@ describe('App title format over a selection', () => {
   it('leaves titles already in the format alone and says so', async () => {
     await loadBoth('({trackNumber}) {title}')
     applyFromPalette()
-    await screen.findByText(i18n.t('notices.titleFormatted', { count: 2 }))
+    await screen.findByTestId('app-notice')
 
     applyFromPalette()
     await act(async () => {})
 
-    expect(
-      await screen.findByText(i18n.t('notices.titleFormatApplied', { count: 2 })),
-    ).toBeInTheDocument()
+    await inLine(i18n.t('notices.titleFormatApplied', { count: 2 }))
     expect(await titles()).toEqual(['(1) Alpha', '(2) Bravo'])
   })
 
@@ -30725,11 +32937,9 @@ describe('App title format over a selection', () => {
     })
     applyFromPalette()
 
-    expect(
-      await screen.findByText(
-        i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 2 }),
-      ),
-    ).toBeInTheDocument()
+    await inLine(
+      i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 2 }),
+    )
   })
 
   // A partial pass must not celebrate as a full one: the DJ needs to know some rows stayed.
@@ -30740,9 +32950,9 @@ describe('App title format over a selection', () => {
     })
     applyFromPalette()
 
-    expect(
-      await screen.findByText(i18n.t('notices.titleFormattedPartial', { count: 1, skipped: 1 })),
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+      i18n.t('notices.titleFormattedPartial', { count: 1, skipped: 1 }),
+    )
     expect(await titles()).toEqual(['(1) Alpha', 'Bravo'])
   })
 })
@@ -30957,9 +33167,7 @@ describe('App from the search to the list', () => {
     fireEvent.click(screen.getByTestId('list-actions-more'))
     fireEvent.click(await screen.findByTestId('remove-selected'))
 
-    expect(await screen.findByText(/track(s)? removed from the list/)).toHaveTextContent(
-      '1 track removed from the list',
-    )
+    await waitFor(() => expect(lineMessage()).toHaveTextContent('1 track removed'))
   })
 
   // The menu speaks for the rows it acts on: with the hidden one left out that is one row,
@@ -31634,6 +33842,195 @@ describe('App Similar to list', () => {
     fireEvent.click(screen.getByTestId('track-sort'))
     fireEvent.click(screen.getByTestId('track-sort-option-artist'))
   }
+
+  // A count promises rows, and a run can begin in lists that later lose them. It never opens one
+  // without any of them: Activity has the name and the reason of each.
+  describe('the count of a run that began in a library', () => {
+    const run = async (from: string[], over: Parameters<typeof similarApi>[0] = {}) => {
+      const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+        if (inputPath === '/m/d.wav') throw new Error('disk full')
+        return { outputPath: '/out/x.aiff', inPlace: false }
+      })
+      similarApi({
+        ...over,
+        over: {
+          cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+          processTrack,
+          ...over.over,
+        },
+      })
+      await openSaturday(over.saturday ? ['Alpha', 'Bravo', 'Delta'] : undefined)
+      return {
+        processTrack,
+        convert: async () => {
+          await waitFor(() => expect(titles()).toEqual(from))
+          const rowOf = (title: string) =>
+            screen.getAllByTestId('track-row')[titles().indexOf(title)]
+          fireEvent.click(rowOf('Bravo'))
+          fireEvent.click(rowOf('Delta'), { metaKey: true })
+          fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+          await screen.findByTestId('batch-failed-count')
+        },
+      }
+    }
+    const press = () => fireEvent.click(screen.getByTestId('batch-failed-count'))
+    const similar = ['Alpha', 'Delta', 'Bravo', 'Charlie']
+    const leadsToActivity = async () => {
+      const left = await screen.findAllByTestId('activity-left-out')
+      expect(left).toHaveLength(1)
+      expect(left[0]).toHaveTextContent('disk full')
+      expect(screen.getByTestId('batch-failed-count')).toBeInTheDocument()
+    }
+
+    // Activity stands under a section at full window, and would open where nobody sees it.
+    it('leaves the section at full window to show Activity', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click((await screen.findAllByTestId('section-maximize'))[0])
+      await screen.findByTestId('section-maximized-overlay')
+      press()
+      await leadsToActivity()
+      expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    })
+
+    it('stays in the similar tracks while they are open', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      press()
+      await waitFor(() => expect(titles()).toEqual(['Delta']))
+      expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
+      expect(screen.queryByTestId('activity-panel')).toBeNull()
+    })
+
+    it('opens Activity once they are closed, and leaves the list and its search as they are', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+      await waitFor(() => expect(titles()).toEqual(['Alpha']))
+      press()
+      await leadsToActivity()
+      expect(titles()).toEqual(['Alpha'])
+      expect(screen.getByTestId('track-search')).toHaveValue('Alpha')
+    })
+
+    // Cleared, the feed has nothing to show the press; twice, it must not have it twice.
+    it('writes the row of the run again when the DJ emptied Activity, once', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      fireEvent.click(screen.getByTestId('open-activity'))
+      fireEvent.click(screen.getByTestId('activity-clear'))
+      expect(screen.queryByTestId('activity-row')).toBeNull()
+      press()
+      await leadsToActivity()
+      press()
+      await act(async () => {})
+      await leadsToActivity()
+      expect(screen.getAllByTestId('activity-row')).toHaveLength(1)
+    })
+
+    // A slow library answers after the DJ is already looking at something else.
+    it('leaves the DJ alone when they went to another list while it was being read', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      press()
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      expect(screen.queryByTestId('activity-panel')).toBeNull()
+    })
+
+    it('stays in the player, whose list has them', async () => {
+      const { convert } = await run(['Alpha', 'Bravo', 'Delta'], {
+        saturday: ['/m/a.wav', '/m/b.wav', '/m/d.wav'],
+      })
+      await convert()
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await screen.findByTestId('list-columns')
+      press()
+      await waitFor(() => expect(titles()).toEqual(['Delta']))
+      expect(screen.getByTestId('list-columns')).toBeInTheDocument()
+    })
+
+    const throughAllTracks = async (collection: string[]) => {
+      const { convert } = await run(
+        Object.values(TITLES).map(({ title }) => title),
+        { collection },
+      )
+      fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await convert()
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+    }
+
+    it('goes back to All tracks when it began there', async () => {
+      await throughAllTracks(Object.keys(TITLES))
+      press()
+      await waitFor(() => expect(titles()).toEqual(['Delta']))
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+    })
+
+    it('opens Activity when the file left the collection', async () => {
+      const onFocus: ((focused: boolean) => void)[] = []
+      const collection = Object.keys(TITLES)
+      const { convert } = await run(
+        Object.values(TITLES).map(({ title }) => title),
+        {
+          collection,
+          over: {
+            onWindowFocus: (cb: (focused: boolean) => void) => {
+              onFocus.push(cb)
+              return () => {}
+            },
+          },
+        },
+      )
+      fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await convert()
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      collection.splice(collection.indexOf('/m/d.wav'), 1)
+      act(() => {
+        for (const cb of onFocus) cb(true)
+      })
+      press()
+      await leadsToActivity()
+      expect(titles()).toEqual(['Charlie'])
+    })
+
+    it('opens Activity when its program was hidden in Settings', async () => {
+      const base = settings({ similarSound: true })
+      const { convert } = await run(['Alpha', 'Bravo', 'Delta'], {
+        saturday: ['/m/a.wav', '/m/b.wav', '/m/d.wav'],
+        over: {
+          saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch })),
+        },
+      })
+      await convert()
+      fireEvent.click(screen.getByTestId('open-settings'))
+      fireEvent.click(await screen.findByTestId('settings-source-traktor'))
+      fireEvent.click(screen.getByTestId('settings-close'))
+      await waitFor(() => expect(screen.queryByTestId('source-rail-traktor')).toBeNull())
+      press()
+      await leadsToActivity()
+      expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+    })
+  })
 
   // The DJ is looking for what to play after this track: it stays on top and selected, so
   // the sheet keeps showing it, and the rest of the collection follows by how close it sounds.
@@ -32959,7 +35356,7 @@ describe('App mixed custom field taken back', () => {
     fireEvent.blur(field)
 
     await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
-    expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('action-line-action')).not.toBeInTheDocument()
   })
 })
 
@@ -32991,7 +35388,7 @@ describe('App custom field typed over a selection', () => {
     await new Promise((r) => setTimeout(r, 300))
     fireEvent.change(field, { target: { value: 'xy' } })
     await new Promise((r) => setTimeout(r, 300))
-    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
     fireEvent.blur(field)
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
@@ -33018,7 +35415,7 @@ describe('App custom field typed over a selection', () => {
     fireEvent.click(await screen.findByTestId('grouping-per-track-toggle'))
     const ids = screen.getAllByTestId(/^chip-.*-Vocals$/)
     fireEvent.click(ids[0])
-    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() =>
       expect(screen.queryByTestId(ids[0].getAttribute('data-testid') ?? '')).not.toHaveAttribute(
@@ -33746,12 +36143,12 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 3]))
       runMenu('process-current')
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
-      await removedNotice(2)
+      expect(lineMessage('batch-summary')).toHaveTextContent('2')
       runMenu('process-all')
       await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-      const notice = await removedNotice(3)
-      fireEvent.click(within(notice).getByTestId('app-notice-action'))
-      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      fireEvent.click(within(lineMessage('batch-summary')).getByTestId('action-line-action'))
+      // The first run's own went with its message.
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
       expect(convertedPaths(processTrack)).not.toContain('/music/Side A.wav')
     })
 
@@ -35284,6 +37681,190 @@ describe('splitting a recorded side', () => {
       expect(undoResplit).toHaveBeenCalledTimes(1)
     }, 15_000)
 
+    // Every other undo waits for this one, and nothing has moved yet.
+    it('gives up undoing the cuts and offers it again when Backups does not answer', async () => {
+      await reopenSide()
+      fireEvent.click(screen.getByTestId('split-side-more'))
+      await update()
+      await waitFor(() => expect(rowKinds()).toHaveLength(5))
+      const list = window.api.trashList
+      window.api.trashList = vi.fn(() => new Promise<never>(() => {}))
+      pressUndo()
+      expect(undoPending()).toBe(true)
+      const notice = await screen.findByTestId('app-error', undefined, {
+        timeout: ANSWER_LIMIT_MS + 2000,
+      })
+      expect(notice).toHaveTextContent(i18n.t('transfer.undoFailed'))
+      expect(undoPending()).toBe(false)
+      expect(undoResplit).not.toHaveBeenCalled()
+      window.api.trashList = list
+      fireEvent.click(within(notice).getByTestId('app-error-action'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+    }, 20_000)
+
+    // Only Windows waits for it: the file of the song that sounds cannot be moved while it is open.
+    it('gives up undoing the cuts and offers it again when the player does not let go of a song', async () => {
+      const releasePlayingFile = vi.fn<Api['releasePlayingFile']>().mockResolvedValue(undefined)
+      await reopenSide({ platform: 'win32', releasePlayingFile })
+      fireEvent.click(screen.getByTestId('split-side-more'))
+      await update()
+      await waitFor(() => expect(rowKinds()).toHaveLength(5))
+      const song = screen.getAllByTestId('track-row')[1]
+      fireEvent.click(song)
+      fireEvent.doubleClick(song)
+      await screen.findByTestId('player')
+      releasePlayingFile.mockReset().mockReturnValue(new Promise(() => {}))
+      pressUndo()
+      await waitFor(() => expect(releasePlayingFile).toHaveBeenCalledOnce())
+      expect(undoPending()).toBe(true)
+      const notice = await screen.findByTestId('app-error', undefined, {
+        timeout: ANSWER_LIMIT_MS + 2000,
+      })
+      expect(notice).toHaveTextContent(i18n.t('transfer.undoFailed'))
+      expect(undoPending()).toBe(false)
+      expect(undoResplit).not.toHaveBeenCalled()
+      releasePlayingFile.mockResolvedValue(undefined)
+      fireEvent.click(within(notice).getByTestId('app-error-action'))
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+    }, 20_000)
+
+    describe('with other rows removed from the list too', () => {
+      const LOOSE = ['x', 'y', 'z'].map((name) => `/music/${name}.wav`)
+      const addLoose = async () => {
+        const rows = screen.getAllByTestId('track-row').length
+        fireEvent.click(screen.getByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(rows + 3))
+      }
+      const openSide = async () => {
+        await reopenSide({
+          pickFiles: vi.fn().mockResolvedValue(LOOSE),
+          readTags: vi.fn(async (path: string) => ({
+            ...emptyMetadata(),
+            ...(LOOSE.includes(path) ? { title: path } : {}),
+          })),
+        })
+        fireEvent.click(screen.getByTestId('split-side-cancel'))
+        await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+      }
+      const removeRow = async (path: string) => {
+        const rows = screen.getAllByTestId('track-row')
+        const row = rows.find((r) => r.textContent?.includes(path))
+        if (!row) throw new Error(`no row ${path}`)
+        fireEvent.click(row)
+        await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'))
+        fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+        await waitFor(() =>
+          expect(screen.getAllByTestId('track-row').length).toBeLessThan(rows.length),
+        )
+      }
+      const recut = async () => {
+        await openCuts()
+        nudge(0)
+        await update()
+        await waitFor(() => expect(resplitSide).toHaveBeenCalled())
+      }
+      const loose = async () => (await saved()).paths.filter((path) => LOOSE.includes(path))
+      // The first undo of the cuts moves nothing, and its notice offers it again: the one way
+      // left to undo them ahead of a removal made after them.
+      const failOnce = async () => {
+        undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
+        pressUndo()
+        await screen.findByTestId('app-error')
+        await settled()
+      }
+      const undoOfCuts = () => fireEvent.click(screen.getByTestId('app-error-action'))
+
+      it('puts a row removed before the cuts back in its place, the cuts undone first', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        pressUndo()
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
+      }, 15_000)
+
+      // The songs the cuts took out stay out, and the row left with them still above it.
+      it('puts it back in its place when the cuts could not be undone, and the songs too on a second try', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
+        pressUndo()
+        const notice = await screen.findByTestId('app-error')
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+        fireEvent.click(within(notice).getByTestId('app-error-action'))
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+        await settled()
+        expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
+      }, 15_000)
+
+      it('puts it back in its place once the cuts left the history with their recording', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        await removeRow('Side A')
+        pressUndo()
+        await waitFor(async () => expect((await saved()).paths).toContain(recording))
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+      }, 15_000)
+
+      it('puts it back in its place when one of the songs could not come back', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        undoResplit.mockResolvedValueOnce({ notRemoved: [], notRestored: ['b0'] })
+        pressUndo()
+        await screen.findByTestId('app-error')
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+      }, 15_000)
+
+      it('puts a row removed after the cuts back in its place once their songs are back above it', async () => {
+        await openSide()
+        await addLoose()
+        await recut()
+        await failOnce()
+        await removeRow(LOOSE[1])
+        undoOfCuts()
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
+      }, 15_000)
+
+      it('puts a row removed after the cuts back in its place once their new songs are gone', async () => {
+        await openSide()
+        await openCuts()
+        fireEvent.click(screen.getByTestId('split-side-more'))
+        await update()
+        await waitFor(() => expect(rowKinds()).toHaveLength(5))
+        await addLoose()
+        await failOnce()
+        await removeRow(LOOSE[0])
+        undoOfCuts()
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+      }, 15_000)
+    })
+
     it('undoes two changes of cuts from the last one', async () => {
       await reopenSide()
       nudge(0)
@@ -35306,6 +37887,38 @@ describe('splitting a recorded side', () => {
       const { side: after } = await saved()
       expect(after?.cuts).toEqual(cuts)
       expect(after?.songs).toEqual(side.songs)
+    }, 15_000)
+
+    it('⌘Z pressed while the files are moving back takes the change before it, afterwards', async () => {
+      await reopenSide()
+      nudge(0)
+      await update()
+      resplitSide.mockResolvedValue({
+        paths: [file('A2 Two'), file('A3 Three')],
+        backups: [],
+        left: [],
+        undo: 'second',
+      })
+      await openCuts()
+      nudge(1)
+      await update()
+      let finish = (): void => {}
+      undoResplit.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ notRemoved: [], notRestored: [] })
+          }),
+      )
+      pressUndo()
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
+      pressUndo()
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(undoResplit).toHaveBeenCalledTimes(1)
+      await act(async () => finish())
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+      expect(undoResplit.mock.calls.map(([, token]) => token)).toEqual(['second', 'token'])
+      const { side: after } = await saved()
+      expect(after?.cuts).toEqual(cuts)
     }, 15_000)
 
     const splitFromMenu = async (): Promise<void> => {
@@ -35520,12 +38133,9 @@ describe('splitting a recorded side', () => {
         await convertRow(1, processTrack)
         await startOver(1)
         await leave()
-        // From its own notice, since the keyboard would first bring back the row.
-        const text = i18n.t('header.batchUpdated', { count: 3 })
-        const notice = screen
-          .getAllByTestId('app-notice')
-          .find((n) => n.textContent?.includes(text))
-        fireEvent.click(within(notice as HTMLElement).getByTestId('app-notice-action'))
+        // Past the removal, which the keyboard would first bring back.
+        act(() => clearActionUndo())
+        pressUndo()
         await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
         expect(undoResplit.mock.calls[0][2]).toEqual([songPaths[0]])
       },
@@ -35824,11 +38434,6 @@ describe('splitting a recorded side', () => {
       expect(screen.queryByTestId('app-error-action')).toBeNull()
     }, 15_000)
 
-    const noticeOf = (text: string): HTMLElement => {
-      const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(text))
-      if (!card) throw new Error(`no notice: ${text}`)
-      return card
-    }
     const removeRow = async (at: number, left: number): Promise<void> => {
       fireEvent.click(screen.getAllByTestId('track-row')[at])
       await waitFor(() => expect(selectedRowIndexes()).toEqual([at]))
@@ -35851,19 +38456,6 @@ describe('splitting a recorded side', () => {
       expect(rowKinds()).toEqual([null, 'song', 'song', 'song'])
     }, 15_000)
 
-    it('takes its notice with it when its side is removed', async () => {
-      await reopenSide()
-      nudge(0)
-      await update()
-      await saved()
-      await removeRow(0, 0)
-      // Its own card does not outlive it either.
-      await waitFor(() =>
-        expect(() => noticeOf(i18n.t('header.batchUpdated', { count: 3 }))).toThrow(),
-      )
-      expect(undoResplit).not.toHaveBeenCalled()
-    }, 15_000)
-
     it('deletes no file that the Undo of a removal would bring a row back for', async () => {
       await reopenSide()
       fireEvent.click(screen.getByTestId('split-side-more'))
@@ -35871,18 +38463,14 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(rowKinds()).toHaveLength(5))
       const piece = (await saved()).side?.songs[1].path as string
       expect(songPaths).not.toContain(piece)
+      undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
+      pressUndo()
+      await screen.findByTestId('app-error')
+      await settled()
       await removeRow(2, 4)
-      fireEvent.click(
-        within(noticeOf(i18n.t('header.batchUpdated', { count: 4 }))).getByTestId(
-          'app-notice-action',
-        ),
-      )
+      fireEvent.click(screen.getByTestId('app-error-action'))
       await waitFor(async () => expect((await saved()).side?.cuts).toEqual(cuts))
-      fireEvent.click(
-        within(noticeOf(i18n.t('notices.removedFromList', { count: 1 }))).getByTestId(
-          'app-notice-action',
-        ),
-      )
+      expect(topActionAt()).toBeUndefined()
       expect((await saved()).paths).toEqual([recording, ...songPaths])
     }, 15_000)
 

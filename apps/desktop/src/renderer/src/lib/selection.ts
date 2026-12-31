@@ -54,9 +54,9 @@ export function clickSelect(
   return { ids: [id], anchor: id }
 }
 
-// Drops every row of the track `id` from the selection — used when a track is removed from
-// the list — and moves the anchor onto a still-selected track so the editor never points at
-// a gone row.
+// Drops every row of the track `id` from the selection — used when it is no longer certain
+// which of its rows each key names — and moves the anchor onto a still-selected track so the
+// editor never points at a gone row.
 export function deselect(state: Selection, id: string): Selection {
   const ids = state.ids.filter((x) => trackIdOfKey(x) !== id)
   const anchorLeft = state.anchor !== null && trackIdOfKey(state.anchor) === id

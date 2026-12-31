@@ -5,15 +5,23 @@ import { liveCuesOf } from './liveCuesOf'
 
 const QUEUED_CHUNK = 500
 
-export async function forgetStaleDrafts(client: QueryClient): Promise<void> {
+// reading: limits how long each read is waited for, for a caller that others wait on.
+export async function forgetStaleDrafts(
+  client: QueryClient,
+  reading: <T>(read: Promise<T>) => Promise<T> = (read) => read,
+): Promise<void> {
   const contentIds = [...unsavedCueTracks()]
-  const { reads, failed } = await liveCuesOf(contentIds)
+  const { reads, failed } = await reading(liveCuesOf(contentIds))
   const stale: string[] = []
   const readable = contentIds.filter((contentId) => !failed.has(contentId))
   for (let i = 0; i < readable.length; i += QUEUED_CHUNK) {
     const chunk = readable.slice(i, i + QUEUED_CHUNK)
-    const queued = await Promise.all(
-      chunk.map((contentId) => client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })),
+    const queued = await reading(
+      Promise.all(
+        chunk.map((contentId) =>
+          client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
+        ),
+      ),
     )
     chunk.forEach((contentId, at) => {
       const read = reads[contentId]

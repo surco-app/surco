@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createHash } from 'node:crypto'
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
@@ -89,8 +90,23 @@ const props = (over = {}) => ({
   ...over,
 })
 
+// Keeps the ignored keys as App's settings do, and tells the mock what each save leaves.
+const useReview = (given: ReturnType<typeof props>) => {
+  const [ignored, setIgnored] = useState(given.ignored)
+  const saved = useRef(ignored)
+  return useMusicReview({
+    ...given,
+    ignored,
+    saveIgnored: (change) => {
+      saved.current = change(saved.current)
+      setIgnored(saved.current)
+      given.saveIgnored(saved.current)
+    },
+  })
+}
+
 const ready = async (over = {}) => {
-  const hook = renderHook(() => useMusicReview(props(over)))
+  const hook = renderHook(() => useReview(props(over)))
   await waitFor(() => expect(hook.result.current.status).toBe('ready'))
   return hook
 }
@@ -150,13 +166,13 @@ describe('useMusicReview', () => {
 
   it('says the library is empty instead of showing an empty review', async () => {
     setApi({ loadMusicReview: vi.fn().mockResolvedValue([]) })
-    const { result } = renderHook(() => useMusicReview(props()))
+    const { result } = renderHook(() => useReview(props()))
     await waitFor(() => expect(result.current.status).toBe('empty'))
   })
 
   it('reports an error when the library cannot be read', async () => {
     setApi({ loadMusicReview: vi.fn().mockRejectedValue(new Error('x')) })
-    const { result } = renderHook(() => useMusicReview(props()))
+    const { result } = renderHook(() => useReview(props()))
     await waitFor(() => expect(result.current.status).toBe('error'))
   })
 
@@ -177,7 +193,7 @@ describe('useMusicReview', () => {
     setApi({ loadMusicReview: vi.fn().mockResolvedValue([...LIB, ...DUPS]) })
     const saveIgnored = vi.fn()
     const reportUndo = vi.fn()
-    const hook = renderHook(() => useMusicReview(props({ saveIgnored, ignored: ['older'] })), {
+    const hook = renderHook(() => useReview(props({ saveIgnored, ignored: ['older'] })), {
       wrapper: ({ children }) => (
         <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
           {children}
@@ -409,7 +425,7 @@ describe('useMusicReview', () => {
     const recording = async (over = {}) => {
       const states: (Pick<MusicReview, 'status' | 'progress'> & { at: number })[] = []
       const hook = renderHook(() => {
-        const r = useMusicReview(props(over))
+        const r = useReview(props(over))
         states.push({ status: r.status, progress: r.progress, at: performance.now() })
         return r
       })
@@ -1854,7 +1870,7 @@ describe('useMusicReview', () => {
       removeCopies: vi.fn(),
       revertMusic: vi.fn().mockResolvedValue('set'),
     }
-    const { result } = renderHook(() => useMusicReview(props({ source })))
+    const { result } = renderHook(() => useReview(props({ source })))
     await waitFor(() => expect(result.current.status).toBe('ready'))
     act(() => result.current.toggleStaged(result.current.spelling[0].key))
     await act(() => result.current.apply())
@@ -1926,7 +1942,7 @@ describe('with the list as source', () => {
       launchMusic: () => true,
       onRowsRemoved,
     })
-    return renderHook(() => useMusicReview(props({ source, ...over })))
+    return renderHook(() => useReview(props({ source, ...over })))
   }
   const ANN = [row('/m/a.aiff', 'Ann'), row('/m/b.aiff', 'Ann')]
   const located = async (result: { current: MusicReview }) =>
@@ -2368,7 +2384,7 @@ describe('with the list as source', () => {
       launchMusic: () => true,
       onRowsRemoved: vi.fn(),
     })
-    const { result, rerender } = renderHook(() => useMusicReview(props({ source })))
+    const { result, rerender } = renderHook(() => useReview(props({ source })))
     await located(result)
     const key = result.current.duplicates[0].group.key
     expect(result.current.choice(key)).toBe('/m/a.aiff')
@@ -2399,7 +2415,7 @@ describe('with the list as source', () => {
         launchMusic: () => true,
         onRowsRemoved: vi.fn(),
       })
-      const hook = renderHook(() => useMusicReview(props({ source })))
+      const hook = renderHook(() => useReview(props({ source })))
       await located(hook.result)
       const key = hook.result.current.duplicates[0].group.key
       act(() => hook.result.current.toggleStaged(key))
@@ -2511,7 +2527,7 @@ describe('damage in the list review', () => {
       launchMusic: () => true,
       onRowsRemoved: vi.fn(),
     })
-    return renderHook(() => useMusicReview(props({ source, ...over })))
+    return renderHook(() => useReview(props({ source, ...over })))
   }
 
   // The scan reads every file's genre frame and both libraries: spellings must not wait on it.
@@ -2717,7 +2733,7 @@ describe('incomplete tracks in the review', () => {
       onRowsRemoved: vi.fn(),
       incomplete: { required: () => ['artist'], suggest: () => undefined },
     })
-    return renderHook(() => useMusicReview(props({ source, ...over })))
+    return renderHook(() => useReview(props({ source, ...over })))
   }
   const loaded = async () => {
     const h = hook()
@@ -2813,7 +2829,7 @@ describe('incomplete tracks in the review', () => {
       onRowsRemoved: vi.fn(),
       incomplete: { required: () => ['artist'], suggest: () => undefined },
     })
-    const { result } = renderHook(() => useMusicReview(props({ source })))
+    const { result } = renderHook(() => useReview(props({ source })))
     await waitFor(() => expect(result.current.incomplete).toHaveLength(300))
     const find = vi.spyOn(Array.prototype, 'find')
     try {

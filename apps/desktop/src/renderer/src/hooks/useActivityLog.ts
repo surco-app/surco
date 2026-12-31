@@ -47,7 +47,8 @@ function createActivityStore(): ActivityStore & {
 export function useActivityLog(): {
   store: ActivityStore
   clear: () => void
-  report: (r: LocalActivityReport) => void
+  // Gives the id of its row.
+  report: (r: LocalActivityReport) => string
 } {
   const [store] = useState(createActivityStore)
   const nextLocalId = useRef(0)
@@ -58,8 +59,10 @@ export function useActivityLog(): {
   )
 
   const report = useCallback(
-    (r: LocalActivityReport): void => {
-      store.update((prev) => reportRow(prev, `local-${nextLocalId.current++}`, r))
+    (r: LocalActivityReport): string => {
+      const id = `local-${nextLocalId.current++}`
+      store.update((prev) => reportRow(prev, id, r))
+      return id
     },
     [store],
   )
@@ -74,6 +77,7 @@ const COUNTED_BY: Record<SweepTask['kind'], ActivityRow['kind'][]> = {
   import: ['import'],
   analyze: ['analyze'],
   match: ['match', 'discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes', 'cover'],
+  trim: [],
   similar: ['analyze'],
 }
 

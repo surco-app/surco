@@ -1,0 +1,205 @@
+import { createContext, useContext } from 'react'
+
+export type LineText = string | { key: string; values?: Record<string, unknown> }
+
+export interface LineAction {
+  label: LineText
+  run: () => void
+}
+
+// What a run left out or could not do, which leads to its rows.
+export interface LineCount {
+  count: number
+  text: LineText
+  grade: 'warn' | 'bad'
+  run: () => void
+  testid: string
+}
+
+export interface LineMessage {
+  text: LineText
+  tone: 'done' | 'plain' | 'warn'
+  counts?: LineCount[]
+  action?: LineAction
+  // Its action is the only way back: ⌘Z skips it.
+  onlyWayBack?: boolean
+  // It left for good, by its time, by another message in its place or taken back.
+  onGone?: () => void
+  testid?: string
+}
+
+export interface LineFailure {
+  key: string
+  text: LineText
+  // The technical reason, shown in the menu and copied with the text.
+  detail?: string
+  action?: LineAction
+  // Closing it by hand lets go of what a retry was holding.
+  onClose?: () => void
+  testid?: string
+}
+
+type Identified<T> = T & { id: number }
+
+interface ActionLineState {
+  // heard keeps the counts it arrived with, as a lower number is not read aloud again.
+  message: (Identified<LineMessage> & { heard?: LineCount[] }) | null
+  // Warnings that take the line when it is free.
+  waiting: Identified<LineMessage>[]
+  failures: Identified<LineFailure>[]
+  announcements: { id: number; text: LineText }[]
+}
+
+export interface ActionLineStore {
+  getState(): ActionLineState
+  subscribe(fn: () => void): () => void
+  // Returns the way to take the message back, which does nothing once another took its place.
+  say(message: LineMessage): () => void
+  // For a result that comes with nothing done in Surco. It never takes the line from a message
+  // that is the only way back: it is read aloud, and a warning waits for the line. So does one
+  // that finds another warning there or waiting, as each says what was left out and they are read
+  // in the order they came.
+  arrive(message: LineMessage): () => void
+  // Some of its rows are no longer so. With none left the count goes, as it would lead nowhere.
+  recount(testid: string, count: number, text: LineText): void
+  // Its time is up, it was closed or its action was used.
+  leave(id: number): void
+  fail(failure: LineFailure): void
+  settle(key: string): void
+  close(key: string): void
+  announce(text: LineText): void
+}
+
+const EMPTY: ActionLineState = { message: null, waiting: [], failures: [], announcements: [] }
+
+// What is announced has no place of its own to leave from, so only the last ones are kept:
+// more than one, because a batch announces several before the next render.
+const ANNOUNCEMENTS_KEPT = 5
+
+export function createActionLineStore(): ActionLineStore {
+  let state = EMPTY
+  let lastId = 0
+  const listeners = new Set<() => void>()
+  const set = (patch: Partial<ActionLineState>): void => {
+    state = { ...state, ...patch }
+    for (const listener of listeners) listener()
+  }
+  // On the line after waiting for it. What is said over one only covers it. By its id, as a
+  // message that loses one of its counts is still the same one.
+  let waited: number | null = null
+  const show = (message: Identified<LineMessage> | null): void => {
+    const was = state.message
+    const covered = message !== null && was !== null && was.id === waited
+    const waiting = covered ? [was, ...state.waiting] : state.waiting
+    const next = message ?? waiting[0] ?? null
+    waited = message ? null : (next?.id ?? null)
+    set({ message: next, waiting: message ? waiting : waiting.slice(1) })
+    if (!covered) was?.onGone?.()
+  }
+  const leave = (id: number): void => {
+    if (state.message?.id === id) {
+      show(null)
+      return
+    }
+    const held = state.waiting.find((message) => message.id === id)
+    if (!held) return
+    set({ waiting: state.waiting.filter((message) => message !== held) })
+    held.onGone?.()
+  }
+  const say = (message: LineMessage): (() => void) => {
+    const id = ++lastId
+    show({ ...message, id })
+    return () => leave(id)
+  }
+  const announce = (text: LineText): void =>
+    set({
+      announcements: [...state.announcements, { id: ++lastId, text }].slice(-ANNOUNCEMENTS_KEPT),
+    })
+  const without = (key: string): Identified<LineFailure>[] =>
+    state.failures.filter((f) => f.key !== key)
+  const settle = (key: string): void => {
+    const failures = without(key)
+    if (failures.length !== state.failures.length) set({ failures })
+  }
+  return {
+    getState: () => state,
+    subscribe: (fn) => {
+      listeners.add(fn)
+      return () => {
+        listeners.delete(fn)
+      }
+    },
+    say,
+    arrive: (message) => {
+      const on = state.message
+      const warned =
+        message.tone === 'warn' &&
+        (state.waiting.length > 0 || (on?.tone === 'warn' && !on.action))
+      if (!on?.onlyWayBack && !warned) return say(message)
+      if (message.tone !== 'warn') {
+        announce(message.text)
+        return () => {}
+      }
+      const id = ++lastId
+      set({ waiting: [...state.waiting, { ...message, id }] })
+      return () => leave(id)
+    },
+    recount: (testid, count, text) => {
+      const { message } = state
+      const was = message?.counts?.find((c) => c.testid === testid)
+      if (!message || !was || was.count === count) return
+      const counts = message.counts
+        ?.map((c) => (c === was ? { ...c, count, text } : c))
+        .filter((c) => c.count > 0)
+      set({
+        message: {
+          ...message,
+          counts: counts?.length ? counts : undefined,
+          heard: message.heard ?? message.counts,
+        },
+      })
+    },
+    leave,
+    fail: (failure) => set({ failures: [...without(failure.key), { ...failure, id: ++lastId }] }),
+    settle,
+    close: (key) => {
+      const failure = state.failures.find((f) => f.key === key)
+      settle(key)
+      failure?.onClose?.()
+    },
+    announce,
+  }
+}
+
+// Outside the provider a failure still goes somewhere: a component that crashed for having no
+// line to report to would turn «it was not saved» into a blank app.
+const FALLBACK: ActionLineStore = {
+  getState: () => EMPTY,
+  subscribe: () => () => {},
+  say: () => () => {},
+  arrive: () => () => {},
+  recount: () => {},
+  leave: () => {},
+  fail: ({ text, detail }) => console.error(typeof text === 'string' ? text : text.key, detail),
+  settle: () => {},
+  close: () => {},
+  announce: () => {},
+}
+
+export const ActionLineContext = createContext<ActionLineStore>(FALLBACK)
+
+export function useActionLine(): ActionLineStore {
+  return useContext(ActionLineContext)
+}
+
+const LONG_TEXT = 60
+
+// All it says, for whoever hears it or reads it whole.
+export const wholeText = (
+  { text, counts = [] }: { text: LineText; counts?: LineCount[] },
+  read: (text: LineText) => string,
+): string => [text, ...counts.map((c) => c.text)].map(read).join(' · ')
+
+export function lineDuration(text: string): number {
+  return text.length > LONG_TEXT ? 8000 : 6000
+}

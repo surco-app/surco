@@ -1423,9 +1423,42 @@ describe('useTrackProcessing', () => {
         converted: 2,
         skipped: 0,
         failed: 0,
+        leftOut: [],
+        list: null,
         cancelled: false,
       }),
     )
+  })
+
+  // The DJ may open another list meanwhile, and its counts lead back to the one it began in.
+  it('names the failed rows and the list that was open when the run began', async () => {
+    const list = {
+      source: 'virtualdj' as const,
+      playlist: { id: 'p', name: 'Techno', folders: [] },
+    }
+    let open: typeof list | null = list
+    const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+      open = null
+      if (inputPath.includes('b')) throw new Error('disk full')
+      return { outputPath: '/out/a.aiff' }
+    })
+    setApi({ processTrack })
+    const tracks = [
+      track({ id: 'a', inputPath: '/x/1.wav' }),
+      track({ id: 'c', inputPath: '/x/b.wav' }),
+    ]
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn(), openList: () => open }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processAll(tracks)
+    })
+    expect(result.current.batchSummary).toMatchObject({
+      leftOut: [{ id: 'c', outcome: 'failed' }],
+      list,
+    })
   })
 
   // The whole point of the bulk run: several conversions must be in flight at once,
@@ -2315,6 +2348,8 @@ describe('useTrackProcessing', () => {
       converted: 1,
       skipped: 1,
       failed: 0,
+      leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
+      list: null,
       cancelled: true,
     })
   })
@@ -2358,6 +2393,8 @@ describe('useTrackProcessing', () => {
       converted: 1,
       skipped: 1,
       failed: 0,
+      leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
+      list: null,
       cancelled: false,
     })
   })
@@ -2422,104 +2459,6 @@ describe('useTrackProcessing', () => {
       await result.current.addAllToAppleMusic(['a'])
     })
     expect(result.current.batchSummary).toBeNull()
-  })
-
-  // A clean run's "N converted" banner is a transient confirmation, so it auto-dismisses a
-  // few seconds later rather than lingering over the next bit of work.
-  it('auto-dismisses a summary with no failures after a few seconds', async () => {
-    vi.useFakeTimers()
-    try {
-      setApi({
-        processTrack: vi
-          .fn<Api['processTrack']>()
-          .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
-      })
-      const tracks = [track({ id: 'a' })]
-      const { result } = renderHook(
-        () => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
-        { wrapper: withClient() },
-      )
-      await act(async () => {
-        await result.current.processAll(tracks)
-      })
-      expect(result.current.batchSummary).toEqual({
-        converted: 1,
-        skipped: 0,
-        failed: 0,
-        cancelled: false,
-      })
-      await act(async () => {
-        vi.advanceTimersByTime(6000)
-      })
-      expect(result.current.batchSummary).toBeNull()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  // Failures are the one outcome worth reading after the fact: the failed rows stay flagged
-  // in the list, but the aggregate "N failed" count must not vanish on the auto-dismiss timer
-  // before the user has had a chance to take it in. A run with any failure keeps its summary.
-  it('keeps a summary that reports failures past the auto-dismiss delay', async () => {
-    vi.useFakeTimers()
-    try {
-      setApi({ processTrack: vi.fn().mockRejectedValue(new Error('boom')) })
-      const tracks = [track({ id: 'a' })]
-      const { result } = renderHook(
-        () => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
-        { wrapper: withClient() },
-      )
-      await act(async () => {
-        await result.current.processAll(tracks)
-      })
-      expect(result.current.batchSummary).toEqual({
-        converted: 0,
-        skipped: 0,
-        failed: 1,
-        cancelled: false,
-      })
-      await act(async () => {
-        vi.advanceTimersByTime(6000)
-      })
-      expect(result.current.batchSummary).toEqual({
-        converted: 0,
-        skipped: 0,
-        failed: 1,
-        cancelled: false,
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('keeps a summary that reports skips past the auto-dismiss delay so its count can still lead to the skipped rows', async () => {
-    vi.useFakeTimers()
-    try {
-      setApi({
-        processTrack: vi
-          .fn<Api['processTrack']>()
-          .mockResolvedValue({ outputPath: '', inPlace: false, skipped: true }),
-      })
-      const tracks = [track({ id: 'a' })]
-      const { result } = renderHook(
-        () => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
-        { wrapper: withClient() },
-      )
-      await act(async () => {
-        await result.current.processAll(tracks)
-      })
-      await act(async () => {
-        vi.advanceTimersByTime(6000)
-      })
-      expect(result.current.batchSummary).toEqual({
-        converted: 0,
-        skipped: 1,
-        failed: 0,
-        cancelled: false,
-      })
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('records why a track was skipped and clears it once the track converts again', async () => {
@@ -5099,11 +5038,9 @@ describe('useTrackProcessing updateLibraryCopy', () => {
     })
     const updateTrack = vi.fn()
     const refreshTrackFromDisk = vi.fn(async () => {})
-    const onLibraryCopyUpdated = vi.fn()
     const { result } = renderUpdate([track({ id: 'a', outputPath: '/out/a.aiff' })], {
       updateTrack,
       refreshTrackFromDisk,
-      onLibraryCopyUpdated,
     })
     let outcome: string | undefined
     await act(async () => {
@@ -5116,7 +5053,6 @@ describe('useTrackProcessing updateLibraryCopy', () => {
       expect(patch).not.toHaveProperty('inputPath')
     }
     expect(refreshTrackFromDisk).not.toHaveBeenCalled()
-    expect(onLibraryCopyUpdated).toHaveBeenCalledWith('a.wav')
   })
 
   it('puts the state back on the row that ran it even when another track is open by then', async () => {
@@ -5196,8 +5132,7 @@ describe('useTrackProcessing updateLibraryCopy', () => {
         ),
     })
     const onProcessError = vi.fn()
-    const onLibraryCopyUpdated = vi.fn()
-    const { result } = renderUpdate([track({ id: 'a' })], { onProcessError, onLibraryCopyUpdated })
+    const { result } = renderUpdate([track({ id: 'a' })], { onProcessError })
     let outcome: string | undefined
     await act(async () => {
       outcome = await result.current.updateLibraryCopy('a', copy)
@@ -5208,28 +5143,24 @@ describe('useTrackProcessing updateLibraryCopy', () => {
       'a.wav',
       'SURCO_ERR:writtenByAnotherJob: /r/Song.aif',
     )
-    expect(onLibraryCopyUpdated).not.toHaveBeenCalled()
   })
 
-  // A result main returns as skipped wrote nothing, so it is no update to announce either.
-  it('never says the tags were updated when main skipped the copy', async () => {
+  // A result main returns as skipped wrote nothing.
+  it('puts the state back when main skipped the copy', async () => {
     setApi({
       processTrack: vi
         .fn<Api['processTrack']>()
         .mockResolvedValue({ outputPath: '', inPlace: true, skipped: true }),
     })
     const updateTrack = vi.fn()
-    const onLibraryCopyUpdated = vi.fn()
     const { result } = renderUpdate([track({ id: 'a', status: 'done' })], {
       updateTrack,
-      onLibraryCopyUpdated,
     })
     let outcome: string | undefined
     await act(async () => {
       outcome = await result.current.updateLibraryCopy('a', copy)
     })
     expect(outcome).toBe('skipped')
-    expect(onLibraryCopyUpdated).not.toHaveBeenCalled()
     expect(updateTrack).toHaveBeenLastCalledWith('a', { status: 'done', stage: undefined })
   })
 

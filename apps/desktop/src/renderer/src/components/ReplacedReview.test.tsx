@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { TrackCues } from '../../../shared/types'
+import { REPLACED_QUERY } from '../hooks/useReplacedTracks'
 import '../i18n'
-import { createAppStore } from '../lib/appStore'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
+import { takeActionUndo, topActionAt } from '../lib/actionUndo'
 import { ToastProvider } from '../lib/toastContext'
-import { pushToast } from '../lib/toastQueue'
 import { installApi } from '../test/api'
+import { UNDO_REPORTER } from '../test/undoReporter'
 import { ReviewedButton } from './ReplacedReview'
 
 const ENTRY: ReplacedEntry = {
@@ -25,7 +25,6 @@ const ENTRY: ReplacedEntry = {
 
 afterEach(() => {
   cleanup()
-  takeShortcutUndo()
   vi.unstubAllGlobals()
 })
 
@@ -80,16 +79,16 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
     gridReviews,
     cues: { trackCues: vi.fn<Api['cues']['trackCues']>(async () => read) },
   })
-  const dismiss = vi.fn()
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => dismiss)
+  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
+  const client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
         <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
       </ToastProvider>
     </QueryClientProvider>,
   )
-  return { reviewReplaced, restoreReplaced, reportUndo, dismiss, gridReviews }
+  return { client, reviewReplaced, restoreReplaced, reportUndo, gridReviews }
 }
 
 describe('ReviewedButton', () => {
@@ -113,17 +112,42 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
   })
 
-  // ⌘Z is the same Undo by keyboard, so it must also close the notice: a notice still
-  // offering Undo after it was used would invite a second, meaningless restore.
-  it('puts it back with ⌘Z too, and closes the notice', async () => {
-    const { restoreReplaced, reportUndo, dismiss } = setup()
+  // The next undo waits for this one, so it has to say when it is done writing.
+  it('ends its Undo only once the entry is back', async () => {
+    const { restoreReplaced, reportUndo } = setup()
+    let back = (): void => {}
+    restoreReplaced.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          back = resolve
+        }),
+    )
     fireEvent.click(screen.getByTestId('cues-reviewed'))
     await waitFor(() => expect(reportUndo).toHaveBeenCalled())
-    const undo = takeShortcutUndo()
-    expect(undo).not.toBeNull()
-    undo?.()
-    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
-    expect(dismiss).toHaveBeenCalled()
+    const ended = vi.fn()
+    void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalled())
+    expect(ended).not.toHaveBeenCalled()
+    back()
+    await waitFor(() => expect(ended).toHaveBeenCalled())
+  })
+
+  it('ends its Undo without waiting for To review to be read again', async () => {
+    const { client, reportUndo } = setup()
+    const replacedTracks = vi.fn(async () => [ENTRY])
+    window.api.replacedTracks = replacedTracks
+    const stop = new QueryObserver(client, {
+      queryKey: REPLACED_QUERY,
+      queryFn: () => window.api.replacedTracks(),
+    }).subscribe(() => {})
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    window.api.replacedTracks = vi.fn(() => new Promise<never>(() => {}))
+    const ended = vi.fn()
+    void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
+    await waitFor(() => expect(window.api.replacedTracks).toHaveBeenCalled())
+    await waitFor(() => expect(ended).toHaveBeenCalled())
+    stop()
   })
 
   // Reviewed means the same on either notice of the track: a grid Surco set aside is taken
@@ -167,28 +191,30 @@ describe('ReviewedButton', () => {
     expect(gridReviews.add).not.toHaveBeenCalled()
   })
 
-  // Two tracks closed one after the other are two steps: the second notice must not
-  // replace the first, or the first track could no longer be put back.
-  it('keeps one notice per Reviewed, so the first can still be undone after a second', async () => {
+  it('puts no grid entry back with Undo when the lengths of the audio were not known, as it never left', async () => {
+    const { reportUndo, restoreReplaced, gridReviews } = setup({
+      ...ASIDE,
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    })
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    reportUndo.mock.calls[0][1]()
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
+    expect(gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // Two tracks closed one after the other are two steps: the bar says only the second, and the
+  // first track must still be one more undo away.
+  it('leaves one step per Reviewed, so the first can still be undone after a second', async () => {
     const other: ReplacedEntry = { ...ENTRY, newPath: '/m/other.flac', oldPath: '/m/other.mp3' }
     const restoreReplaced = vi.fn(async () => {})
     installApi({
       reviewReplaced: vi.fn(async (path: string) => (path === ENTRY.newPath ? ENTRY : other)),
       restoreReplaced,
     })
-    const store = createAppStore()
-    const reportUndo = (
-      message: string,
-      onUndo: () => void,
-      _settle?: () => void,
-      key?: string,
-    ) => {
-      pushToast(store, { key, tone: 'neutral', message, action: { label: '', onAction: onUndo } })
-      return () => {}
-    }
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
+        <ToastProvider value={UNDO_REPORTER}>
           <ReviewedButton path={ENTRY.newPath} name="One" />
           <ReviewedButton path={other.newPath} name="Two" />
         </ToastProvider>
@@ -196,10 +222,13 @@ describe('ReviewedButton', () => {
     )
     const [one, two] = screen.getAllByTestId('cues-reviewed')
     fireEvent.click(one)
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    await waitFor(() => expect(topActionAt()).toBeDefined())
+    const first = topActionAt()
     fireEvent.click(two)
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(2))
-    store.getState().toasts[0].action?.onAction()
-    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
+    await waitFor(() => expect(topActionAt()).not.toBe(first))
+    await takeActionUndo()?.()
+    expect(restoreReplaced).toHaveBeenLastCalledWith(other)
+    await takeActionUndo()?.()
+    expect(restoreReplaced).toHaveBeenLastCalledWith(ENTRY)
   })
 })

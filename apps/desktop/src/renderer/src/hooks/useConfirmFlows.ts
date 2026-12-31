@@ -192,6 +192,7 @@ interface Params {
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
   deriveTracks: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
   notify: (message: string) => void
+  sayResult: (message: string) => void
   onTrimDropped: (name: string) => void
   // The row follows a file that starts at this cut.
   onTrimBaked: (id: string, trim: TrimRange) => void
@@ -373,6 +374,7 @@ export function useConfirmFlows({
   updateTrack,
   deriveTracks,
   notify,
+  sayResult,
   onTrimDropped,
   onTrimBaked,
   refreshLength,
@@ -664,7 +666,7 @@ export function useConfirmFlows({
 
   function askFillAll(targets: TrackItem[]): void {
     if (deriveTagPatches(targets).length === 0) {
-      notify(tr('confirm.fillNone'))
+      sayResult(tr('confirm.fillNone'))
       return
     }
     deriveFrom(targets)

@@ -17,6 +17,7 @@ import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { clearActionUndo } from '../lib/actionUndo'
 import {
   cueDraftKey,
   keepAutoTold,
@@ -25,9 +26,10 @@ import {
   resetCueSession,
 } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
+import { ToastProvider } from '../lib/toastContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { findInNotice, inNotice } from '../test/gridReviewNotice'
+import { UNDO_REPORTER } from '../test/undoReporter'
 import { CuesSection } from './CuesSection'
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32]
@@ -79,7 +81,7 @@ const OF_ANOTHER: GridReviewEntry = { ...ASIDE, contentId: '999', path: '/m/othe
 
 afterEach(() => {
   cleanup()
-  takeShortcutUndo()
+  clearActionUndo()
   resetCueSession()
   resetEditorSections()
 })
@@ -167,13 +169,15 @@ function setup({
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
-        <CuesSection
-          cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
-          open
-          onToggle={vi.fn()}
-        />
-      </SettingsProvider>
+      <ToastProvider value={UNDO_REPORTER}>
+        <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+          <CuesSection
+            cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+            open
+            onToggle={vi.fn()}
+          />
+        </SettingsProvider>
+      </ToastProvider>
     </QueryClientProvider>,
   )
   return { reviews, gridReviews, save: saved }

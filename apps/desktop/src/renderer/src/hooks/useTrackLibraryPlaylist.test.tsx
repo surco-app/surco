@@ -12,7 +12,7 @@ import { hasStagedEdits } from '../lib/sessionEdits'
 import { unanalysedIn } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { resetEditorSections, useMaximizedSection } from './useEditorSections'
-import { useTrackLibrary } from './useTrackLibrary'
+import { type LeftRow, useTrackLibrary } from './useTrackLibrary'
 
 // readMeta resolves the whole tag shape in the real app; a partial object makes
 // searchFromTags throw and the row silently falls back to its file-name parse.
@@ -1686,28 +1686,6 @@ describe('Files and the source playlists keep their own tracks', () => {
     ])
   })
 
-  it('keeps a row removed from Files by its ✕ for the playlist that lists it', async () => {
-    const { result } = setup({}, { filesOpen: true })
-    await act(async () => {
-      await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'appleMusic')
-      await result.current.addPaths(['/m/a.aiff'])
-    })
-    act(() => result.current.removeTrack(result.current.tracks[0].id))
-    expect(result.current.tracks).toEqual([expect.objectContaining({ inFiles: false })])
-  })
-
-  it('drops a row from everywhere when asked to, even in Files and listed by a playlist', async () => {
-    const onRemove = vi.fn()
-    const { result } = setup({}, { onRemove, filesOpen: true })
-    await act(async () => {
-      await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'rekordbox')
-      await result.current.addPaths(['/m/a.aiff'])
-    })
-    act(() => result.current.removeTrack(result.current.tracks[0].id, true))
-    expect(result.current.tracks).toHaveLength(0)
-    expect(onRemove).toHaveBeenCalledTimes(1)
-  })
-
   // A trashed selection leaves in one batch, and its files are gone from disk: a playlist
   // that listed them must not keep a row pointing at nothing.
   it('drops a batch from everywhere when asked to, rows a playlist lists included', async () => {
@@ -1733,7 +1711,7 @@ describe('Files and the source playlists keep their own tracks', () => {
       await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'rekordbox')
       await result.current.addPaths(['/m/a.aiff'])
     })
-    act(() => result.current.removeTrack(result.current.tracks[0].id))
+    act(() => result.current.removeTracks([result.current.tracks[0].id]))
     expect(result.current.tracks).toHaveLength(0)
   })
 
@@ -2193,5 +2171,79 @@ describe('Music tracks found gone when a playlist opens', () => {
       await result.current.openSourcePlaylist(playlist, 'appleMusic')
     })
     expect(onMusicFilesGone).not.toHaveBeenCalled()
+  })
+})
+
+// A row of the list keeps its place in the removals that can still be undone, and a row that left
+// with nobody hearing of it put every later one back a place too low.
+describe('rows leaving the list, told with the place they had', () => {
+  const entries = (paths: string[]) => paths.map((path) => ({ path, separator: false, meta: {} }))
+  const A = '/m/a.aiff'
+  const B = '/m/b.aiff'
+  const C = '/m/c.aiff'
+  type Opened = ReturnType<typeof setup> & { idOf: (path: string) => string }
+
+  const opened = async (over: Record<string, unknown> = {}, opts: Record<string, unknown> = {}) => {
+    const onLeave = vi.fn<(left: LeftRow[]) => void>()
+    const hook = setup(over, { onLeave, filesOpen: false, ...opts })
+    await act(async () => {
+      await hook.result.current.openSourcePlaylist(entries([A, B, C]), 'rekordbox')
+    })
+    const ids = new Map(hook.result.current.tracks.map((t) => [t.inputPath, t.id]))
+    return { ...hook, onLeave, idOf: (path: string) => ids.get(path) ?? '' }
+  }
+
+  it.each<[string, (list: Opened) => void]>([
+    ['taken out', ({ result, idOf }) => result.current.removeTracks([idOf(B)])],
+    ['whose file is gone from disk', ({ fireChanged }) => fireChanged({ changed: [], gone: [B] })],
+  ])('tells of a row %s', async (_, leave) => {
+    const list = await opened()
+    act(() => leave(list))
+    expect(list.result.current.tracks.map((t) => t.inputPath)).toEqual([A, C])
+    expect(list.onLeave).toHaveBeenCalledExactlyOnceWith([{ id: list.idOf(B), at: 1 }])
+  })
+
+  it('tells of a row whose file was missing when its playlist opened', async () => {
+    const { result, onLeave } = await opened({
+      expandPaths: vi.fn<Api['expandPaths']>(async () => [A, C]),
+    })
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual([A, C])
+    expect(onLeave).toHaveBeenCalledExactlyOnceWith([{ id: expect.any(String), at: 1 }])
+  })
+
+  it('tells of the rows of an import cancelled before their tags were read', async () => {
+    const { result, onLeave } = await opened()
+    ;(window as unknown as { api: Record<string, unknown> }).api.readMeta = vi.fn(
+      () => new Promise(() => {}),
+    )
+    const more = Array.from({ length: 40 }, (_, i) => `/n/${i}.wav`)
+    await act(async () => {
+      void result.current.addPaths(more)
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const before = result.current.tracks.map((t) => t.id)
+    act(() => result.current.cancelImport())
+    const left = onLeave.mock.calls.flatMap(([rows]) => rows)
+    const now = new Set(result.current.tracks.map((t) => t.id))
+    expect(left.length).toBeGreaterThan(0)
+    expect(left).toEqual(before.flatMap((id, at) => (now.has(id) ? [] : [{ id, at }])))
+  })
+
+  it('tells of every row of a list emptied at once', async () => {
+    const { result, onLeave, idOf } = await opened()
+    act(() => result.current.clearTracks())
+    expect(onLeave).toHaveBeenCalledExactlyOnceWith(
+      [A, B, C].map((path, at) => ({ id: idOf(path), at })),
+    )
+  })
+
+  it('says nothing of a row of Files that stays for its playlist', async () => {
+    const { result, onLeave, idOf } = await opened({}, { filesOpen: true })
+    await act(async () => {
+      await result.current.addPaths([B])
+    })
+    act(() => result.current.removeTracks([idOf(B)]))
+    expect(result.current.tracks).toHaveLength(3)
+    expect(onLeave).not.toHaveBeenCalled()
   })
 })

@@ -36,7 +36,7 @@ import {
 } from '../lib/readMerge'
 import { withReviewedFields } from '../lib/reviewedFields'
 import { searchFromTags } from '../lib/search'
-import { deselect, type Selection } from '../lib/selection'
+import type { Selection } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import { mergedOrigin, patchedTrack } from '../lib/trackPrograms'
@@ -138,6 +138,11 @@ interface PendingRow {
   onAnswered?: () => void
 }
 
+export interface LeftRow {
+  id: string
+  at: number
+}
+
 interface Params {
   // The library owns the selection consequences of its operations (deselect on remove,
   // id swap on start-over, first-track pick on import) through App's setter.
@@ -150,6 +155,9 @@ interface Params {
   // is a decision about the batch as a whole (see revokeDisplacedCovers). A lone removal
   // is simply a batch of one.
   onRemove: (tracks: TrackItem[]) => void
+  // Every row that leaves the list, whoever takes it out and even in the middle of an import, with
+  // the place it had: whoever counts places in the list has to hear of each one.
+  onLeave?: (left: LeftRow[]) => void
   onClear: (tracks: TrackItem[]) => void
   // Fired once a fresh import's metadata read lands, with the read-merged track —
   // App gates the auto-match opt-in on it.
@@ -264,7 +272,6 @@ interface TrackLibrary {
   // The review rewrote these fields on the file: rows of that file take the new values
   // and their disk snapshot moves with them, so the fix is not left looking like an edit.
   patchReviewedFields: (path: string, fields: ReviewedFileUpdate['fields']) => void
-  removeTrack: (id: string, everywhere?: boolean) => void
   removeTracks: (ids: string[], everywhere?: boolean) => void
   clearTracks: () => void
 }
@@ -275,6 +282,7 @@ export function useTrackLibrary({
   setSelection,
   onForget,
   onRemove,
+  onLeave,
   onClear,
   onMetaLoaded,
   onDuplicatesSkipped,
@@ -351,10 +359,16 @@ export function useTrackLibrary({
   const unreadable = useRef(new Set<string>())
   const selectedBefore = useRef(new Set<string>())
   const backgroundReads = useRef(0)
-  // removeTrack must keep a stable identity (memoized rows depend on it) while App's
+  // removeTracks must keep a stable identity (memoized rows depend on it) while App's
   // registry-cleanup callback is recreated every render; the ref bridges the two.
   const onRemoveRef = useRef(onRemove)
   onRemoveRef.current = onRemove
+  const onLeaveRef = useRef(onLeave)
+  onLeaveRef.current = onLeave
+  const tellLeft = useCallback((before: TrackItem[], gone: ReadonlySet<string>): void => {
+    const left = before.flatMap(({ id }, at) => (gone.has(id) ? [{ id, at }] : []))
+    if (left.length > 0) onLeaveRef.current?.(left)
+  }, [])
   // Same bridge for the read callback: an import's workers outlive the render that
   // started them, and App's callback gates on the settings of the render it came from.
   const onMetaLoadedRef = useRef(onMetaLoaded)
@@ -1719,35 +1733,6 @@ export function useTrackLibrary({
     [mapTracks],
   )
 
-  // Stable identity so the memoized TrackRow only re-renders the row that
-  // changed. The functional update deselects iff the removed track was selected,
-  // which is what the explicit selectedId check did before.
-  const removeTrack = useCallback(
-    (id: string, everywhere = false): void => {
-      const removed = tracksRef.current.find((t) => t.id === id)
-      const stays =
-        !everywhere &&
-        !!removed &&
-        filesOpenRef.current &&
-        listedIn(listedBySource.current, removed)
-      setTracks((prev) =>
-        stays
-          ? prev.map((t) => (t.id === id ? { ...t, inFiles: false } : t))
-          : prev.filter((t) => t.id !== id),
-      )
-      setSelection((s) => deselect(s, id))
-      if (removed) {
-        ignoredPaths.current.add(removed.inputPath)
-        if (removed.outputPath) ignoredPaths.current.add(removed.outputPath)
-        if (!stays) {
-          settleAll([id])
-          onRemoveRef.current([removed])
-        }
-      }
-    },
-    [setSelection, settleAll],
-  )
-
   // Drops a subset of rows from the list (the selection, or the filtered-visible set) —
   // the "empty" action when a format filter or selection is active, so the hidden
   // FLAC/WAV rows survive. Unlike clearTracks this keeps the folder watcher: tracks
@@ -1766,8 +1751,9 @@ export function useTrackLibrary({
         list.flatMap((t) =>
           stays.has(t.id) ? [{ ...t, inFiles: false }] : drop.has(t.id) ? [] : [t],
         )
+      const before = tracksRef.current
       // At once in the ref too: new cuts can put another file at the path of one that leaves.
-      tracksRef.current = without(tracksRef.current)
+      tracksRef.current = without(before)
       setTracks(without)
       setSelection((s) => ({
         ids: s.ids.filter((id) => !drop.has(trackIdOfKey(id))),
@@ -1778,9 +1764,10 @@ export function useTrackLibrary({
         if (track.outputPath) ignoredPaths.current.add(track.outputPath)
       }
       settleAll(removed.map((t) => t.id))
+      tellLeft(before, new Set(removed.map((t) => t.id)))
       onRemoveRef.current(removed)
     },
-    [setSelection, settleAll],
+    [setSelection, settleAll, tellLeft],
   )
 
   // A row read under a date remembered from last launch shows the file as it was then; the
@@ -1876,6 +1863,7 @@ export function useTrackLibrary({
     setTracks([])
     setSelection({ ids: [], anchor: null })
     ignoredPaths.current.clear()
+    tellLeft(cleared, new Set(cleared.map((t) => t.id)))
     onClearRef.current(cleared)
   }
 
@@ -1909,8 +1897,10 @@ export function useTrackLibrary({
   // would put rows in the crate that look like tracks with no metadata. Rows already read are
   // finished work and stay — cancel means "stop working", not "undo".
   function dropUnread(unread: ReadonlySet<string>): void {
-    tracksRef.current = tracksRef.current.filter((t) => !unread.has(t.id))
+    const before = tracksRef.current
+    tracksRef.current = before.filter((t) => !unread.has(t.id))
     setTracks((prev) => prev.filter((t) => !unread.has(t.id)))
+    tellLeft(before, unread)
   }
 
   function cancelImport(): void {
@@ -1954,7 +1944,6 @@ export function useTrackLibrary({
     refreshTrackFromDisk,
     refreshLengthFromDisk,
     patchReviewedFields,
-    removeTrack,
     removeTracks,
     clearTracks,
   }

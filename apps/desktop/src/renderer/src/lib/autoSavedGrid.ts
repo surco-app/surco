@@ -2,6 +2,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
+import { nextStepAt } from './actionUndo'
+import { withinAnswerLimit } from './answerLimit'
 import { type GridBefore, onCueSessionReset } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { type Adjusted, restoreGridReview, surcoSavesGrid } from './gridReviewActions'
@@ -14,10 +16,13 @@ import { type PutBack, putGridsBack } from './putGridsBack'
 export type AutoSavedGrid = GridBefore & { review?: Adjusted }
 
 let kept: AutoSavedGrid | null = null
+// On the clock of actionUndo: when it was saved, for ⌘Z to go in order.
+let keptAt = 0
 // Taken back, the save can be made again with ⌘⇧Z: redo writes the grid Auto saved over what the
 // undo left, by the same way and checks, and review is the entry Auto's save left in To review.
 // It goes as the way back goes, and with any edit of the track's draft, as a redo does.
-type Undone = { saved: AutoSavedGrid; redo: GridBefore; review?: GridReviewEntry }
+// at is when it was taken back, on the same clock, for the redo to go in order too.
+type Undone = { saved: AutoSavedGrid; redo: GridBefore; review?: GridReviewEntry; at: number }
 let undone: Undone | null = null
 const listeners = new Set<() => void>()
 const tell = () => {
@@ -25,8 +30,9 @@ const tell = () => {
 }
 const lastOn = () => kept?.contentId ?? undone?.saved.contentId
 
-export function keepAutoSavedGrid(saved: AutoSavedGrid): void {
+export function keepAutoSavedGrid(saved: AutoSavedGrid, at = nextStepAt()): void {
   kept = saved
+  keptAt = at
   undone = null
   tell()
 }
@@ -85,19 +91,15 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
+export const autoSavedAt = (contentId: string): number | undefined =>
+  kept?.contentId === contentId && !held.has(contentId) ? keptAt : undefined
+
 export function useAutoSavedGrid(contentId: string): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => kept?.contentId === contentId && !held.has(contentId),
-  )
+  return useSyncExternalStore(subscribe, () => autoSavedAt(contentId) !== undefined)
 }
 
-export function useUndoneAutoSavedGrid(contentId: string): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => undone?.saved.contentId === contentId && !held.has(contentId),
-  )
-}
+export const autoSaveUndoneAt = (contentId: string): number | undefined =>
+  undone?.saved.contentId === contentId && !held.has(contentId) ? undone.at : undefined
 
 // What the session knew about this track goes with it: the id names another track in the
 // next collection.
@@ -125,7 +127,7 @@ export async function undoAutoSavedGrid(
     const last = kept === saved
     if (back || put.skipped.includes(saved.contentId)) forgetAutoSavedGrid(saved.contentId)
     if (back && last) {
-      undone = { saved, redo: redoOf(saved), review }
+      undone = { saved, redo: redoOf(saved), review, at: nextStepAt() }
       tell()
     }
     return put
@@ -135,10 +137,12 @@ export async function undoAutoSavedGrid(
   }
 }
 
+// The save counts as made again at `at`, when the DJ pressed.
 export async function redoAutoSavedGrid(
   client: QueryClient,
   settings: TwinSettings,
   savable: (contentId: string) => boolean,
+  at?: number,
 ): Promise<PutBack> {
   const was = undone
   if (!was || held.has(was.saved.contentId)) return { back: [], skipped: [], failed: false }
@@ -151,7 +155,7 @@ export async function redoAutoSavedGrid(
     if (put.back.includes(contentId)) {
       // Kept before the entry is given back: the track holds Cuadrar's grid by now, whatever
       // comes of To review.
-      if (last) keepAutoSavedGrid(was.saved)
+      if (last) keepAutoSavedGrid(was.saved, at)
       if (was.review) await restoreGridReview(client, was.review)
     } else if (last && put.skipped.includes(contentId)) forgetAutoSavedGrid(contentId)
     return put
@@ -176,6 +180,8 @@ const reviewNow = async (
   client: QueryClient,
   entry: GridReviewEntry,
 ): Promise<GridReviewEntry | undefined> => {
-  const stored = await client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 }).catch(() => null)
+  const stored = await withinAnswerLimit(
+    client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 }),
+  ).catch(() => null)
   return stored?.entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))
 }

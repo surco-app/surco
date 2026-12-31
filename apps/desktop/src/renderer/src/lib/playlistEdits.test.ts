@@ -146,9 +146,26 @@ describe('editMessage', () => {
         'House',
       ),
     ).toEqual({
-      text: "2 tracks added to “House”. 1 was already in the playlist. 1 is not in the rekordbox collection. 1 is in the collection twice and Surco can't tell which to use",
-      tone: 'neutral',
+      text: "2 added to “House”. 1 was already in the playlist. 1 is not in the rekordbox collection. 1 is in the collection twice and Surco can't tell which to use",
+      tone: 'warn',
     })
+  })
+
+  // A warning waits to be closed. What was in the playlist already needs nothing from the DJ.
+  it.each([
+    [
+      'went in, some already there',
+      { added: 2, already: 1, notInCollection: 0, ambiguous: 0 },
+      'done',
+    ],
+    ['none went in', { added: 0, already: 3, notInCollection: 0, ambiguous: 0 }, 'warn'],
+    [
+      'one could be either of two',
+      { added: 2, already: 0, notInCollection: 0, ambiguous: 1 },
+      'warn',
+    ],
+  ])('ends an add as a warning only when %s asks for it', (_, report, tone) => {
+    expect(editMessage(tr, add, { applied: true, report }, 'House')).toMatchObject({ tone })
   })
 
   it('says how a new playlist filled up in the words of an add, so the tracks it could not take are not lost in silence', () => {

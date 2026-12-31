@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   AudioLines,
+  Check,
   ChevronRight,
   Copy,
   Database,
@@ -23,11 +24,11 @@ import {
   X,
 } from 'lucide-react'
 import type React from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ActivityKind } from '../../../shared/types'
 import { type ActivityStore, useActivityRows } from '../hooks/useActivityLog'
-import { type ActivityRow, activityFeedText, rowDetailText } from '../lib/activityLog'
+import { type ActivityRow, activityFeedText, rowDetailText, rowLabel } from '../lib/activityLog'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LAYER } from '../lib/layers'
 import { prefersReducedMotion } from '../lib/motion'
@@ -35,24 +36,20 @@ import { formatFixed } from '../lib/numberFormat'
 import { MIN_HEIGHT, MIN_WIDTH, PANEL_MARGIN, type PanelGeometry } from '../lib/panelGeometry'
 import { SectionBody } from './SectionBody'
 
-type Translate = ReturnType<typeof useTranslation>['t']
-
-// Resolves a row's translatable text: a key wins (translated with its params), else
-// the raw fallback (a file name, release title, URL, error) passes through verbatim.
-function rowLabel(tr: Translate, row: ActivityRow): string {
-  if (row.labelKey) return tr(row.labelKey, row.labelParams)
-  return row.label ?? ''
-}
+const COPIED_FEEDBACK_MS = 1500
 
 interface Props {
   rows: ActivityRow[]
   onClear: () => void
   onClose: () => void
   // Receives the whole feed serialized as plain text (activityFeedText) when the header's
-  // copy button is pressed; App writes it to the clipboard and confirms with its toast.
+  // copy button is pressed; App writes it to the clipboard.
   onCopy: (text: string) => void
   // The parked position/size restored from settings (already clamped by App) and the
   // callback that persists it — fired when a drag or resize ends, never per move tick.
+  // The row somebody was sent to, which opens unfolded and in view. The count is a new visit,
+  // as the DJ may have folded it or scrolled away since the last one.
+  visited?: { id: string; count: number } | null
   geometry: PanelGeometry
   onGeometryChange: (g: PanelGeometry) => void
 }
@@ -212,7 +209,7 @@ function ChildRow({ row }: { row: ActivityRow }): React.JSX.Element {
       >
         <StatusIcon status={row.status} />
         <span className="min-w-0 flex-1 truncate text-label text-fg-muted">
-          {rowLabel(tr, row)}
+          {rowLabel(row, tr)}
         </span>
         {row.ms !== undefined && <Elapsed ms={row.ms} />}
         {/* Mirrors the parent rows' trailing slots (chevron + open-in-browser)
@@ -241,15 +238,36 @@ function ChildRow({ row }: { row: ActivityRow }): React.JSX.Element {
   )
 }
 
-function Row({ row }: { row: ActivityRow }): React.JSX.Element {
+// A track a run left out. Its reason is what the DJ came to read, so it is not behind a press.
+function LeftOutRow({ row }: { row: ActivityRow }): React.JSX.Element {
+  return (
+    <li data-testid="activity-left-out" className="flex gap-2 py-1 pr-3 pl-9 text-label">
+      <StatusIcon status={row.status} />
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-fg-muted">{row.label}</p>
+        {row.detail && <p className="break-words text-fg-faint">{row.detail}</p>}
+      </div>
+    </li>
+  )
+}
+
+function Row({ row, visited }: { row: ActivityRow; visited: boolean }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(visited)
+  const rowRef = useRef<HTMLLIElement>(null)
+  useLayoutEffect(() => {
+    const item = rowRef.current
+    const list = item?.parentElement
+    if (visited && item && list) list.scrollTop = item.offsetTop - list.offsetTop
+  }, [visited])
   const Icon = KIND_ICON[row.kind] ?? Radio
   const grouped = Boolean(row.children?.length)
+  // The tracks a run left out, which are no steps of it to count.
+  const run = row.kind === 'batch'
   const detail = rowDetailText(row, tr)
   const expandable = grouped || Boolean(detail)
   return (
-    <li className="border-b border-[var(--color-line)] last:border-0">
+    <li ref={rowRef} className="border-b border-[var(--color-line)] last:border-0">
       <div className="group flex items-center hover:bg-[var(--color-hover)]">
         <button
           type="button"
@@ -261,8 +279,8 @@ function Row({ row }: { row: ActivityRow }): React.JSX.Element {
         >
           <StatusIcon status={row.status} />
           <Icon className="h-3.5 w-3.5 shrink-0 text-fg-muted" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-xs text-fg">{rowLabel(tr, row)}</span>
-          {grouped && (
+          <span className="min-w-0 flex-1 truncate text-xs text-fg">{rowLabel(row, tr)}</span>
+          {grouped && !run && (
             <span className="shrink-0 text-label text-fg-muted tabular-nums">
               {row.children?.filter((c) => c.status !== 'running').length}/{row.children?.length}
             </span>
@@ -298,9 +316,9 @@ function Row({ row }: { row: ActivityRow }): React.JSX.Element {
       </div>
       <SectionBody open={open && grouped}>
         <ul className="border-t border-[var(--color-line)] bg-[var(--color-panel-2)]/40">
-          {row.children?.map((c) => (
-            <ChildRow key={c.id} row={c} />
-          ))}
+          {row.children?.map((c) =>
+            run ? <LeftOutRow key={c.id} row={c} /> : <ChildRow key={c.id} row={c} />,
+          )}
         </ul>
       </SectionBody>
       <SectionBody open={open && !grouped && Boolean(detail)}>
@@ -343,6 +361,7 @@ export function ActivityPanel({
   onClear,
   onClose,
   onCopy,
+  visited,
   geometry,
   onGeometryChange,
 }: Props): React.JSX.Element {
@@ -360,6 +379,15 @@ export function ActivityPanel({
   const persistGeometry = useCallback(() => {
     onGeometryChange({ pos: parkedRef.current, size: sizeRef.current })
   }, [onGeometryChange])
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(copiedTimer.current), [])
+  const copy = () => {
+    onCopy(activityFeedText(rows, tr))
+    setCopied(true)
+    clearTimeout(copiedTimer.current)
+    copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
+  }
   const panelRef = useRef<HTMLElement>(null)
   const drag = useRef<{
     dx: number
@@ -531,10 +559,18 @@ export function ActivityPanel({
           data-testid="activity-copy"
           aria-label={tr('activity.copy')}
           disabled={rows.length === 0}
-          onClick={() => onCopy(activityFeedText(rows, tr))}
+          onClick={copy}
           className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-muted enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
         >
-          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          {copied ? (
+            <Check
+              data-testid="activity-copied"
+              className="h-3.5 w-3.5 text-good"
+              aria-hidden="true"
+            />
+          ) : (
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
         </button>
         <button
           type="button"
@@ -560,9 +596,12 @@ export function ActivityPanel({
       ) : (
         // pb-4: the corner grip's height, so it never lies over the last row's link button.
         <ul data-testid="activity-list" className="min-h-0 flex-1 overflow-auto pb-4">
-          {rows.map((row) => (
-            <Row key={row.id} row={row} />
-          ))}
+          {rows.map((row) => {
+            const here = visited?.id === row.id
+            return (
+              <Row key={here ? `${row.id} ${visited.count}` : row.id} row={row} visited={here} />
+            )
+          })}
         </ul>
       )}
       {/* Corner grip: drags both width and height at once. Its own pointer capture is

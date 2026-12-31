@@ -68,7 +68,7 @@ const run = (ids: string[], { paths }: { paths?: string[] } = {}): ReviewRun => 
 })
 
 const decide = (r: ReviewRun, contentId: string, kind: ReviewDecision): ReviewRun =>
-  stepRun(stepRun(r, { type: 'decided', step: { contentId, kind } }), { type: 'advance' })
+  stepRun(stepRun(r, { type: 'decided', step: { at: 1, contentId, kind } }), { type: 'advance' })
 
 const k = (
   key: string,
@@ -146,7 +146,7 @@ describe('stepRun', () => {
   it('moves on by itself only after a decision, and a key cuts the wait', () => {
     let r = run(['1', '2'])
     expect(stepRun(r, { type: 'advance' })).toBe(r)
-    r = stepRun(r, { type: 'decided', step: { contentId: '1', kind: 'left' } })
+    r = stepRun(r, { type: 'decided', step: { at: 1, contentId: '1', kind: 'left' } })
     expect(r).toMatchObject({ at: 0, advancing: true, decided: { '1': 'left' } })
     expect(stepRun(r, { type: 'advance' })).toMatchObject({ at: 1, advancing: false })
   })
@@ -156,7 +156,7 @@ describe('stepRun', () => {
   it('counts a decision that stays on the track without moving on', () => {
     const r = stepRun(run(['1', '2']), {
       type: 'decided',
-      step: { contentId: '1', kind: 'left' },
+      step: { at: 1, contentId: '1', kind: 'left' },
       stay: true,
     })
     expect(r).toMatchObject({ at: 0, advancing: false, decided: { '1': 'left' } })
@@ -165,8 +165,13 @@ describe('stepRun', () => {
 
   // A second A on a track already accepted would put two ways back for one save in the history.
   it('takes no second decision on a track already decided', () => {
-    const r = stepRun(run(['1', '2']), { type: 'decided', step: { contentId: '1', kind: 'left' } })
-    expect(stepRun(r, { type: 'decided', step: { contentId: '1', kind: 'accepted' } })).toBe(r)
+    const r = stepRun(run(['1', '2']), {
+      type: 'decided',
+      step: { at: 1, contentId: '1', kind: 'left' },
+    })
+    expect(stepRun(r, { type: 'decided', step: { at: 1, contentId: '1', kind: 'accepted' } })).toBe(
+      r,
+    )
   })
 
   it('goes back to the track a decision is undone on, and forgets it', () => {
@@ -190,7 +195,7 @@ describe('stepRun', () => {
   // the track they are looking at.
   it('counts a decision told once the DJ moved off its track, and stays where they are', () => {
     const r = stepRun(run(['1', '2', '3']), { type: 'step', dir: 1 })
-    const told = stepRun(r, { type: 'decided', step: { contentId: '1', kind: 'accepted' } })
+    const told = stepRun(r, { type: 'decided', step: { at: 1, contentId: '1', kind: 'accepted' } })
     expect(told).toMatchObject({ at: 1, advancing: false, decided: { '1': 'accepted' } })
     expect(stepRun(told, { type: 'advance' }).at).toBe(1)
   })
@@ -198,7 +203,7 @@ describe('stepRun', () => {
   it('stops the wait when the DJ moves by hand', () => {
     const r = stepRun(run(['1', '2', '3']), {
       type: 'decided',
-      step: { contentId: '1', kind: 'left' },
+      step: { at: 1, contentId: '1', kind: 'left' },
     })
     expect(stepRun(r, { type: 'step', dir: 1 })).toMatchObject({ at: 1, advancing: false })
   })
@@ -216,7 +221,7 @@ describe('runSummary', () => {
 })
 
 describe('runKeyOf', () => {
-  const at = { typing: false, draftSteps: 0, advancing: false }
+  const at = { typing: false, advancing: false }
 
   // An A typed into the BPM field would accept and save a grid the DJ was busy changing.
   it('takes A and D but never while typing, and swallows the list keys', () => {
@@ -243,8 +248,7 @@ describe('runKeyOf', () => {
     expect(runKeyOf(k('s', { metaKey: true }), at)).toBeNull()
   })
 
-  it('undoes the editor first while the draft has steps, then the last decision', () => {
-    expect(runKeyOf(k('z', { metaKey: true }), { ...at, draftSteps: 1 })).toBeNull()
+  it('takes ⌘Z for whatever was done last, and leaves ⇧⌘Z to the editor', () => {
     expect(runKeyOf(k('z', { metaKey: true }), at)).toBe('undo')
     expect(runKeyOf(k('z', { ctrlKey: true }), at)).toBe('undo')
     expect(runKeyOf(k('z', { metaKey: true, shiftKey: true }), at)).toBeNull()

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import * as spelling from '../lib/musicSpelling'
 import type { ReviewSource } from '../lib/reviewSource'
@@ -40,15 +41,17 @@ describe('useMusicReview cost', () => {
       }),
       locate: async (id: string) => id,
     } as unknown as ReviewSource
-    const { result } = renderHook(() =>
-      useMusicReview({
+    const { result } = renderHook(() => {
+      // The settings hold what is ignored, and the review reads it back from them.
+      const [ignored, saveIgnored] = useState<string[]>([])
+      return useMusicReview({
         source,
         initialFilter: 'all',
-        ignored: [],
-        saveIgnored: vi.fn(),
+        ignored,
+        saveIgnored,
         onFilesChanged: vi.fn(),
-      }),
-    )
+      })
+    })
     await waitFor(() => expect(result.current.status).toBe('ready'))
     const calls = vi.mocked(spelling.spellingGroups).mock.calls.length
     act(() => result.current.ignore(result.current.spelling[0].key))

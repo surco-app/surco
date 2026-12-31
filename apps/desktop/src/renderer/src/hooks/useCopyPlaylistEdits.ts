@@ -7,9 +7,11 @@ import type {
   RekordboxPlaylistTarget,
   SourcePlaylistEntry,
 } from '../../../shared/types'
+import { pushActionUndo } from '../lib/actionUndo'
+import { withinAnswerLimit } from '../lib/answerLimit'
 import { askToApply } from '../lib/appliesLater'
+import type { EditTone } from '../lib/playlistEdits'
 import { linkAfter, linkIdsOf, type Membership } from '../lib/rekordboxPlaylists'
-import { offerShortcutUndo } from '../lib/shortcutUndo'
 import { canEdit, SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import { useToast } from '../lib/toastContext'
 import { useRekordboxEdits } from './useRekordboxEdits'
@@ -21,7 +23,7 @@ export interface CopyPlaylistEdits {
 
 export const queuedKey = (path: string, playlistId: string): string => `${path}\n${playlistId}`
 
-type Said = { text: string; tone: 'neutral' | 'danger' } | null
+type Said = { text: string; tone: EditTone } | null
 
 function rowsLeft(entries: readonly SourcePlaylistEntry[], linkIds: readonly string[]): string[] {
   const gone = new Set(linkIds)
@@ -69,7 +71,7 @@ export function useCopyPlaylistEdits(
   const { t: tr } = useTranslation()
   const { reportUndo, reportNotice, reportError } = useToast()
   const said = useRef<Said>(null)
-  const notify = useCallback((text: string, tone: 'neutral' | 'danger') => {
+  const notify = useCallback((text: string, tone: EditTone) => {
     said.current = { text, tone }
   }, [])
   const beforeWrite = useCallback(() => askToApply([library]), [library])
@@ -99,9 +101,10 @@ export function useCopyPlaylistEdits(
     async (
       change: RekordboxPlaylistEdit,
       name: string,
+      opts?: { waitsForReread?: boolean },
     ): Promise<{ result: RekordboxEditResult; said: Said }> => {
       said.current = null
-      const result = await edit(change, name)
+      const result = await edit(change, name, opts)
       return { result, said: said.current }
     },
     [edit],
@@ -110,8 +113,9 @@ export function useCopyPlaylistEdits(
   const sayRefusal = useCallback(
     (message: Said) => {
       if (!message) return
-      if (message.tone === 'danger') reportError(message.text)
-      else reportNotice(message.text)
+      const { text, tone } = message
+      if (tone === 'danger' || tone === 'neutral') reportError(text, tone)
+      else reportNotice(text, tone)
     },
     [reportError, reportNotice],
   )
@@ -119,7 +123,9 @@ export function useCopyPlaylistEdits(
   // An Undo answers only when it fails: it does not offer an Undo of its own.
   const sendQuietly = useCallback(
     async (change: RekordboxPlaylistEdit, name: string): Promise<RekordboxEditResult> => {
-      const { result, said: message } = await send(change, name)
+      const { result, said: message } = await send(change, name, {
+        waitsForReread: false,
+      })
       if (!result.applied) sayRefusal(message)
       return result
     },
@@ -127,47 +133,45 @@ export function useCopyPlaylistEdits(
   )
 
   const offerUndo = useCallback(
-    (text: string, undo: () => Promise<void>) => {
-      const run = () => {
-        withdraw()
+    (text: string, undo: () => Promise<boolean>) =>
+      reportUndo(text, () =>
         undo().catch((error) => {
           window.api.logError(String(error))
           reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.unreadable`))
-        })
-      }
-      const dismiss = reportUndo(text, run, () => withdraw())
-      const withdraw = offerShortcutUndo(() => {
-        dismiss()
-        run()
-      })
-    },
+          return false
+        }),
+      ),
     [reportUndo, reportError, sourceEdit, tr],
+  )
+
+  // Read by an undo, which the ones pressed after it wait for.
+  const rowsNow = useCallback(
+    (playlistId: string) => withinAnswerLimit(window.api.dj.playlist(library, playlistId)),
+    [library],
   )
 
   // Only the rows the add made go: a path the program skipped because it was already there
   // keeps the row the DJ filed before.
   const takeOut = useCallback(
     async (paths: string[], playlistId: string, name: string, before: ReadonlySet<string>) => {
-      const entries = await window.api.dj.playlist(library, playlistId)
+      const entries = await rowsNow(playlistId)
       const linkIds = linkIdsOf(entries, paths).filter((id) => !before.has(id))
-      if (linkIds.length > 0) await sendQuietly({ kind: 'remove', playlistId, linkIds }, name)
+      if (linkIds.length === 0) return true
+      return (await sendQuietly({ kind: 'remove', playlistId, linkIds }, name)).applied
     },
-    [library, sendQuietly],
+    [rowsNow, sendQuietly],
   )
 
   // The order of a playlist is the DJ's set, so each copy goes back in front of the row that
   // followed it, not at the end. Programs skip a track already present on add, so a copy that
   // sat twice in the playlist comes back as one row. The playlist is read again before each
   // move because in Traktor the previous move renumbered the rows.
-  const putBack = useCallback(
-    async (places: Place[], playlistId: string, name: string) => {
+  const putInPlace = useCallback(
+    async (places: Place[], playlistId: string, name: string): Promise<boolean> => {
       const paths = places.map((place) => place.path)
-      const tracks = paths.map((p) => ({ paths: [p] }))
-      const result = await sendQuietly({ kind: 'add', playlistId, tracks }, name)
-      if (!result.applied || !canMove) return
       for (const { path, slot } of places) {
         if (slot === null) continue
-        const entries = await window.api.dj.playlist(library, playlistId)
+        const entries = await rowsNow(playlistId)
         const linkIds = linkIdsOf(entries, [path])
         const before = rowsLeft(entries, linkIdsOf(entries, paths))[slot]
         if (linkIds.length === 0 || before === undefined) continue
@@ -175,10 +179,34 @@ export function useCopyPlaylistEdits(
           { kind: 'move', playlistId, linkIds, beforeLinkId: before },
           name,
         )
-        if (!moved.applied) return
+        if (!moved.applied) return false
       }
+      return true
     },
-    [library, sendQuietly, canMove],
+    [rowsNow, sendQuietly],
+  )
+
+  // Once added, the copies are back whatever comes of their order. Not read, the playlist is told
+  // as changed, and ⌘Z puts them in their places. Only once more: a playlist that is never read
+  // would keep ⌘Z from everything before it. Out of their places something has been said already,
+  // so it does not answer that it went back.
+  const putBack = useCallback(
+    async (places: Place[], playlistId: string, name: string) => {
+      const tracks = places.map(({ path }) => ({ paths: [path] }))
+      const result = await sendQuietly({ kind: 'add', playlistId, tracks }, name)
+      if (!result.applied || !canMove) return result.applied
+      const order = () => putInPlace(places, playlistId, name)
+      const unread = (error: unknown) => {
+        window.api.logError(String(error))
+        reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.stale`))
+      }
+      return order().catch((error) => {
+        unread(error)
+        pushActionUndo({ undo: () => order().catch(unread) })
+        return false
+      })
+    },
+    [putInPlace, sendQuietly, canMove, reportError, sourceEdit, tr],
   )
 
   const toggle = useCallback(
@@ -251,13 +279,16 @@ export function useCopyPlaylistEdits(
       if (change.kind === 'create') {
         const createdId = result.createdId
         if (createdId)
-          offerUndo(text, async () => {
-            await sendQuietly({ kind: 'delete', playlistId: createdId }, name)
-          })
-        else reportNotice(text)
+          offerUndo(
+            text,
+            async () =>
+              (await sendQuietly({ kind: 'delete', playlistId: createdId }, name)).applied,
+          )
+        else reportNotice(text, 'done')
       } else if (change.kind === 'add') {
         const { playlistId } = change
-        if (!canRemove || result.report?.added === 0) reportNotice(text)
+        if (!canRemove || result.report?.added === 0)
+          reportNotice(text, message?.tone === 'warn' ? 'warn' : 'done')
         else offerUndo(text, () => takeOut(paths, playlistId, name, before))
       } else if (change.kind === 'remove') {
         const { playlistId } = change

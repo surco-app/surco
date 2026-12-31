@@ -84,6 +84,9 @@ export async function saveCueDrafts(
     answered?: boolean | ((contentId: string) => boolean)
     restores?: boolean
     accepted?: ReadonlySet<string>
+    // Limits how long the reads that tell the drafts still stand are waited for. When one fails
+    // nothing is written.
+    reading?: <T>(read: Promise<T>) => Promise<T>
   } = {},
 ): Promise<CueDraftsSaved | null> {
   // A track that still holds suggestions nobody answered is half done: learning from it would
@@ -97,7 +100,7 @@ export async function saveCueDrafts(
         markOnceSavedOf(acceptedNow.get(id))?.kind !== 'marked',
     ),
   )
-  await forgetStaleDrafts(client)
+  await forgetStaleDrafts(client, opts.reading)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
   if (mine.length === 0) return null
   // What `mine` was built from, taken before any wait: a draft edited later was not written.

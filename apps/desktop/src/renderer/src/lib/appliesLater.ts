@@ -1,6 +1,8 @@
 import type { ApplyAnswer } from '../../../shared/djApi'
 import type { CueProgram } from '../../../shared/djProgram'
 
+import { withinAnswerLimit } from './answerLimit'
+
 type Listener = (program: CueProgram) => void
 
 // Serato's and VirtualDJ's quit only waits for the DJ to close them, so a Close now there
@@ -20,12 +22,14 @@ export function announceAppliesLater(program: CueProgram): void {
   for (const listener of listeners) listener(program)
 }
 
+type Answers = Partial<Record<CueProgram, ApplyAnswer>>
+
 // Every save to a DJ program goes through here, so an open program always tells the DJ that
-// the change waits for it to close, whichever part of the app saved.
-export async function askToApply(
-  programs: CueProgram[],
-): Promise<Partial<Record<CueProgram, ApplyAnswer>>> {
-  const answers = await window.api.dj.askToApply(programs)
+// the change waits for it to close, whichever part of the app saved. An answer that does not come
+// counts as not known: main looks again before it writes, and an undo waiting here would hold the
+// ones after it.
+export async function askToApply(programs: CueProgram[]): Promise<Answers> {
+  const answers = await withinAnswerLimit<Answers>(window.api.dj.askToApply(programs), () => ({}))
   for (const program of programs) if (answers[program] === 'later') announceAppliesLater(program)
   return answers
 }

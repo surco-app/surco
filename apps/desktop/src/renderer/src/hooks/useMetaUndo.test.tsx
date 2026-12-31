@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { TrackMetadata } from '../../../shared/types'
+import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from '../lib/actionUndo'
 import { trackSignature } from '../lib/dirty'
 import type { TrackItem } from '../types'
 import {
@@ -12,6 +13,7 @@ import {
   MAX_META_UNDO,
   type OrderStep,
   type OrderUndone,
+  type TagStep,
   useMetaUndo,
 } from './useMetaUndo'
 
@@ -44,6 +46,8 @@ function setup(initial: TrackItem[], matchFlips: Parameters<typeof useMetaUndo>[
   })
 }
 
+afterEach(clearActionUndo)
+
 const orderStep = (answer: OrderUndone = 'done', playlistId = 'p') =>
   ({
     playlistId,
@@ -57,7 +61,7 @@ describe('useMetaUndo with playlist orders', () => {
       result.current.record(result.current.tracks)
       result.current.setTracks((prev) => prev.map((t) => ({ ...t, meta: { ...t.meta, title } })))
     })
-  const press = (run: () => number) =>
+  const press = (run: () => number | undefined) =>
     act(async () => {
       run()
     })
@@ -84,12 +88,18 @@ describe('useMetaUndo with playlist orders', () => {
   })
 
   // The Undo of a tag notice names a tag edit, so it must not move a track instead.
-  it('leaves the moves alone when only tags are asked for', async () => {
+  it('leaves the moves alone when the step of a tag notice is taken back', async () => {
     const { result } = setup([track('a', { title: 'One' })])
-    retitled(result, 'Two')
+    let tag: TagStep | undefined
+    act(() => {
+      tag = result.current.record(result.current.tracks)
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Two' } })),
+      )
+    })
     const move = orderStep()
     act(() => result.current.recordOrder(move))
-    await press(() => result.current.undo(true))
+    await press(() => tag?.undo())
     expect(result.current.tracks[0].meta.title).toBe('One')
     expect(move.undo).not.toHaveBeenCalled()
   })
@@ -119,6 +129,46 @@ describe('useMetaUndo with playlist orders', () => {
     expect(other.undo).toHaveBeenCalledOnce()
   })
 
+  // ⌘Z compares it with the removals and the playlists of the other pile.
+  it('has its own time, so it does not go before something done after it', async () => {
+    const { result } = setup([])
+    const move = orderStep()
+    act(() => result.current.recordOrder(move))
+    const removedAt = nextStepAt()
+    await press(() => result.current.undo(removedAt))
+    expect(move.undo).not.toHaveBeenCalled()
+    await press(() => result.current.undo())
+    expect(move.undo).toHaveBeenCalledOnce()
+  })
+
+  // The next ⌘Z waits for this promise: started over it, both would write the playlist at once.
+  it('says it is writing until the order is back, and then can be redone', async () => {
+    const { result } = setup([])
+    let done: (answer: OrderUndone) => void = () => {}
+    const move = {
+      ...orderStep(),
+      undo: vi.fn(() => new Promise<OrderUndone>((resolve) => (done = resolve))),
+    }
+    act(() => result.current.recordOrder(move))
+    await press(() => result.current.undo())
+    expect(result.current.filesMoving()).toBeInstanceOf(Promise)
+    expect(result.current.canRedo()).toBe(false)
+    await act(async () => done('done'))
+    expect(result.current.filesMoving()).toBeUndefined()
+    await press(() => result.current.redo())
+    expect(move.redo).toHaveBeenCalledOnce()
+  })
+
+  // A held ⌥⌘↑ is one step. After a removal it is another, or one ⌘Z would undo across it.
+  it('is no longer the last one once something else was done', () => {
+    const { result } = setup([])
+    const move = orderStep()
+    act(() => result.current.recordOrder(move))
+    expect(result.current.isLastOrder(move)).toBe(true)
+    pushActionUndo({ undo: () => {} })
+    expect(result.current.isLastOrder(move)).toBe(false)
+  })
+
   it('forgets every move on leaving the program', () => {
     const { result } = setup([])
     act(() => result.current.recordOrder(orderStep()))
@@ -128,6 +178,165 @@ describe('useMetaUndo with playlist orders', () => {
 })
 
 describe('useMetaUndo', () => {
+  // ⌘Z compares this stack with the one of the other actions by when each step was taken.
+  describe('beside the other actions of ⌘Z', () => {
+    const steps = () => {
+      const { result } = setup([track('a', { title: 'First' })])
+      const retitle = (
+        title: string,
+        opts?: Parameters<(typeof result)['current']['record']>[1],
+      ) => {
+        act(() => {
+          result.current.record(result.current.tracks, opts)
+          result.current.setTracks((prev) =>
+            prev.map((t) => ({ ...t, meta: { ...t.meta, title } })),
+          )
+        })
+      }
+      const undo = (floor?: number) => {
+        let count: number | undefined = 0
+        act(() => {
+          count = result.current.undo(floor)
+        })
+        return count
+      }
+      return { result, retitle, undo, now: () => result.current.tracks[0].meta.title }
+    }
+
+    // Joined to the step a press waits for, what is typed since would make that step newer than
+    // the press, which would skip it.
+    it('starts a step of its own for what is typed on in a field while a press waits', () => {
+      const { retitle, undo, result, now } = steps()
+      retitle('Second', { group: 'title' })
+      queueUndo(() => new Promise<void>(() => {}))
+      const pressedAt = nextStepAt()
+      queueUndo(() => {})
+      retitle('Third', { group: 'title' })
+      retitle('Fourth', { group: 'title' })
+      expect(result.current.topAt(pressedAt)).toBeLessThan(pressedAt)
+      undo()
+      expect(now()).toBe('Second')
+    })
+
+    it('says so when newer steps wrote over all of the step it takes back, and goes no further', () => {
+      const { retitle, result, now } = steps()
+      retitle('Second')
+      retitle('Third')
+      const pressedAt = nextStepAt()
+      retitle('Fourth')
+      let count: number | undefined = 0
+      act(() => {
+        count = result.current.undo(0, pressedAt)
+      })
+      expect(count).toBeUndefined()
+      expect(now()).toBe('Fourth')
+      act(() => {
+        result.current.undo()
+      })
+      expect(now()).toBe('Second')
+    })
+
+    it('says when its newest step was taken, and typing on in a field makes it newer', () => {
+      const { result, retitle } = steps()
+      expect(result.current.topAt()).toBeUndefined()
+      retitle('Second', { group: 'title' })
+      const removal = nextStepAt()
+      expect(result.current.topAt()).toBeLessThan(removal)
+      retitle('Third', { group: 'title' })
+      expect(result.current.topAt()).toBeGreaterThan(removal)
+    })
+
+    // A removal between two tag edits: with the newer one changing nothing, going on to the
+    // older one would skip the removal the DJ made after it.
+    it('stops at the floor even when the steps above it change nothing', () => {
+      const { retitle, undo, now } = steps()
+      retitle('Second')
+      const removal = nextStepAt()
+      retitle('Second')
+      expect(undo(removal)).toBe(0)
+      expect(now()).toBe('Second')
+      expect(undo()).toBe(1)
+      expect(now()).toBe('First')
+    })
+
+    // A cue undone between two tag edits: with the last one written over since, going on to the
+    // first would bring it back before the cue.
+    it('stops a redo at the floor even when the step above it changes nothing', () => {
+      const { result, retitle, undo, now } = steps()
+      act(() => {
+        result.current.record(result.current.tracks)
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, genre: 'House' } })),
+        )
+      })
+      retitle('Second')
+      undo()
+      const cue = nextStepAt()
+      undo()
+      act(() => {
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, genre: 'Techno' } })),
+        )
+      })
+      let count = -1
+      act(() => {
+        count = result.current.redo(nextStepAt(), cue)
+      })
+      expect(count).toBe(0)
+      expect(now()).toBe('First')
+      act(() => {
+        count = result.current.redo()
+      })
+      expect(count).toBe(1)
+      expect(now()).toBe('Second')
+    })
+
+    // The sweep matches on its own while the DJ works: ⌘Z right after removing a track must
+    // bring the track back, not undo a match they never made.
+    it('never puts a background write before what the DJ did', () => {
+      const { result, retitle, undo, now } = steps()
+      const removal = nextStepAt()
+      retitle('Matched', { group: 'sweep', keepRedo: true })
+      expect(result.current.topAt()).toBeLessThan(removal)
+      expect(undo()).toBe(1)
+      expect(now()).toBe('First')
+    })
+
+    // A press that had to wait its turn is for what the DJ had done when they pressed.
+    it('leaves alone the steps taken after the mark it is given', () => {
+      const { result, retitle, undo, now } = steps()
+      retitle('Second')
+      const pressedAt = nextStepAt()
+      act(() => {
+        result.current.record(result.current.tracks)
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'Later' } })),
+        )
+      })
+      expect(result.current.topAt(pressedAt)).toBeLessThan(pressedAt)
+      let count: number | undefined = 0
+      act(() => {
+        count = result.current.undo(undefined, pressedAt)
+      })
+      expect(count).toBe(1)
+      expect(now()).toBe('First')
+      expect(result.current.tracks[0].meta.artist).toBe('Later')
+      expect(undo()).toBe(1)
+      expect(result.current.tracks[0].meta.artist).toBe('')
+    })
+
+    it('counts a redone step as taken now', () => {
+      const { result, retitle, undo } = steps()
+      retitle('Second')
+      undo()
+      const removal = nextStepAt()
+      act(() => {
+        result.current.redo()
+      })
+      expect(result.current.topAt()).toBeGreaterThan(removal)
+    })
+  })
+
   // Batch tag operations (fill-all, find & replace, clear, paste) overwrite work with no
   // other way back — undo must restore exactly what the fields held before the sweep.
   it('restores the recorded metadata after a batch overwrite', () => {
@@ -138,7 +347,7 @@ describe('useMetaUndo', () => {
         prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Clobbered', artist: '' } })),
       )
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -288,7 +497,7 @@ describe('useMetaUndo', () => {
         prev.filter((t) => t.id !== 'b').map((t) => ({ ...t, meta: { ...t.meta, title: 'X' } })),
       )
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -354,7 +563,7 @@ describe('useMetaUndo', () => {
   it('reports an empty stack instead of touching state', () => {
     const { result } = setup([track('a', { title: 'A' })])
     expect(result.current.canUndo()).toBe(false)
-    let restored = -1
+    let restored: number | undefined = -1
     act(() => {
       restored = result.current.undo()
     })
@@ -400,7 +609,7 @@ describe('useMetaUndo', () => {
         )
       })
     }
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -515,7 +724,7 @@ describe('useMetaUndo', () => {
         })),
       )
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -732,7 +941,7 @@ describe('useMetaUndo', () => {
         prev.map((t) => ({ ...t, meta: { ...t.meta, title: `Typed ${t.id}` } })),
       )
     })
-    let restored = -1
+    let restored: number | undefined = -1
     act(() => {
       restored = result.current.undo()
     })
@@ -753,7 +962,7 @@ describe('useMetaUndo', () => {
     act(() => {
       result.current.record(result.current.tracks)
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -775,7 +984,7 @@ describe('useMetaUndo', () => {
         prev.map((t) => (t.id === 'b' ? { ...t, meta: { ...t.meta, title: 'Typed' } } : t)),
       )
     })
-    let restored = -1
+    let restored: number | undefined = -1
     act(() => {
       restored = result.current.undo()
     })
@@ -1086,7 +1295,7 @@ describe('useMetaUndo', () => {
     expect(reverted).toBe(false)
     expect(result.current.tracks[0].meta.artist).toBe('x')
     expect(result.current.tracks[0].meta.title).toBe('T')
-    let undone = 0
+    let undone: number | undefined = 0
     act(() => {
       undone = result.current.undo()
     })
@@ -1102,6 +1311,96 @@ describe('useMetaUndo', () => {
   })
 })
 
+// A notice names one edit, so its button and its life are tied to that edit alone.
+describe('the handle of a step', () => {
+  function edits(cover = false) {
+    const { result } = setup([
+      track('a', { title: 'First' }, { coverUrl: 'blob:first' }),
+      track('b', { title: 'Bravo' }),
+    ])
+    const edit = (patch: (t: TrackItem) => TrackItem, id = 'a', group?: string) => {
+      let step: TagStep | undefined
+      act(() => {
+        step = result.current.record(
+          result.current.tracks.filter((t) => t.id === id),
+          { cover, group },
+        )
+        result.current.setTracks((prev) => prev.map((t) => (t.id === id ? patch(t) : t)))
+      })
+      if (!step) throw new Error('nothing recorded')
+      return step
+    }
+    const retitle = (title: string, id?: string, group?: string) =>
+      edit((t) => ({ ...t, meta: { ...t.meta, title } }), id, group)
+    const undoStep = (step: TagStep) => {
+      let count = 0
+      act(() => {
+        count = step.undo()
+      })
+      return count
+    }
+    const undo = () => act(() => void result.current.undo())
+    const title = (at = 0) => result.current.tracks[at].meta.title
+    return { result, edit, retitle, undoStep, undo, title }
+  }
+
+  it('takes back its own step under a newer one, and only once', () => {
+    const { retitle, undoStep, title } = edits()
+    const older = retitle('Second')
+    retitle('Other', 'b')
+    expect(undoStep(older)).toBe(1)
+    expect([title(0), title(1)]).toEqual(['First', 'Other'])
+    retitle('Third')
+    expect(undoStep(older)).toBe(0)
+    expect(title(0)).toBe('Third')
+  })
+
+  // The newer edit stays, and its own undo must now lead to the value before both, not to
+  // the one of the edit already taken back.
+  it('hands a field written again since to the step that wrote it', () => {
+    const { retitle, undoStep, undo, title } = edits()
+    const older = retitle('')
+    retitle('Typed')
+    expect(undoStep(older)).toBe(0)
+    expect(title()).toBe('Typed')
+    undo()
+    expect(title()).toBe('First')
+  })
+
+  it('frees the cover of the step taken back once the newer step no longer leads to it', () => {
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', { revokeObjectURL: revoke })
+    try {
+      const { result, edit, undoStep, undo } = edits(true)
+      const older = edit((t) => ({ ...t, coverUrl: 'blob:second' }))
+      edit((t) => ({ ...t, coverUrl: 'blob:third' }))
+      undoStep(older)
+      expect(revoke.mock.calls).toEqual([['blob:second']])
+      undo()
+      expect(result.current.tracks[0].coverUrl).toBe('blob:first')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('says once when its step is gone, by whichever way', () => {
+    const { result, retitle, undoStep, undo } = edits()
+    const gone = vi.fn()
+    retitle('Undone').onGone(() => gone('undone'))
+    undo()
+    const pressed = retitle('Pressed')
+    pressed.onGone(() => gone('pressed'))
+    undoStep(pressed)
+    retitle('Reverted', 'a', 'g').onGone(() => gone('reverted'))
+    act(() => void result.current.revert('g'))
+    retitle('Oldest').onGone(() => gone('oldest'))
+    for (let i = 1; i < MAX_META_UNDO; i++) retitle(String(i))
+    expect(gone.mock.calls.flat()).toEqual(['undone', 'pressed', 'reverted'])
+    retitle('last')
+    expect(gone.mock.calls.flat()).toEqual(['undone', 'pressed', 'reverted', 'oldest'])
+  })
+})
+
 describe('a step that moved files', () => {
   const title = (value: string) => (t: TrackItem) => ({ ...t, meta: { ...t.meta, title: value } })
   function withStep(undone: () => Promise<FilesUndone> = async () => 'all') {
@@ -1113,7 +1412,7 @@ describe('a step that moved files', () => {
         hook.result.current.setTracks((prev) => prev.map(title(value)))
       })
     const now = (): string => hook.result.current.tracks[0].meta.title
-    const undo = (tagsOnly?: boolean) => act(async () => void hook.result.current.undo(tagsOnly))
+    const undo = () => act(async () => void hook.result.current.undo())
     return { ...hook, files, retitle, now, undo }
   }
 
@@ -1191,10 +1490,14 @@ describe('a step that moved files', () => {
 
   // The notice of a tag edit names that edit, never the files of a side.
   it('is passed over by the Undo of a notice about tags', async () => {
-    const { files, retitle, now, undo } = withStep()
-    retitle('Second')
+    const { files, retitle, now, result } = withStep()
+    let step: TagStep | undefined
+    act(() => {
+      step = result.current.record(result.current.tracks)
+      result.current.setTracks((prev) => prev.map(title('Second')))
+    })
     retitle('Second', files)
-    await undo(true)
+    act(() => void step?.undo())
     expect(files.undo).not.toHaveBeenCalled()
     expect(now()).toBe('First')
   })
