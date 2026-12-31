@@ -87,7 +87,7 @@ describe('taps answer on touch, where hover never fires', () => {
 
   it('recolours the features index links without moving them', async () => {
     const container = await render(createElement(Features))
-    expectColourFeedback(container, 'features-index-link', 'active:border-blue')
+    expectColourFeedback(container, 'section-index-link', 'active:border-blue')
   })
 
   it('presses the use-case source chips in', async () => {

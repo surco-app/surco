@@ -1,15 +1,19 @@
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
+import { PAGES } from '../lib/nav'
+import { productPath } from '../lib/productPages'
 import { SCROLL_HOME } from '../lib/scrollHomeCopy'
-import { useCurrentSection } from '../lib/useCurrentSection'
+import { type Tool, toolPaths } from '../lib/tools'
 import DownloadButton from './DownloadButton'
 import Faq from './Faq'
 import Footer from './Footer'
 import Header from './Header'
 import InstallSection from './InstallSection'
+import NextLinks from './NextLinks'
 import Picture, { twoSizes } from './Picture'
 import ProgramTable from './ProgramTable'
+import SectionIndex, { Anchored } from './SectionIndex'
+import ToolLink from './ToolLink'
 import { H1, H2, H2_ROOM, H3, Section, TEXT, WRAP } from './Wide'
 
 type Item = { t: string; s: string; d: string }
@@ -27,6 +31,12 @@ const TOP: Record<GroupId, readonly number[]> = {
   player: [0, 5, 1],
   library: [1, 2, 5],
   safety: [0, 1, 3],
+}
+// The groups with a page of their own where the visitor can do it.
+const TOOL: Partial<Record<GroupId, Tool>> = {
+  convert: 'formats',
+  tag: 'discogs',
+  analyze: 'spectrum',
 }
 const ROOMS: readonly GroupId[] = ['analyze', 'player']
 const SHOT =
@@ -192,6 +202,8 @@ const BESIDE: readonly GroupId[] = ['convert', 'analyze', 'library']
 
 function GroupBody({ id, group }: { id: GroupId; group: Group }) {
   const top = TOP[id].map((i) => group.items[i])
+  const tool = TOOL[id]
+  const link = tool && <ToolLink to={tool} />
   const heading = (
     // Written as the tail of a sentence. Never on the other headings, whose first word can be
     // rekordbox.
@@ -203,6 +215,7 @@ function GroupBody({ id, group }: { id: GroupId; group: Group }) {
         {heading}
         <GroupShot id={id} />
         <TopThree items={top} />
+        {link}
       </>
     )
   return (
@@ -210,43 +223,16 @@ function GroupBody({ id, group }: { id: GroupId; group: Group }) {
       <div className={ROOMS.includes(id) ? 'lg:order-2' : undefined}>
         {heading}
         <TopThree items={top} stacked />
+        {link && <div className="mt-6">{link}</div>}
       </div>
       <GroupShot id={id} />
     </div>
   )
 }
 
-function IndexBar({ groups }: { groups: Group[] }) {
-  const { t } = useTranslation()
-  const { current, navRef } = useCurrentSection(GROUP_IDS)
-  return (
-    <nav
-      data-testid="features-index"
-      aria-label={t('features.kicker')}
-      className="sticky top-16 z-20 border-b border-line bg-bg"
-    >
-      <div
-        ref={navRef}
-        className={`${WRAP} relative flex gap-1 overflow-x-auto [scrollbar-width:none]`}
-      >
-        {groups.map((g, i) => (
-          <a
-            key={GROUP_IDS[i]}
-            href={`#${GROUP_IDS[i]}`}
-            data-testid="features-index-link"
-            aria-current={current === GROUP_IDS[i] ? 'true' : undefined}
-            className="flex-none border-b-2 border-transparent px-3.5 pt-3.5 pb-3 text-[15px] font-medium text-muted transition-colors first:-ml-3.5 hover:text-fg active:border-blue aria-[current]:border-fg aria-[current]:text-fg"
-          >
-            {g.short}
-          </a>
-        ))}
-      </div>
-    </nav>
-  )
-}
-
 export default function Features() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const lang = i18n.language as Language
   const groups = t('features.groups', { returnObjects: true }) as Group[]
   const shortcutLabels = t('shortcuts.items', { returnObjects: true }) as string[]
   const shortcutKeys: string[][] = [
@@ -258,11 +244,6 @@ export default function Features() {
     ['/'],
   ]
   const total = groups.reduce((sum, g) => sum + g.items.length, 0)
-  const anchored = (id: string, testid: string, child: ReactNode) => (
-    <div id={id} data-testid={testid} className="scroll-mt-[112px]">
-      {child}
-    </div>
-  )
 
   return (
     <div id="top" className="wide min-h-screen overflow-x-clip bg-bg text-fg antialiased">
@@ -283,7 +264,7 @@ export default function Features() {
           </div>
         </div>
 
-        <IndexBar groups={groups} />
+        <SectionIndex sections={groups.map((g, i) => ({ id: GROUP_IDS[i], label: g.short }))} />
 
         <div id="funciones">
           {groups.map((g, i) => {
@@ -291,18 +272,18 @@ export default function Features() {
             const room = ROOMS.includes(id)
             return (
               <div key={id}>
-                {anchored(
-                  id,
-                  `features-group-${id}`,
+                <Anchored
+                  id={id}
+                  close={id === 'tag' || id === 'safety'}
+                  testid={`features-group-${id}`}
+                >
                   <Section room={room} first={id === 'tag' || id === 'safety'}>
                     <GroupBody id={id} group={g} />
                     <AllItems items={g.items} />
-                  </Section>,
-                )}
-                {id === 'dj' &&
-                  anchored(
-                    'dj-programs',
-                    'features-programs',
+                  </Section>
+                </Anchored>
+                {id === 'dj' && (
+                  <Anchored id="dj-programs" close testid="features-programs">
                     <Section first>
                       <Heading
                         title={t('features.programs.title')}
@@ -312,16 +293,15 @@ export default function Features() {
                       <p className="max-w-[60em] text-sm text-faint">
                         {t('features.programs.foot')}
                       </p>
-                    </Section>,
-                  )}
+                    </Section>
+                  </Anchored>
+                )}
               </div>
             )
           })}
         </div>
 
-        {anchored(
-          'atajos',
-          'features-shortcuts',
+        <Anchored id="atajos" close testid="features-shortcuts">
           <Section first>
             <Heading title={t('shortcuts.title')} lede={t('shortcuts.lede')} />
             <ul className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-6">
@@ -336,8 +316,8 @@ export default function Features() {
                 </li>
               ))}
             </ul>
-          </Section>,
-        )}
+          </Section>
+        </Anchored>
 
         <div className="bg-bg2">
           <div className={WRAP}>
@@ -351,6 +331,13 @@ export default function Features() {
           <div className="-mt-7">
             <DownloadButton location="features" />
           </div>
+          <NextLinks
+            links={[
+              { href: PAGES.guide[lang], label: t('nav.guia') },
+              { href: toolPaths(lang).spectrum, label: t('wayAround.links.spectrum') },
+              { href: productPath('compare', lang), label: t('productPages.compare.crumb') },
+            ]}
+          />
         </Section>
       </main>
 

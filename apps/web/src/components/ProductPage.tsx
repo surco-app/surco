@@ -10,14 +10,18 @@ import {
   productCopy,
   relatedLinks,
 } from '../lib/productPages'
+import { SPECTRUM_ANCHOR } from '../lib/tools'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
+import NextLinks from './NextLinks'
 import OwnSpectrum from './OwnSpectrum'
 import Picture, { DIR, twoSizes } from './Picture'
 import Questions from './Questions'
 import ScrollProgress from './ScrollProgress'
+import SectionIndex, { Anchored } from './SectionIndex'
 import Spectra from './Spectra'
+import ToolLink from './ToolLink'
 import { H1, H2, H2_ROOM, H3, Section, TEXT, WRAP } from './Wide'
 
 const SHOT = 'h-auto w-full rounded-[10px] ring-1 ring-line sm:rounded-[14px]'
@@ -276,8 +280,19 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language as Language
   const page = productCopy(t, id)
-  const { shot, shotAfter, card, cardShot, tryIt } = PRODUCT_PAGES[id]
+  const { shot, shotAfter, card, cardShot, tryIt, sections } = PRODUCT_PAGES[id]
   const inRoom = (i: number) => page.blocks[i]?.kind === 'spectra' || i === card
+  const index =
+    sections &&
+    [
+      ...sections.flatMap((section, i) =>
+        tryIt && page.blocks[i].kind === 'spectra' ? [section, SPECTRUM_ANCHOR] : [section],
+      ),
+      'faq',
+    ].map((section) => ({ id: section, label: t(`wayAround.index.${section}`) }))
+  // Joined to the section above, unless that is the index, whose line needs air under it.
+  const joins = (i: number) =>
+    !inRoom(i) && (i ? !inRoom(i - 1) && i - 1 !== shotAfter : shotAfter !== undefined && !index)
   const shotRoom = (
     <Section room>
       {page.shotTitle && <h2 className={H2_ROOM}>{page.shotTitle}</h2>}
@@ -308,56 +323,49 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
           </div>
         </div>
 
+        {index && <SectionIndex sections={index} />}
+
         {shotAfter === undefined && shotRoom}
 
         {page.blocks.map((block, i) => (
           <div key={block.title}>
-            <Section
-              room={inRoom(i)}
-              first={
-                !inRoom(i) && (i ? !inRoom(i - 1) && i - 1 !== shotAfter : shotAfter !== undefined)
-              }
-            >
-              {i === card && block.kind === 'rows' ? (
-                <Card block={block} shot={cardShot} />
-              ) : (
-                <BlockBody block={block} />
-              )}
-              {shotInside(i) && <Shot kind={shot} alt={page.shotAlt} />}
-              {'footnote' in block && block.footnote && (
-                <p className="max-w-[60em] text-sm text-faint">{block.footnote}</p>
-              )}
-            </Section>
-            {tryIt && block.kind === 'spectra' && (
-              <Section room first>
-                <OwnSpectrum />
+            <Anchored id={sections?.[i]} close={joins(i)}>
+              <Section room={inRoom(i)} first={joins(i)}>
+                {i === card && block.kind === 'rows' ? (
+                  <Card block={block} shot={cardShot} />
+                ) : (
+                  <BlockBody block={block} />
+                )}
+                {shotInside(i) && <Shot kind={shot} alt={page.shotAlt} />}
+                {'footnote' in block && block.footnote && (
+                  <p className="max-w-[60em] text-sm text-faint">{block.footnote}</p>
+                )}
+                {block.kind === 'spectra' && !tryIt && <ToolLink to="spectrum" />}
               </Section>
+            </Anchored>
+            {tryIt && block.kind === 'spectra' && (
+              <Anchored id={SPECTRUM_ANCHOR} close>
+                <Section room first>
+                  <OwnSpectrum />
+                </Section>
+              </Anchored>
             )}
             {i === shotAfter && !shotInside(i) && shotRoom}
           </div>
         ))}
 
-        <Section first={!inRoom(page.blocks.length - 1)}>
-          <Questions title={t('faq.kicker')} items={page.faq} />
-        </Section>
+        <Anchored id="faq" close={!inRoom(page.blocks.length - 1)}>
+          <Section first={!inRoom(page.blocks.length - 1)}>
+            <Questions title={t('faq.kicker')} items={page.faq} />
+          </Section>
+        </Anchored>
 
         <Section room>
           <h2 className={H2_ROOM}>{page.closing}</h2>
           <div className="-mt-7">
             <DownloadButton location="product-closing" />
           </div>
-          <ul className="flex flex-wrap gap-x-7 gap-y-1 font-medium">
-            {relatedLinks(id, lang, page.related).map((link) => (
-              <li key={link.href}>
-                <a
-                  href={link.href}
-                  className="inline-block py-2.5 text-muted transition-colors hover:text-blue"
-                >
-                  {link.label} →
-                </a>
-              </li>
-            ))}
-          </ul>
+          <NextLinks links={relatedLinks(id, lang, page.related)} />
         </Section>
       </main>
 

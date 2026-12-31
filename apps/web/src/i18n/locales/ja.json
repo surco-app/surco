@@ -3669,6 +3669,46 @@
     "loading": "数字を読み込み中…",
     "error": "数字を読み込めませんでした。ページを再読み込みしてください。"
   },
+  "wayAround": {
+    "tools": {
+      "label": "ツール",
+      "spectrum": "手持ちのファイルのスペクトルを見る",
+      "convert": "変換",
+      "convertNote": "AIFF、WAV、FLAC、ALAC、MP3",
+      "discogs": "入力なしでタグとジャケット",
+      "compare": "Surcoを比較",
+      "spek": "Spekと比較",
+      "fakin": "Fakin’ The Funkと比較",
+      "all": "すべての比較"
+    },
+    "links": {
+      "spectrum": "手持ちのファイルのスペクトルを見る",
+      "discogs": "Discogsからタグを入力する方法",
+      "formats": "変換できるすべての形式"
+    },
+    "onPage": "このページの内容",
+    "next": "次に読む",
+    "index": {
+      "fake": "偽物の例",
+      "detects": "見つけるもの",
+      "steps": "3ステップ",
+      "fix": "直す",
+      "compare": "比較",
+      "faq": "よくある質問",
+      "adds": "加わるもの",
+      "when": "ほかが向くとき",
+      "try": "試す",
+      "auto": "自動",
+      "catalogs": "カタログ",
+      "respect": "あなたの編集",
+      "quality": "音質",
+      "library": "タグ",
+      "others": "ほかのツール",
+      "carry": "引き継ぐもの",
+      "formats": "使い分け",
+      "your-file": "手持ちの曲で確かめる"
+    }
+  },
   "productPages": {
     "common": {
       "feature": "機能",

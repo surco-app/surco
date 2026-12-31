@@ -3672,6 +3672,46 @@
     "loading": "Caricamento dei numeri…",
     "error": "Non è stato possibile caricare i numeri. Prova a ricaricare la pagina."
   },
+  "wayAround": {
+    "tools": {
+      "label": "Strumenti",
+      "spectrum": "Guarda lo spettro di un tuo file",
+      "convert": "Convertire",
+      "convertNote": "AIFF, WAV, FLAC, ALAC e MP3",
+      "discogs": "Tag e copertina senza digitare",
+      "compare": "Confronta Surco",
+      "spek": "Con Spek",
+      "fakin": "Con Fakin’ The Funk",
+      "all": "Tutti i confronti"
+    },
+    "links": {
+      "spectrum": "Guarda lo spettro di un tuo file",
+      "discogs": "Come compila i tag da Discogs",
+      "formats": "Tutti i formati che converte"
+    },
+    "onPage": "In questa pagina",
+    "next": "Continua da qui",
+    "index": {
+      "fake": "Un falso",
+      "detects": "Cosa scova",
+      "steps": "In tre passaggi",
+      "fix": "Sistemalo",
+      "compare": "Confronto",
+      "faq": "Domande",
+      "adds": "Cosa aggiunge",
+      "when": "Quando scegliere l’altra",
+      "try": "Provalo",
+      "auto": "Automatico",
+      "catalogs": "Cataloghi",
+      "respect": "Il tuo lavoro",
+      "quality": "Qualità",
+      "library": "Tag",
+      "others": "Le altre",
+      "carry": "Cosa si conserva",
+      "formats": "A cosa serve",
+      "your-file": "Guarda il tuo"
+    }
+  },
   "productPages": {
     "common": {
       "feature": "Funzione",

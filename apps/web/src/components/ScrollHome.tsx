@@ -18,6 +18,7 @@ import Picture, { DIR, spectrum, twoSizes } from './Picture'
 import Questions from './Questions'
 import SectionView from './SectionView'
 import SupportSurco from './SupportSurco'
+import ToolLink from './ToolLink'
 
 // The moving layout is chosen while the HTML is still being parsed. Waiting for hydration would
 // paint the still page first and then throw the headline across the screen. The capture the window
@@ -135,7 +136,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           <div className="stage">
             <div className="head wrap">
               <h2>{copy.quality.title}</h2>
-              <p>{copy.quality.lede}</p>
+              <p>
+                {copy.quality.lede} <ToolLink to="spectrum" className="go" />
+              </p>
             </div>
             <div className="spec">
               <Picture
@@ -183,7 +186,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           <div className="stage wrap">
             <div className="copy">
               <h2>{copy.tags.title}</h2>
-              <p>{copy.tags.lede}</p>
+              <p>
+                {copy.tags.lede} <ToolLink to="discogs" className="go" />
+              </p>
               <dl data-part="tags">
                 {copy.tags.fields.map((field, i) => (
                   <div key={field}>
@@ -223,7 +228,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               <h2>{copy.cues.title}</h2>
               <p>
                 {copy.cues.lede}{' '}
-                <a href={PAGES.markingWays[lang]} data-testid="cues-marking-ways">
+                <a className="go" href={PAGES.markingWays[lang]} data-testid="cues-marking-ways">
                   {t('home.cues.moreWays')}
                 </a>
               </p>
@@ -338,7 +343,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               <DownloadButton location="home-closing" center />
             </div>
             <CopyCommand copy={copy} />
-            <p>{copy.close}</p>
+            <p>
+              {copy.close} <ToolLink to="formats" className="go" />
+            </p>
           </div>
           <div className="end" data-part="end">
             <Picture

@@ -3672,6 +3672,46 @@
     "loading": "Carregant les xifres…",
     "error": "No s'han pogut carregar les xifres. Prova de tornar a carregar la pàgina."
   },
+  "wayAround": {
+    "tools": {
+      "label": "Eines",
+      "spectrum": "Mira l’espectre d’un fitxer teu",
+      "convert": "Convertir",
+      "convertNote": "AIFF, WAV, FLAC, ALAC i MP3",
+      "discogs": "Etiquetes i caràtula sense teclejar",
+      "compare": "Compara Surco",
+      "spek": "Amb Spek",
+      "fakin": "Amb Fakin’ The Funk",
+      "all": "Totes les comparatives"
+    },
+    "links": {
+      "spectrum": "Mira l’espectre d’un fitxer teu",
+      "discogs": "Així omple les etiquetes des de Discogs",
+      "formats": "Tots els formats que converteix"
+    },
+    "onPage": "En aquesta pàgina",
+    "next": "Continua per aquí",
+    "index": {
+      "fake": "Un fals",
+      "detects": "Què detecta",
+      "steps": "En tres passos",
+      "fix": "Arregla-ho",
+      "compare": "Comparació",
+      "faq": "Preguntes",
+      "adds": "Què hi afegeix",
+      "when": "Quan triar l’altra",
+      "try": "Prova-ho",
+      "auto": "Automàtic",
+      "catalogs": "Catàlegs",
+      "respect": "La teva feina",
+      "quality": "Qualitat",
+      "library": "Etiquetes",
+      "others": "Les altres",
+      "carry": "Què es conserva",
+      "formats": "Per a què serveix",
+      "your-file": "Mira el teu"
+    }
+  },
   "productPages": {
     "common": {
       "feature": "Funció",

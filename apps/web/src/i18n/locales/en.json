@@ -3672,6 +3672,46 @@
     "loading": "Loading figures…",
     "error": "The figures could not be loaded. Try reloading the page."
   },
+  "wayAround": {
+    "tools": {
+      "label": "Tools",
+      "spectrum": "See the spectrum of a file of yours",
+      "convert": "Convert",
+      "convertNote": "AIFF, WAV, FLAC, ALAC and MP3",
+      "discogs": "Tags and artwork without typing",
+      "compare": "Compare Surco",
+      "spek": "With Spek",
+      "fakin": "With Fakin’ The Funk",
+      "all": "All comparisons"
+    },
+    "links": {
+      "spectrum": "See the spectrum of a file of yours",
+      "discogs": "How it fills in tags from Discogs",
+      "formats": "Every format it converts"
+    },
+    "onPage": "On this page",
+    "next": "Where to go next",
+    "index": {
+      "fake": "A fake",
+      "detects": "What it catches",
+      "steps": "Three steps",
+      "fix": "Fix it",
+      "compare": "Comparison",
+      "faq": "Questions",
+      "adds": "What it adds",
+      "when": "When to pick the other",
+      "try": "Try it",
+      "auto": "Automatic",
+      "catalogs": "Catalogs",
+      "respect": "Your work",
+      "quality": "Quality",
+      "library": "Tags",
+      "others": "The others",
+      "carry": "What carries over",
+      "formats": "What it’s for",
+      "your-file": "Look at yours"
+    }
+  },
   "productPages": {
     "common": {
       "feature": "Feature",

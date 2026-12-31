@@ -3674,6 +3674,46 @@
     "loading": "Zahlen werden geladen…",
     "error": "Die Zahlen konnten nicht geladen werden. Lade die Seite neu."
   },
+  "wayAround": {
+    "tools": {
+      "label": "Werkzeuge",
+      "spectrum": "Sieh dir das Spektrum deiner Datei an",
+      "convert": "Konvertieren",
+      "convertNote": "AIFF, WAV, FLAC, ALAC und MP3",
+      "discogs": "Tags und Cover ohne Tippen",
+      "compare": "Surco vergleichen",
+      "spek": "Mit Spek",
+      "fakin": "Mit Fakin’ The Funk",
+      "all": "Alle Vergleiche"
+    },
+    "links": {
+      "spectrum": "Sieh dir das Spektrum deiner Datei an",
+      "discogs": "So kommen die Tags aus Discogs",
+      "formats": "Alle Formate, die Surco konvertiert"
+    },
+    "onPage": "Auf dieser Seite",
+    "next": "Hier geht es weiter",
+    "index": {
+      "fake": "Eine Fälschung",
+      "detects": "Was es erkennt",
+      "steps": "Drei Schritte",
+      "fix": "Reparieren",
+      "compare": "Vergleich",
+      "faq": "Fragen",
+      "adds": "Was dazukommt",
+      "when": "Wann die andere passt",
+      "try": "Ausprobieren",
+      "auto": "Automatisch",
+      "catalogs": "Kataloge",
+      "respect": "Deine Arbeit",
+      "quality": "Qualität",
+      "library": "Tags",
+      "others": "Die anderen",
+      "carry": "Was erhalten bleibt",
+      "formats": "Wofür",
+      "your-file": "Sieh dir deine an"
+    }
+  },
   "productPages": {
     "common": {
       "feature": "Funktion",

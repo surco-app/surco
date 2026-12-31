@@ -3676,6 +3676,46 @@
     "loading": "Chargement des chiffres…",
     "error": "Impossible de charger les chiffres. Essaie de recharger la page."
   },
+  "wayAround": {
+    "tools": {
+      "label": "Outils",
+      "spectrum": "Regarde le spectre d’un de tes fichiers",
+      "convert": "Convertir",
+      "convertNote": "AIFF, WAV, FLAC, ALAC et MP3",
+      "discogs": "Tags et pochette sans rien taper",
+      "compare": "Comparer Surco",
+      "spek": "Avec Spek",
+      "fakin": "Avec Fakin’ The Funk",
+      "all": "Toutes les comparaisons"
+    },
+    "links": {
+      "spectrum": "Regarde le spectre d’un de tes fichiers",
+      "discogs": "Comment il remplit les tags depuis Discogs",
+      "formats": "Tous les formats qu’il convertit"
+    },
+    "onPage": "Sur cette page",
+    "next": "Continue par ici",
+    "index": {
+      "fake": "Un faux",
+      "detects": "Ce qu’il détecte",
+      "steps": "En trois étapes",
+      "fix": "Corriger",
+      "compare": "Comparaison",
+      "faq": "Questions",
+      "adds": "Ce qu’il ajoute",
+      "when": "Quand choisir l’autre",
+      "try": "Essayer",
+      "auto": "Automatique",
+      "catalogs": "Catalogues",
+      "respect": "Ton travail",
+      "quality": "Qualité",
+      "library": "Tags",
+      "others": "Les autres",
+      "carry": "Ce qui est conservé",
+      "formats": "À quoi ça sert",
+      "your-file": "Regarde les tiens"
+    }
+  },
   "productPages": {
     "common": {
       "feature": "Fonction",

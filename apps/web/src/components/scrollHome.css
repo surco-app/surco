@@ -125,6 +125,12 @@
 .portada main a {
   color: inherit;
 }
+/* A way on from inside a sentence, told apart from it by the colour every link here has. */
+.portada main a.go {
+  color: var(--color-blue);
+  font-weight: 500;
+  text-decoration: none;
+}
 .portada main img,
 .portada main video,
 .portada main canvas {

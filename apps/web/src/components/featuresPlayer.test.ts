@@ -45,7 +45,7 @@ describe('features page Player block', () => {
   // shifted by a missing entry, sends the reader to the wrong heading.
   it('has an index link for every block and each one lands on its block', async () => {
     const container = await render()
-    const links = [...container.querySelectorAll('[data-testid="features-index-link"]')]
+    const links = [...container.querySelectorAll('[data-testid="section-index-link"]')]
     const blocks = [...container.querySelectorAll('[data-testid^="features-group-"]')]
     expect(links).toHaveLength(7)
     expect(blocks).toHaveLength(7)
