@@ -1791,7 +1791,6 @@
     "libraryStateMeasuring": "Comparando",
     "libraryStateSearching": "Buscando",
     "libraryStateAbsent": "No la tienes",
-    "libraryStateAbsentEverywhere": "No está en tu biblioteca",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {

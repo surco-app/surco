@@ -449,54 +449,6 @@ describe('LibrarySection', () => {
     expect(screen.queryByTestId('library-row-state')).toBeNull()
   })
 
-  // The header keeps its pill line from the start whenever a verdict can land there, so the
-  // title does not grow when the pill arrives.
-  it('keeps the header place of a verdict that has not arrived yet', () => {
-    mount({}, { verdict: null, comparable: true })
-    expect(screen.getByTestId('library-verdict-slot')).toBeInTheDocument()
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
-  })
-
-  // Rows that settled on different states will never hoist a state to the header, so a place
-  // kept there for it showed as an empty gap under the title in a narrow panel.
-  it('keeps no header place once the open rows settled on different states', () => {
-    mount({
-      rows: [
-        row({ id: 'appleMusic', name: 'Apple Music', verdict: 'here' }),
-        row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
-      ],
-    })
-    expect(screen.queryByTestId('library-verdict-slot')).toBeNull()
-  })
-
-  it('keeps the header place while an open row can still bring the rows to one state', () => {
-    mount({
-      rows: [
-        row({ id: 'appleMusic', name: 'Apple Music', verdict: 'here' }),
-        row({ id: 'rekordbox', name: 'rekordbox', verdict: 'measuring' }),
-      ],
-    })
-    expect(screen.getByTestId('library-verdict-slot')).toBeInTheDocument()
-  })
-
-  // Two settled copies that disagree can never be joined by a third, so keeping the place
-  // while the third compares only showed the gap and then shrank the section under the reader.
-  it('keeps no header place once two settled rows disagree while another still compares', () => {
-    mount({
-      rows: [
-        row({ id: 'appleMusic', name: 'Apple Music', verdict: 'here' }),
-        row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
-        row({ id: 'traktor', name: 'Traktor', verdict: 'measuring' }),
-      ],
-    })
-    expect(screen.queryByTestId('library-verdict-slot')).toBeNull()
-  })
-
-  it('keeps no header place when no copy will ever be compared', () => {
-    mount({}, { verdict: 'thisFile', comparable: false, comparison: undefined })
-    expect(screen.queryByTestId('library-verdict-slot')).toBeNull()
-  })
-
   it('says a copy that cannot be measured on its own row, never hoisted', () => {
     const pill = mountApart({ verdict: 'unmeasurable' })
     expect(pill).toHaveTextContent('No se puede medir')
@@ -940,39 +892,20 @@ describe('LibrarySection', () => {
       expect(header.querySelector('svg')).not.toBeNull()
     })
 
-    // Only when no library has it does the section say so as a whole, open or folded.
-    it.each([true, false])(
-      'says in the header that the track is not in the library when every row lacks it (open %s)',
-      (open) => {
-        mount({
-          open,
-          rows: [
-            absent({ id: 'appleMusic', name: 'Apple Music' }),
-            absent({ id: 'rekordbox', name: 'rekordbox' }),
-          ],
-        })
-        const header = screen.getByTestId('library-verdict')
-        expect(header).toHaveAttribute('data-state', 'absent')
-        expect(header).toHaveTextContent(/^No está en tu biblioteca$/)
-        if (open) {
-          for (const state of screen.getAllByTestId('library-row-state')) {
-            expect(state).toHaveTextContent(/^No la tienes$/)
-          }
-        }
-      },
-    )
-
-    // A library still searching may yet lack the track too, and then the header says so: its
-    // place stays so the title does not grow when the last search lands.
-    it('keeps the header place while one library searches and the others lack the track', () => {
-      mount({
-        rows: [
-          absent({ id: 'appleMusic', name: 'Apple Music' }),
-          searching({ id: 'rekordbox', name: 'rekordbox' }),
-        ],
-      })
-      expect(screen.getByTestId('library-verdict-slot')).toBeInTheDocument()
+    // Folded, the header says it for all of them. Open, every row says it already.
+    it('says in the folded header alone that no library has the track', () => {
+      const rows = [
+        absent({ id: 'appleMusic', name: 'Apple Music' }),
+        absent({ id: 'rekordbox', name: 'rekordbox' }),
+      ]
+      mount({ open: false, rows })
+      const header = screen.getByTestId('library-verdict')
+      expect(header).toHaveAttribute('data-state', 'absent')
+      expect(header).toHaveTextContent(/^No la tienes$/)
+      cleanup()
+      mount({ open: true, rows })
       expect(screen.queryByTestId('library-verdict')).toBeNull()
+      expect(screen.getAllByTestId('library-row-state')).toHaveLength(2)
     })
 
     // One library lacking the track says nothing about the copy another holds, so the header
@@ -1000,7 +933,7 @@ describe('LibrarySection', () => {
     })
 
     // The new words land in places already as wide as them, so nothing beside them moves.
-    it('reserves the width of the new words in the row and the header', () => {
+    it('reserves the width of the new words in the row', () => {
       mount({
         rows: [
           searching({ id: 'appleMusic', name: 'Apple Music' }),
@@ -1011,8 +944,6 @@ describe('LibrarySection', () => {
         'library-row-state-sizer',
       )
       expect(rowSizers.map((sizer) => sizer.textContent)).toContain('No la tienes')
-      const headerSizers = screen.getAllByTestId('library-verdict-sizer')
-      expect(headerSizers.map((sizer) => sizer.textContent)).toContain('No está en tu biblioteca')
     })
   })
 

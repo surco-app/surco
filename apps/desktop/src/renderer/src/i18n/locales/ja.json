@@ -1791,7 +1791,6 @@
     "libraryStateMeasuring": "比較中",
     "libraryStateSearching": "検索中",
     "libraryStateAbsent": "持っていません",
-    "libraryStateAbsentEverywhere": "ライブラリにありません",
     "libraryVerdictWithReason": "{{verdict}}。{{reason}}"
   },
   "fields": {

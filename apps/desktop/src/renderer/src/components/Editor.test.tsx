@@ -7329,7 +7329,7 @@ describe('Editor Apple Music library section', () => {
     expect(within(row).getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
     expect(within(row).queryByTestId('library-row-format')).toBeNull()
     expect(row.tagName).not.toBe('BUTTON')
-    expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Not in your library$/)
+    expect(screen.queryByTestId('library-verdict')).toBeNull()
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace|Update/)
   })
 
@@ -7645,7 +7645,7 @@ describe('Editor Apple Music library section', () => {
     fireEvent.click(screen.getByRole('button', { name: 'In your library' }))
     const headerRow = screen
       .getByRole('button', { name: 'In your library' })
-      .closest('h3')?.parentElement
+      .closest('[data-testid="section-strip"]')
     expect(screen.getByRole('button', { name: 'In your library' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -8855,7 +8855,6 @@ describe('Editor Apple Music library section', () => {
       })
       await settle()
       expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
-      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'absent')
       expect(api.comparePair).not.toHaveBeenCalled()
     })
 
@@ -9387,7 +9386,9 @@ describe('Editor Apple Music library section', () => {
       const dj = api.dj as { collection: ReturnType<typeof vi.fn> }
       await waitFor(() => expect(dj.collection).toHaveBeenCalledWith('rekordbox'))
       await waitFor(() =>
-        expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Not in your library$/),
+        expect(
+          screen.getAllByTestId('library-row-state').map((state) => state.dataset.state),
+        ).toEqual(['absent', 'absent']),
       )
       const rows = screen.getAllByTestId('library-row')
       expect(rows.map((row) => row.getAttribute('data-row'))).toEqual(['appleMusic', 'rekordbox'])

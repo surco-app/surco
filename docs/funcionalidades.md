@@ -5213,9 +5213,8 @@ busca, así que el editor no salta al llegar la respuesta (`showLibrary`, `Edito
   tenían). Apple Music cuando es el destino en macOS (`musicRow`, `musicLibraryRow`,
   `Editor.tsx:2048-2083`, `:2145-2153`), y cada programa de DJ con su «Actualizar» o «Actualizar y
   añadir» encendido (`useActiveCollections`, `useProgramCopies.ts:79-117`; `programRows`,
-  `Editor.tsx:2133-2143`). La que no la tiene dice «No la tienes», y si no la tiene ninguna la
-  cabecera dice «No está en tu biblioteca» (`editor.libraryStateAbsent`,
-  `editor.libraryStateAbsentEverywhere`, `LibrarySection.tsx:49`, `:217`, `:442-445`). Mientras busca
+  `Editor.tsx:2133-2143`). La que no la tiene dice «No la tienes», y si no la tiene ninguna
+  lo dice también la cabecera, solo plegada (`editor.libraryStateAbsent`, `LibrarySection.tsx`). Mientras busca
   dice «Buscando», también mientras Discogs aún puede encontrarla con la grafía del lanzamiento,
   para no decir que no la tiene y desdecirse (`discogsSettling`, `Editor.tsx:2130`). Un programa
   que solo la tiene sin archivo dice «No se encuentra», no «No la tienes». En cada programa la
