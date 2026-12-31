@@ -27,6 +27,7 @@ describe('aggregateLibraryVerdict', () => {
       'missing',
       'unreadable',
       'unmeasurable',
+      'unread',
       'even',
       'same',
       'thisFile',
@@ -34,6 +35,12 @@ describe('aggregateLibraryVerdict', () => {
     order.forEach((verdict, i) => {
       expect(aggregateLibraryVerdict([...order.slice(i)].reverse())).toBe(verdict)
     })
+  })
+
+  // The bar already tells of the library nobody could read, and stands until it reads well. That
+  // this track's own copy is gone is told nowhere else.
+  it('puts a fault of this track before a library that could not be read', () => {
+    expect(aggregateLibraryVerdict(['unread', 'missing'])).toBe('missing')
   })
 
   it('reports same when it is the only decision', () => {
