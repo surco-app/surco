@@ -103,29 +103,21 @@ describe('leftOutNote', () => {
 
   it.each([
     ['en', 'Title and Artist'],
-    ['es', 'le faltan Título y Artista'],
-    ['ca', 'li falten Títol i Artista'],
-    ['de', 'ihm fehlen Titel und Künstler'],
-    ['it', 'mancano Titolo e Artista'],
-    ['pt-BR', 'faltam Título e Artista'],
-  ])(
-    'joins several missing fields with the %s list words and a plural verb',
-    async (language, said) => {
-      expect(await noteIn(language, ['title', 'artist'])).toContain(said)
-    },
-  )
-
-  it('keeps the singular verb for one missing field', async () => {
-    expect(await noteIn('es', ['artist'])).toContain('le falta Artista')
+    ['es', 'sin Título y Artista'],
+    ['ca', 'sense Títol i Artista'],
+    ['de', 'ohne Titel und Künstler'],
+    ['it', 'senza Titolo e Artista'],
+    ['pt-BR', 'sem Título e Artista'],
+  ])('joins several missing fields with the %s list words', async (language, said) => {
+    expect(await noteIn(language, ['title', 'artist'])).toContain(said)
   })
 
-  // Three tracks out, one of them holding its title: «les faltan Título y Artista» told the
+  // Three tracks out, one of them holding its title: «sin Título y Artista» told the
   // user all three lacked a title, a claim the selection itself denied. When the tracks do
-  // not all lack every named field, the fields read as alternatives, with the verb a single
-  // field takes.
+  // not all lack every named field, the fields read as alternatives.
   it.each([
-    ['es', '3 pistas se quedan fuera porque les falta Título o Artista'],
-    ['en', '3 tracks left out, they have no Title or Artist'],
+    ['es', '3 pistas fuera, sin Título o Artista'],
+    ['en', '3 tracks left out, no Title or Artist'],
   ])(
     'joins the fields as alternatives in %s when the tracks lack different ones',
     async (language, said) => {

@@ -142,9 +142,9 @@ export function convertGate(
 
 // The words for what the gate keeps out, shared by the header's note and the editor's
 // batch plan so the two never describe one selection differently. The missing fields read
-// as a list in the UI language ("Title and Artist"), not as a bare comma run, with the verb
-// agreeing with how many fields are missing. When the tracks left out do not all lack every
-// field named, the fields read as alternatives ("Title or Artist") with a single field's verb.
+// as a list in the UI language ("Title and Artist"), not as a bare comma run. When the tracks
+// left out do not all lack every field named, they read as alternatives ("Title or Artist").
+// Short, to hold on one line over the button of the narrowest editor.
 export function leftOutNote(
   gate: Omit<ConvertGate, 'ready'>,
   tr: TFunction,
@@ -152,17 +152,12 @@ export function leftOutNote(
 ): string | null {
   if (gate.mixed) return tr('editor.mixedReplaceSelection')
   if (gate.missing.count === 0) return null
-  return tr(
-    gate.missing.fields.length > 1 && !gate.missing.apart
-      ? 'header.leftOutMissingSeveral'
-      : 'header.leftOutMissing',
-    {
-      count: gate.missing.count,
-      fields: new Intl.ListFormat(language, {
-        type: gate.missing.apart ? 'disjunction' : 'conjunction',
-      }).format(gate.missing.fields.map((key) => tr(`fields.${key}`))),
-    },
-  )
+  return tr('header.leftOutMissing', {
+    count: gate.missing.count,
+    fields: new Intl.ListFormat(language, {
+      type: gate.missing.apart ? 'disjunction' : 'conjunction',
+    }).format(gate.missing.fields.map((key) => tr(`fields.${key}`))),
+  })
 }
 
 // The outcome of converting one track: it wrote a file, the user skipped it past a

@@ -230,7 +230,9 @@ export function SideEditor({
                       aria-hidden="true"
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn"
                     />
-                    {leftOut}
+                    <span className="min-w-0 truncate" title={leftOut}>
+                      {leftOut}
+                    </span>
                   </p>
                 )}
                 {/* As tall as the run that takes its place. */}

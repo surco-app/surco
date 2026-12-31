@@ -910,8 +910,10 @@ export function ConvertFooter({
                 onClick={onBlockedPress}
                 className="press flex w-full items-center gap-1.5 text-left text-xs text-fg-dim hover:text-fg"
               >
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warn" />
-                {leftOut}
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                <span className="min-w-0 truncate" title={leftOut}>
+                  {leftOut}
+                </span>
               </button>
             )}
             <ExportButton
