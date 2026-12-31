@@ -357,6 +357,7 @@ import {
   sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
+import { modalOpen } from './lib/modalPresence'
 import { blocksMoved, type MoveList, type MoveSpot, moveListOf } from './lib/moveTo'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { orderKeyOf } from './lib/orderKey'
@@ -1574,7 +1575,7 @@ export default function App(): React.JSX.Element {
   useEffect(
     () =>
       window.api.onMenuCommand((id) => {
-        if (overlayOpenRef.current && !MENU_OVER_PANELS.has(id)) return
+        if ((overlayOpenRef.current || modalOpen()) && !MENU_OVER_PANELS.has(id)) return
         if (id === 'palette') overlays.openPalette()
         else runCommand(getCommands(), id)
       }),

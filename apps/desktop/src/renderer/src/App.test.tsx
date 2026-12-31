@@ -13826,6 +13826,24 @@ describe('App source playlists', () => {
         },
       )
 
+      // This window opens from the tree itself, and the rows behind it were still at hand.
+      it('leaves the rows alone while Surco asks whether to delete a playlist', async () => {
+        const { edit } = await openLive()
+        fireEvent.contextMenu(screen.getByTestId('source-node-f'))
+        fireEvent.click(screen.getByTestId('source-tree-delete'))
+        await screen.findByTestId('confirm-cancel')
+        up()
+        press({ key: 'Backspace', metaKey: true })
+        for (const id of ['move-up', 'remove', 'add-to-prepare', 'palette']) runMenu(id)
+        await frames()
+        expect(edit).not.toHaveBeenCalled()
+        expect(screen.queryByTestId('palette-input')).toBeNull()
+        fireEvent.click(screen.getByTestId('confirm-cancel'))
+        await waitFor(() => expect(screen.queryByTestId('confirm-cancel')).toBeNull())
+        up()
+        await waitFor(() => expect(edit).toHaveBeenCalledOnce())
+      })
+
       it('keeps the focus in the cue editor at full window after Move to… from the palette', async () => {
         const { edit, links } = await openLive()
         fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))

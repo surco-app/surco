@@ -8,6 +8,7 @@ import {
   ownsKeystroke,
   pressesOnSpace,
 } from '../lib/keymap'
+import { modalOpen } from '../lib/modalPresence'
 import { isClaimable, runKeyClaim } from '../lib/spaceClaim'
 import { useLatest } from './useLatest'
 
@@ -50,10 +51,13 @@ export function useKeyboardShortcuts(params: Params): void {
       // The input method owns Escape, Return and Space while a composition is open.
       if (e.isComposing) return
       const p = latest.current
+      // Some windows live inside a panel (deleting a playlist, quitting, a cover) and App does
+      // not know of them.
+      const overlayOpen = p.overlayOpen || modalOpen()
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         // Over a review or export overlay the palette would run commands on the list behind it.
-        if (p.overlayOpen && !p.paletteOpen) return
+        if (overlayOpen && !p.paletteOpen) return
         p.onTogglePalette()
         return
       }
@@ -65,7 +69,7 @@ export function useKeyboardShortcuts(params: Params): void {
       // fight macOS's ⌘↑/↓ caret jumps). Held out of the chord table so the typing guard
       // below can't suppress it. Meta must be up, or ⌃⌘↑ would double-fire.
       if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        if (p.overlayOpen) return
+        if (overlayOpen) return
         e.preventDefault()
         if (runKeyClaim(e.key === 'ArrowDown' ? 'next' : 'prev')) return
         p.onStepTrack(e.key === 'ArrowDown' ? 1 : -1)
@@ -102,7 +106,7 @@ export function useKeyboardShortcuts(params: Params): void {
         return
       }
       if (
-        !p.overlayOpen &&
+        !overlayOpen &&
         isClaimable(id) &&
         runKeyClaim(id, { shift: e.shiftKey, repeat: e.repeat })
       ) {
@@ -112,7 +116,7 @@ export function useKeyboardShortcuts(params: Params): void {
       // The language toggle is global UI chrome, not a list action, so it stays live even
       // over a modal — the onboarding wizard has no other way to reach the second locale.
       // Every other command is swallowed while an overlay owns the screen.
-      if (p.overlayOpen && id !== 'toggle-language') return
+      if (overlayOpen && id !== 'toggle-language') return
       e.preventDefault()
       if (e.repeat && id === 'trash-suspects') return
       runCommand(p.getCommands(), id)

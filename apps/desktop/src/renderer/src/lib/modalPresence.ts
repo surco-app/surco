@@ -23,8 +23,10 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
+export const modalOpen = (): boolean => openModals > 0
+
 export function useModalOpen(): boolean {
-  return useSyncExternalStore(subscribe, () => openModals > 0)
+  return useSyncExternalStore(subscribe, modalOpen)
 }
 
 // Whether an open window covers this very place. A count of windows does not tell: a section at
