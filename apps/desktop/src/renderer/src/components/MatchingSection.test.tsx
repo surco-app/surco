@@ -60,6 +60,7 @@ function setup(
       program="rekordbox"
       selfIds={['1']}
       collection={COLLECTION}
+      pairsRead
       suggested={suggested}
       {...handlers}
       {...extra}
@@ -84,8 +85,8 @@ describe('MatchingSection', () => {
     expect(screen.getByTestId('matching-summary')).toHaveAttribute('data-tone', 'muted')
   })
 
-  it('does not say there are no pairs before the collection has been read', () => {
-    setup([], false, [], { collection: undefined })
+  it('does not say there are no pairs before they have been read', () => {
+    setup([], false, [], { pairsRead: false })
     expect(screen.queryByTestId('matching-summary')).toBeNull()
   })
 
@@ -107,6 +108,7 @@ describe('MatchingSection', () => {
           open
           selfIds={['1']}
           collection={COLLECTION}
+          pairsRead
           onPick={vi.fn()}
           onRemove={vi.fn()}
           onToggle={vi.fn()}
@@ -406,6 +408,7 @@ describe('MatchingSection', () => {
           program="rekordbox"
           selfIds={['1']}
           collection={COLLECTION}
+          pairsRead
           suggested={s}
           {...handlers}
         />
@@ -429,6 +432,7 @@ describe('MatchingSection', () => {
             program="rekordbox"
             selfIds={['1']}
             collection={COLLECTION}
+            pairsRead
             suggested={[suggest(COLLECTION[3], 4)]}
             onPick={vi.fn()}
             onRemove={vi.fn()}
@@ -676,6 +680,7 @@ describe('MatchingSection', () => {
           program="rekordbox"
           selfIds={['1', '3', '4', '6']}
           collection={COLLECTION}
+          pairsRead
           pairSelection={{ count: 4, onPair, paired }}
           {...handlers}
         />,

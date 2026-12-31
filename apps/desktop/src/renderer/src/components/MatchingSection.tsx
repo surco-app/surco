@@ -78,6 +78,7 @@ export function MatchingSection({
   program,
   selfIds,
   collection,
+  pairsRead,
   suggested = [],
   onLeave,
   onTry,
@@ -93,6 +94,8 @@ export function MatchingSection({
   program: string
   selfIds: readonly string[]
   collection: readonly CollectionTrack[] | undefined
+  // Until then an empty list of partners is not yet a track without any.
+  pairsRead: boolean
   suggested?: readonly (PairSuggestion & { track: CollectionTrack })[]
   // Set while a Similar to view is open: Esc in the empty search leaves it, the step after
   // Esc from a row brought the focus back to the search.
@@ -210,7 +213,9 @@ export function MatchingSection({
       : undefined
     : partners.length > 0
       ? partners.map((p) => p.title).join(' · ')
-      : collection && tr('editor.matchingNone')
+      : pairsRead
+        ? tr('editor.matchingNone')
+        : undefined
   function pickResult(track: CollectionTrack): void {
     setQuery('')
     onAdd(track)

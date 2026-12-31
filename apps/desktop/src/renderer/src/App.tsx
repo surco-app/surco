@@ -184,7 +184,7 @@ import {
   useMatchingEdits,
   useMatchingSteps,
 } from './hooks/useMatchingEdit'
-import { useMatchingPathPairs } from './hooks/useMatchingPathPairs'
+import { useMatchingPathPairs, useMatchingPathPairsRead } from './hooks/useMatchingPathPairs'
 import { useMatchingSuggestions } from './hooks/useMatchingSuggestions'
 import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
@@ -1603,6 +1603,7 @@ export default function App(): React.JSX.Element {
   // re-read lands here again and only loads what is new. Stable so that re-read, not every
   // render, runs it.
   const matchingPathPairs = useMatchingPathPairs()
+  const matchingPathPairsRead = useMatchingPathPairsRead()
   const listUndoCovers = useRef<(string | undefined)[][]>([])
   // Every removal that can still be undone, and the one of the DJ's that the next goes on.
   const removals = useRef<ListRemoval[]>([])
@@ -7614,12 +7615,16 @@ export default function App(): React.JSX.Element {
       seed.program === 'rekordbox' ? [seed.contentId, partner.contentId] : rekordboxPairOf(paths)
     void editMatching('add', pair, label, paths)
   })
+  const pairsRead = inRekordbox
+    ? afterQueue !== undefined && (matchingEntries !== undefined || !writtenPairs?.length)
+    : programAll !== undefined && matchingPathPairsRead
   const trackMatchingProps = useMemo(
     () => ({
+      pairsRead,
       onLeave: similarTo ? closeSimilar : undefined,
       onTry: mixSeed ? tryPair : undefined,
     }),
-    [similarTo, closeSimilar, mixSeed, tryPair],
+    [pairsRead, similarTo, closeSimilar, mixSeed, tryPair],
   )
   // With several tracks selected the section speaks for all of them: the partners they all
   // share, and a pick or a removal reaches every one.
@@ -7731,6 +7736,7 @@ export default function App(): React.JSX.Element {
     () =>
       matchingSelves
         ? {
+            pairsRead,
             partners: sharedMatchingPartners,
             program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
             selfIds: matchingSelves.map(({ id }) => id),
@@ -7775,6 +7781,7 @@ export default function App(): React.JSX.Element {
                 }
               : undefined,
     [
+      pairsRead,
       matchingSelves,
       sharedMatchingPartners,
       removeSharedPartner,
@@ -8395,10 +8402,8 @@ export default function App(): React.JSX.Element {
       ) {
         made.writes = 0
         made.waiting = []
-        await rereadPlaylists(
-          queryClient,
-          hashKey(['source-playlist', editProgram, playlistId]),
-        ).own
+        await rereadPlaylists(queryClient, hashKey(['source-playlist', editProgram, playlistId]))
+          .own
         if (!seesOrder(playlistId)) sayBack(tr(`notices.${said}`, { name }))
         return 'done'
       }
