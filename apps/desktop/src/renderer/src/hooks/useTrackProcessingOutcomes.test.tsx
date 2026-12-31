@@ -50,6 +50,7 @@ function crate(over: Partial<TrackItem> = {}, settings: Settings | null = null) 
   ;(window as unknown as { api: unknown }).api = {
     conversionPrograms: vi.fn<Api['conversionPrograms']>().mockResolvedValue([]),
     beginConversionBatch: vi.fn(),
+    cancelJob: vi.fn(),
     endConversionBatch: vi.fn(async () => true),
     sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
     addToAppleMusic: vi.fn<Api['addToAppleMusic']>().mockResolvedValue('PID2'),
@@ -326,6 +327,50 @@ describe('a cancelled run that left a name marked in Music', () => {
       },
       expect.objectContaining({ id: 'a', outcome: 'skipped' }),
     ])
+  })
+})
+
+// Its last run may be hours old, and what it left may have been mended since.
+describe('a batch cancelled before the turn of a track', () => {
+  const cancelled = async ({ result, row }: ReturnType<typeof crate>) => {
+    await act(async () => {
+      const run = result.current.processAll(
+        [row()],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      )
+      result.current.cancelBatch()
+      await run
+    })
+    return result.current.batchSummary
+  }
+
+  it('says it was cancelled, not the conflict declined before', async () => {
+    const c = crate()
+    await c.convert({ skipped: true, outputPath: '' })
+    expect(c.row().skipReason).toBe(i18n.t('trackList.skipReason.conflictDeclined'))
+    const summary = await cancelled(c)
+    expect(summary?.leftOut).toEqual([
+      {
+        id: 'a',
+        outcome: 'skipped',
+        name: 'a.wav',
+        reason: i18n.t('trackList.skipReason.cancelled'),
+      },
+    ])
+  })
+
+  it('does not say again what its last conversion left', async () => {
+    const c = crate({}, { removeSourceAfterOutput: true } as Settings)
+    await c.convert({ originalKept: true })
+    expect(c.onOneLeftOut).toHaveBeenCalledTimes(1)
+    const summary = await cancelled(c)
+    expect(c.processTrack).toHaveBeenCalledTimes(1)
+    expect(summary).toMatchObject({ skipped: 1, warned: 0 })
+    expect(JSON.stringify(summary?.leftOut)).not.toContain(i18n.t('outcomes.originalKept.what'))
   })
 })
 

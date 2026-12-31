@@ -1293,6 +1293,9 @@ export function useTrackProcessing({
       cancelBatchRef.current = false
       runningIdsRef.current = ids
       const running = new Set(ids)
+      // One cancelled before its turn would be told with the ending of a run before this one.
+      for (const t of tracksRef.current)
+        if (running.has(t.id) && t.status !== 'processing') ends.current.delete(t.id)
       const skippedBefore = tracksRef.current.filter(
         (t) => t.skipReason !== undefined && running.has(t.id),
       )
