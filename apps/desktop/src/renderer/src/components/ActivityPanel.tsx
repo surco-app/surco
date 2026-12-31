@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import type React from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ActivityKind } from '../../../shared/types'
 import { type ActivityStore, useActivityRows } from '../hooks/useActivityLog'
@@ -47,6 +47,9 @@ interface Props {
   onCopy: (text: string) => void
   // The parked position/size restored from settings (already clamped by App) and the
   // callback that persists it — fired when a drag or resize ends, never per move tick.
+  // The row somebody was sent to, which opens unfolded and in view. The count is a new visit,
+  // as the DJ may have folded it or scrolled away since the last one.
+  visited?: { id: string; count: number } | null
   geometry: PanelGeometry
   onGeometryChange: (g: PanelGeometry) => void
 }
@@ -248,9 +251,15 @@ function LeftOutRow({ row }: { row: ActivityRow }): React.JSX.Element {
   )
 }
 
-function Row({ row }: { row: ActivityRow }): React.JSX.Element {
+function Row({ row, visited }: { row: ActivityRow; visited: boolean }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(visited)
+  const rowRef = useRef<HTMLLIElement>(null)
+  useLayoutEffect(() => {
+    const item = rowRef.current
+    const list = item?.parentElement
+    if (visited && item && list) list.scrollTop = item.offsetTop - list.offsetTop
+  }, [visited])
   const Icon = KIND_ICON[row.kind] ?? Radio
   const grouped = Boolean(row.children?.length)
   // The tracks a run left out, which are no steps of it to count.
@@ -258,7 +267,7 @@ function Row({ row }: { row: ActivityRow }): React.JSX.Element {
   const detail = rowDetailText(row, tr)
   const expandable = grouped || Boolean(detail)
   return (
-    <li className="border-b border-[var(--color-line)] last:border-0">
+    <li ref={rowRef} className="border-b border-[var(--color-line)] last:border-0">
       <div className="group flex items-center hover:bg-[var(--color-hover)]">
         <button
           type="button"
@@ -352,6 +361,7 @@ export function ActivityPanel({
   onClear,
   onClose,
   onCopy,
+  visited,
   geometry,
   onGeometryChange,
 }: Props): React.JSX.Element {
@@ -586,9 +596,12 @@ export function ActivityPanel({
       ) : (
         // pb-4: the corner grip's height, so it never lies over the last row's link button.
         <ul data-testid="activity-list" className="min-h-0 flex-1 overflow-auto pb-4">
-          {rows.map((row) => (
-            <Row key={row.id} row={row} />
-          ))}
+          {rows.map((row) => {
+            const here = visited?.id === row.id
+            return (
+              <Row key={here ? `${row.id} ${visited.count}` : row.id} row={row} visited={here} />
+            )
+          })}
         </ul>
       )}
       {/* Corner grip: drags both width and height at once. Its own pointer capture is

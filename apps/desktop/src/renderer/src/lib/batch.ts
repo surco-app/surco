@@ -213,7 +213,8 @@ export function summarizeBatch(
 }
 
 // How many rows of a count are still as the run left them. One being tried again counts until
-// that ends, and one that left the list the run began in does not.
+// that ends. One taken off Tracks does not, but one that left its playlist does, as its failure
+// stands and Activity has it.
 export function stillCounted(
   { leftOut, list }: BatchSummary,
   conversion: 'skipped' | 'failed',

@@ -153,7 +153,12 @@ import { useDebouncedValue } from './hooks/useDebouncedValue'
 import { useDockPlayingIndicator } from './hooks/useDockPlayingIndicator'
 import { useDuplicateRanks } from './hooks/useDuplicateRanks'
 import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
-import { editorSectionOpen, useMaximizedOpen, useMaximizedSection } from './hooks/useEditorSections'
+import {
+  clearMaximizedSection,
+  editorSectionOpen,
+  useMaximizedOpen,
+  useMaximizedSection,
+} from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
@@ -266,7 +271,6 @@ import {
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
 import {
-  type BatchList,
   type BatchSummary,
   canProcessTrack,
   convertGate,
@@ -282,6 +286,7 @@ import {
   type PaletteTree,
   runCommand,
 } from './lib/commands'
+import { countPlace } from './lib/countPlace'
 import { revokeCoverUrlIfUnused, revokeDisplacedCovers } from './lib/coverUrl'
 import { autoMarkTracks } from './lib/cueAutoMark'
 import { forgetStaleDrafts } from './lib/cueDrafts'
@@ -1104,6 +1109,11 @@ export default function App(): React.JSX.Element {
   // movable floating panel the user toggles.
   const { store: activityStore, clear: clearActivity, report: reportActivity } = useActivityLog()
   const [activityOpen, setActivityOpen] = useState(false)
+  const [visitedActivity, setVisitedActivity] = useState<{ id: string; count: number } | null>(null)
+  const closeActivity = useCallback(() => {
+    setActivityOpen(false)
+    setVisitedActivity(null)
+  }, [])
   const [activityAnchor, setActivityAnchor] = useState<PanelAnchor | undefined>()
   // Surco's own trash (main/surcoTrash.ts): the list is read when Copias opens and
   // after every run that could have added to it.
@@ -1568,18 +1578,12 @@ export default function App(): React.JSX.Element {
       settings.virtualdjLibraryDir,
       settings.traktorNmlPath,
     ],
-    onPlaylistGone: (name, source) => {
-      // A count of the last run set a filter for its rows, which went with the playlist. What is
-      // said next takes the place of the counts.
-      const ranIn = batchSummary?.list
-      if (ranIn?.source === source && ranIn.playlist.id === browser.playlist?.id)
-        setFilterSelection(EMPTY_FILTER)
+    onPlaylistGone: (name, source) =>
       lineStore.arrive({
         text: tr(`sources.gone.${source}`, { name }),
         tone: 'plain',
         testid: 'app-notice',
-      })
-    },
+      }),
   })
 
   const reportNoAudioFound = (): void =>
@@ -3237,20 +3241,20 @@ export default function App(): React.JSX.Element {
     removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
   const batchMessageOf = (summary: BatchSummary): LineMessage => {
-    const { converted, skipped, failed, cancelled, updatedOnly, list } = summary
+    const { converted, skipped, failed, cancelled, updatedOnly } = summary
     const counts: LineCount[] = [
       {
         count: skipped,
         text: tr(COUNT_TEXT.skipped, { count: skipped }),
         grade: 'warn',
-        run: () => showConversion('skipped', list),
+        run: () => void showConversion('skipped', summary),
         testid: 'batch-skipped-count',
       },
       {
         count: failed,
         text: tr(COUNT_TEXT.failed, { count: failed }),
         grade: 'bad',
-        run: () => showConversion('failed', list),
+        run: () => void showConversion('failed', summary),
         testid: 'batch-failed-count',
       },
     ]
@@ -3273,19 +3277,28 @@ export default function App(): React.JSX.Element {
     batchSaid.current?.()
     batchSaid.current = summary ? lineStore.say(batchMessageOf(summary)) : undefined
   })
+  const runRows = useRef(new WeakMap<BatchSummary, string>())
+  const reportRun = useCallback(
+    (summary: BatchSummary): string => {
+      const id = reportActivity({
+        kind: 'batch',
+        labelKey: summary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
+        labelParams: { count: summary.converted },
+        ...leftOutReport(summary),
+      })
+      runRows.current.set(summary, id)
+      return id
+    },
+    [reportActivity],
+  )
   // The line's message goes with the next one; the row in Activity is what keeps this run.
   useEffect(() => {
     sayBatch(batchSummary)
     if (!batchSummary) return
     // Only now, so what the run takes off the list is said together with it.
     clearChecked()
-    reportActivity({
-      kind: 'batch',
-      labelKey: batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
-      labelParams: { count: batchSummary.converted },
-      ...leftOutReport(batchSummary),
-    })
-  }, [batchSummary, reportActivity, sayBatch, clearChecked])
+    reportRun(batchSummary)
+  }, [batchSummary, reportRun, sayBatch, clearChecked])
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
@@ -5011,7 +5024,8 @@ export default function App(): React.JSX.Element {
   })
   const onToggleActivity = useStableCallback(() => {
     measureActivityAnchor()
-    setActivityOpen((v) => !v)
+    if (activityOpen) closeActivity()
+    else setActivityOpen(true)
   })
   const openCopies = (openMusic: boolean, query: string): void => {
     void refreshTrash()
@@ -5627,15 +5641,49 @@ export default function App(): React.JSX.Element {
   // EMPTY_FILTER rather than the live selection so the failures can't come back empty
   // behind a quality or format filter the user left on from earlier work — the click has
   // to show what it promises. Search is cleared for the same reason.
-  // It opens the list the run began in, as the rows are in no other.
-  const showConversion = (conversion: 'failed' | 'skipped', list: BatchList | null): void => {
-    if (list) {
-      const { id, name, folders } = list.playlist
-      goToPlaylist(list.source, { id, name, kind: 'playlist', count: 0 }, folders)
-    } else selectSource(null)
-    setFilterSelection({ ...EMPTY_FILTER, conversion })
-    setSearch('')
-  }
+  const countPresses = useRef(0)
+  const showConversion = useStableCallback(
+    async (conversion: 'failed' | 'skipped', summary: BatchSummary) => {
+      const { list, leftOut } = summary
+      const filter = { ...EMPTY_FILTER, conversion }
+      const ids = new Set(leftOut.flatMap((t) => (t.outcome === conversion ? [t.id] : [])))
+      const press = ++countPresses.current
+      const at = [viewOwner.current, playlistPicks.current]
+      const place = await countPlace({
+        left: (t: TrackItem) => ids.has(t.id) && matchesFilter(t, filter),
+        here: scopeTracks,
+        began: async () => {
+          if (!list) return tracksRef.current.filter(inFiles)
+          const reading = browser.readList(list.source, list.playlist.id)
+          return playlistView(tracksRef.current, await withinAnswerLimit(reading)).tracks
+        },
+      })
+      // The DJ went elsewhere or pressed again while a library answered.
+      const now = [viewOwner.current, playlistPicks.current]
+      if (press !== countPresses.current || at.some((was, i) => was !== now[i])) return
+      // The result a review is writing stays in front, and Activity opens over it.
+      if (place === 'activity' || (review !== null && reviewApplying.current)) {
+        const kept = runRows.current.get(summary)
+        const id =
+          kept && activityStore.getRows().some((r) => r.id === kept) ? kept : reportRun(summary)
+        measureActivityAnchor()
+        setActivityOpen(true)
+        setVisitedActivity((was) => ({ id, count: (was?.count ?? 0) + 1 }))
+        return
+      }
+      setCopiesOpen(null)
+      closeReviewForPick()
+      clearMaximizedSection()
+      if (place === 'began') {
+        if (list) {
+          const { id, name, folders } = list.playlist
+          goToPlaylist(list.source, { id, name, kind: 'playlist', count: 0 }, folders)
+        } else selectSource(null)
+      }
+      setFilterSelection(filter)
+      setSearch('')
+    },
+  )
   // A row converted again on its own no longer counts. One whose list is not open still does.
   useEffect(() => {
     if (!batchSummary) return
@@ -10348,7 +10396,8 @@ export default function App(): React.JSX.Element {
               <LiveActivityPanel
                 store={activityStore}
                 onClear={clearActivity}
-                onClose={() => setActivityOpen(false)}
+                onClose={closeActivity}
+                visited={visitedActivity}
                 onCopy={(text) => void window.api.copyText(text)}
                 geometry={clampPanelGeometry(
                   settings?.activityPanel,

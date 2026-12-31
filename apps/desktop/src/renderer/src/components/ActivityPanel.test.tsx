@@ -266,6 +266,51 @@ describe('ActivityPanel spring back after an edge release', () => {
   })
 })
 
+describe('ActivityPanel visited from a count', () => {
+  const run = {
+    id: 'run',
+    kind: 'batch' as const,
+    status: 'error' as const,
+    label: '1 failed',
+    children: [
+      { id: 'run-0', kind: 'batch' as const, status: 'error' as const, label: 'Rain', detail: 'x' },
+    ],
+  }
+  const panel = (visited: { id: string; count: number } | null) => (
+    <ActivityPanel
+      rows={[{ id: 'a', kind: 'discogs', status: 'done', label: 'A' }, run]}
+      onClear={vi.fn()}
+      onClose={vi.fn()}
+      onCopy={vi.fn()}
+      visited={visited}
+      geometry={{ pos: { x: 0, y: 0 }, size: { width: 320, height: 360 } }}
+      onGeometryChange={vi.fn()}
+    />
+  )
+  const runRow = () => screen.getAllByTestId('activity-row')[1]
+
+  it('opens the row unfolded and scrolled to, and again on a new visit', () => {
+    const offset = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.contains(screen.queryAllByTestId('activity-row')[1] ?? null) &&
+        this.tagName === 'LI'
+        ? 500
+        : 40
+    })
+    const { rerender } = render(panel(null))
+    expect(screen.queryByTestId('activity-left-out')).toBeNull()
+    rerender(panel({ id: 'run', count: 1 }))
+    expect(screen.getByTestId('activity-left-out')).toHaveTextContent('Rain')
+    expect(screen.getByTestId('activity-list').scrollTop).toBe(460)
+    fireEvent.click(runRow())
+    expect(runRow()).toHaveAttribute('aria-expanded', 'false')
+    rerender(panel({ id: 'run', count: 2 }))
+    expect(runRow()).toHaveAttribute('aria-expanded', 'true')
+    offset.mockRestore()
+  })
+})
+
 describe('ActivityPanel copy', () => {
   // The feed's whole trail — verdicts, per-step timings, the technical details folded
   // behind each row — pastes as plain text, so sharing it in a bug report or a chat

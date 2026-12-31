@@ -21247,7 +21247,49 @@ describe('App conversion failure notice', () => {
       )
     })
 
-    it('says that its playlist is gone and leaves no filter behind when it no longer exists', async () => {
+    // Each of these stands over the list, so the rows would be opened behind it.
+    describe('with something over the list', () => {
+      const withFailure = async (over: ApiOverrides = {}) => {
+        await oneFailed(over)
+        runMenu('process-all')
+        await screen.findByTestId('batch-failed-count')
+      }
+      const showsItsRow = () =>
+        waitFor(() => {
+          expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+          expect(screen.getByTestId('track-row')).toHaveTextContent('/music/b.wav')
+        })
+
+      it('closes the review', async () => {
+        await withFailure()
+        runMenu('list-review')
+        await screen.findByTestId('music-review')
+        fireEvent.click(failedCount())
+        await showsItsRow()
+        expect(screen.queryByTestId('music-review')).toBeNull()
+      })
+
+      it('closes Copies', async () => {
+        await withFailure()
+        fireEvent.click(await screen.findByTestId('source-rail-copies'))
+        await screen.findByTestId('copies-screen')
+        fireEvent.click(failedCount())
+        await showsItsRow()
+        expect(screen.queryByTestId('copies-screen')).toBeNull()
+      })
+
+      it('closes the section at full window', async () => {
+        await withFailure()
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        fireEvent.click((await screen.findAllByTestId('section-maximize'))[0])
+        await screen.findByTestId('section-maximized-overlay')
+        fireEvent.click(failedCount())
+        await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+        await showsItsRow()
+      })
+    })
+
+    it('opens Activity when its playlist no longer exists, and stays where the DJ is', async () => {
       const onFocus: ((focused: boolean) => void)[] = []
       const list = (id: string, name: string): SourceNode => ({
         id,
@@ -21272,10 +21314,9 @@ describe('App conversion failure notice', () => {
         for (const cb of onFocus) cb(true)
       })
       fireEvent.click(failedCount())
-      await inLine(i18n.t('sources.gone.virtualdj', { name: 'Techno' }))
-      expect(screen.queryByTestId('batch-failed-count')).toBeNull()
-      fireEvent.click(screen.getByTestId('source-node-q'))
-      await waitFor(() => expect(screen.getByTestId('track-row')).toHaveTextContent('/m/z.wav'))
+      expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('/m/b.wav')
+      expect(failedCount()).toBeInTheDocument()
+      expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
     })
 
     it('stays in the library when the run was of its playlist', async () => {
@@ -33203,6 +33244,180 @@ describe('App Similar to list', () => {
     fireEvent.click(screen.getByTestId('track-sort'))
     fireEvent.click(screen.getByTestId('track-sort-option-artist'))
   }
+
+  // A count promises rows, and a run can begin in lists that later lose them. It never opens one
+  // without any of them: Activity has the name and the reason of each.
+  describe('the count of a run that began in a library', () => {
+    const run = async (from: string[], over: Parameters<typeof similarApi>[0] = {}) => {
+      const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {
+        if (inputPath === '/m/d.wav') throw new Error('disk full')
+        return { outputPath: '/out/x.aiff', inPlace: false }
+      })
+      similarApi({
+        ...over,
+        over: {
+          cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+          processTrack,
+          ...over.over,
+        },
+      })
+      await openSaturday(over.saturday ? ['Alpha', 'Bravo', 'Delta'] : undefined)
+      return {
+        processTrack,
+        convert: async () => {
+          await waitFor(() => expect(titles()).toEqual(from))
+          const rowOf = (title: string) =>
+            screen.getAllByTestId('track-row')[titles().indexOf(title)]
+          fireEvent.click(rowOf('Bravo'))
+          fireEvent.click(rowOf('Delta'), { metaKey: true })
+          fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+          await screen.findByTestId('batch-failed-count')
+        },
+      }
+    }
+    const press = () => fireEvent.click(screen.getByTestId('batch-failed-count'))
+    const similar = ['Alpha', 'Delta', 'Bravo', 'Charlie']
+    const leadsToActivity = async () => {
+      const left = await screen.findAllByTestId('activity-left-out')
+      expect(left).toHaveLength(1)
+      expect(left[0]).toHaveTextContent('disk full')
+      expect(screen.getByTestId('batch-failed-count')).toBeInTheDocument()
+    }
+
+    it('stays in the similar tracks while they are open', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      press()
+      await waitFor(() => expect(titles()).toEqual(['Delta']))
+      expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
+      expect(screen.queryByTestId('activity-panel')).toBeNull()
+    })
+
+    it('opens Activity once they are closed, and leaves the list and its search as they are', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+      await waitFor(() => expect(titles()).toEqual(['Alpha']))
+      press()
+      await leadsToActivity()
+      expect(titles()).toEqual(['Alpha'])
+      expect(screen.getByTestId('track-search')).toHaveValue('Alpha')
+    })
+
+    // Cleared, the feed has nothing to show the press; twice, it must not have it twice.
+    it('writes the row of the run again when the DJ emptied Activity, once', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      fireEvent.click(screen.getByTestId('open-activity'))
+      fireEvent.click(screen.getByTestId('activity-clear'))
+      expect(screen.queryByTestId('activity-row')).toBeNull()
+      press()
+      await leadsToActivity()
+      press()
+      await act(async () => {})
+      await leadsToActivity()
+      expect(screen.getAllByTestId('activity-row')).toHaveLength(1)
+    })
+
+    // A slow library answers after the DJ is already looking at something else.
+    it('leaves the DJ alone when they went to another list while it was being read', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      press()
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      expect(screen.queryByTestId('activity-panel')).toBeNull()
+    })
+
+    it('stays in the player, whose list has them', async () => {
+      const { convert } = await run(['Alpha', 'Bravo', 'Delta'], {
+        saturday: ['/m/a.wav', '/m/b.wav', '/m/d.wav'],
+      })
+      await convert()
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await screen.findByTestId('list-columns')
+      press()
+      await waitFor(() => expect(titles()).toEqual(['Delta']))
+      expect(screen.getByTestId('list-columns')).toBeInTheDocument()
+    })
+
+    const throughAllTracks = async (collection: string[]) => {
+      const { convert } = await run(
+        Object.values(TITLES).map(({ title }) => title),
+        { collection },
+      )
+      fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await convert()
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+    }
+
+    it('goes back to All tracks when it began there', async () => {
+      await throughAllTracks(Object.keys(TITLES))
+      press()
+      await waitFor(() => expect(titles()).toEqual(['Delta']))
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+    })
+
+    it('opens Activity when the file left the collection', async () => {
+      const onFocus: ((focused: boolean) => void)[] = []
+      const collection = Object.keys(TITLES)
+      const { convert } = await run(
+        Object.values(TITLES).map(({ title }) => title),
+        {
+          collection,
+          over: {
+            onWindowFocus: (cb: (focused: boolean) => void) => {
+              onFocus.push(cb)
+              return () => {}
+            },
+          },
+        },
+      )
+      fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+      await convert()
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      collection.splice(collection.indexOf('/m/d.wav'), 1)
+      act(() => {
+        for (const cb of onFocus) cb(true)
+      })
+      press()
+      await leadsToActivity()
+      expect(titles()).toEqual(['Charlie'])
+    })
+
+    it('opens Activity when its program was hidden in Settings', async () => {
+      const base = settings({ similarSound: true })
+      const { convert } = await run(['Alpha', 'Bravo', 'Delta'], {
+        saturday: ['/m/a.wav', '/m/b.wav', '/m/d.wav'],
+        over: {
+          saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch })),
+        },
+      })
+      await convert()
+      fireEvent.click(screen.getByTestId('open-settings'))
+      fireEvent.click(await screen.findByTestId('settings-source-traktor'))
+      fireEvent.click(screen.getByTestId('settings-close'))
+      await waitFor(() => expect(screen.queryByTestId('source-rail-traktor')).toBeNull())
+      press()
+      await leadsToActivity()
+      expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+    })
+  })
 
   // The DJ is looking for what to play after this track: it stays on top and selected, so
   // the sheet keeps showing it, and the rest of the collection follows by how close it sounds.
