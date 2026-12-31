@@ -80,6 +80,7 @@ import {
 import { declickRepairedArgs, parseDeclickedSamples, parseProgressSeconds } from './declick'
 import { isPcmOverrun, slimDecodeError } from './decodeError'
 import type { PairMeasure } from './duplicateReplace'
+import { WINDOW_SAMPLES, WINDOWS } from './embeddingEngine'
 import { stripPaths } from './errorReport'
 import { floatsFrom } from './ffmpegStream'
 import { measureBands } from './fftBands'
@@ -4989,9 +4990,31 @@ async function decodePcm(
   return floatsFrom(stdout)
 }
 
-// The whole track at the 16 kHz mono YAMNet expects; 96 MB holds about 25 minutes of floats.
-export function decodeMono16k(input: string, signal?: AbortSignal): Promise<Float32Array> {
-  return decodePcm(input, { sampleRate: 16000, maxBufferMb: 96, signal })
+// The track at the 16 kHz mono YAMNet expects; 96 MB holds about 25 minutes of floats. A longer
+// one, a recorded set, is read only where the model listens: the same spread of windows it
+// would cut from the whole track, back to back, which windowsOf then takes as they are.
+export async function decodeMono16k(input: string, signal?: AbortSignal): Promise<Float32Array> {
+  try {
+    return await decodePcm(input, { sampleRate: 16000, maxBufferMb: 96, signal })
+  } catch (err) {
+    if (!isPcmOverrun(err)) throw err
+    const total = await probeDuration(input, signal)
+    if (total === null) throw err
+    const out = new Float32Array(WINDOWS * WINDOW_SAMPLES)
+    const seconds = WINDOW_SAMPLES / 16000
+    for (let i = 0; i < WINDOWS; i++) {
+      const startSec = (i * (total - seconds)) / (WINDOWS - 1)
+      const pcm = await decodePcm(input, {
+        sampleRate: 16000,
+        startSec,
+        seconds,
+        maxBufferMb: 1,
+        signal,
+      })
+      out.set(pcm.subarray(0, WINDOW_SAMPLES), i * WINDOW_SAMPLES)
+    }
+    return out
+  }
 }
 
 // The opening four minutes at a low rate for the tempo and key detectors. Four minutes

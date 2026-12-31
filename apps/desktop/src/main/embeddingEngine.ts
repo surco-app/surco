@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { InferenceSession } from 'onnxruntime-web'
 
-const WINDOWS = 32
-const WINDOW_SAMPLES = 32000
+export const WINDOWS = 32
+export const WINDOW_SAMPLES = 32000
 const DIM = 1024
 
 export function windowsOf(pcm: Float32Array): Float32Array {
