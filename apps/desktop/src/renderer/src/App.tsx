@@ -3384,7 +3384,7 @@ export default function App(): React.JSX.Element {
       // Leads the text so a cancelled run cannot be mistaken for one that finished on its own
       // and skipped tracks for some other reason.
       text: cancelled ? `${tr('header.batchCancelled')} · ${done}` : done,
-      tone: left.length > 0 || cancelled ? 'plain' : 'done',
+      tone: converted === 0 || cancelled ? 'plain' : 'done',
       counts: left.length > 0 ? left : undefined,
       testid: 'batch-summary',
     }

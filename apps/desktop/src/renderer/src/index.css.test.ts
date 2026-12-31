@@ -45,6 +45,11 @@ function hex(r: string, g: string, b: string): string {
   return `#${[r, g, b].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`
 }
 
+// What the light source-selected token lays of its ink over what is under it.
+const SOURCE_SELECTED_SHARE = Number(
+  css.match(/--color-source-selected: rgba\(29, 29, 31, ([\d.]+)\)/)?.[1],
+)
+
 describe('theme text contrast (WCAG 1.4.3 AA)', () => {
   for (const [theme, t] of [
     ['dark', dark],
@@ -1385,6 +1390,70 @@ describe('cue section chips (WCAG 1.4.3 AA)', () => {
         expect(loudness('chorus')).toBeGreaterThan(loudness(kind))
     }
   })
+})
+
+// The line is drawn on the bar (ink) and on the editor's panel, at full window and at the foot of
+// the one by one review.
+describe('the grounds of the line of the bar', () => {
+  const rule = (selector: string): string => {
+    const start = css.indexOf(`\n${selector} {`)
+    return start < 0 ? '' : css.slice(start, css.indexOf('}', start))
+  }
+  const share = (block: string, name: string): number => {
+    const found = block.match(new RegExp(`${name}[^;]*?(\\d+)%`))?.[1]
+    if (!found) throw new Error(`no share for ${name}`)
+    return Number(found) / 100
+  }
+  const lightRule = rule(':root[data-theme="light"] .line-surface')
+
+  for (const [theme, t] of [
+    ['dark', dark],
+    ['light', light],
+  ] as const) {
+    const neutral = (ground: string): string =>
+      theme === 'dark' ? t['color-panel-2'] : blend(t['color-fg'], ground, SOURCE_SELECTED_SHARE)
+    const action = (): string =>
+      theme === 'dark'
+        ? t['color-accent']
+        : blend(t['color-accent-hover'], t['color-fg'], share(lightRule, '--line-action:'))
+    const tint = (tone: 'warn' | 'bad', ground: string): string =>
+      blend(
+        t[tone === 'warn' ? 'color-warn' : 'color-danger'],
+        ground,
+        share(rule(`:root[data-theme] .line-surface[data-tone="${tone}"]`), '--rest:'),
+      )
+    for (const place of ['color-ink', 'color-panel']) {
+      const grounds = () => ({
+        neutral: neutral(t[place]),
+        warn: tint('warn', t[place]),
+        bad: tint('bad', t[place]),
+      })
+      it(`stand apart from the ${theme} ${place}, or a message is one more word of the bar`, () => {
+        for (const ground of Object.values(grounds()))
+          expect(contrast(ground, t[place])).toBeGreaterThan(1.2)
+      })
+      it(`keep the text and the action at 4.5:1 on the ${theme} ${place}`, () => {
+        for (const ground of Object.values(grounds())) {
+          expect(contrast(t['color-fg'], ground)).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(action(), ground)).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+      it(`keep the mark of a count at 3:1 on its ${theme} tint over ${place}`, () => {
+        for (const [tone, colour] of [
+          ['warn', 'color-warn'],
+          ['bad', 'color-danger'],
+        ] as const) {
+          const chip = blend(
+            t[colour],
+            neutral(t[place]),
+            share(rule(`.line-count[data-tone="${tone}"]`), 'background-color:'),
+          )
+          expect(contrast(t[colour], chip)).toBeGreaterThanOrEqual(3)
+          expect(contrast(t['color-fg'], chip)).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+    }
+  }
 })
 
 describe('empty state rings', () => {

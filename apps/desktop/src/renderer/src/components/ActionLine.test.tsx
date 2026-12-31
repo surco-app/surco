@@ -24,6 +24,8 @@ afterEach(() => {
 
 const pass = (ms: number): void => act(() => void vi.advanceTimersByTime(ms))
 const undo = (run = vi.fn()) => ({ label: 'Undo', run })
+const shapeIn = (el: HTMLElement): string | undefined =>
+  el.querySelector<HTMLElement>('[data-shape]')?.dataset.shape
 // A browser says the release of the Tab key to the control it took the focus to.
 const tabTo = (el: HTMLElement): void => {
   fireEvent.keyDown(document.activeElement as Element, { key: 'Tab' })
@@ -271,6 +273,29 @@ describe('ActionLine', () => {
       expect(screen.getByTestId('skipped')).toBeInTheDocument()
     })
 
+    // One failed track among fourteen must not make the whole run read as a failure.
+    it('keep their grade to themselves, on a message that says what went well', () => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({
+          text: '12 converted',
+          tone: 'done',
+          testid: 'run',
+          counts: [
+            { ...skipped, run: vi.fn() },
+            { ...failed, run: vi.fn() },
+          ],
+        })
+      })
+      const run = screen.getByTestId('run')
+      expect(run).toHaveAttribute('data-tone', 'done')
+      expect(shapeIn(run)).toBe('check')
+      const tint = (id: string) =>
+        within(screen.getByTestId(id)).getByTestId('action-line-count').dataset.tone
+      expect(tint('skipped')).toBe('warn')
+      expect(tint('failed')).toBe('bad')
+    })
+
     it('are told apart by the shape of their mark and read whole when only that is drawn', () => {
       render(<ActionLine store={store} />)
       act(() => {
@@ -283,10 +308,8 @@ describe('ActionLine', () => {
           ],
         })
       })
-      const shape = (id: string) =>
-        screen.getByTestId(id).querySelector('[data-shape]')?.getAttribute('data-shape')
-      expect(shape('skipped')).toBe('triangle')
-      expect(shape('failed')).toBe('square')
+      expect(shapeIn(screen.getByTestId('skipped'))).toBe('triangle')
+      expect(shapeIn(screen.getByTestId('failed'))).toBe('circle')
       expect(screen.getByTestId('failed')).toHaveAccessibleName('1 failed')
     })
 
@@ -359,6 +382,34 @@ describe('ActionLine', () => {
       fireEvent.click(screen.getByTestId('action-line-close'))
       expect(screen.queryByTestId('action-line')).toBeNull()
     })
+  })
+
+  // The owner took a warning for one more button of the bar: tone and shape tell it at a glance,
+  // and a message that did nothing claims neither.
+  it.each([
+    ['done', 'check'],
+    ['warn', 'triangle'],
+    ['plain', undefined],
+  ] as const)('a %s message has the ground and the mark of its tone', (tone, shape) => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'said', tone, testid: 'said' }))
+    expect(screen.getByTestId('said')).toHaveAttribute('data-tone', tone)
+    expect(shapeIn(screen.getByTestId('said'))).toBe(shape)
+  })
+
+  it('a failure keeps its red to itself beside a message that went well', () => {
+    render(<ActionLine store={store} />)
+    act(() => store.fail({ key: 'f', text: 'it broke' }))
+    const ground = screen.getByTestId('action-line-failed')
+    expect(ground).toHaveAttribute('data-tone', 'bad')
+    expect(shapeIn(ground)).toBe('circle')
+    expect(ground).toContainElement(screen.getByTestId('action-line-close'))
+    act(() => void store.say({ text: 'removed', tone: 'done', testid: 'said', action: undo() }))
+    expect(screen.getByTestId('action-line-failed')).toHaveAttribute('data-tone', 'bad')
+    expect(screen.getByTestId('action-line-failed')).not.toContainElement(
+      screen.getByTestId('said'),
+    )
+    expect(screen.getByTestId('said')).toHaveAttribute('data-tone', 'done')
   })
 
   it('a failure shrinks to its mark and leaves the action pressable', () => {

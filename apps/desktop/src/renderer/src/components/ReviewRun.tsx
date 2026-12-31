@@ -223,7 +223,7 @@ export function ReviewRunBar({
       className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center"
     >
       {/* With no least width of its own, so what it says never moves the buttons beside it. */}
-      <div className="flex min-w-0 pr-4">{bar}</div>
+      <div className="flex min-w-0 pr-2">{bar}</div>
       <span className="flex items-center gap-3">
         <button
           type="button"

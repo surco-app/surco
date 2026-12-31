@@ -772,6 +772,59 @@ textarea {
   animation: overlay-in var(--duration-state) var(--ease-standard);
 }
 
+/* What the line of the bar says stands on a ground of its own (ActionLine): grey for what went
+   well or did nothing, amber for what was left out, red for a failure. On the light bar panel-2 is
+   almost the bar itself, so there it is the grey of the sidebar's choice. The dark hover is
+   panel-2 as well, so under the pointer it is a step of the ink. */
+.line-surface {
+  --rest: var(--color-panel-2);
+  --count-ground: var(--color-panel-2);
+  --line-action: var(--color-accent);
+  --line-action-hover: var(--color-accent-hover);
+  --color-hover: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  background-color: var(--rest);
+}
+
+/* The light accent reads 3.3:1 on the red and 3.9:1 on the grey: a step towards the ink. */
+:root[data-theme="light"] .line-surface {
+  --rest: var(--color-source-selected);
+  --count-ground: transparent;
+  --line-action: color-mix(in srgb, var(--color-accent-hover) 75%, var(--color-fg));
+  --line-action-hover: var(--line-action);
+}
+
+:root[data-theme] .line-surface[data-tone="warn"] {
+  --rest: color-mix(in srgb, var(--color-warn) 18%, transparent);
+}
+
+:root[data-theme] .line-surface[data-tone="bad"] {
+  --rest: color-mix(in srgb, var(--color-danger) 20%, transparent);
+}
+
+.line-action {
+  color: var(--line-action);
+}
+
+.line-action:hover {
+  color: var(--line-action-hover);
+}
+
+.line-count[data-tone="warn"] {
+  background-color: color-mix(in srgb, var(--color-warn) 18%, var(--count-ground));
+}
+
+.line-count[data-tone="bad"] {
+  background-color: color-mix(in srgb, var(--color-danger) 20%, var(--count-ground));
+}
+
+button:hover > .line-count[data-tone="warn"] {
+  background-color: color-mix(in srgb, var(--color-warn) 26%, var(--count-ground));
+}
+
+button:hover > .line-count[data-tone="bad"] {
+  background-color: color-mix(in srgb, var(--color-danger) 28%, var(--count-ground));
+}
+
 .sidebar-peek {
   transform: translateX(-100%);
   box-shadow: none;

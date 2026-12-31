@@ -22118,6 +22118,8 @@ describe('App multi-select convert', () => {
     expect(option()).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(option())
     expect(saveSettings).toHaveBeenCalledWith(
+    // Nothing was converted, so there is nothing to put a ✓ on.
+    expect(lineMessage('batch-summary')).toHaveAttribute('data-tone', 'plain')
       expect.objectContaining({ clearListAfterConvert: true }),
     )
     await waitFor(() => expect(option()).toHaveAttribute('aria-checked', 'true'))
@@ -22171,6 +22173,8 @@ describe('App multi-select convert', () => {
     fireEvent.click(rows[1], { metaKey: true })
     expect(await screen.findByTestId('convert-up-to-date-row')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('process-format-toggle'))
+    // What went well keeps its ✓: the one that failed says so on its own count.
+    expect(said).toHaveAttribute('data-tone', 'done')
     fireEvent.click(screen.getByTestId('process-format-alac'))
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('ALAC')
     fireEvent.click(screen.getByTestId('process-format-toggle'))
