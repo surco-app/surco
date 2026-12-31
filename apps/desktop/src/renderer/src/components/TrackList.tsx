@@ -727,9 +727,11 @@ const TrackRow = memo(function TrackRow({
     ? tr('trackList.audioReadFailed')
     : t.metaFileMissing
       ? tr('errors.fileMissing')
-      : t.metaReadFailed
-        ? tr('trackList.metaReadFailed')
-        : ''
+      : t.metaDenied
+        ? tr('errors.fileDenied')
+        : t.metaReadFailed
+          ? tr('trackList.metaReadFailed')
+          : ''
   const backupLabel =
     backupAt === undefined
       ? ''

@@ -403,6 +403,7 @@
     "statsImage": "No s'ha pogut desar la imatge d'estadístiques.",
     "draggedCover": "Aquesta imatge no s'ha pogut fer servir com a caràtula.",
     "fileMissing": "Aquest fitxer ja no és en aquesta ubicació. Potser s'ha mogut o se n'ha canviat el nom.",
+    "fileDenied": "No tens permís per llegir aquest fitxer. Revisa-ho a la informació del fitxer.",
     "coverUrlBlocked": "Aquesta adreça de caràtula no està permesa, així que no s'ha baixat res.",
     "deezerRateLimit": "Deezer està limitant les cerques. Espera un moment i torna-ho a provar.",
     "itunesRateLimit": "Apple Music està limitant les cerques. Espera un moment i torna-ho a provar.",

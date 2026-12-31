@@ -912,6 +912,11 @@ describe('TrackList', () => {
     )
   })
 
+  it('says a file it may not open needs permission rather than calling it unreadable', () => {
+    renderList([track({ id: 'a', metaReadFailed: true, metaDenied: true })])
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(i18n.t('errors.fileDenied'))
+  })
+
   it('marks a row whose audio could not be read, so the files the quality sweep skipped can be found in a long list', () => {
     renderList([track({ id: 'a', analyzeFailed: true }), track({ id: 'b' })])
     expect(screen.getAllByTestId('track-audio-failed')).toHaveLength(1)

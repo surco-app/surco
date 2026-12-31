@@ -975,7 +975,7 @@ export function useTrackLibrary({
   ): boolean {
     const path = base.inputPath
     const { tags, duration, durationWithTags, cover, foreignTags } = read
-    const { failed, missing, reviewRaw, fileDate } = read
+    const { failed, missing, denied, reviewRaw, fileDate } = read
     const s = searchFromTags(parseFileName(path), tags)
     const live = tracksRef.current.find((t) => t.id === base.id)
     const { saved, ...held } = takeRestored(
@@ -1085,6 +1085,7 @@ export function useTrackLibrary({
         : t.metaFileMissing
           ? { metaFileMissing: false }
           : {}),
+      ...(denied ? { metaDenied: true } : t.metaDenied ? { metaDenied: false } : {}),
       ...(t.queryTyped && { query: t.query, queryTyped: true }),
       // Against the read the row holds by now: one can land between the start of this read
       // and its end, and its tags, compared with an older base, would pass for typed ones.

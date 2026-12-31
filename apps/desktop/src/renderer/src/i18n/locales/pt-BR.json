@@ -403,6 +403,7 @@
     "statsImage": "Não foi possível salvar a imagem de estatísticas.",
     "draggedCover": "Não foi possível usar essa imagem como capa.",
     "fileMissing": "Este arquivo não está mais nesse local. Ele pode ter sido movido ou renomeado.",
+    "fileDenied": "Você não tem permissão para ler este arquivo. Confira nas informações do arquivo.",
     "coverUrlBlocked": "Esse endereço de capa não é permitido, então nada foi baixado.",
     "deezerRateLimit": "O Deezer está limitando as buscas. Espere um momento e tente de novo.",
     "itunesRateLimit": "O Apple Music está limitando as buscas. Espere um momento e tente de novo.",

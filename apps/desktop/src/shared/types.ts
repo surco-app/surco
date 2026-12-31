@@ -944,6 +944,8 @@ export interface MetaRead {
   // The failed read found nothing at the path: the file was moved or deleted since the row
   // was listed, which the DJ fixes by finding the file, not by retagging a damaged one.
   missing?: true
+  // The failed read was refused by the system: the file is there and may be perfectly sound.
+  denied?: true
 }
 
 export interface ProcessJob extends TrackOrigin {

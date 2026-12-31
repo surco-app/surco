@@ -403,6 +403,7 @@
     "statsImage": "Das Statistikbild konnte nicht gespeichert werden.",
     "draggedCover": "Dieses Bild konnte nicht als Cover verwendet werden.",
     "fileMissing": "Diese Datei befindet sich nicht mehr an diesem Ort. Womöglich wurde sie verschoben oder umbenannt.",
+    "fileDenied": "Du hast keine Berechtigung, diese Datei zu lesen. Prüfe das in den Dateiinformationen.",
     "coverUrlBlocked": "Diese Cover-Adresse ist nicht zulässig, daher wurde nichts geladen.",
     "deezerRateLimit": "Deezer drosselt die Suche. Warte einen Moment und versuche es erneut.",
     "itunesRateLimit": "Apple Music drosselt die Suche. Warte einen Moment und versuche es erneut.",

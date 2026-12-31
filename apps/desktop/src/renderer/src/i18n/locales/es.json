@@ -403,6 +403,7 @@
     "statsImage": "No se ha podido guardar la imagen de estadísticas.",
     "draggedCover": "Esa imagen no se ha podido usar como carátula.",
     "fileMissing": "Este archivo ya no está en esa ubicación. Puede que se haya movido o renombrado.",
+    "fileDenied": "No tienes permiso para leer este archivo. Revísalo en la información del archivo.",
     "coverUrlBlocked": "Esa dirección de carátula no está permitida, así que no se ha descargado nada.",
     "deezerRateLimit": "Deezer está limitando las búsquedas. Espera un momento y vuelve a intentarlo.",
     "itunesRateLimit": "Apple Music está limitando las búsquedas. Espera un momento y vuelve a intentarlo.",

@@ -68,6 +68,8 @@ export interface TrackItem extends TrackOrigin {
   metaReadFailed?: boolean
   // The failed read found no file at the path: moved or deleted since the row was listed.
   metaFileMissing?: boolean
+  // The system refused the failed read: the file is there, and nothing says it is damaged.
+  metaDenied?: boolean
   metaPartial?: boolean
   // The full read that brings a partial row its artwork failed: the editor stops waiting for it.
   artUnreadable?: boolean

@@ -423,12 +423,19 @@ describe('runProcessTrack — plain conversion', () => {
 // a timed-out probe), still had all of them. A read that failed must never become a write.
 describe('runProcessTrack — metadata that never came from the file', () => {
   it('refuses the job with a translatable error before touching anything', async () => {
-    const deps = makeDeps()
+    const deps = makeDeps({ existsSync: vi.fn(() => true) })
     const err = await runProcessTrack(job({ metaUnread: true }), deps).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(Error)
     expect(errorKeyOf((err as Error).message)).toBe('sourceTagsUnread')
     expect(deps.convertAudio).not.toHaveBeenCalled()
     expect(deps.prepareProcessedCover).not.toHaveBeenCalled()
+  })
+
+  // "It may be damaged" sends the DJ to replace a file that only has to be found.
+  it('says the file is gone when that is why it was not read', async () => {
+    const deps = makeDeps({ existsSync: vi.fn(() => false) })
+    const err = await runProcessTrack(job({ metaUnread: true }), deps).catch((e: unknown) => e)
+    expect(errorKeyOf((err as Error).message)).toBe('fileMissing')
   })
 })
 

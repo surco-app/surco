@@ -1,6 +1,14 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFile, constants as fsConstants, open, readFile, stat, unlink } from 'node:fs/promises'
+import {
+  access,
+  copyFile,
+  constants as fsConstants,
+  open,
+  readFile,
+  stat,
+  unlink,
+} from 'node:fs/promises'
 import { constants as osConstants, setPriority, tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -836,11 +844,13 @@ export async function readMeta(input: string): Promise<MetaRead> {
 }
 
 async function failedRead(input: string): Promise<MetaRead> {
-  const missing = await stat(input).then(
-    () => false,
-    (e: NodeJS.ErrnoException) => e.code === 'ENOENT',
+  const code = await access(input, fsConstants.R_OK).then(
+    () => undefined,
+    (e: NodeJS.ErrnoException) => e.code,
   )
-  return missing ? { ...FAILED_READ, missing: true } : FAILED_READ
+  if (code === 'ENOENT') return { ...FAILED_READ, missing: true }
+  if (code === 'EACCES' || code === 'EPERM') return { ...FAILED_READ, denied: true }
+  return FAILED_READ
 }
 
 export async function readMetaLight(input: string): Promise<MetaRead & { partial: boolean }> {

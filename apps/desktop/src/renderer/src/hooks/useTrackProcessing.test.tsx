@@ -1037,6 +1037,41 @@ describe('useTrackProcessing', () => {
       )
     })
 
+    // The row that reaches Convert may be fine and its file gone since: the re-read finds out,
+    // and the error has to send the DJ to look for it, not to replace a damaged file.
+    it.each([
+      [{ metaFileMissing: true }, 'errors.fileMissing'],
+      [{ metaDenied: true }, 'errors.fileDenied'],
+      [{}, 'errors.sourceTagsUnread'],
+    ] as const)('names why the file could not be read: %o', async (why, key) => {
+      const processTrack = vi.fn()
+      setApi({ processTrack, sourceChanged: vi.fn(async () => true) })
+      const updateTrack = vi.fn()
+      const tracksRef = { current: [track({ id: 'a' })] }
+      const { result } = renderHook(
+        () =>
+          useTrackProcessing({
+            tracks: tracksRef.current,
+            tracksRef,
+            settings: null,
+            updateTrack,
+            refreshChangedTrack: vi.fn(async () => {
+              tracksRef.current = [track({ id: 'a', metaReadFailed: true, ...why })]
+              return true
+            }),
+          }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processOne('a')
+      })
+      expect(processTrack).not.toHaveBeenCalled()
+      expect(updateTrack).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ status: 'error', error: i18n.t(key) }),
+      )
+    })
+
     // With no re-read wired up (another caller of the hook), the job still tells main the
     // metadata never came from the file, and main refuses it.
     it('marks the job so main refuses it when no re-read is available', async () => {

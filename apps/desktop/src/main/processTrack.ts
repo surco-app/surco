@@ -1312,7 +1312,11 @@ export async function runProcessTrack(
   let job: ProcessJob = received.copyOutOfLibrary ? asCopy(received) : received
   // Before any side effect: metadata that never came from the file (see ProcessJob.metaUnread)
   // would be written empty over whatever the file still carries.
-  if (job.metaUnread) throw errorWithKey('sourceTagsUnread', job.inputPath)
+  if (job.metaUnread)
+    throw errorWithKey(
+      deps.existsSync(job.inputPath) ? 'sourceTagsUnread' : 'fileMissing',
+      job.inputPath,
+    )
   const { settings } = deps
   const stage = (s: ProcessStage): void => deps.sendProgress(s)
   if (deps.isAllowed && !deps.isAllowed(job.inputPath)) throw errorWithKey('pathNotAllowed')
