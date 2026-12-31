@@ -25,27 +25,40 @@ function block(html: string, testid: string): string {
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])
 
-// The header held nine items: six links, the theme, the language by name and the download.
-// It keeps the pages a visitor goes looking for. "Cómo funciona" only jumped to a
-// section of the same home page, which scrolling reaches anyway, and "Donar" sat level with
-// the download it competed with; both live in the footer. The comparison takes the fifth place
-// from "Maneras de marcar": whoever is still deciding looks for it and only the footer had it,
-// while the ways of marking keep their link right where the home explains the cues.
+// The header held nine items and keeps five, the ones a visitor goes looking for. The second one
+// opens: the detector, the converter and the Discogs tagger were only in the footer, so whoever
+// was already on the site never met them. The comparison moved in with them, next to the pages
+// that compare Surco with one program each.
 describe('header navigation', () => {
-  const pages = [
-    PAGES.features.es,
-    PAGES.guide.es,
-    PAGES.useCases.es,
-    '/comparativa',
-    PAGES.changelog.es,
-  ]
+  const detector = '/detector-flac-falsos#your-file'
 
-  it('header-nav links the five pages and nothing else', () => {
-    expect(hrefs(block(render(Header), 'header-nav'))).toEqual(pages)
+  it('header-nav links the four pages and, inside its menu, what Surco can do for the visitor', () => {
+    expect(hrefs(block(render(Header), 'header-nav'))).toEqual([
+      PAGES.features.es,
+      detector,
+      PAGES.convert.es,
+      '/etiquetador-discogs',
+      '/alternativa-spek',
+      '/alternativa-fakin-the-funk',
+      '/comparativa',
+      PAGES.guide.es,
+      PAGES.useCases.es,
+      PAGES.changelog.es,
+    ])
   })
 
-  it('header-mobile-nav links the five pages and ends on the install button, since the menu hides the one in the bar', () => {
-    expect(hrefs(block(render(Header), 'header-mobile-nav'))).toEqual([...pages, '#instalar'])
+  it('header-mobile-nav reaches the same tools and ends on the install button, since the menu hides the one in the bar', () => {
+    expect(hrefs(block(render(Header), 'header-mobile-nav'))).toEqual([
+      PAGES.features.es,
+      detector,
+      PAGES.convert.es,
+      '/etiquetador-discogs',
+      '/comparativa',
+      PAGES.guide.es,
+      PAGES.useCases.es,
+      PAGES.changelog.es,
+      '#instalar',
+    ])
   })
 
   it('names the header navigation so screen readers tell its landmarks apart', () => {
