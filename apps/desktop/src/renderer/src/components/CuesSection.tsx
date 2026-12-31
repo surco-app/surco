@@ -1888,7 +1888,8 @@ function Editing({
   const menuRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<HTMLFieldSetElement>(null)
   const keysId = useId()
-  const focusEditor = useCallback(() => editorRef.current?.focus(), [])
+  // Whatever hands it over was pressed in view, so the panel stays where it is.
+  const focusEditor = useCallback(() => editorRef.current?.focus({ preventScroll: true }), [])
   const flowNameRef = useRef<HTMLSpanElement>(null)
   // A button the focus was on gets it back once a save of the track mounts the editor anew;
   // the wave or a cue gets the editor, as on a step to another track.
@@ -5569,7 +5570,9 @@ export function CuesSection({
                   path={replaced.newPath}
                   name={track?.title || cue.label}
                   onPress={() =>
-                    sectionRef.current?.querySelector<HTMLElement>('fieldset')?.focus()
+                    sectionRef.current
+                      ?.querySelector<HTMLElement>('fieldset')
+                      ?.focus({ preventScroll: true })
                   }
                   grid={gridReview}
                   onGridKept={onNotReviewed}

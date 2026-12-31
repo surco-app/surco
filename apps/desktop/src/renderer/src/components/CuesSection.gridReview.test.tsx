@@ -396,6 +396,18 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
   })
 
+  // With the editor half out of view the browser scrolled the panel 159 px to the focus it was
+  // handed, and what the DJ had just pressed went from under the pointer.
+  it('takes the focus back to the editor without scrolling the panel', async () => {
+    setup({ entries: [ASIDE] })
+    await ready()
+    await notice()
+    const focus = vi.spyOn(screen.getByTestId('cues-editor'), 'focus')
+    fireEvent.click(inNotice('grid-review-done'))
+    await waitFor(() => expect(focus).toHaveBeenCalled())
+    for (const [options] of focus.mock.calls) expect(options).toEqual({ preventScroll: true })
+  })
+
   it('only closes the entry when an adjusted grid is reviewed, and writes nothing to the track', async () => {
     const { gridReviews, save } = setup({ entries: [ADJUSTED] })
     await ready()
