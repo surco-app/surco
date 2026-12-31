@@ -315,7 +315,7 @@ export function SectionHeader({
             ref={leadRef}
             data-testid="section-header-lead"
             data-wrap="true"
-            className={`flex min-w-0 items-center gap-x-3 gap-y-2 ${statusAction ? 'flex-wrap' : ''} ${waitsForState ? 'flex-auto' : 'flex-1'}`}
+            className={`flex min-w-0 items-center gap-y-2 ${statusAction ? 'flex-wrap' : ''} ${waitsForState ? 'flex-auto' : 'flex-1 gap-x-3'}`}
           >
             {/* The button pads a few px vertically and the fold area takes the free width, so
             the whole header row folds the section, not just the title's letters;
@@ -425,7 +425,7 @@ export function SectionHeader({
               ref={stateRef}
               id={stateId}
               data-testid="section-state"
-              className="relative -ml-1.5 flex h-6 min-w-0 shrink-[99999] items-center has-[[data-tone]:not([data-tone=neutral])]:min-w-3.5"
+              className="relative -ml-1.5 flex h-6 min-w-0 shrink-[99999] items-center has-[[data-tone]:not([data-tone=neutral],[data-tone=accent])]:min-w-3.5"
             >
               {state}
               <Tooltip label={stateLabel ?? ''} showIf={() => cutIn(stateRef.current)} />
