@@ -640,8 +640,8 @@ export function DeclickSection({
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--color-panel-2)]">
             <div
               data-testid="declick-progress"
-              className="h-full rounded-full bg-accent transition-[width]"
-              style={{ width: `${Math.round(progress * 100)}%` }}
+              className="h-full origin-left bg-accent transition-transform duration-240 ease-standard motion-reduce:transition-none"
+              style={{ transform: `scaleX(${progress})` }}
             />
           </div>
           <span className="shrink-0 text-xs tabular-nums text-fg-muted">
