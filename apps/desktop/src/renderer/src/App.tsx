@@ -8350,6 +8350,11 @@ export default function App(): React.JSX.Element {
   // Armed by a new order: the list goes to the row that moved once it is drawn. `row` is the one
   // that had the focus when an undo began, null when it was anywhere else.
   const revealMoved = useRef<{ undoing: boolean; row: Element | null } | null>(null)
+  // A row put back under another sort, or behind something that covers the list, moves unseen.
+  const seesOrder = useStableCallback(
+    (playlistId: string): boolean =>
+      browser.playlist?.id === playlistId && reorderEnabled && !listCovered && maximized === null,
+  )
   // Takes a playlist back to how it read before `change`, whichever one is open.
   const putOrder = useStableCallback(
     async (made: OrderMade, change: OrderChange, name: string): Promise<OrderUndone> => {
@@ -8368,7 +8373,7 @@ export default function App(): React.JSX.Element {
         made.writes = 0
         made.waiting = []
         await queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
-        if (!open) sayBack(tr('notices.orderBack', { name }))
+        if (!seesOrder(playlistId)) sayBack(tr('notices.orderBack', { name }))
         return 'done'
       }
       const refuse = (reason: 'unreadable' | 'stale'): void => {
@@ -8402,7 +8407,7 @@ export default function App(): React.JSX.Element {
       if ('reason' in result) return result.reason === 'stale' ? 'gone' : 'kept'
       made.writes = 1
       made.waiting = 'queued' in result ? [result.opId] : []
-      if (!open) sayBack(tr('notices.orderBack', { name }))
+      if (!seesOrder(playlistId)) sayBack(tr('notices.orderBack', { name }))
       return 'done'
     },
   )

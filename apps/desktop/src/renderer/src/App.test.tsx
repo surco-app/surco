@@ -13619,6 +13619,7 @@ describe('App source playlists', () => {
         await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
         undo()
         await putBack(links)
+        expect(within(overlay).getByTestId('action-line')).toHaveTextContent('“Factory” is back')
         expect(overlay).toContainElement(document.activeElement as HTMLElement)
         press({ key: 'Backspace' })
         await frames()
@@ -13664,12 +13665,32 @@ describe('App source playlists', () => {
         expect(search).toHaveFocus()
       })
 
-      it('goes with the row that moved when the focus was on the list', async () => {
+      it('says so when Copies covers the list by then', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        undo()
+        fireEvent.click(screen.getByTestId('source-rail-copies'))
+        await putBack(links)
+        expect(lineMessage()).toHaveTextContent('“Factory” is back')
+      })
+
+      it('says so when the list is in another order', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        fireEvent.click(screen.getByTestId('track-sort'))
+        fireEvent.click(screen.getByTestId('track-sort-option-artist'))
+        fireEvent.keyDown(window, { key: 'z', metaKey: true })
+        await putBack(links)
+        expect(lineMessage()).toHaveTextContent('“Factory” is back')
+      })
+
+      it('goes with the row that moved when the focus was on the list, and says nothing', async () => {
         const { links } = await openLive()
         await moved(links)
         act(() => screen.getAllByTestId('track-row')[0].focus())
         undo()
         await putBack(links)
+        expect(screen.queryByText(/is back in its previous order/)).not.toBeInTheDocument()
         expect(screen.getAllByTestId('track-row')[2]).toHaveFocus()
         expect(screen.getAllByTestId('track-row')[2]).toHaveTextContent('Charlie')
       })
