@@ -111,8 +111,8 @@ export interface LocalActivityReport {
   detailParams?: ActivityParams
   ms?: number
   url?: string
-  // The tracks a run could not convert or left as they were, each with its reason.
-  leftOut?: { label: string; detail?: string; status: 'warn' | 'error' }[]
+  // The tracks a run has something to tell of, each with its reason.
+  leftOut?: { label: string; detail?: string; status: 'done' | 'warn' | 'error' }[]
   // The id of a row this one takes the place of.
   replaces?: string
 }

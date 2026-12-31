@@ -198,6 +198,8 @@ export interface BatchSummary {
   // The rows behind these counts, which follow them wherever the DJ goes. Named here, as one
   // may leave the list before anybody asks.
   leftOut: BatchLeftOut[]
+  // Converted with nothing to warn about, but with a note its row does not show.
+  noted?: { name: string; reason: string }[]
   // The rows it converted.
   written: string[]
   // null for a run of Tracks.

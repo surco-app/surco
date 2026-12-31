@@ -297,6 +297,46 @@ describe('a track taken off the list while it converts', () => {
   })
 })
 
+// Neither marks its row, and with the list emptied after the run the row is gone too: Activity is
+// then the only place left to read that the old file was not replaced or the original not removed.
+describe('what a run says of a track left with only a neutral note', () => {
+  const replaced = { replacesPath: '/music/old.mp3' }
+
+  it.each([false, true])('names it with its reason, in a batch %o', async (batch) => {
+    const { row, result, processTrack, onOneLeftOut } = crate(replaced)
+    processTrack.mockResolvedValueOnce({
+      outputPath: '/out/a.mp3',
+      inPlace: false,
+      libraryHeld: 'listed',
+      originalKept: true,
+    })
+    await act(async () => {
+      await (batch ? result.current.processAll([row()]) : result.current.processOne('a'))
+    })
+    const summary = batch ? result.current.batchSummary : onOneLeftOut.mock.calls[0]?.[0]
+    expect(summary).toMatchObject({ converted: 1, warned: 0, leftOut: [] })
+    const [note] = summary?.noted ?? []
+    expect(note.name).toBe('a.wav')
+    expect(note.reason).toContain(i18n.t('outcomes.libraryCopied.what'))
+    expect(note.reason).toContain(i18n.t('outcomes.originalKept.what'))
+  })
+
+  it('adds it to the reason of one that has a warning too', async () => {
+    const { convert, onOneLeftOut } = crate(replaced)
+    await convert({ libraryHeld: 'listed', appleMusicFailed: true })
+    const [summary] = onOneLeftOut.mock.calls[0]
+    expect(summary.noted).toBeUndefined()
+    expect(summary.leftOut[0].reason).toContain(i18n.t('outcomes.libraryCopied.what'))
+  })
+
+  // A repair is something that was done, and a crate of vinyl would fill Activity with them.
+  it('says nothing of the clicks repaired', async () => {
+    const { convert, onOneLeftOut } = crate()
+    await convert({ declickedSamples: 12 })
+    expect(onOneLeftOut).not.toHaveBeenCalled()
+  })
+})
+
 describe('what updating the copy of a library leaves to tell', () => {
   const copy = { path: '/r/Song.aif', musicPersistentId: 'PID1' } as Parameters<
     ReturnType<typeof useTrackProcessing>['updateLibraryCopy']

@@ -71,7 +71,8 @@ import {
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import {
-  flaggedText,
+  flagsRow,
+  listedText,
   OLD_COPY_LEFT,
   type TrackOutcome,
   withoutOutcomes,
@@ -454,8 +455,7 @@ export function useTrackProcessing({
       return 'failed'
     }
     let track = tracksRef.current.find((t) => t.id === id)
-    if (track?.status !== 'processing')
-      ends.current.set(id, track ? { name: track.listLabel } : {})
+    if (track?.status !== 'processing') ends.current.set(id, track ? { name: track.listLabel } : {})
     // A track removed after being queued was a user decision, not a failure — count
     // it as skipped so the summary never reports an error with no visible row.
     if (!track || isRecording?.(id)) return 'skipped'
@@ -929,13 +929,12 @@ export function useTrackProcessing({
       const name = rowOf.get(id)?.listLabel ?? end?.name
       const result = results[i]
       if (name === undefined || !result) return []
-      const flagged = flaggedText(end?.outcomes, tr)
-      if (result === 'converted' && !flagged) return []
+      if (result === 'converted' && !flagsRow(end?.outcomes)) return []
       const why = result === 'failed' ? end?.error : result === 'skipped' && end?.skipReason
       const reason =
         result === 'skipped'
           ? why || rowOf.get(id)?.skipReason
-          : [why, flagged].filter(Boolean).join(' · ')
+          : [why, listedText(end?.outcomes, tr)].filter(Boolean).join(' · ')
       return [
         {
           id,
@@ -948,18 +947,26 @@ export function useTrackProcessing({
       ]
     })
     const written = ids.filter((_, i) => results[i] === 'converted')
+    const noted = written.flatMap((id) => {
+      const end = ends.current.get(id)
+      const reason = listedText(end?.outcomes, tr)
+      if (!reason || flagsRow(end?.outcomes)) return []
+      return [{ name: rowOf.get(id)?.listLabel ?? end?.name ?? '', reason }]
+    })
     return {
       ...summarizeBatch(results),
       warned: leftOut.filter((left) => left.outcome === 'warned').length,
       leftOut,
       written,
+      ...(noted.length > 0 && { noted }),
       list,
       ...(written.length > 0 &&
         written.every((id) => tagsOnlyRuns.current.has(id)) && { updatedOnly: true }),
     }
   }
 
-  // One that came out well shows it in its own row and footer.
+  // One that came out well shows it in its own row and footer. A note its row does not show is
+  // also for Activity.
   const tellOne = (
     id: string,
     outcome: BatchOutcome,
@@ -968,7 +975,7 @@ export function useTrackProcessing({
   ): void => {
     const summary = summaryOf([id], [outcome], tracksRef.current, list)
     if (updated) summary.updatedOnly = true
-    if (summary.failed > 0 || summary.warned > 0) onOneLeftOut?.(summary)
+    if (summary.failed > 0 || summary.warned > 0 || summary.noted) onOneLeftOut?.(summary)
   }
 
   // The Editor's convert button and ⌘⏎ call this directly — the only entry point that

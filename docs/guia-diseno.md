@@ -143,6 +143,7 @@ Son notas de su última conversión, o de un archivo suyo que no se quitó, en `
 - **En la fila** solo marcan un aviso (`TriangleAlert` en `warn`) y un fallo (`CircleAlert` en `danger`), con el motivo en el `Tooltip`. Una nota neutra no marca la fila. Con «Vaciar la lista al terminar un lote», una pista con aviso se queda en la lista y una con notas neutras se va.
 - **En el pie** va una, la que más importa, en la misma línea del resultado, que sigue siendo una. Manda lo que la comprobación encontró mal, luego un aviso, luego un programa por cerrar y al final una nota neutra. Un fallo va en la fila de error del pie.
 - **En `VerifiedPopover`** están todas con su motivo, antes de los sitios comprobados. El escudo sale también en una pista sin comprobar si tiene notas.
+- **En Actividad**, la fila del lote da el motivo de cada pista con aviso o fallo, y también el de dos notas neutras que tocan archivos, que Surco solo hiciera una copia o que el original siga en su carpeta. La pista puede haber salido ya de la lista.
 - **Con varias pistas seleccionadas** el pie no las detalla.
 
 ## Una sección del editor

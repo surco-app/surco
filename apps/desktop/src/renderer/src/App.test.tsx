@@ -22263,6 +22263,33 @@ describe('App conversion failure', () => {
     expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('came out unreadable')
   })
 
+  // The row leaves with the rest, so nothing else would say that the old file is still in use.
+  it('lists in Activity a track that left the list with the original kept, and only there', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      readTags: ownTitles,
+      processTrack: vi.fn(async ({ inputPath }: { inputPath: string }) => ({
+        outputPath: '/out/x.aiff',
+        inPlace: false,
+        ...(inputPath === '/music/a.wav' && { originalKept: true }),
+      })),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    expect(screen.queryByTestId('batch-warned-count')).toBeNull()
+    fireEvent.click(screen.getByTestId('open-activity'))
+    const [row] = (await screen.findAllByTestId('activity-row')).filter((r) =>
+      r.textContent?.includes(i18n.t('header.batchConverted', { count: 2 })),
+    )
+    fireEvent.click(row)
+    const [note, ...others] = await screen.findAllByTestId('activity-left-out')
+    expect(others).toEqual([])
+    expect(note).toHaveTextContent('a.wav')
+    expect(note).toHaveTextContent(i18n.t('outcomes.originalKept.why'))
+  })
+
   it('says a full disk in the user language while the report keeps the raw text a bug report needs', async () => {
     const raw = "ENOSPC: no space left on device, write '/Volumes/USB/a.aiff'"
     setApi({

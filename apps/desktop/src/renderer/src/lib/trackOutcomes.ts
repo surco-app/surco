@@ -67,12 +67,28 @@ export const outcomeWhy = ({ key, params, detail }: TrackOutcome, tr: TFunction)
 export const outcomeText = (outcome: TrackOutcome, tr: TFunction): string =>
   `${outcomeWhat(outcome, tr)} · ${outcomeWhy(outcome, tr)}`
 
+const joinedText = (outcomes: TrackOutcome[], tr: TFunction): string | undefined =>
+  outcomes.length > 0 ? outcomes.map((o) => outcomeText(o, tr)).join(' · ') : undefined
+
 // What marks the row, whole, for where the footer is not at hand.
-export function flaggedText(
+export const flaggedText = (
   outcomes: TrackOutcome[] | undefined,
   tr: TFunction,
-): string | undefined {
-  const flagged = sortedOutcomes(outcomes).filter((o) => o.tone !== 'neutral')
-  if (flagged.length === 0) return undefined
-  return flagged.map((o) => outcomeText(o, tr)).join(' · ')
-}
+): string | undefined =>
+  joinedText(
+    sortedOutcomes(outcomes).filter((o) => o.tone !== 'neutral'),
+    tr,
+  )
+
+// Neutral, but the file the DJ may take for replaced or removed is still in use.
+const LISTED = ['libraryCopied', 'originalKept']
+
+// What the row of a run in Activity gives of a track, as its own row may have left the list.
+export const listedText = (
+  outcomes: TrackOutcome[] | undefined,
+  tr: TFunction,
+): string | undefined =>
+  joinedText(
+    sortedOutcomes(outcomes).filter((o) => o.tone !== 'neutral' || LISTED.includes(o.key)),
+    tr,
+  )

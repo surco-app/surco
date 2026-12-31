@@ -914,21 +914,29 @@ const COUNT_FILTER: Record<LeftOutcome, Partial<FilterSelection>> = {
 }
 
 // What a run left to look at, for its row in Activity: the counts and each track with its reason.
-function leftOutReport({ leftOut, ...summary }: BatchSummary) {
+function leftOutReport({ leftOut, noted = [], ...summary }: BatchSummary) {
   const counts = LEFT_OUTCOMES.map((outcome) => ({
     key: COUNT_TEXT[outcome],
     params: { count: summary[outcome] },
   })).filter(({ params }) => params.count > 0)
-  if (counts.length === 0) return {}
+  const notes = noted.map(({ name, reason }) => ({
+    label: name,
+    detail: reason,
+    status: 'done' as const,
+  }))
+  if (counts.length === 0) return { leftOut: notes }
   const gradeOf = { failed: 'error', warned: 'warn', skipped: 'warn' } as const
   return {
     labelMore: counts,
     status: summary.failed > 0 ? gradeOf.failed : gradeOf.skipped,
-    leftOut: LEFT_OUTCOMES.toReversed().flatMap((outcome) =>
-      leftOut
-        .filter((left) => left.outcome === outcome)
-        .map(({ name, reason }) => ({ label: name, detail: reason, status: gradeOf[outcome] })),
-    ),
+    leftOut: [
+      ...LEFT_OUTCOMES.toReversed().flatMap((outcome) =>
+        leftOut
+          .filter((left) => left.outcome === outcome)
+          .map(({ name, reason }) => ({ label: name, detail: reason, status: gradeOf[outcome] })),
+      ),
+      ...notes,
+    ],
   }
 }
 
@@ -3185,6 +3193,7 @@ export default function App(): React.JSX.Element {
     onOneLeftOut: (summary) => {
       reportRun(summary)
       const [left] = summary.leftOut
+      if (!left) return
       // With no row to lead to, the line gives the reason itself.
       if (left.gone) {
         const text = [left.reason, left.name].filter(Boolean).join(' · ')
