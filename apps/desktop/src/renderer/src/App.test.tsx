@@ -13767,6 +13767,33 @@ describe('App source playlists', () => {
         expect(screen.getAllByTestId('track-row')[2]).toHaveTextContent('Charlie')
       })
 
+      const fullWindow = async () => {
+        fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+        const overlay = await screen.findByTestId('section-maximized-overlay')
+        await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+        return overlay
+      }
+
+      // The row would move behind the editor, in the DJ's own playlist, with nothing to tell it.
+      it.each(['ArrowUp', 'ArrowDown'])(
+        'writes nothing with ⌥⌘ and %s in the cue editor at full window, and moves the row again once it closes',
+        async (key) => {
+          const { edit, links } = await openLive()
+          if (key === 'ArrowDown') fireEvent.click(screen.getAllByTestId('track-row')[0])
+          await screen.findByTestId('cue-wave')
+          await fullWindow()
+          press({ key, metaKey: true, altKey: true })
+          runMenu(key === 'ArrowUp' ? 'move-up' : 'move-down')
+          await frames()
+          expect(edit).not.toHaveBeenCalled()
+          expect(links()).toBe('l1,s1,l2,l3')
+          press({ key: 'Escape' })
+          await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+          press({ key, metaKey: true, altKey: true })
+          await waitFor(() => expect(edit).toHaveBeenCalledOnce())
+        },
+      )
+
       it('keeps the focus in the cue editor at full window after Move to… from the palette', async () => {
         const { edit, links } = await openLive()
         fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))

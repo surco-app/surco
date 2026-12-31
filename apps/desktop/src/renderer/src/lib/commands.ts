@@ -226,6 +226,8 @@ export interface CommandDeps {
   selectedTracksCount: number
   // Every selected track remove would take is hidden by the search (or nothing is selected).
   selectionHidden: boolean
+  // A section at full window covers the list.
+  listHidden: boolean
   settings: Settings | null
   analysis: { done: number; total: number } | null
   matching: { done: number; total: number } | null
@@ -431,7 +433,8 @@ export function commandGroups(): Map<string, string> {
         key === 'playerVisible' ||
         key === 'batching' ||
         key === 'musicTab' ||
-        key === 'selectionHidden'
+        key === 'selectionHidden' ||
+        key === 'listHidden'
       )
         return false
       if (key === 'selectedTracksCount' || key === 'autoMatchable') return 0
@@ -441,7 +444,18 @@ export function commandGroups(): Map<string, string> {
   return new Map(buildCommands(inert).map((c) => [c.id, c.group]))
 }
 
+// What changes the rows of the list themselves. With the list hidden the DJ would not see which
+// row it was, and in a program's playlist it is written there. Move to… is not one: its window
+// shows the rows and where they go.
+const NEEDS_LIST_IN_SIGHT = new Set(['move-up', 'move-down'])
+
 export function buildCommands(deps: CommandDeps): Command[] {
+  const commands = listCommands(deps)
+  if (!deps.listHidden) return commands
+  return commands.map((c) => (NEEDS_LIST_IN_SIGHT.has(c.id) ? { ...c, enabled: false } : c))
+}
+
+function listCommands(deps: CommandDeps): Command[] {
   const {
     tr,
     hintFor,

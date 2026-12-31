@@ -47,6 +47,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     selected: null,
     selectedTracksCount: 0,
     selectionHidden: false,
+    listHidden: false,
     settings: { outputFormat: 'aiff', searchProviders: ['discogs'], discogsToken: '' } as Settings,
     analysis: null,
     matching: null,

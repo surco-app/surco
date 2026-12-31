@@ -9302,6 +9302,7 @@ export default function App(): React.JSX.Element {
       selected,
       selectedTracksCount: selectedTracks.length,
       selectionHidden: shownOnly(editScope(selectedTracks, selected)).length === 0,
+      listHidden: maximizedOpen,
       settings,
       analysis,
       matching,
