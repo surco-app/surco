@@ -203,6 +203,14 @@ export function MatchingSection({
       window.removeEventListener('pointerdown', onPointerDown, true)
     }
   }, [listed, query])
+  // Which tracks it goes with, not how many: counters are kept to playlist track counts.
+  const summary = pairSelection
+    ? pairSelection.paired
+      ? tr('editor.matchingPairedAll')
+      : undefined
+    : partners.length > 0
+      ? partners.map((p) => p.title).join(' · ')
+      : collection && tr('editor.matchingNone')
   function pickResult(track: CollectionTrack): void {
     setQuery('')
     onAdd(track)
@@ -215,6 +223,9 @@ export function MatchingSection({
         title={tr('editor.matchingTitle')}
         open={open}
         onToggle={onToggle}
+        summary={summary}
+        summaryTestId="matching-summary"
+        summaryTone={pairSelection || partners.length > 0 ? undefined : 'muted'}
       />
       <SectionBody open={open}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}

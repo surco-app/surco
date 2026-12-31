@@ -1255,6 +1255,7 @@
     "sectionRestore": "Restaurar la secció",
     "otherTagsTitle": "Altres metadades",
     "matchingTitle": "Matching",
+    "matchingNone": "Sense parelles",
     "matchingRemove": "Treu",
     "matchingQueued": "Es desa en tancar rekordbox",
     "matchingPairSelection": "Emparellar entre si",

@@ -1255,6 +1255,7 @@
     "sectionRestore": "Restore the section",
     "otherTagsTitle": "Other metadata",
     "matchingTitle": "Matching",
+    "matchingNone": "No pairs",
     "matchingRemove": "Remove",
     "matchingQueued": "Saved when you close rekordbox",
     "matchingPairSelection": "Pair together",

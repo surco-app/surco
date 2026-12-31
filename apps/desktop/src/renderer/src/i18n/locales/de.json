@@ -1255,6 +1255,7 @@
     "sectionRestore": "Abschnitt wiederherstellen",
     "otherTagsTitle": "Weitere Metadaten",
     "matchingTitle": "Matching",
+    "matchingNone": "Keine Paare",
     "matchingRemove": "Entfernen",
     "matchingQueued": "Wird gespeichert, wenn du rekordbox schließt",
     "matchingPairSelection": "Miteinander paaren",

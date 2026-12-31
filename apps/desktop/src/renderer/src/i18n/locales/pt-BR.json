@@ -1255,6 +1255,7 @@
     "sectionRestore": "Restaurar a seção",
     "otherTagsTitle": "Outros metadados",
     "matchingTitle": "Matching",
+    "matchingNone": "Nenhum par",
     "matchingRemove": "Remover",
     "matchingQueued": "Salvo quando você fechar o rekordbox",
     "matchingPairSelection": "Parear entre si",

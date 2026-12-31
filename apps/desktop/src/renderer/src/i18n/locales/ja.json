@@ -1255,6 +1255,7 @@
     "sectionRestore": "セクションを復元",
     "otherTagsTitle": "その他のメタデータ",
     "matchingTitle": "Matching",
+    "matchingNone": "ペアなし",
     "matchingRemove": "解除",
     "matchingQueued": "rekordboxを閉じると保存されます",
     "matchingPairSelection": "互いにペアにする",

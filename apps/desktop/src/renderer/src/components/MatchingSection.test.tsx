@@ -73,6 +73,31 @@ const search = (text: string) => {
 }
 
 describe('MatchingSection', () => {
+  // Folded, it was the only section that said nothing: a track with pairs read like one without.
+  it('names the tracks it is paired with while folded', () => {
+    setup([TAKE, { ...TAKE, contentId: '3', title: 'Acid Groove' }], false)
+    expect(screen.getByTestId('matching-summary')).toHaveTextContent(/^Take Me Home · Acid Groove$/)
+    expect(screen.getByTestId('matching-summary')).not.toHaveAttribute('data-tone')
+    cleanup()
+    setup([], false)
+    expect(screen.getByTestId('matching-summary')).toHaveTextContent(/^No pairs$/)
+    expect(screen.getByTestId('matching-summary')).toHaveAttribute('data-tone', 'muted')
+  })
+
+  it('does not say there are no pairs before the collection has been read', () => {
+    setup([], false, [], { collection: undefined })
+    expect(screen.queryByTestId('matching-summary')).toBeNull()
+  })
+
+  // The pairs of the track in the editor are not those of the selection.
+  it('says of several tracks only that they are paired together already', () => {
+    setup([TAKE], false, [], { pairSelection: { count: 3, onPair: vi.fn(), paired: false } })
+    expect(screen.queryByTestId('matching-summary')).toBeNull()
+    cleanup()
+    setup([TAKE], false, [], { pairSelection: { count: 3, onPair: null, paired: true } })
+    expect(screen.getByTestId('matching-summary')).toHaveTextContent('Already paired together')
+  })
+
   it("shows a partner's key in the notation the user chose, like the list does", () => {
     render(
       <SettingsProvider settings={{ keyNotation: 'camelot' }}>
@@ -349,7 +374,7 @@ describe('MatchingSection', () => {
     expect(screen.getByTestId('matching-suggested')).not.toHaveTextContent('·')
   })
 
-  // Counters are kept to playlist track counts: a folded section says nothing more than its name.
+  // Counters are kept to playlist track counts: a folded section names the partners.
   it('shows no partner count while folded', () => {
     setup([TAKE], false)
     expect(screen.getByTestId('matching-section')).not.toHaveTextContent(/\d/)
