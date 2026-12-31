@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -9,6 +9,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import type { TrackMetadata } from '../shared/types'
+import { declickRepairedArgs } from './declick'
 import { convertAudio, detectTrackClicks, renderDeclickRepaired } from './ffmpeg'
 
 const FF = ffmpegStatic as unknown as string
@@ -279,6 +280,56 @@ describe('renderDeclickRepaired', () => {
       child?.kill('SIGKILL')
     }
   }, 30000)
+
+  // What the DJ judges by ear has to be what the conversion writes, and that one is made in a
+  // single pass. The pieces have to join into the same audio, sample by sample.
+  it('gives a long track the exact audio of a single pass', async () => {
+    const lavfi =
+      "aevalsrc='0.25*sin(2*PI*55*t)*exp(-6*mod(t,0.5))+0.15*sin(2*PI*441*t)+0.02*(random(0)-0.5)+if(lt(mod(t,0.37),0.0002),0.7,0)':s=44100:d=45"
+    for (const [name, mode] of [
+      ['long.wav', 'standard'],
+      ['long.mp3', 'strong'],
+    ] as const) {
+      const long = join(dir, name)
+      execFileSync(FF, ['-v', 'error', '-y', '-f', 'lavfi', '-i', lavfi, long])
+      const config = { mode, noise: 'off' } as const
+      const whole = join(dir, `${name}.whole.wav`)
+      execFileSync(FF, declickRepairedArgs(long, whole, config) ?? [], { stdio: 'ignore' })
+      const out = join(dir, `${name}.pieces.wav`)
+      const pieces: string[] = []
+      const seen: number[] = []
+      await renderDeclickRepaired(
+        long,
+        out,
+        config,
+        (d) => seen.push(d),
+        undefined,
+        () => {
+          pieces.push(join(dir, `${name}.${pieces.length}.wav`))
+          return pieces[pieces.length - 1]
+        },
+      )
+      expect(pieces.length).toBeGreaterThan(1)
+      expect(readFileSync(out).equals(readFileSync(whole))).toBe(true)
+      expect(pieces.filter((path) => existsSync(path))).toEqual([])
+      expect(seen.at(-1)).toBe(1)
+    }
+  }, 60000)
+
+  // The probe comes before any ffmpeg. A change of setting in that moment had nothing to kill,
+  // and the render it superseded went on to the end.
+  it('stops a render cancelled before it has started to write', async () => {
+    const out = join(dir, 'early.wav')
+    const pending = renderDeclickRepaired(
+      src,
+      out,
+      { mode: 'strong', noise: 'off' },
+      undefined,
+      (c) => c.kill('SIGKILL'),
+    )
+    expect(await pending).toBeNull()
+    expect(existsSync(out)).toBe(false)
+  }, 60000)
 
   it('renders nothing when the mode is off', async () => {
     expect(

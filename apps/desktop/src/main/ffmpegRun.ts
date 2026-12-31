@@ -40,6 +40,16 @@ export const exited = (child: ChildProcess | undefined): Promise<void> =>
     ? Promise.resolve()
     : new Promise((resolve) => child.once('close', () => resolve()))
 
+export function belowNormal(pid: number | undefined): void {
+  if (pid === undefined) return
+  try {
+    setPriority(pid, osConstants.priority.PRIORITY_BELOW_NORMAL)
+  } catch {
+    // Lowering priority is an optimization, never a requirement: if the child has
+    // already exited or the OS denies it, the decode just runs at normal priority.
+  }
+}
+
 const niceDecode = (file: string, args: string[], opts?: RunOpts) => {
   const { onChild, ...execOpts } = opts ?? {}
   // A bound or an abort must end the child, and SIGTERM does not always: on Linux an ffmpeg
@@ -58,14 +68,7 @@ const niceDecode = (file: string, args: string[], opts?: RunOpts) => {
     { child: started.child },
   ) as typeof started
   const pid = pending.child?.pid
-  if (pid !== undefined) {
-    try {
-      setPriority(pid, osConstants.priority.PRIORITY_BELOW_NORMAL)
-    } catch {
-      // Lowering priority is an optimization, never a requirement: if the child has
-      // already exited or the OS denies it, the decode just runs at normal priority.
-    }
-  }
+  belowNormal(pid)
   // ChildProcess.kill's real signature (NodeJS.Signals | number) is narrower than
   // callers need to know about — activeConversions only ever passes 'SIGTERM',
   // a valid Signals string at runtime, so the plain-string callback type stands.

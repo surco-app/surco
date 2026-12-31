@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { declickRepairedArgs, parseDeclickedSamples, parseProgressSeconds } from './declick'
+import {
+  declickPieces,
+  declickRepairedArgs,
+  parseDeclickedSamples,
+  parseProgressSeconds,
+} from './declick'
 
 // declickFilter itself (modes, sensitivity mapping, safety clamps) is covered in
 // shared/declick.test.ts — it moved to shared so the renderer can show the exact
@@ -41,6 +46,31 @@ describe('declickRepairedArgs', () => {
 
   it('has nothing to render when the repair is off', () => {
     expect(declickRepairedArgs('/in.wav', '/out.wav', { mode: 'off', noise: 'off' })).toBeNull()
+  })
+})
+
+describe('declickPieces', () => {
+  const clicks = { mode: 'standard', noise: 'off' } as const
+
+  // adeclick steps 606 samples at a time at 44.1 kHz. A cut off that step gives other audio.
+  it('covers the track without gaps, cut where the repair steps', () => {
+    const pieces = declickPieces(300, 44100, clicks, 6) ?? []
+    expect(pieces).toHaveLength(6)
+    expect(pieces[0]).toMatchObject({ from: 0, readFrom: 0 })
+    expect(pieces.at(-1)).toMatchObject({ to: null, readTo: null })
+    for (let i = 1; i < pieces.length; i++) {
+      expect(pieces[i].from).toBe(pieces[i - 1].to)
+      expect(pieces[i].from % 606).toBe(0)
+      expect(pieces[i].readFrom % 606).toBe(0)
+      expect(pieces[i].readFrom).toBeLessThan(pieces[i].from)
+    }
+  })
+
+  it('leaves whole what gains nothing or would sound different in pieces', () => {
+    expect(declickPieces(15, 44100, clicks, 6)).toBeNull()
+    expect(declickPieces(300, 44100, clicks, 1)).toBeNull()
+    expect(declickPieces(300, 0, clicks, 6)).toBeNull()
+    expect(declickPieces(300, 44100, { mode: 'standard', noise: 'soft' }, 6)).toBeNull()
   })
 })
 

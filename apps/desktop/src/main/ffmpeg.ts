@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   access,
@@ -9,7 +9,7 @@ import {
   stat,
   unlink,
 } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { cpus, tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import log from 'electron-log/main'
 import { processesAudio } from '../shared/audioProcessing'
@@ -63,10 +63,16 @@ import {
 import { ffmpegPath, ffprobePath } from './binaries'
 import { automaticCueOffsetOfFiles, replacedCueOffsetOfFiles } from './cueCalibration'
 import type { Resolution } from './cutoff'
-import { declickRepairedArgs, parseDeclickedSamples, parseProgressSeconds } from './declick'
+import {
+  declickPieces,
+  declickRepairedArgs,
+  joinPiecesArgs,
+  parseDeclickedSamples,
+  parseProgressSeconds,
+} from './declick'
 import type { PairMeasure } from './duplicateReplace'
 import { stripPaths } from './errorReport'
-import { ANALYSIS_TIMEOUT_MS, type RunOpts, run } from './ffmpegRun'
+import { ANALYSIS_TIMEOUT_MS, belowNormal, type RunOpts, run } from './ffmpegRun'
 import { carryFlacBlocks } from './flacCarry'
 import { isSameFile } from './inplace'
 import { landOverTrashed } from './landOverTrashed'
@@ -3612,6 +3618,9 @@ export function previewWavArgs(input: string, output: string, codec: string): st
   ]
 }
 
+// Half the cores at most: the other half keeps the interface and the audio that is sounding.
+const RENDER_PIECES = Math.min(6, Math.floor(cpus().length / 2))
+
 // Renders the whole track repaired, for the A/B against the original. null when the
 // mode is off (nothing to preview) or the render was cancelled. The caller owns the
 // output path (a quit-swept preview temp).
@@ -3621,46 +3630,88 @@ export function previewWavArgs(input: string, output: string, codec: string): st
 // reason conversions run unbounded. What bounds it instead is the user: `onChild` hands
 // the process out so a preset change (or a closed section) can kill it outright, which
 // is also what makes the progress bar honest rather than a spinner nobody can escape.
+//
+// A long track is repaired in pieces at the same time and joined, for the same audio in a
+// fraction of the wait. `pieceTemp` gives each its file.
 export async function renderDeclickRepaired(
   input: string,
   output: string,
   mode: DeclickConfig,
   onProgress?: (done: number) => void,
   onChild?: (child: { kill: (signal: string) => void }) => void,
+  pieceTemp: () => string = () => `${output}.${randomUUID()}.wav`,
 ): Promise<{ path: string } | null> {
-  const args = declickRepairedArgs(input, output, mode)
-  if (!args) return null
-  const duration = await probeDuration(input)
-  return await new Promise((resolve, reject) => {
-    // stderr is left unread: the clicks are counted by another pass, and an unread pipe
-    // fills with ffmpeg's info-level chatter (decode errors on a damaged rip, a long tag
-    // dump) until ffmpeg blocks on the write and the render never ends.
-    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'pipe', 'ignore'] })
-    // A cancel kills the child mid-write: that's the expected end of a cancelled render,
-    // not a failure (hence the `killed` flag the close handler reads), and the
-    // half-written temp is swept at quit like every other preview render.
-    let killed = false
-    onChild?.({
-      kill: (signal: string) => {
-        killed = true
-        child.kill(signal as NodeJS.Signals)
-      },
-    })
-    child.on('error', reject)
-    let out = ''
-    child.stdout.on('data', (chunk: Buffer) => {
-      out += chunk
-      if (!onProgress || !duration) return
-      const at = parseProgressSeconds(out)
-      if (at !== null) onProgress(Math.min(1, at / duration))
-    })
-    child.on('close', (code) => {
-      if (killed) return resolve(null)
-      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}`))
-      onProgress?.(1)
-      resolve({ path: output })
-    })
+  if (!declickFilter(mode)) return null
+  // A cancel kills the children mid-write: that's the expected end of a cancelled render,
+  // not a failure (hence the flag, which also covers a cancel that comes before there is
+  // any child), and the half-written temp is swept at quit like every other preview render.
+  let cancelled = false
+  const children = new Set<ChildProcess>()
+  const killAll = (): void => {
+    for (const child of children) child.kill('SIGKILL')
+  }
+  onChild?.({
+    kill: () => {
+      cancelled = true
+      killAll()
+    },
   })
+  const [duration, sampleRate] = await Promise.all([
+    probeDuration(input),
+    probeAudio(input).then(
+      (probed) => Number(probed.sampleRate),
+      () => 0,
+    ),
+  ])
+  if (cancelled) return null
+  const encode = (args: string[], onSeconds?: (sec: number) => void): Promise<void> =>
+    new Promise((resolve, reject) => {
+      // stderr is left unread: the clicks are counted by another pass, and an unread pipe
+      // fills with ffmpeg's info-level chatter (decode errors on a damaged rip, a long tag
+      // dump) until ffmpeg blocks on the write and the render never ends.
+      const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'pipe', 'ignore'] })
+      children.add(child)
+      belowNormal(child.pid)
+      child.on('error', reject)
+      let out = ''
+      child.stdout.on('data', (chunk: Buffer) => {
+        out += chunk
+        const at = parseProgressSeconds(out)
+        if (at !== null) onSeconds?.(at)
+      })
+      child.on('close', (code) => {
+        children.delete(child)
+        if (code === 0 || cancelled) resolve()
+        else reject(new Error(`ffmpeg exited ${code}`))
+      })
+    })
+  const pieces = declickPieces(duration ?? 0, sampleRate, mode, RENDER_PIECES) ?? [undefined]
+  const outputs = pieces.length > 1 ? pieces.map(pieceTemp) : [output]
+  const reached = pieces.map(() => 0)
+  try {
+    const encodes = pieces.map((piece, i) =>
+      encode(declickRepairedArgs(input, outputs[i], mode, piece) ?? [], (sec) => {
+        reached[i] = sec
+        if (duration) onProgress?.(Math.min(1, reached.reduce((sum, s) => sum + s, 0) / duration))
+      }),
+    )
+    try {
+      await Promise.all(encodes)
+    } catch (err) {
+      // One piece short there is no track: the rest stop, and are gone before their files are.
+      killAll()
+      await Promise.allSettled(encodes)
+      throw err
+    }
+    if (cancelled) return null
+    if (pieces.length > 1) await encode(joinPiecesArgs(outputs, output))
+    if (cancelled) return null
+    onProgress?.(1)
+    return { path: output }
+  } finally {
+    if (pieces.length > 1)
+      await Promise.all(outputs.map((path) => unlink(path).catch(() => undefined)))
+  }
 }
 
 // Transcodes an AIFF into a WAV the player can decode, preserving the source bit
