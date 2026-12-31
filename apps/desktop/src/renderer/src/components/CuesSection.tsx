@@ -3419,6 +3419,10 @@ function Editing({
         if (!taken) onNotReviewed()
       })
   }
+  const pressNotice = () => {
+    focusEditor()
+    onReviewTried()
+  }
   const shiftNotice = shiftState && (
     <AnalysisShiftNotice
       state={shiftState}
@@ -3428,7 +3432,7 @@ function Editing({
       busy={saving}
       failed={notReviewed}
       onRelocate={() => {
-        focusEditor()
+        pressNotice()
         // The pieces are on the timeline of the analysis rekordbox holds, the one its grid was
         // stored on: the draft's grid may have moved already.
         if (shiftMeasure.data && programGrid)
@@ -3440,10 +3444,6 @@ function Editing({
       }}
     />
   )
-  const pressReviewed = () => {
-    focusEditor()
-    onReviewTried()
-  }
   // The notice goes with its entry, so the editor takes the focus back while it still can.
   const reviewNotice: GridReviewProps | null = shiftNotice
     ? null
@@ -4452,7 +4452,7 @@ function Editing({
                   <ReviewedButton
                     path={replaced.newPath}
                     name={track?.title || cue.label}
-                    onPress={pressReviewed}
+                    onPress={pressNotice}
                     inNotice
                     grid={gridReview}
                     onGridKept={onNotReviewed}
@@ -4466,7 +4466,7 @@ function Editing({
                     <ReviewedButton
                       path={replaced.newPath}
                       name={track?.title || cue.label}
-                      onPress={pressReviewed}
+                      onPress={pressNotice}
                       inNotice
                       grid={gridReview}
                       onGridKept={onNotReviewed}
