@@ -166,6 +166,17 @@ describe('actionLine', () => {
       expect(store.getState().message?.counts?.map((c) => c.testid)).toEqual(['two'])
     })
 
+    // Both say what was left out, so neither may take the other away unread.
+    it('makes a warning wait its turn behind another one, in order', () => {
+      const store = createActionLineStore()
+      for (const text of ['first', 'second', 'third']) store.arrive({ text, tone: 'warn' })
+      for (const text of ['first', 'second', 'third']) {
+        expect(shown(store)).toBe(text)
+        store.leave(store.getState().message?.id ?? 0)
+      }
+      expect(store.getState().message).toBeNull()
+    })
+
     // What its onGone lets go of is still needed when it comes back.
     it('tells the warning it is gone once, when it leaves for good and not when it is covered', () => {
       const { store, takeBack } = withOnlyWayBack()

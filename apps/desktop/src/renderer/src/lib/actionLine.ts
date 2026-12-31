@@ -56,7 +56,8 @@ export interface ActionLineStore {
   // Returns the way to take the message back, which does nothing once another took its place.
   say(message: LineMessage): () => void
   // For a result that comes with nothing done in Surco. It never takes the line from a message
-  // that is the only way back: it is read aloud, and a warning waits for the line.
+  // that is the only way back: it is read aloud, and a warning waits for the line. So does one
+  // that finds another warning there, as each says what was left out.
   arrive(message: LineMessage): () => void
   // Some of its rows are no longer so. With none left the count goes, as it would lead nowhere.
   recount(testid: string, count: number, text: LineText): void
@@ -129,7 +130,9 @@ export function createActionLineStore(): ActionLineStore {
     },
     say,
     arrive: (message) => {
-      if (!state.message?.onlyWayBack) return say(message)
+      const on = state.message
+      const warned = on?.tone === 'warn' && !on.action && message.tone === 'warn'
+      if (!on?.onlyWayBack && !warned) return say(message)
       if (message.tone !== 'warn') {
         announce(message.text)
         return () => {}
