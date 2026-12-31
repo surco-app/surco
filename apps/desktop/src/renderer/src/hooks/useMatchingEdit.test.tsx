@@ -41,6 +41,6 @@ describe('useMatchingSteps', () => {
     await waitFor(() => expect(playlist).toHaveBeenCalledTimes(2))
     expect(match).toHaveBeenCalledOnce()
     expect(ended).toHaveBeenCalledWith({ applied: true })
-    expect(notify).toHaveBeenCalledOnce()
+    expect(notify).not.toHaveBeenCalled()
   })
 })

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   AudioLines,
+  Check,
   ChevronRight,
   Copy,
   Database,
@@ -35,6 +36,8 @@ import { formatFixed } from '../lib/numberFormat'
 import { MIN_HEIGHT, MIN_WIDTH, PANEL_MARGIN, type PanelGeometry } from '../lib/panelGeometry'
 import { SectionBody } from './SectionBody'
 
+const COPIED_FEEDBACK_MS = 1500
+
 type Translate = ReturnType<typeof useTranslation>['t']
 
 // Resolves a row's translatable text: a key wins (translated with its params), else
@@ -49,7 +52,7 @@ interface Props {
   onClear: () => void
   onClose: () => void
   // Receives the whole feed serialized as plain text (activityFeedText) when the header's
-  // copy button is pressed; App writes it to the clipboard and confirms with its toast.
+  // copy button is pressed; App writes it to the clipboard.
   onCopy: (text: string) => void
   // The parked position/size restored from settings (already clamped by App) and the
   // callback that persists it — fired when a drag or resize ends, never per move tick.
@@ -360,6 +363,15 @@ export function ActivityPanel({
   const persistGeometry = useCallback(() => {
     onGeometryChange({ pos: parkedRef.current, size: sizeRef.current })
   }, [onGeometryChange])
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(copiedTimer.current), [])
+  const copy = () => {
+    onCopy(activityFeedText(rows, tr))
+    setCopied(true)
+    clearTimeout(copiedTimer.current)
+    copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
+  }
   const panelRef = useRef<HTMLElement>(null)
   const drag = useRef<{
     dx: number
@@ -531,10 +543,18 @@ export function ActivityPanel({
           data-testid="activity-copy"
           aria-label={tr('activity.copy')}
           disabled={rows.length === 0}
-          onClick={() => onCopy(activityFeedText(rows, tr))}
+          onClick={copy}
           className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-muted enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
         >
-          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          {copied ? (
+            <Check
+              data-testid="activity-copied"
+              className="h-3.5 w-3.5 text-good"
+              aria-hidden="true"
+            />
+          ) : (
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
         </button>
         <button
           type="button"

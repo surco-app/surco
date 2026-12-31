@@ -24,7 +24,6 @@ interface Params {
   recordMetaUndo: (ids: string[], opts?: { cover?: boolean; group?: string }) => TagStep | undefined
   updateTracksMeta: (ids: string[], meta: Partial<CopiedTags['meta']>) => void
   patchTracks: (ids: string[], patch: Partial<TrackItem>) => void
-  setNotice: (message: string) => void
   offerUndo: (message: string, step: TagStep | undefined) => void
 }
 
@@ -39,7 +38,7 @@ interface MetadataClipboard {
 }
 
 // The metadata clipboard: copy a track's whole tag set and stamp it elsewhere, plus
-// the smaller copies that share its toast surface (path, Settings-pattern file name)
+// the smaller copies (path, Settings-pattern file name)
 // and the apply-cover-to-selection stamp. Split from App on the useConfirmFlows
 // pattern — injected list mutators in, stable handlers out.
 export function useMetadataClipboard({
@@ -53,7 +52,6 @@ export function useMetadataClipboard({
   recordMetaUndo,
   updateTracksMeta,
   patchTracks,
-  setNotice,
   offerUndo,
 }: Params): MetadataClipboard {
   const { t: tr } = useTranslation()
@@ -61,7 +59,6 @@ export function useMetadataClipboard({
   // onto — the fast way to share release-level metadata across a crate.
   const onCopyMeta = useStableCallback((track: TrackItem) => {
     setCopiedMeta({ meta: track.meta, coverUrl: track.coverUrl, coverPath: track.coverPath })
-    setNotice(tr('notices.copiedMeta'))
   })
   // A hand-picked cover is a blob: URL that is freed once no row shows it; if the
   // source row left the list since the copy, paste the tags but skip the dead image. A
@@ -98,11 +95,9 @@ export function useMetadataClipboard({
     if (cover) patchTracks(ids, cover)
     offerUndo(tr('notices.pastedMeta', { count: ids.length }), step)
   })
-  // Copies the source path to the clipboard. Routed through here (rather than the menu's
-  // own window.api call) so it can confirm with the same toast the other copies show.
+  // Copies the source path to the clipboard.
   const onCopyPath = useStableCallback((track: TrackItem) => {
     void window.api.copyText(track.inputPath)
-    setNotice(tr('notices.copiedPath'))
   })
   const onApplyCoverAll = useStableCallback(
     (coverUrl: string, coverPath?: string, opts?: { group?: string }) => {
@@ -120,10 +115,7 @@ export function useMetadataClipboard({
   const onCopyFilename = useStableCallback(() => {
     if (!selected) return
     const name = renderOutputName(filenameFormat, effectiveMeta(selected, customFields))
-    if (name) {
-      void window.api.copyText(name.split('/').pop() ?? name)
-      setNotice(tr('notices.copiedFilename'))
-    }
+    if (name) void window.api.copyText(name.split('/').pop() ?? name)
   })
   return {
     onCopyMeta,

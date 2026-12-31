@@ -24,7 +24,6 @@ function setup(copiedMeta: CopiedTags | null = null) {
       recordMetaUndo,
       updateTracksMeta: vi.fn(),
       patchTracks,
-      setNotice: vi.fn(),
       offerUndo,
     }),
   )

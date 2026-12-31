@@ -537,6 +537,13 @@ const selectedRowIndexes = (): number[] =>
     .getAllByTestId('track-row')
     .flatMap((row, i) => (row.getAttribute('aria-selected') === 'true' ? [i] : []))
 
+// For the tests that end in saidNothing: tags that read, or a card would say they did not.
+const ownTitles = async (path: string) => ({ ...emptyMetadata(), title: path, artist: path })
+const saidNothing = (): void => {
+  expect(screen.queryByTestId('action-line')).toBeNull()
+  const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
+  expect(toasts.map((toast) => toast.textContent)).toEqual([])
+}
 // What the bar's line says, apart from the toasts that share its testid.
 const lineMessage = (testid = 'app-notice'): HTMLElement =>
   within(screen.getByTestId('action-line')).getByTestId(testid)
@@ -2178,7 +2185,8 @@ describe('App Engine DJ cues', () => {
     await waitFor(() =>
       expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray\nAlice DJ - Better Off Alone'),
     )
-    expect(await screen.findByText('Tracklist copied')).toBeInTheDocument()
+    await act(async () => {})
+    saidNothing()
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
   })
 
@@ -2670,7 +2678,7 @@ describe('App Traktor cues', () => {
 
     it('pairs two tracks from the row menu in Surco alone when rekordbox does not hold them', async () => {
       const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
-      openTraktor({ dj: djReads({ rekordbox: { match } }) })
+      openTraktor({ readTags: ownTitles, dj: djReads({ rekordbox: { match } }) })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
@@ -2680,6 +2688,8 @@ describe('App Traktor cues', () => {
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
       )
       expect(match).not.toHaveBeenCalled()
+      await act(async () => {})
+      saidNothing()
     })
 
     it('writes the pair to rekordbox too when both files are in its collection', async () => {
@@ -2688,7 +2698,10 @@ describe('App Traktor cues', () => {
         { contentId: 'r1', path: '/m/a.wav', title: 'A', artist: '' },
         { contentId: 'r2', path: '/m/b.wav', title: 'B', artist: '' },
       ])
-      openTraktor({ dj: djReads({ rekordbox: { match, collection } }) })
+      openTraktor({
+        readTags: ownTitles,
+        dj: djReads({ rekordbox: { match, collection } }),
+      })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
@@ -2697,6 +2710,8 @@ describe('App Traktor cues', () => {
       await waitFor(() =>
         expect(match).toHaveBeenCalledWith('add', ['r1', 'r2'], expect.any(String)),
       )
+      await act(async () => {})
+      saidNothing()
     })
 
     it('opens the Matching entry of Traktor with its pairs and a playlist to make from them', async () => {
@@ -27508,8 +27523,6 @@ describe('App paste metadata feedback', () => {
     const rows = await addTwoTracks()
     fireEvent.contextMenu(rows[0])
     fireEvent.click(await screen.findByTestId('track-menu-copy-meta'))
-    expect(await screen.findByText('Metadata copied')).toBeInTheDocument()
-
     fireEvent.contextMenu(rows[1])
     fireEvent.click(await screen.findByTestId('track-menu-paste-meta'))
     await waitFor(() => expect(lineMessage()).toHaveTextContent(/^Pasted on/))
@@ -27556,6 +27569,28 @@ describe('App paste metadata feedback', () => {
 })
 
 describe('App copy and paste metadata from the editor', () => {
+  // The DJ just asked for the copy, and there is nothing to read in having it.
+  it.each([
+    ['tags', 'copy-meta-btn', undefined],
+    ['path', 'copy-path-btn', '/music/a.wav'],
+    ['file name', 'copy-filename-btn', 'Song'],
+  ])('says nothing when the %s of a track are copied', async (_, button, text) => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+      getSettings: vi.fn().mockResolvedValue(settings({ filenameFormat: '{title}' })),
+      copyText,
+    })
+    await renderApp()
+    fireEvent.click((await addOneTrack())[0])
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Song'))
+    openMore()
+    fireEvent.click(screen.getByTestId(button))
+    if (text) expect(copyText).toHaveBeenCalledExactlyOnceWith(text)
+    saidNothing()
+  })
+
   // Fixing a release means stamping one track's tags onto the next, and the pair used to
   // live only behind a right click on the list. The editor's header pair must reach the
   // same clipboard: what it copies is what the menu pastes, and the other way round.
@@ -27579,7 +27614,6 @@ describe('App copy and paste metadata from the editor', () => {
     expect(screen.getByTestId('paste-meta-btn')).toHaveAttribute('aria-disabled', 'true')
     openMore()
     fireEvent.click(screen.getByTestId('copy-meta-btn'))
-    expect(await screen.findByText('Metadata copied')).toBeInTheDocument()
 
     fireEvent.click(rows[1])
     await waitFor(() =>
@@ -30842,13 +30876,13 @@ describe('automatic session from the tree', () => {
       )
     })
 
-    it('says the session stays as a normal playlist when it is kept', async () => {
-      openRekordboxTree({}, WITH_EMPTIED)
+    it('takes the band away and says nothing when the session is kept', async () => {
+      openRekordboxTree({ readTags: ownTitles }, WITH_EMPTIED)
       await openFill()
       fireEvent.click(screen.getByTestId('session-wizard-build'))
       fireEvent.click(await screen.findByTestId('session-band-keep'))
-      expect(await screen.findByText('Kept as a normal playlist')).toBeInTheDocument()
       expect(screen.queryByTestId('session-band')).not.toBeInTheDocument()
+      saidNothing()
     })
 
     it('shows the band over it, so it can be redone', async () => {

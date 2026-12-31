@@ -5064,11 +5064,9 @@ describe('useTrackProcessing updateLibraryCopy', () => {
     })
     const updateTrack = vi.fn()
     const refreshTrackFromDisk = vi.fn(async () => {})
-    const onLibraryCopyUpdated = vi.fn()
     const { result } = renderUpdate([track({ id: 'a', outputPath: '/out/a.aiff' })], {
       updateTrack,
       refreshTrackFromDisk,
-      onLibraryCopyUpdated,
     })
     let outcome: string | undefined
     await act(async () => {
@@ -5081,7 +5079,6 @@ describe('useTrackProcessing updateLibraryCopy', () => {
       expect(patch).not.toHaveProperty('inputPath')
     }
     expect(refreshTrackFromDisk).not.toHaveBeenCalled()
-    expect(onLibraryCopyUpdated).toHaveBeenCalledWith('a.wav')
   })
 
   it('puts the state back on the row that ran it even when another track is open by then', async () => {
@@ -5161,8 +5158,7 @@ describe('useTrackProcessing updateLibraryCopy', () => {
         ),
     })
     const onProcessError = vi.fn()
-    const onLibraryCopyUpdated = vi.fn()
-    const { result } = renderUpdate([track({ id: 'a' })], { onProcessError, onLibraryCopyUpdated })
+    const { result } = renderUpdate([track({ id: 'a' })], { onProcessError })
     let outcome: string | undefined
     await act(async () => {
       outcome = await result.current.updateLibraryCopy('a', copy)
@@ -5173,28 +5169,24 @@ describe('useTrackProcessing updateLibraryCopy', () => {
       'a.wav',
       'SURCO_ERR:writtenByAnotherJob: /r/Song.aif',
     )
-    expect(onLibraryCopyUpdated).not.toHaveBeenCalled()
   })
 
-  // A result main returns as skipped wrote nothing, so it is no update to announce either.
-  it('never says the tags were updated when main skipped the copy', async () => {
+  // A result main returns as skipped wrote nothing.
+  it('puts the state back when main skipped the copy', async () => {
     setApi({
       processTrack: vi
         .fn<Api['processTrack']>()
         .mockResolvedValue({ outputPath: '', inPlace: true, skipped: true }),
     })
     const updateTrack = vi.fn()
-    const onLibraryCopyUpdated = vi.fn()
     const { result } = renderUpdate([track({ id: 'a', status: 'done' })], {
       updateTrack,
-      onLibraryCopyUpdated,
     })
     let outcome: string | undefined
     await act(async () => {
       outcome = await result.current.updateLibraryCopy('a', copy)
     })
     expect(outcome).toBe('skipped')
-    expect(onLibraryCopyUpdated).not.toHaveBeenCalled()
     expect(updateTrack).toHaveBeenLastCalledWith('a', { status: 'done', stage: undefined })
   })
 

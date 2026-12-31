@@ -2986,14 +2986,6 @@ export default function App(): React.JSX.Element {
           : tr('notices.nameHeldUnread', { name }),
       ),
     onMusicNameLeftMarked: (name) => setNotice(tr('notices.musicNameLeftMarked', { name })),
-    onLibraryCopyUpdated: () =>
-      pushToast(store, {
-        tone: 'neutral',
-        message: tr('verify.plainLine.tagsUpdated'),
-        done: true,
-        duration: 4000,
-        testid: 'library-copy-updated',
-      }),
     rereadTrackMeta,
     refreshChangedTrack,
     completeTrackMeta,
@@ -5454,7 +5446,6 @@ export default function App(): React.JSX.Element {
     recordMetaUndo: recordTagSnapshot,
     updateTracksMeta: editTracksMeta,
     patchTracks,
-    setNotice,
     offerUndo: raiseTagUndo,
   })
   const onCopySelectedMeta = useStableCallback(() => {
@@ -8472,7 +8463,6 @@ export default function App(): React.JSX.Element {
       }
       await window.api.copyText(text)
       if (skipped) sayResult(tr('notices.copiedTracklistWithout', { count: skipped }))
-      else setNotice(tr('notices.copiedTracklist'))
     } catch {
       if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
     }
@@ -9629,10 +9619,7 @@ export default function App(): React.JSX.Element {
                                 preferCombos={sessionRun.recent.answers.preferCombos}
                                 onRedo={() => void sessionRun.redo()}
                                 onAdjust={openSessionAdjust}
-                                onKeep={() => {
-                                  sessionRun.keep()
-                                  notifyEdit(tr('sessions.band.kept'), 'neutral')
-                                }}
+                                onKeep={sessionRun.keep}
                               />
                             )}
                           {suggestionsAboveRows && (
@@ -10158,10 +10145,7 @@ export default function App(): React.JSX.Element {
                 store={activityStore}
                 onClear={clearActivity}
                 onClose={() => setActivityOpen(false)}
-                onCopy={(text) => {
-                  void window.api.copyText(text)
-                  setNotice(tr('notices.copiedActivity'))
-                }}
+                onCopy={(text) => void window.api.copyText(text)}
                 geometry={clampPanelGeometry(
                   settings?.activityPanel,
                   {

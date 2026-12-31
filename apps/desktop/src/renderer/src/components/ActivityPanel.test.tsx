@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
@@ -295,6 +295,31 @@ describe('ActivityPanel copy', () => {
     expect(onCopy).toHaveBeenCalledExactlyOnceWith(
       '[ok] Loading Discogs release #72490 — 2138 ms\n[ok] No match: Airplay Edit — 10980 ms',
     )
+  })
+
+  it('turns the icon of the copy button into a check for a second and a half', () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <ActivityPanel
+          rows={[{ id: 'a', kind: 'match', status: 'done', label: 'No match', ms: 10 }]}
+          onClear={vi.fn()}
+          onClose={vi.fn()}
+          onCopy={vi.fn()}
+          geometry={{ pos: { x: 0, y: 0 }, size: { width: 320, height: 360 } }}
+          onGeometryChange={vi.fn()}
+        />,
+      )
+      expect(screen.queryByTestId('activity-copied')).toBeNull()
+      fireEvent.click(screen.getByTestId('activity-copy'))
+      expect(screen.getByTestId('activity-copied')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(1499))
+      expect(screen.getByTestId('activity-copied')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.queryByTestId('activity-copied')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // An empty feed has nothing to share; a disabled button says so instead of copying

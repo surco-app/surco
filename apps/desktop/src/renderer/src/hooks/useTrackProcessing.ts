@@ -176,7 +176,6 @@ interface Params {
   // The destination the user picked for a track in the editor, which the row itself does
   // not store; a retry that converts again must not fall back to the Settings default.
   rememberedPick?: (id: string) => RememberedPick | undefined
-  onLibraryCopyUpdated?: (name: string) => void
 }
 
 interface TrackProcessing {
@@ -270,7 +269,6 @@ export function useTrackProcessing({
   releaseFile,
   reclaimFile,
   rememberedPick,
-  onLibraryCopyUpdated,
 }: Params): TrackProcessing {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -1006,7 +1004,6 @@ export function useTrackProcessing({
             onProcessError?.(message, track.listLabel, result.engineDjError)
             return 'failed'
           }
-          onLibraryCopyUpdated?.(track.listLabel)
           return 'converted'
         } catch (e) {
           restore()
