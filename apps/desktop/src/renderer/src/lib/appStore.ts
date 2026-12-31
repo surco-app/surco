@@ -18,7 +18,7 @@ import type {
 // A surfaced background failure (a rejected IPC call, an unhandled rejection), stored as a
 // key plus interpolation detail and localized at render so a language switch retranslates it.
 export interface AppError {
-  kind: 'unexpected' | 'settingsLoad' | 'settingsSave' | 'trash'
+  kind: 'unexpected' | 'settingsLoad' | 'settingsSave' | 'trash' | 'trashMissing'
   detail?: string
 }
 

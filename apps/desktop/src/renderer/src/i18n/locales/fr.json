@@ -399,6 +399,7 @@
     "settingsLoad": "Impossible de charger tes réglages. Les valeurs par défaut sont utilisées pour cette session.",
     "settingsSave": "Impossible d’enregistrer tes réglages.",
     "trash": "Impossible de mettre {{detail}} à la corbeille.",
+    "trashMissing": "{{detail}} n’est plus à sa place et n’a pas pu être mis à la corbeille.",
     "qualityReport": "Le rapport de qualité n’a pas pu être enregistré.",
     "statsImage": "L’image de statistiques n’a pas pu être enregistrée.",
     "draggedCover": "Cette image n’a pas pu être utilisée comme pochette.",

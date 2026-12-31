@@ -399,6 +399,7 @@
     "settingsLoad": "No s'ha pogut carregar la teva configuració. En aquesta sessió es fan servir els valors per defecte.",
     "settingsSave": "No s'ha pogut desar la teva configuració.",
     "trash": "No s'ha pogut enviar {{detail}} a la paperera.",
+    "trashMissing": "{{detail}} ja no és al seu lloc i no s'ha pogut enviar a la paperera.",
     "qualityReport": "No s'ha pogut desar l'informe de qualitat.",
     "statsImage": "No s'ha pogut desar la imatge d'estadístiques.",
     "draggedCover": "Aquesta imatge no s'ha pogut fer servir com a caràtula.",

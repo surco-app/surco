@@ -399,6 +399,7 @@
     "settingsLoad": "Your settings couldn't be loaded. Defaults are in use for this session.",
     "settingsSave": "Your settings couldn't be saved.",
     "trash": "Couldn't move {{detail}} to the trash.",
+    "trashMissing": "{{detail}} is no longer where it was, so it could not go to the Trash.",
     "qualityReport": "The quality report couldn't be saved.",
     "statsImage": "The stats image couldn't be saved.",
     "draggedCover": "That image couldn't be used as artwork.",

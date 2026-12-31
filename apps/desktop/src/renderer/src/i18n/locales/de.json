@@ -399,6 +399,7 @@
     "settingsLoad": "Deine Einstellungen konnten nicht geladen werden. Für diese Sitzung gelten die Standardwerte.",
     "settingsSave": "Deine Einstellungen konnten nicht gespeichert werden.",
     "trash": "{{detail}} konnte nicht in den Papierkorb gelegt werden.",
+    "trashMissing": "{{detail}} liegt nicht mehr an seinem Ort und konnte nicht in den Papierkorb gelegt werden.",
     "qualityReport": "Der Qualitätsbericht konnte nicht gespeichert werden.",
     "statsImage": "Das Statistikbild konnte nicht gespeichert werden.",
     "draggedCover": "Dieses Bild konnte nicht als Cover verwendet werden.",

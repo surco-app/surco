@@ -399,6 +399,7 @@
     "settingsLoad": "No se ha podido cargar tu configuración. Se usan los valores por defecto en esta sesión.",
     "settingsSave": "No se ha podido guardar tu configuración.",
     "trash": "No se ha podido enviar {{detail}} a la papelera.",
+    "trashMissing": "{{detail}} ya no está en su sitio y no se ha podido enviar a la papelera.",
     "qualityReport": "No se ha podido guardar el informe de calidad.",
     "statsImage": "No se ha podido guardar la imagen de estadísticas.",
     "draggedCover": "Esa imagen no se ha podido usar como carátula.",

@@ -3278,7 +3278,8 @@ export default function App(): React.JSX.Element {
     saveSettings,
     processAll,
     openConfirm: overlays.openConfirm,
-    reportTrashFailure: (fileName) => setAppError({ kind: 'trash', detail: fileName }),
+    reportTrashFailure: (name, missing) =>
+      setAppError({ kind: missing ? 'trashMissing' : 'trash', detail: name }),
     offerTrashUndo,
     // The old entry left the snapshot's library, so refresh it — that recompute is
     // also what retires the footer's "remove the old copy" link. The toast confirms
@@ -4825,12 +4826,12 @@ export default function App(): React.JSX.Element {
     void refreshTrash()
     setCopiesOpen((open) => ({ openMusic, query, key: (open?.key ?? 0) + 1 }))
   }
-  const onOpenTrash = useStableCallback(() => openCopies(true, ''))
   // The panel floats over the list, and it covered the message of the view that replaces it.
   const listCovered = review !== null || copiesOpen !== null
   useEffect(() => {
     if (listCovered) setActivityOpen(false)
   }, [listCovered])
+  const onOpenTrash = useStableCallback(() => openCopies(true, ''))
   // A track's backup mark (and its menu entry) opens the music files searched to that file.
   const onOpenBackup = useStableCallback((track: TrackItem) =>
     openCopies(true, baseName(track.inputPath)),

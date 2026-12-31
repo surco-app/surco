@@ -1689,7 +1689,8 @@ export type TrashOutcome =
   // musicGone: the Music tab removal already took the entry out of Music before the file
   // stayed or failed, so its row no longer stands for anything in Music.
   | { where: 'kept'; held: Exclude<TrashHold, false>; musicGone?: true }
-  | { where: 'failed'; musicGone?: true }
+  // missing: the file was no longer there to throw away.
+  | { where: 'failed'; musicGone?: true; missing?: true }
 
 export interface ProcessResult {
   outputPath: string
