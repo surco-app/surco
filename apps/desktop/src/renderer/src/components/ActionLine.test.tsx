@@ -325,6 +325,18 @@ describe('ActionLine', () => {
       expect(line()).toHaveTextContent('two were left out')
     })
 
+    it('does not start its time over when one of its counts goes down', () => {
+      waiting()
+      const count = { count: 2, text: '2', grade: 'bad' as const, run: vi.fn(), testid: 'x' }
+      act(() => void store.say({ text: 'converted 1', tone: 'plain', counts: [count] }))
+      pass(5000)
+      act(() => store.recount('x', 1, '1'))
+      pass(999)
+      expect(line()).toHaveTextContent('converted 1')
+      pass(1)
+      expect(line()).toHaveTextContent('two were left out')
+    })
+
     it('leaves that message all the time it needs', () => {
       waiting()
       pass(3_600_000)

@@ -44,7 +44,7 @@ const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.c
 
 // Kept with what is said and not with the place that says it: a section at full window draws the
 // line anew on every track and every save, and there it would never leave and always blink.
-const timeLeft = new WeakMap<object, number>()
+const timeLeft = new WeakMap<ActionLineStore, { id: number; left: number }>()
 const drawn = new WeakSet<object>()
 
 // The last thing done, said in one line, and whatever failed until it is seen. It is as wide
@@ -158,19 +158,21 @@ function Line({
   // With a warning waiting it has its own time and no more, or the warning would never be seen.
   // ⌘Z still reaches what an action undoes, except the one with no other way back.
   const givesWay = waiting.length > 0 && !message?.onlyWayBack
-  const passing = message && !closable && (!lasting || givesWay) ? message : null
+  // By id, as a message with one count less is still the same one and keeps its time.
+  const passing = message && !closable && (!lasting || givesWay) ? message.id : null
   const duration = lineDuration(words)
   // Behind an open window nobody can read it.
   const covered = useBehindModal(rootRef)
   const paused = covered || hovered || tabbedTo !== null
   useEffect(() => {
-    if (!passing || paused) return
+    if (passing === null || paused) return
     const started = Date.now()
-    const left = timeLeft.get(passing) ?? duration
-    const timer = setTimeout(() => store.leave(passing.id), left)
+    const before = timeLeft.get(store)
+    const left = before?.id === passing ? before.left : duration
+    const timer = setTimeout(() => store.leave(passing), left)
     return () => {
       clearTimeout(timer)
-      timeLeft.set(passing, left - (Date.now() - started))
+      timeLeft.set(store, { id: passing, left: left - (Date.now() - started) })
     }
   }, [passing, duration, paused, store])
   // By id, as a message that loses one of its counts is still the same one.
