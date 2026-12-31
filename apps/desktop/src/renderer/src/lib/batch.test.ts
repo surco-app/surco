@@ -313,8 +313,10 @@ describe('stillCounted', () => {
     converted: 0,
     skipped: 1,
     failed: 1,
-    skippedIds: ['s'],
-    failedIds: ['f'],
+    leftOut: [
+      { id: 's', outcome: 'skipped', name: 's' },
+      { id: 'f', outcome: 'failed', name: 'f' },
+    ],
     list: null,
     ...over,
   })

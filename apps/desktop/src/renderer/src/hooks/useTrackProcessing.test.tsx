@@ -1388,8 +1388,7 @@ describe('useTrackProcessing', () => {
         converted: 2,
         skipped: 0,
         failed: 0,
-        skippedIds: [],
-        failedIds: [],
+        leftOut: [],
         list: null,
         cancelled: false,
       }),
@@ -1421,7 +1420,10 @@ describe('useTrackProcessing', () => {
     await act(async () => {
       await result.current.processAll(tracks)
     })
-    expect(result.current.batchSummary).toMatchObject({ failedIds: ['c'], skippedIds: [], list })
+    expect(result.current.batchSummary).toMatchObject({
+      leftOut: [{ id: 'c', outcome: 'failed' }],
+      list,
+    })
   })
 
   // The whole point of the bulk run: several conversions must be in flight at once,
@@ -2311,8 +2313,7 @@ describe('useTrackProcessing', () => {
       converted: 1,
       skipped: 1,
       failed: 0,
-      skippedIds: ['b'],
-      failedIds: [],
+      leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
       list: null,
       cancelled: true,
     })
@@ -2357,8 +2358,7 @@ describe('useTrackProcessing', () => {
       converted: 1,
       skipped: 1,
       failed: 0,
-      skippedIds: ['b'],
-      failedIds: [],
+      leftOut: [expect.objectContaining({ id: 'b', outcome: 'skipped' })],
       list: null,
       cancelled: false,
     })

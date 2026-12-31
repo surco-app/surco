@@ -847,6 +847,25 @@ const UNDO_LABEL = { key: 'notices.undo' }
 
 const COUNT_TEXT = { skipped: 'header.batchSkipped', failed: 'header.batchFailed' } as const
 
+// What a run left out, for its row in Activity: the counts and each track with its reason.
+function leftOutReport({ skipped, failed, leftOut }: BatchSummary) {
+  const counts = [
+    { key: COUNT_TEXT.skipped, params: { count: skipped } },
+    { key: COUNT_TEXT.failed, params: { count: failed } },
+  ].filter(({ params }) => params.count > 0)
+  if (counts.length === 0) return {}
+  const gradeOf = { failed: 'error', skipped: 'warn' } as const
+  return {
+    labelMore: counts,
+    status: failed > 0 ? gradeOf.failed : gradeOf.skipped,
+    leftOut: (['failed', 'skipped'] as const).flatMap((outcome) =>
+      leftOut
+        .filter((left) => left.outcome === outcome)
+        .map(({ name, reason }) => ({ label: name, detail: reason, status: gradeOf[outcome] })),
+    ),
+  }
+}
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -3264,6 +3283,7 @@ export default function App(): React.JSX.Element {
       kind: 'batch',
       labelKey: batchSummary.updatedOnly ? 'header.batchUpdated' : 'header.batchConverted',
       labelParams: { count: batchSummary.converted },
+      ...leftOutReport(batchSummary),
     })
   }, [batchSummary, reportActivity, sayBatch, clearChecked])
   useEffect(() => {

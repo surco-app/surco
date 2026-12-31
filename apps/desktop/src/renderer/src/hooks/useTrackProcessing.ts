@@ -27,6 +27,7 @@ import { removeAnalysisQueries } from '../lib/analysisQueries'
 import { askToApply } from '../lib/appliesLater'
 import { baseName } from '../lib/baseName'
 import {
+  type BatchLeftOut,
   type BatchList,
   type BatchOutcome,
   type BatchSummary,
@@ -1227,12 +1228,18 @@ export function useTrackProcessing({
         setBatchProgress({ done: 0, total: 0 })
         // cancelBatchRef is still true here when the user stopped the run — the next
         // batch resets it — so the summary can say which kind of end this was.
-        const endedAs = (outcome: BatchOutcome) => ids.filter((_, i) => results[i] === outcome)
-        const written = endedAs('converted')
+        const written = ids.filter((_, i) => results[i] === 'converted')
+        const rowOf = new Map([...targets, ...tracksRef.current].map((t) => [t.id, t]))
+        const leftOut = ids.flatMap((id, i): BatchLeftOut[] => {
+          const outcome = results[i]
+          const row = rowOf.get(id)
+          if (!row || (outcome !== 'skipped' && outcome !== 'failed')) return []
+          const reason = outcome === 'failed' ? row.error : row.skipReason
+          return [{ id, outcome, name: row.listLabel, ...(reason && { reason }) }]
+        })
         setBatchSummary({
           ...summarizeBatch(results),
-          skippedIds: endedAs('skipped'),
-          failedIds: endedAs('failed'),
+          leftOut,
           list,
           cancelled: cancelBatchRef.current,
           ...(written.length > 0 &&

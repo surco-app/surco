@@ -21013,6 +21013,56 @@ describe('App conversion failure notice', () => {
     expect(screen.getByTestId('track-row')).toHaveTextContent('Second')
   })
 
+  // A file refused before its conversion begins, and a skipped one, leave no step of their own in
+  // the feed: without these the panel told of a run that failed as if all of it had gone well.
+  describe('the row of a run in Activity', () => {
+    const runRow = () => {
+      fireEvent.click(screen.getByTestId('open-activity'))
+      return screen.getByTestId('activity-row')
+    }
+    const runOf = async (processTrack: ReturnType<typeof vi.fn>) => {
+      setApi({ readTags: ownTitles, processTrack })
+      await renderApp()
+      await addTwoTracks()
+      runMenu('process-all')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      await screen.findByTestId('batch-summary')
+    }
+
+    it('counts what failed and names each one with the reason its row gives', async () => {
+      await runOf(
+        vi.fn(async ({ inputPath }: { inputPath: string }) => {
+          if (inputPath.endsWith('b.wav')) throw new Error('disk full')
+          return { outputPath: '/out/x.aiff', inPlace: false }
+        }),
+      )
+      const row = runRow()
+      expect(row).toHaveTextContent(
+        [
+          i18n.t('header.batchConverted', { count: 1 }),
+          i18n.t('header.batchFailed', { count: 1 }),
+        ].join(' · '),
+      )
+      expect(within(row).getByTestId('activity-status-icon')).toHaveAttribute('data-tone', 'danger')
+      fireEvent.click(row)
+      const left = await screen.findAllByTestId('activity-left-out')
+      expect(left).toHaveLength(1)
+      expect(left[0]).toHaveTextContent('/music/b.wav')
+      expect(left[0]).toHaveTextContent('disk full')
+    })
+
+    it('is there for a run where nothing was converted, and says what was skipped', async () => {
+      await runOf(vi.fn().mockResolvedValue({ skipped: true }))
+      const row = runRow()
+      expect(row).toHaveTextContent(i18n.t('header.batchSkipped', { count: 2 }))
+      expect(within(row).getByTestId('activity-status-icon')).toHaveAttribute('data-tone', 'warn')
+      fireEvent.click(row)
+      const left = await screen.findAllByTestId('activity-left-out')
+      expect(left).toHaveLength(2)
+      expect(left[0]).toHaveTextContent(i18n.t('trackList.skipReason.conflictDeclined'))
+    })
+  })
+
   describe('the count of a run, which leads to its rows', () => {
     const oneFailed = async (over: ApiOverrides = {}) => {
       const processTrack = vi.fn(async ({ inputPath }: { inputPath: string }) => {

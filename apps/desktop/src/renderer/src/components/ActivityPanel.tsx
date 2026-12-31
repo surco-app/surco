@@ -28,7 +28,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ActivityKind } from '../../../shared/types'
 import { type ActivityStore, useActivityRows } from '../hooks/useActivityLog'
-import { type ActivityRow, activityFeedText, rowDetailText } from '../lib/activityLog'
+import { type ActivityRow, activityFeedText, rowDetailText, rowLabel } from '../lib/activityLog'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LAYER } from '../lib/layers'
 import { prefersReducedMotion } from '../lib/motion'
@@ -37,15 +37,6 @@ import { MIN_HEIGHT, MIN_WIDTH, PANEL_MARGIN, type PanelGeometry } from '../lib/
 import { SectionBody } from './SectionBody'
 
 const COPIED_FEEDBACK_MS = 1500
-
-type Translate = ReturnType<typeof useTranslation>['t']
-
-// Resolves a row's translatable text: a key wins (translated with its params), else
-// the raw fallback (a file name, release title, URL, error) passes through verbatim.
-function rowLabel(tr: Translate, row: ActivityRow): string {
-  if (row.labelKey) return tr(row.labelKey, row.labelParams)
-  return row.label ?? ''
-}
 
 interface Props {
   rows: ActivityRow[]
@@ -215,7 +206,7 @@ function ChildRow({ row }: { row: ActivityRow }): React.JSX.Element {
       >
         <StatusIcon status={row.status} />
         <span className="min-w-0 flex-1 truncate text-label text-fg-muted">
-          {rowLabel(tr, row)}
+          {rowLabel(row, tr)}
         </span>
         {row.ms !== undefined && <Elapsed ms={row.ms} />}
         {/* Mirrors the parent rows' trailing slots (chevron + open-in-browser)
@@ -244,11 +235,26 @@ function ChildRow({ row }: { row: ActivityRow }): React.JSX.Element {
   )
 }
 
+// A track a run left out. Its reason is what the DJ came to read, so it is not behind a press.
+function LeftOutRow({ row }: { row: ActivityRow }): React.JSX.Element {
+  return (
+    <li data-testid="activity-left-out" className="flex gap-2 py-1 pr-3 pl-9 text-label">
+      <StatusIcon status={row.status} />
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-fg-muted">{row.label}</p>
+        {row.detail && <p className="break-words text-fg-faint">{row.detail}</p>}
+      </div>
+    </li>
+  )
+}
+
 function Row({ row }: { row: ActivityRow }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
   const Icon = KIND_ICON[row.kind] ?? Radio
   const grouped = Boolean(row.children?.length)
+  // The tracks a run left out, which are no steps of it to count.
+  const run = row.kind === 'batch'
   const detail = rowDetailText(row, tr)
   const expandable = grouped || Boolean(detail)
   return (
@@ -264,8 +270,8 @@ function Row({ row }: { row: ActivityRow }): React.JSX.Element {
         >
           <StatusIcon status={row.status} />
           <Icon className="h-3.5 w-3.5 shrink-0 text-fg-muted" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-xs text-fg">{rowLabel(tr, row)}</span>
-          {grouped && (
+          <span className="min-w-0 flex-1 truncate text-xs text-fg">{rowLabel(row, tr)}</span>
+          {grouped && !run && (
             <span className="shrink-0 text-label text-fg-muted tabular-nums">
               {row.children?.filter((c) => c.status !== 'running').length}/{row.children?.length}
             </span>
@@ -301,9 +307,9 @@ function Row({ row }: { row: ActivityRow }): React.JSX.Element {
       </div>
       <SectionBody open={open && grouped}>
         <ul className="border-t border-[var(--color-line)] bg-[var(--color-panel-2)]/40">
-          {row.children?.map((c) => (
-            <ChildRow key={c.id} row={c} />
-          ))}
+          {row.children?.map((c) =>
+            run ? <LeftOutRow key={c.id} row={c} /> : <ChildRow key={c.id} row={c} />,
+          )}
         </ul>
       </SectionBody>
       <SectionBody open={open && !grouped && Boolean(detail)}>

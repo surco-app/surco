@@ -173,13 +173,21 @@ export interface BatchList {
   playlist: { id: string; name: string; folders: string[] }
 }
 
+// A track the run could not convert or left as it was, with the reason its row gives.
+export interface BatchLeftOut {
+  id: string
+  outcome: 'skipped' | 'failed'
+  name: string
+  reason?: string
+}
+
 export interface BatchSummary {
   converted: number
   skipped: number
   failed: number
-  // The rows behind the two counts, which follow them wherever the DJ goes.
-  skippedIds: string[]
-  failedIds: string[]
+  // The rows behind the two counts, which follow them wherever the DJ goes. Named here, as one
+  // may leave the list before anybody asks.
+  leftOut: BatchLeftOut[]
   // null for a run of Tracks.
   list: BatchList | null
   // True when the user cancelled the run. 'skipped' alone cannot say so: it also covers
@@ -207,11 +215,11 @@ export function summarizeBatch(
 // How many rows of a count are still as the run left them. One being tried again counts until
 // that ends, and one that left the list the run began in does not.
 export function stillCounted(
-  { skippedIds, failedIds, list }: BatchSummary,
+  { leftOut, list }: BatchSummary,
   conversion: 'skipped' | 'failed',
   tracks: TrackItem[],
 ): number {
-  const ids = new Set(conversion === 'failed' ? failedIds : skippedIds)
+  const ids = new Set(leftOut.flatMap((left) => (left.outcome === conversion ? [left.id] : [])))
   return tracks.filter(
     (t) =>
       ids.has(t.id) &&

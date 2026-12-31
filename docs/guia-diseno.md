@@ -14,6 +14,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 - **Tokyo Night en oscuro y tonos de macOS en claro.** Ningún color a mano, siempre un token. La única excepción es la luz de la carátula ampliada, que sale del propio disco.
 - **Pocas palabras.** Lo que ya dice un icono, un color o el texto de al lado no se repite. Un estado que no se entiende sin palabras lleva una palabra corta.
 - **Un trabajo en marcha se dice una vez.** Lo cuenta la pastilla de la barra. El botón que lo lanzó no cambia de color y el punto de Actividad solo sale por lo que la pastilla no enseña.
+- **Actividad guarda lo que un lote dejó fuera.** La fila del lote lleva sus cifras y la marca de error o de aviso. Al abrirla sale cada pista con el motivo a la vista debajo (`LeftOutRow`), sin tener que abrir una por una.
 - **Nada se mueve.** Lo que llega tarde, un análisis, un aviso o unas sugerencias, tiene su sitio reservado desde el principio. Un bloque de `BatchRow` cuyas filas van y vienen reserva la altura de las que suele tener.
 - **Una y varias pistas funcionan igual.** Mismos controles y mismo botón.
 - **El último texto de una fila acaba en el borde.** En todas las filas de un grupo y a cualquier ancho. Una flecha que solo llevan algunas va junto al nombre, nunca al final.
