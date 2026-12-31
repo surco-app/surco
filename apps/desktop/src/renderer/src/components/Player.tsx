@@ -352,9 +352,10 @@ export function Player({
               className="flex min-w-0 items-baseline gap-2 text-fg-dim text-xs leading-tight"
             >
               {unplayable ? (
+                // Out of the baseline the clock hangs from: its mark would push the clock down.
                 <span
                   data-testid="player-unplayable"
-                  className="flex min-w-0 flex-1 items-center gap-1 text-fg"
+                  className="flex min-w-0 flex-1 items-center gap-1 self-center text-fg"
                 >
                   <Tooltip
                     label={`${t(UNPLAYABLE_SAYS[unplayable].title, { title: track.meta.title || track.fileName })}. ${t(UNPLAYABLE_SAYS[unplayable].why)}`}
