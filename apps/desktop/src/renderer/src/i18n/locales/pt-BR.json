@@ -129,6 +129,7 @@
     "folderUnread": "Não foi possível ler {{folder}}, pode haver outra cópia ali. Escolha outra pasta",
     "unreadable": "Não foi possível ler a biblioteca",
     "none": "Todas as faixas têm seu arquivo",
+    "unplugged": "Os arquivos estão em um disco desconectado",
     "away_one": "Mais {{count}} faixa está em um disco desconectado",
     "away_other": "Mais {{count}} faixas estão em um disco desconectado",
     "search": "Procurar em uma pasta…",
@@ -355,6 +356,7 @@
       "clear": "Limpar busca",
       "empty": "Nenhuma faixa corresponde.",
       "away": "Os arquivos não foram encontrados.",
+      "awayList": "Ver quais arquivos faltam",
       "reset": "Limpar busca e filtros"
     },
     "sort": {

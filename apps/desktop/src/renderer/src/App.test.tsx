@@ -6368,6 +6368,24 @@ describe('App source rail', () => {
       expect(screen.queryByTestId('reset-view')).not.toBeInTheDocument()
     })
 
+    // The line alone was a dead end: the list of what is missing, with its repair, was only
+    // reachable through the filters.
+    it('goes on to the list of its missing files', async () => {
+      unplugged()
+      const list = vi.fn<Api['lostFiles']['list']>(async () => ({
+        tracks: [{ contentId: 'x', title: 'A', artist: 'DJ', path: '/nas/a.wav' }],
+        away: 0,
+      }))
+      Object.assign(window.api, {
+        lostFiles: { list, searchBefore: vi.fn(), search: vi.fn(), repair: vi.fn() },
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      fireEvent.click(await screen.findByTestId('source-playlist-away-list'))
+      expect(await screen.findByTestId('lost-row-x')).toHaveTextContent('/nas/a.wav')
+    })
+
     it('keeps "No tracks match" and its reset for a search that hides every row', async () => {
       rekordboxWithFactory({
         dj: djReads({

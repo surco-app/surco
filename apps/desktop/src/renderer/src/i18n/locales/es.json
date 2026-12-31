@@ -129,6 +129,7 @@
     "folderUnread": "No se pudo leer {{folder}}, así que podría haber otra copia ahí. Elige otra carpeta",
     "unreadable": "No se ha podido leer la biblioteca",
     "none": "Todas las pistas tienen su archivo",
+    "unplugged": "Sus archivos están en un disco desconectado",
     "away_one": "{{count}} pista más está en un disco desconectado",
     "away_other": "{{count}} pistas más están en un disco desconectado",
     "search": "Buscar en una carpeta…",
@@ -355,6 +356,7 @@
       "clear": "Borrar búsqueda",
       "empty": "Ninguna pista coincide.",
       "away": "No se encuentran sus archivos.",
+      "awayList": "Ver qué archivos faltan",
       "reset": "Borrar búsqueda y filtros"
     },
     "sort": {

@@ -129,6 +129,7 @@
     "folderUnread": "Could not read {{folder}}, so another copy could be there. Choose another folder",
     "unreadable": "The library could not be read",
     "none": "Every track has its file",
+    "unplugged": "Their files are on a drive that is not connected",
     "away_one": "{{count}} more track is on a disconnected drive",
     "away_other": "{{count}} more tracks are on a disconnected drive",
     "search": "Look in a folder…",
@@ -355,6 +356,7 @@
       "clear": "Clear search",
       "empty": "No tracks match.",
       "away": "Its files can't be found.",
+      "awayList": "See which files are missing",
       "reset": "Clear search and filters"
     },
     "sort": {

@@ -129,6 +129,7 @@
     "folderUnread": "{{folder}} konnte nicht gelesen werden, dort könnte noch eine Kopie liegen. Wähle einen anderen Ordner",
     "unreadable": "Die Bibliothek konnte nicht gelesen werden",
     "none": "Alle Tracks haben ihre Datei",
+    "unplugged": "Ihre Dateien liegen auf einem nicht verbundenen Laufwerk",
     "away_one": "{{count}} weiterer Track liegt auf einem getrennten Laufwerk",
     "away_other": "{{count}} weitere Tracks liegen auf einem getrennten Laufwerk",
     "search": "In einem Ordner suchen…",
@@ -355,6 +356,7 @@
       "clear": "Suche leeren",
       "empty": "Kein Track passt.",
       "away": "Ihre Dateien sind nicht auffindbar.",
+      "awayList": "Fehlende Dateien ansehen",
       "reset": "Suche und Filter zurücksetzen"
     },
     "sort": {

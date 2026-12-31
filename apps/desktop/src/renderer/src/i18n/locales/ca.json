@@ -129,6 +129,7 @@
     "folderUnread": "No s’ha pogut llegir {{folder}}, i hi podria haver una altra còpia. Tria una altra carpeta",
     "unreadable": "No s’ha pogut llegir la biblioteca",
     "none": "Totes les pistes tenen el seu fitxer",
+    "unplugged": "Els seus fitxers són en un disc desconnectat",
     "away_one": "{{count}} pista més és en un disc desconnectat",
     "away_other": "{{count}} pistes més són en un disc desconnectat",
     "search": "Buscar en una carpeta…",
@@ -355,6 +356,7 @@
       "clear": "Esborrar la cerca",
       "empty": "Cap pista no coincideix.",
       "away": "No es troben els seus fitxers.",
+      "awayList": "Veure quins fitxers falten",
       "reset": "Esborrar la cerca i els filtres"
     },
     "sort": {

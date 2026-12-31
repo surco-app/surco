@@ -129,6 +129,7 @@
     "folderUnread": "Impossibile leggere {{folder}}, potrebbe esserci un’altra copia lì. Scegli un’altra cartella",
     "unreadable": "Impossibile leggere la libreria",
     "none": "Tutti i brani hanno il loro file",
+    "unplugged": "I loro file sono su un disco scollegato",
     "away_one": "{{count}} altro brano è su un disco scollegato",
     "away_other": "Altri {{count}} brani sono su un disco scollegato",
     "search": "Cerca in una cartella…",
@@ -355,6 +356,7 @@
       "clear": "Cancella la ricerca",
       "empty": "Nessun brano corrisponde.",
       "away": "I suoi file non si trovano.",
+      "awayList": "Vedi quali file mancano",
       "reset": "Cancella ricerca e filtri"
     },
     "sort": {

@@ -11,6 +11,8 @@ interface Props {
   // Undefined while the library is being read.
   tracks: LostTrack[] | undefined
   failed: boolean
+  // No track of the playlist has its file: if none is lost, their drive is not connected.
+  unplugged: boolean
   // Tracks of the library on a drive that is not there.
   away: number
   onRepair: (tracks: LostTrack[]) => void
@@ -27,6 +29,7 @@ const EDGE = 8
 export function LostFilesList({
   tracks,
   failed,
+  unplugged,
   away,
   onRepair,
   remove,
@@ -76,7 +79,15 @@ export function LostFilesList({
         role="status"
         className="p-6 text-center text-xs text-fg-faint"
       >
-        {tr(failed ? 'lostFiles.unreadable' : tracks ? 'lostFiles.none' : 'lostFiles.reading')}
+        {tr(
+          failed
+            ? 'lostFiles.unreadable'
+            : !tracks
+              ? 'lostFiles.reading'
+              : unplugged
+                ? 'lostFiles.unplugged'
+                : 'lostFiles.none',
+        )}
       </p>
     )
 

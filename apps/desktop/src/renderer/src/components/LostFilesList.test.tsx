@@ -19,12 +19,28 @@ const tracks: LostTrack[] = ['1', '2', '3'].map((id) => ({
 
 function list(over: Partial<React.ComponentProps<typeof LostFilesList>> = {}) {
   const onRepair = vi.fn()
-  render(<LostFilesList tracks={tracks} failed={false} away={0} onRepair={onRepair} {...over} />)
+  render(
+    <LostFilesList
+      tracks={tracks}
+      failed={false}
+      unplugged={false}
+      away={0}
+      onRepair={onRepair}
+      {...over}
+    />,
+  )
   const ids = () => onRepair.mock.lastCall?.[0].map((t: LostTrack) => t.contentId)
   return { onRepair, ids }
 }
 
 describe('LostFilesList', () => {
+  // The list only holds files that are gone from a drive that is there: on a playlist kept in an
+  // unplugged one it comes out empty, and "every track has its file" would be the opposite.
+  it('says the drive is not connected when no file of the playlist is there and none is lost', () => {
+    list({ tracks: [], unplugged: true })
+    expect(screen.getByTestId('lost-list-none')).toHaveTextContent(i18n.t('lostFiles.unplugged'))
+  })
+
   it('says where each file was', () => {
     list()
     expect(screen.getByTestId('lost-row-1')).toHaveTextContent('/old/1.mp3')

@@ -9812,6 +9812,7 @@ export default function App(): React.JSX.Element {
                               key={openList}
                               tracks={lostTracks}
                               failed={lostRead.isError}
+                              unplugged={filesAway && search === ''}
                               // Counted over the whole library, not over the open playlist.
                               away={
                                 !browser.playlist || browser.playlist.id === ALL_TRACKS_ID
@@ -9841,6 +9842,21 @@ export default function App(): React.JSX.Element {
                                 >
                                   {tr('sidebar.search.away')}
                                 </p>
+                                {sourceProgram && (
+                                  <button
+                                    type="button"
+                                    data-testid="source-playlist-away-list"
+                                    onClick={() =>
+                                      setFilterSelection({
+                                        ...EMPTY_FILTER,
+                                        attention: 'lostFiles',
+                                      })
+                                    }
+                                    className={LIST_ACTION}
+                                  >
+                                    {tr('sidebar.search.awayList')}
+                                  </button>
+                                )}
                               </div>
                             ) : search || filterActive ? (
                               // Only a search or filter hiding every row is "no match": an
