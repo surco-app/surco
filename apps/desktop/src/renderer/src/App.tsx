@@ -4826,6 +4826,11 @@ export default function App(): React.JSX.Element {
     setCopiesOpen((open) => ({ openMusic, query, key: (open?.key ?? 0) + 1 }))
   }
   const onOpenTrash = useStableCallback(() => openCopies(true, ''))
+  // The panel floats over the list, and it covered the message of the view that replaces it.
+  const listCovered = review !== null || copiesOpen !== null
+  useEffect(() => {
+    if (listCovered) setActivityOpen(false)
+  }, [listCovered])
   // A track's backup mark (and its menu entry) opens the music files searched to that file.
   const onOpenBackup = useStableCallback((track: TrackItem) =>
     openCopies(true, baseName(track.inputPath)),

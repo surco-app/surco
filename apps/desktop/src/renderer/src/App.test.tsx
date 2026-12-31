@@ -22883,6 +22883,16 @@ describe('App player mode', () => {
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
 
+  it('puts the Activity panel away when a review takes the list, which it covered', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getByTestId('open-activity'))
+    expect(await screen.findByTestId('activity-panel')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('toolbar-review'))
+    expect(await screen.findByTestId('music-review-detail')).toBeInTheDocument()
+    expect(screen.queryByTestId('activity-panel')).toBeNull()
+  })
+
   // The switch has a key like the sidebar's, so the DJ flips views without the mouse.
   // The review's detail lives where the editor does, which the player hides: opened over the
   // decks it showed its column alone and Esc did nothing. It takes the window like in Lista,
