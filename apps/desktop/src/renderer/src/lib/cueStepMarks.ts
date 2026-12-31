@@ -1,5 +1,5 @@
 import type { DraftSnapshot } from '../../../shared/cueDraft'
-import { nextStepAt } from './actionUndo'
+import { stepElsewhereAt } from './actionUndo'
 
 // When each step of a cue draft was taken, or undone for those a redo brings back, on the clock of
 // actionUndo, so ⌘Z can tell a cue step from a Reviewed pressed before or after it. Kept by the step
@@ -8,7 +8,7 @@ import { nextStepAt } from './actionUndo'
 const marks = new WeakMap<DraftSnapshot, number>()
 
 export function markNewSteps(steps: DraftSnapshot[]): void {
-  for (const step of steps) if (!marks.has(step)) marks.set(step, nextStepAt())
+  for (const step of steps) if (!marks.has(step)) marks.set(step, stepElsewhereAt())
 }
 
 export function markStep(step: DraftSnapshot, at: number): void {

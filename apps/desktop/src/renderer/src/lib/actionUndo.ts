@@ -11,6 +11,16 @@ export function nextStepAt(): number {
   return clock
 }
 
+// When the DJ last took a step that lives in neither pile, like a cue placed in the editor.
+let elsewhereAt = 0
+
+export function stepElsewhereAt(): number {
+  elsewhereAt = nextStepAt()
+  return elsewhereAt
+}
+
+export const steppedElsewhereSince = (at: number): boolean => elsewhereAt > at
+
 export interface ActionStep {
   // A promise of false when it could not go back and that has been said already.
   undo: () => unknown

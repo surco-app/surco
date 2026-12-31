@@ -13665,6 +13665,29 @@ describe('App source playlists', () => {
         expect(search).toHaveFocus()
       })
 
+      it('takes back one move at a time when a cue was marked between the two', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+        await screen.findByTestId('section-maximized-overlay')
+        fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: '1' })
+        await screen.findByTestId('cue-wave-hot-A')
+        fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'Escape' })
+        await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(links()).toBe('l1,l3,s1,l2'))
+        await frames()
+        const undoInCues = () =>
+          fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
+        undoInCues()
+        await waitFor(() => expect(links()).toBe('l1,s1,l3,l2'))
+        expect(screen.getByTestId('cue-wave-hot-A')).toBeInTheDocument()
+        await frames()
+        undoInCues()
+        await waitFor(() => expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull())
+        expect(links()).toBe('l1,s1,l3,l2')
+      })
+
       it('says so when Copies covers the list by then', async () => {
         const { links } = await openLive()
         await moved(links)
