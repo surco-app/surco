@@ -284,6 +284,34 @@ describe('OnboardingWizard skip', () => {
     expect(onFinish).toHaveBeenCalledWith({ autoApplyFilename: true, hasSeenOnboarding: true })
   })
 
+  // Looking at it again from the commands used to be a one-way street: no Esc, no close
+  // button, and "Skip" saved whatever had been touched on the way.
+  it.each([
+    ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+    ['its close button', () => fireEvent.click(screen.getByTestId('onboarding-close'))],
+    ['Cancel', () => fireEvent.click(screen.getByTestId('onboarding-skip'))],
+  ])('drops what was touched when a re-run is left with %s', (_, leave) => {
+    const onFinish = vi.fn()
+    render(
+      <OnboardingWizard settings={{ ...settings, hasSeenOnboarding: true }} onFinish={onFinish} />,
+    )
+    fireEvent.click(screen.getByTestId('onboarding-next'))
+    fireEvent.change(document.querySelector('#onboarding-grouping') as HTMLInputElement, {
+      target: { value: 'Peak' },
+    })
+    fireEvent.click(screen.getByTestId('onboarding-next'))
+    leave()
+    expect(onFinish).toHaveBeenCalledExactlyOnceWith({ hasSeenOnboarding: true })
+  })
+
+  it('is not left with Escape on the first run, when nothing has been chosen yet', () => {
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onFinish).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('onboarding-close')).not.toBeInTheDocument()
+  })
+
   it("leaves an existing user's settings alone when a re-run is skipped before any choice", () => {
     const onFinish = vi.fn()
     render(

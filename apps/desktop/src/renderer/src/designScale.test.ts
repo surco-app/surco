@@ -524,6 +524,7 @@ describe('a window opens with one title bar', () => {
     ['components/CoverLightbox.tsx', 'the cover fills the window'],
     ['components/SettingsModal.tsx', 'the tab sidebar runs to the top edge'],
     ['components/DonateNudgeModal.tsx', 'the count is its heading, and no catalog has a title'],
+    ['components/OnboardingWizard.tsx', 'each step brings its heading, and a first run no ✕'],
   ])
 
   it('gives every other window the common title and its close button', () => {

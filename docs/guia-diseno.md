@@ -137,6 +137,7 @@ Una selección de varias pistas no tiene onda y conserva la composición de la c
 - Lo que la ventana pide o explica va en `below`, bajo el título.
 - Una alerta no lleva cabecera ni ✕. Es una pregunta y sus respuestas, como en macOS, o un resultado con su botón. Lo son `ConfirmDialog`, la de salir, las de Revisar y la de comentarios enviados.
 - En una pantalla baja se desplaza el contenido y los botones del pie siguen a la vista.
+- El asistente de configuración pone el título de cada paso dentro del paso. Solo lleva ✕ y Esc cuando se vuelve a abrir, y así se cierra sin guardar.
 - Quedan fuera la paleta de comandos y su paso «Mover a…», la carátula ampliada y Ajustes, cuya barra de pestañas llega hasta arriba.
 
 ## Botones

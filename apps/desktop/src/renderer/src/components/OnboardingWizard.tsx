@@ -30,11 +30,12 @@ import { EngineLibraryFields } from './EngineLibraryFields'
 import { FormatSettingControl } from './FormatSettingControl'
 import { InfoTip } from './InfoTip'
 import { MiddleTruncatedPath } from './MiddleTruncated'
+import { ModalCloseButton } from './ModalHeader'
+import { ModalShell } from './ModalShell'
 import { OutputFolderField } from './OutputFolderField'
 import { ScrollFade } from './ScrollFade'
 import { SearchProvidersControl } from './SearchProvidersControl'
 import { Tooltip } from './Tooltip'
-import { useFocusTrap } from './useFocusTrap'
 
 // The optional audio intents, in the order they're offered. Correct metadata is the
 // product's core, so it's shown as an always-on row above these rather than a choice.
@@ -92,12 +93,23 @@ export function OnboardingWizard({
   // what the DJ actually toggled (a re-run only applies those changes).
   const [seededIntents] = useState<AudioIntent[]>(() => seedAudioIntents(settings))
   const [audioIntents, setAudioIntents] = useState<AudioIntent[]>(seededIntents)
-  const dialogRef = useRef<HTMLDivElement>(null)
   const nextRef = useRef<HTMLButtonElement>(null)
-  useFocusTrap(dialogRef)
   useEffect(() => {
     nextRef.current?.focus()
   }, [])
+  // Opened again from the commands it is a look at choices already made, so it can be left
+  // like any window, keeping none of what was touched. The first run is only left by its
+  // buttons: an Esc would answer for a DJ who has not chosen anything yet.
+  const again = !asksMac
+  const discard = useStableCallback(() => onFinish(buildOnboardingPatch(null, settings)))
+  useEffect(() => {
+    if (!again) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) discard()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [again, discard])
 
   // The collection step only exists for a DJ who actually runs one of these programs, so
   // the wizard's length is decided by what was found rather than fixed — a user with no DJ
@@ -167,10 +179,10 @@ export function OnboardingWizard({
   useEffect(() => {
     if (shownStep.current === step) return
     shownStep.current = step
-    const dialog = dialogRef.current
+    const form = nextRef.current?.closest('form')
     const target =
-      dialog?.querySelector<HTMLElement>('#onboarding-grouping') ??
-      dialog?.querySelector<HTMLElement>('#onboarding-step-title')
+      form?.querySelector<HTMLElement>('#onboarding-grouping') ??
+      form?.querySelector<HTMLElement>('#onboarding-step-title')
     target?.focus()
   }, [step])
 
@@ -291,572 +303,559 @@ export function OnboardingWizard({
   }
 
   return (
-    <div
-      data-testid="onboarding-backdrop"
-      className="animate-overlay fixed inset-0 z-50 flex items-center justify-center bg-scrim/70"
+    <ModalShell
+      onClose={discard}
+      backdropTestId="onboarding-backdrop"
+      backdropCloses={false}
+      labelledBy="onboarding-step-title"
+      className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      onSubmit={() => {
+        if (isLast) finish()
+        else {
+          setDir('forward')
+          setStep((s) => s + 1)
+        }
+      }}
     >
+      {again && (
+        <div className="absolute top-4 right-4 z-10">
+          <ModalCloseButton testid="onboarding-close" onClose={discard} />
+        </div>
+      )}
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="onboarding-step-title"
-        className="animate-pop shadow-modal flex max-h-[calc(100vh-2rem)] w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+        key={step}
+        ref={bodyRef}
+        data-testid="onboarding-step-body"
+        data-dir={dir ?? undefined}
+        style={{ height: STEP_BODY_HEIGHT }}
+        className={`${WINDOW_SCROLL} ${dir ? 'animate-step-in' : ''}`}
       >
-        <form
-          className="contents"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (isLast) finish()
-            else {
-              setDir('forward')
-              setStep((s) => s + 1)
-            }
-          }}
-        >
-          <div
-            key={step}
-            ref={bodyRef}
-            data-testid="onboarding-step-body"
-            data-dir={dir ?? undefined}
-            style={{ height: STEP_BODY_HEIGHT }}
-            className={`${WINDOW_SCROLL} ${dir ? 'animate-step-in' : ''}`}
-          >
-            {STEPS[step] === 'mac' && (
-              <>
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
-                >
-                  {tr('onboarding.macTitle')}
-                </h2>
-                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.macBody')}</p>
-                <div
-                  role="radiogroup"
-                  data-testid="onboarding-mac-choices"
-                  className="flex flex-col divide-y divide-[var(--color-line)]"
-                >
-                  {(['first', 'other'] as const).map((choice) => (
-                    <label key={choice} className="flex cursor-pointer items-start gap-3 py-2.5">
-                      <input
-                        data-testid={`onboarding-mac-${choice}`}
-                        type="radio"
-                        name="onboarding-mac"
-                        checked={(choice === 'other') === otherMac}
-                        disabled={adoptedDir !== null}
-                        onChange={() => setOtherMac(choice === 'other')}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                      />
-                      <span className="min-w-0 text-sm font-medium">
-                        {tr(`onboarding.mac.${choice}`)}
-                        <span className="mt-0.5 block text-xs font-normal text-fg-dim">
-                          {tr(`onboarding.mac.${choice}Body`)}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                {otherMac && (
-                  <div className="mt-4 flex flex-col gap-2">
-                    {adoptedDir === null ? (
-                      <button
-                        type="button"
-                        data-testid="onboarding-mac-pick"
-                        onClick={() => void pickConfigFolder()}
-                        className={`${SECONDARY_BUTTON} self-start`}
-                      >
-                        {tr('onboarding.macPick')}
-                      </button>
-                    ) : (
-                      <p
-                        data-testid="onboarding-mac-picked"
-                        className="min-w-0 truncate text-sm text-fg-muted"
-                      >
-                        <Tooltip label={adoptedDir} />
-                        <MiddleTruncatedPath
-                          path={adoptedDir}
-                          text={tr('onboarding.macPicked', { folder: adoptedDir })}
-                        />
-                      </p>
-                    )}
-                    {folderProblem === 'empty' && (
-                      <p
-                        data-testid="onboarding-mac-empty"
-                        role="alert"
-                        className="text-sm text-[var(--color-danger)]"
-                      >
-                        {tr('onboarding.macEmpty')}
-                      </p>
-                    )}
-                    {folderProblem === 'failed' && (
-                      <p
-                        data-testid="onboarding-mac-failed"
-                        role="alert"
-                        className="text-sm text-[var(--color-danger)]"
-                      >
-                        {tr('onboarding.macFailed')}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-
-            {STEPS[step] === 'thisMac' && (
-              <>
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
-                >
-                  {tr('onboarding.thisMacTitle')}
-                </h2>
-                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.thisMacBody')}</p>
-                <span className="mb-1.5 block text-sm font-medium text-fg-muted">
-                  {tr('settings.outputDir')}
-                </span>
-                <OutputFolderField
-                  value={local.outputDir}
-                  onChange={(dir) => patchLocal('outputDir', dir)}
-                  testid="onboarding-output"
-                />
-                {synced.addToEngineDj || synced.syncEngineDj ? (
-                  <div className="mt-4">
-                    <EngineLibraryFields
-                      libraryDir={local.engineLibraryDir}
-                      onLibraryDirChange={(dir) => patchLocal('engineLibraryDir', dir)}
-                      testidPrefix="onboarding-engine"
-                    />
-                  </div>
-                ) : null}
-                {local.traktorNmlPath && (
-                  <p
-                    data-testid="onboarding-traktor-path"
-                    className="mt-4 min-w-0 truncate text-sm text-fg-muted"
+        {STEPS[step] === 'mac' && (
+          <>
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none mb-1 text-base font-semibold"
+            >
+              {tr('onboarding.macTitle')}
+            </h2>
+            <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.macBody')}</p>
+            <div
+              role="radiogroup"
+              data-testid="onboarding-mac-choices"
+              className="flex flex-col divide-y divide-[var(--color-line)]"
+            >
+              {(['first', 'other'] as const).map((choice) => (
+                <label key={choice} className="flex cursor-pointer items-start gap-3 py-2.5">
+                  <input
+                    data-testid={`onboarding-mac-${choice}`}
+                    type="radio"
+                    name="onboarding-mac"
+                    checked={(choice === 'other') === otherMac}
+                    disabled={adoptedDir !== null}
+                    onChange={() => setOtherMac(choice === 'other')}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                  />
+                  <span className="min-w-0 text-sm font-medium">
+                    {tr(`onboarding.mac.${choice}`)}
+                    <span className="mt-0.5 block text-xs font-normal text-fg-dim">
+                      {tr(`onboarding.mac.${choice}Body`)}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {otherMac && (
+              <div className="mt-4 flex flex-col gap-2">
+                {adoptedDir === null ? (
+                  <button
+                    type="button"
+                    data-testid="onboarding-mac-pick"
+                    onClick={() => void pickConfigFolder()}
+                    className={`${SECONDARY_BUTTON} self-start`}
                   >
-                    <Tooltip label={local.traktorNmlPath} />
+                    {tr('onboarding.macPick')}
+                  </button>
+                ) : (
+                  <p
+                    data-testid="onboarding-mac-picked"
+                    className="min-w-0 truncate text-sm text-fg-muted"
+                  >
+                    <Tooltip label={adoptedDir} />
                     <MiddleTruncatedPath
-                      path={local.traktorNmlPath}
-                      text={tr('onboarding.thisMacTraktor', { path: local.traktorNmlPath })}
+                      path={adoptedDir}
+                      text={tr('onboarding.macPicked', { folder: adoptedDir })}
                     />
                   </p>
                 )}
-                <p className="mt-4 text-xs text-fg-dim">{tr('onboarding.thisMacNote')}</p>
-              </>
-            )}
-
-            {STEPS[step] === 'welcome' && (
-              <div className="flex min-h-[min(70vh,592px)] flex-col items-center justify-center text-center">
-                <AudioLines
-                  aria-hidden="true"
-                  strokeWidth={1.75}
-                  className="mb-5 h-12 w-12 text-[var(--color-accent)]"
-                />
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none text-base font-semibold text-balance"
-                >
-                  {tr('onboarding.welcomeTitle')}
-                </h2>
-                <p className="mt-2 max-w-sm text-sm text-pretty text-fg-dim">
-                  {tr('onboarding.welcomeBody')}
-                </p>
-                <ol
-                  data-testid="onboarding-steps"
-                  className="mt-5 flex list-decimal flex-col gap-1.5 pl-5 text-left text-sm text-fg-muted marker:text-fg-faint"
-                >
-                  {STEPS.filter((id) => id !== 'mac' && id !== 'welcome').map((id) => (
-                    <li key={id}>
-                      {tr(STEP_TITLES[id as Exclude<Step, 'mac' | 'thisMac' | 'welcome'>])}
-                    </li>
-                  ))}
-                </ol>
+                {folderProblem === 'empty' && (
+                  <p
+                    data-testid="onboarding-mac-empty"
+                    role="alert"
+                    className="text-sm text-[var(--color-danger)]"
+                  >
+                    {tr('onboarding.macEmpty')}
+                  </p>
+                )}
+                {folderProblem === 'failed' && (
+                  <p
+                    data-testid="onboarding-mac-failed"
+                    role="alert"
+                    className="text-sm text-[var(--color-danger)]"
+                  >
+                    {tr('onboarding.macFailed')}
+                  </p>
+                )}
               </div>
             )}
+          </>
+        )}
 
-            {STEPS[step] === 'search' && (
-              <>
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
-                >
-                  {tr('settings.searchProviders')}
-                </h2>
-                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.searchProvidersIntro')}</p>
-                <SearchProvidersControl
-                  value={synced.searchProviders}
-                  onChange={(value) => {
-                    patch('searchProviders', value)
-                    patch('autoMatchProviders', value)
-                  }}
-                  testid="onboarding-search-providers"
-                  testidPrefix="onboarding-provider"
-                  details={{}}
-                  compact
+        {STEPS[step] === 'thisMac' && (
+          <>
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none mb-1 text-base font-semibold"
+            >
+              {tr('onboarding.thisMacTitle')}
+            </h2>
+            <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.thisMacBody')}</p>
+            <span className="mb-1.5 block text-sm font-medium text-fg-muted">
+              {tr('settings.outputDir')}
+            </span>
+            <OutputFolderField
+              value={local.outputDir}
+              onChange={(dir) => patchLocal('outputDir', dir)}
+              testid="onboarding-output"
+            />
+            {synced.addToEngineDj || synced.syncEngineDj ? (
+              <div className="mt-4">
+                <EngineLibraryFields
+                  libraryDir={local.engineLibraryDir}
+                  onLibraryDirChange={(dir) => patchLocal('engineLibraryDir', dir)}
+                  testidPrefix="onboarding-engine"
                 />
-
-                {discogsOn && (
-                  <div className="mt-5 border-t border-[var(--color-line)] pt-4">
-                    {tokenOpen ? (
-                      <DiscogsTokenField
-                        value={local.token}
-                        onChange={(value) => patchLocal('token', value)}
-                        testid="onboarding-token"
-                      />
-                    ) : (
-                      <p className="text-sm text-fg-dim">
-                        {tr('onboarding.tokenOffer')}{' '}
-                        <button
-                          type="button"
-                          data-testid="onboarding-token-add"
-                          onClick={() => setTokenOpen(true)}
-                          className="press text-[var(--color-accent)] hover:underline"
-                        >
-                          {tr('onboarding.tokenAdd')}
-                        </button>
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div className="mt-5 border-t border-[var(--color-line)] pt-4">
-                  <AutoMatchControl
-                    checked={local.autoMatch}
-                    onChange={(checked) => patchLocal('autoMatch', checked)}
-                    searchProviders={synced.searchProviders}
-                    discogsToken={local.token}
-                    testid="onboarding-auto-match"
-                  />
-                </div>
-              </>
-            )}
-
-            {STEPS[step] === 'grouping' && (
-              <>
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
-                >
-                  {tr('onboarding.groupingTitle')}
-                </h2>
-                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.groupingBody')}</p>
-                <input
-                  id="onboarding-grouping"
-                  data-testid="onboarding-grouping"
-                  aria-labelledby="onboarding-step-title"
-                  value={synced.grouping}
-                  onChange={(e) => patch('grouping', e.target.value)}
-                  placeholder={tr('settings.groupingPlaceholder')}
-                  className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+              </div>
+            ) : null}
+            {local.traktorNmlPath && (
+              <p
+                data-testid="onboarding-traktor-path"
+                className="mt-4 min-w-0 truncate text-sm text-fg-muted"
+              >
+                <Tooltip label={local.traktorNmlPath} />
+                <MiddleTruncatedPath
+                  path={local.traktorNmlPath}
+                  text={tr('onboarding.thisMacTraktor', { path: local.traktorNmlPath })}
                 />
-              </>
+              </p>
             )}
-            {STEPS[step] === 'format' && (
-              <>
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
-                >
-                  {tr('onboarding.formatTitle')}
-                </h2>
-                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.formatBody')}</p>
-                <FormatSettingControl
-                  value={synced.outputFormat}
-                  onChange={(value) => patch('outputFormat', value)}
-                  testidPrefix="onboarding-format"
-                />
-                <p className="mt-3 flex items-center gap-1.5 text-xs text-fg-dim">
-                  <span data-testid="onboarding-format-hint">
-                    {tr(`settings.formatChoice.${synced.outputFormat}`)}
-                  </span>
-                  <InfoTip
-                    label={tr('settings.outputFormatHint')}
-                    testid="onboarding-format-info"
+            <p className="mt-4 text-xs text-fg-dim">{tr('onboarding.thisMacNote')}</p>
+          </>
+        )}
+
+        {STEPS[step] === 'welcome' && (
+          <div className="flex min-h-[min(70vh,592px)] flex-col items-center justify-center text-center">
+            <AudioLines
+              aria-hidden="true"
+              strokeWidth={1.75}
+              className="mb-5 h-12 w-12 text-[var(--color-accent)]"
+            />
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none text-base font-semibold text-balance"
+            >
+              {tr('onboarding.welcomeTitle')}
+            </h2>
+            <p className="mt-2 max-w-sm text-sm text-pretty text-fg-dim">
+              {tr('onboarding.welcomeBody')}
+            </p>
+            <ol
+              data-testid="onboarding-steps"
+              className="mt-5 flex list-decimal flex-col gap-1.5 pl-5 text-left text-sm text-fg-muted marker:text-fg-faint"
+            >
+              {STEPS.filter((id) => id !== 'mac' && id !== 'welcome').map((id) => (
+                <li key={id}>
+                  {tr(STEP_TITLES[id as Exclude<Step, 'mac' | 'thisMac' | 'welcome'>])}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {STEPS[step] === 'search' && (
+          <>
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none mb-1 text-base font-semibold"
+            >
+              {tr('settings.searchProviders')}
+            </h2>
+            <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.searchProvidersIntro')}</p>
+            <SearchProvidersControl
+              value={synced.searchProviders}
+              onChange={(value) => {
+                patch('searchProviders', value)
+                patch('autoMatchProviders', value)
+              }}
+              testid="onboarding-search-providers"
+              testidPrefix="onboarding-provider"
+              details={{}}
+              compact
+            />
+
+            {discogsOn && (
+              <div className="mt-5 border-t border-[var(--color-line)] pt-4">
+                {tokenOpen ? (
+                  <DiscogsTokenField
+                    value={local.token}
+                    onChange={(value) => patchLocal('token', value)}
+                    testid="onboarding-token"
                   />
-                </p>
-
-                <div className="mt-5 border-t border-[var(--color-line)] pt-4">
-                  <span className="mb-1.5 block text-sm font-medium text-fg-muted">
-                    {tr('settings.destination')}
-                  </span>
-                  <DestinationPicker
-                    destinations={WIZARD_DESTINATIONS.filter((d) => isMac || d !== 'appleMusic')}
-                    value={destination}
-                    onChange={chooseDestination}
-                    flacOnly={synced.outputFormat === 'flac'}
-                    keepOutputCopy={synced.keepOutputCopy}
-                    testidPrefix="onboarding-destination"
-                    radioName="onboarding-destination"
-                    details={{
-                      // WHERE the files land is the first thing a new user looks for
-                      // after converting — show it (and let them change it) right
-                      // under the choice it applies to, exactly like Settings.
-                      folder: (
-                        <OutputFolderField
-                          value={local.outputDir}
-                          onChange={(dir) => patchLocal('outputDir', dir)}
-                          testid="onboarding-output"
-                        />
-                      ),
-                    }}
-                  />
-                  {/* Every destination, Apple Music too, adds the new tracks to the programs
-                  ticked a step earlier. A DJ without Apple Music saw no option naming their
-                  program and took it that Surco never reaches it, so the line names them, on a
-                  tint that keeps it from reading as one more grey hint. */}
-                  {addingTo.length > 0 ? (
-                    <p
-                      data-testid="onboarding-destination-adds"
-                      className="mt-3.5 flex items-start gap-2 rounded-lg bg-[var(--color-accent-soft)] px-3 py-2.5 text-sm text-pretty text-fg"
-                    >
-                      <CirclePlus
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]"
-                        strokeWidth={1.8}
-                        aria-hidden="true"
-                      />
-                      {tr('onboarding.destinationAddsTo', {
-                        programs: new Intl.ListFormat(i18n.language, {
-                          type: 'conjunction',
-                        }).format(addingTo.map((l) => tr(`onboarding.djLibrary.${l.id}`))),
-                      })}
-                    </p>
-                  ) : (
-                    <p
-                      data-testid="onboarding-destination-note"
-                      className="mt-3 text-xs text-fg-dim"
-                    >
-                      {tr('onboarding.destinationKeepsCollection')}
-                    </p>
-                  )}
-                </div>
-              </>
-            )}
-
-            {STEPS[step] === 'audio' && (
-              <>
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
-                >
-                  {tr('onboarding.audioTitle')}
-                </h2>
-                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.audioBody')}</p>
-                <div className="flex flex-col gap-3" data-testid="onboarding-audio-intents">
-                  {/* Correct metadata is what Surco is for — shown ticked and disabled so
-                      the DJ reads it as always-on, not as something they could turn off. */}
-                  <label className="flex cursor-not-allowed items-start gap-3 opacity-80">
-                    <input
-                      type="checkbox"
-                      checked
-                      disabled
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                    />
-                    <span className="text-sm">
-                      {tr('onboarding.intent.metadata')}
-                      <span className="mt-0.5 block text-xs text-fg-dim">
-                        {tr('onboarding.intent.metadataBody')}
-                      </span>
-                    </span>
-                  </label>
-                  {AUDIO_INTENTS.map((intent) => (
-                    <label key={intent} className="flex cursor-pointer items-start gap-3">
-                      <input
-                        data-testid={`onboarding-intent-${intent}`}
-                        type="checkbox"
-                        checked={audioIntents.includes(intent)}
-                        onChange={(e) => toggleIntent(intent, e.target.checked)}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                      />
-                      <span className="text-sm">
-                        {tr(`onboarding.intent.${intent}`)}
-                        <span className="mt-0.5 block text-xs text-fg-dim">
-                          {tr(`onboarding.intent.${intent}Body`)}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                {/* The spectrum is the payload of the quality intent — show the same
-                    illustration the old spectrum step had, but only once it's opted into. */}
-                {audioIntents.includes('quality') && (
-                  <div className="mt-4">
-                    <SpectrumPreview />
-                  </div>
-                )}
-              </>
-            )}
-
-            {STEPS[step] === 'djLibraries' && (
-              <>
-                <h2
-                  id="onboarding-step-title"
-                  tabIndex={-1}
-                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
-                >
-                  {tr('onboarding.djLibrariesTitle')}
-                </h2>
-                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.djLibrariesBody')}</p>
-                <div
-                  data-testid="onboarding-dj-libraries"
-                  className="flex flex-col divide-y divide-[var(--color-line)]"
-                >
-                  {djLibraries.map((library) => (
-                    <div key={library.id} className="py-2.5">
-                      <label className="flex cursor-pointer items-start gap-3">
-                        <input
-                          data-testid={`onboarding-sync-${library.id}`}
-                          type="checkbox"
-                          checked={reaches(library)}
-                          onChange={(e) => reachProgram(library, e.target.checked)}
-                          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                        />
-                        <span className="min-w-0 flex-1 text-sm font-medium">
-                          {tr(`onboarding.djLibrary.${library.id}`)}
-                          <span className="mt-0.5 block text-xs font-normal text-fg-dim">
-                            {tr(`onboarding.djLibrary.${library.id}Body`)}
-                          </span>
-                          {/* The path it found, so the DJ can see WHICH collection is about
-                              to be written to before switching it on. */}
-                          {library.path && (
-                            <span
-                              data-testid={`onboarding-djlibrary-${library.id}`}
-                              className="mt-1 block truncate text-xs text-fg-faint"
-                            >
-                              <Tooltip label={library.path} />
-                              <MiddleTruncatedPath path={library.path} />
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                      {library.id === 'engine' && reaches(library) && (
-                        <div className="mt-3">
-                          <EngineLibraryFields
-                            libraryDir={local.engineLibraryDir}
-                            onLibraryDirChange={(dir) => patchLocal('engineLibraryDir', dir)}
-                            testidPrefix="onboarding-engine"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  <label className="flex cursor-pointer items-start gap-3 py-2.5">
-                    <input
-                      data-testid="onboarding-sync-none"
-                      type="checkbox"
-                      checked={!reachesProgram}
-                      onChange={(e) => {
-                        if (e.target.checked)
-                          for (const library of djLibraries) reachProgram(library, false)
-                      }}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                    />
-                    <span className="text-sm font-medium">{tr('onboarding.djLibraryNone')}</span>
-                  </label>
-                </div>
-                {reachesProgram && destination === 'folder' && (
-                  <p className="mt-3 flex min-w-0 items-center gap-2 text-sm text-fg-muted">
-                    {/* Grows to the row's width rather than to its text: the path is cut to
-                        fit the width it measures, and a width taken from the cut text
-                        would shrink it again on every pass. */}
-                    <span data-testid="onboarding-dj-folder" className="min-w-0 flex-1 truncate">
-                      <Tooltip label={local.outputDir} />
-                      <MiddleTruncatedPath
-                        path={local.outputDir}
-                        text={tr('onboarding.djFolder', { folder: local.outputDir })}
-                      />
-                    </span>
+                ) : (
+                  <p className="text-sm text-fg-dim">
+                    {tr('onboarding.tokenOffer')}{' '}
                     <button
                       type="button"
-                      data-testid="onboarding-dj-folder-change"
-                      onClick={() => void changeOutputDir()}
-                      className="press shrink-0 rounded-lg px-2 py-1 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
+                      data-testid="onboarding-token-add"
+                      onClick={() => setTokenOpen(true)}
+                      className="press text-[var(--color-accent)] hover:underline"
                     >
-                      {tr('onboarding.djFolderChange')}
+                      {tr('onboarding.tokenAdd')}
                     </button>
                   </p>
                 )}
-                <p className="mt-4 text-xs text-fg-dim">{tr('onboarding.djLibrariesNote')}</p>
-              </>
+              </div>
             )}
-          </div>
-          <ScrollFade testid="onboarding-scroll-fade" show={moreBelow} />
 
-          <div className="mt-6 flex shrink-0 items-center justify-between border-t border-[var(--color-line)] pt-4">
-            <button
-              type="button"
-              data-testid="onboarding-skip"
-              onClick={() =>
-                step > lastOpeningStep ? finish() : onFinish(buildOnboardingPatch(null, settings))
-              }
-              className={SECONDARY_BUTTON}
-            >
-              {tr('onboarding.skip')}
-            </button>
-            <div className="flex items-center gap-3">
-              <div data-testid="onboarding-step-dots" className="flex items-center gap-1.5">
-                <span className="sr-only">
-                  {tr('onboarding.step', { current: step + 1, total: STEPS.length })}
-                </span>
-                {STEPS.map((id, i) => (
-                  <span
-                    key={id}
-                    aria-hidden="true"
-                    data-testid={`onboarding-step-dot-${i}`}
-                    data-current={i === step || undefined}
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      i === step ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line-strong)]'
-                    }`}
-                  />
-                ))}
-              </div>
-              {/* The first step keeps Back's place, unseen and out of reach, so the dots
-                  do not jump left when it appears on the second. */}
-              <button
-                type="button"
-                data-testid="onboarding-back"
-                aria-hidden={step === 0 || undefined}
-                tabIndex={step === 0 ? -1 : undefined}
-                onClick={() => {
-                  setDir('back')
-                  setStep((s) => s - 1)
-                }}
-                className={`${SECONDARY_BUTTON} ${step === 0 ? 'invisible' : ''}`}
-              >
-                {tr('onboarding.back')}
-              </button>
-              {/* Both labels size the slot, so Finish replacing Next on the last step
-                  leaves the footer where it was in every language. */}
-              <div data-testid="onboarding-next-slot" className="grid">
-                {(['next', 'finish'] as const).map((label) => (
-                  <span
-                    key={label}
-                    data-testid="onboarding-next-sizer"
-                    aria-hidden="true"
-                    className="invisible col-start-1 row-start-1 whitespace-nowrap px-4 py-2 text-center text-sm font-medium"
-                  >
-                    {tr(`onboarding.${label}`)}
-                  </span>
-                ))}
-                <button
-                  ref={nextRef}
-                  type="submit"
-                  data-testid="onboarding-next"
-                  disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
-                  className={`col-start-1 row-start-1 whitespace-nowrap ${PRIMARY_BUTTON}`}
-                >
-                  {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
-                </button>
-              </div>
+            <div className="mt-5 border-t border-[var(--color-line)] pt-4">
+              <AutoMatchControl
+                checked={local.autoMatch}
+                onChange={(checked) => patchLocal('autoMatch', checked)}
+                searchProviders={synced.searchProviders}
+                discogsToken={local.token}
+                testid="onboarding-auto-match"
+              />
             </div>
-          </div>
-        </form>
+          </>
+        )}
+
+        {STEPS[step] === 'grouping' && (
+          <>
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none mb-1 text-base font-semibold"
+            >
+              {tr('onboarding.groupingTitle')}
+            </h2>
+            <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.groupingBody')}</p>
+            <input
+              id="onboarding-grouping"
+              data-testid="onboarding-grouping"
+              aria-labelledby="onboarding-step-title"
+              value={synced.grouping}
+              onChange={(e) => patch('grouping', e.target.value)}
+              placeholder={tr('settings.groupingPlaceholder')}
+              className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+            />
+          </>
+        )}
+        {STEPS[step] === 'format' && (
+          <>
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none mb-1 text-base font-semibold"
+            >
+              {tr('onboarding.formatTitle')}
+            </h2>
+            <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.formatBody')}</p>
+            <FormatSettingControl
+              value={synced.outputFormat}
+              onChange={(value) => patch('outputFormat', value)}
+              testidPrefix="onboarding-format"
+            />
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-fg-dim">
+              <span data-testid="onboarding-format-hint">
+                {tr(`settings.formatChoice.${synced.outputFormat}`)}
+              </span>
+              <InfoTip label={tr('settings.outputFormatHint')} testid="onboarding-format-info" />
+            </p>
+
+            <div className="mt-5 border-t border-[var(--color-line)] pt-4">
+              <span className="mb-1.5 block text-sm font-medium text-fg-muted">
+                {tr('settings.destination')}
+              </span>
+              <DestinationPicker
+                destinations={WIZARD_DESTINATIONS.filter((d) => isMac || d !== 'appleMusic')}
+                value={destination}
+                onChange={chooseDestination}
+                flacOnly={synced.outputFormat === 'flac'}
+                keepOutputCopy={synced.keepOutputCopy}
+                testidPrefix="onboarding-destination"
+                radioName="onboarding-destination"
+                details={{
+                  // WHERE the files land is the first thing a new user looks for
+                  // after converting — show it (and let them change it) right
+                  // under the choice it applies to, exactly like Settings.
+                  folder: (
+                    <OutputFolderField
+                      value={local.outputDir}
+                      onChange={(dir) => patchLocal('outputDir', dir)}
+                      testid="onboarding-output"
+                    />
+                  ),
+                }}
+              />
+              {/* Every destination, Apple Music too, adds the new tracks to the programs
+                  ticked a step earlier. A DJ without Apple Music saw no option naming their
+                  program and took it that Surco never reaches it, so the line names them, on a
+                  tint that keeps it from reading as one more grey hint. */}
+              {addingTo.length > 0 ? (
+                <p
+                  data-testid="onboarding-destination-adds"
+                  className="mt-3.5 flex items-start gap-2 rounded-lg bg-[var(--color-accent-soft)] px-3 py-2.5 text-sm text-pretty text-fg"
+                >
+                  <CirclePlus
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]"
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  />
+                  {tr('onboarding.destinationAddsTo', {
+                    programs: new Intl.ListFormat(i18n.language, {
+                      type: 'conjunction',
+                    }).format(addingTo.map((l) => tr(`onboarding.djLibrary.${l.id}`))),
+                  })}
+                </p>
+              ) : (
+                <p data-testid="onboarding-destination-note" className="mt-3 text-xs text-fg-dim">
+                  {tr('onboarding.destinationKeepsCollection')}
+                </p>
+              )}
+            </div>
+          </>
+        )}
+
+        {STEPS[step] === 'audio' && (
+          <>
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none mb-1 text-base font-semibold"
+            >
+              {tr('onboarding.audioTitle')}
+            </h2>
+            <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.audioBody')}</p>
+            <div className="flex flex-col gap-3" data-testid="onboarding-audio-intents">
+              {/* Correct metadata is what Surco is for — shown ticked and disabled so
+                      the DJ reads it as always-on, not as something they could turn off. */}
+              <label className="flex cursor-not-allowed items-start gap-3 opacity-80">
+                <input
+                  type="checkbox"
+                  checked
+                  disabled
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                />
+                <span className="text-sm">
+                  {tr('onboarding.intent.metadata')}
+                  <span className="mt-0.5 block text-xs text-fg-dim">
+                    {tr('onboarding.intent.metadataBody')}
+                  </span>
+                </span>
+              </label>
+              {AUDIO_INTENTS.map((intent) => (
+                <label key={intent} className="flex cursor-pointer items-start gap-3">
+                  <input
+                    data-testid={`onboarding-intent-${intent}`}
+                    type="checkbox"
+                    checked={audioIntents.includes(intent)}
+                    onChange={(e) => toggleIntent(intent, e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                  />
+                  <span className="text-sm">
+                    {tr(`onboarding.intent.${intent}`)}
+                    <span className="mt-0.5 block text-xs text-fg-dim">
+                      {tr(`onboarding.intent.${intent}Body`)}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {/* The spectrum is the payload of the quality intent — show the same
+                    illustration the old spectrum step had, but only once it's opted into. */}
+            {audioIntents.includes('quality') && (
+              <div className="mt-4">
+                <SpectrumPreview />
+              </div>
+            )}
+          </>
+        )}
+
+        {STEPS[step] === 'djLibraries' && (
+          <>
+            <h2
+              id="onboarding-step-title"
+              tabIndex={-1}
+              className="focus-visible:shadow-none mb-1 text-base font-semibold"
+            >
+              {tr('onboarding.djLibrariesTitle')}
+            </h2>
+            <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.djLibrariesBody')}</p>
+            <div
+              data-testid="onboarding-dj-libraries"
+              className="flex flex-col divide-y divide-[var(--color-line)]"
+            >
+              {djLibraries.map((library) => (
+                <div key={library.id} className="py-2.5">
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input
+                      data-testid={`onboarding-sync-${library.id}`}
+                      type="checkbox"
+                      checked={reaches(library)}
+                      onChange={(e) => reachProgram(library, e.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                    />
+                    <span className="min-w-0 flex-1 text-sm font-medium">
+                      {tr(`onboarding.djLibrary.${library.id}`)}
+                      <span className="mt-0.5 block text-xs font-normal text-fg-dim">
+                        {tr(`onboarding.djLibrary.${library.id}Body`)}
+                      </span>
+                      {/* The path it found, so the DJ can see WHICH collection is about
+                              to be written to before switching it on. */}
+                      {library.path && (
+                        <span
+                          data-testid={`onboarding-djlibrary-${library.id}`}
+                          className="mt-1 block truncate text-xs text-fg-faint"
+                        >
+                          <Tooltip label={library.path} />
+                          <MiddleTruncatedPath path={library.path} />
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                  {library.id === 'engine' && reaches(library) && (
+                    <div className="mt-3">
+                      <EngineLibraryFields
+                        libraryDir={local.engineLibraryDir}
+                        onLibraryDirChange={(dir) => patchLocal('engineLibraryDir', dir)}
+                        testidPrefix="onboarding-engine"
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+              <label className="flex cursor-pointer items-start gap-3 py-2.5">
+                <input
+                  data-testid="onboarding-sync-none"
+                  type="checkbox"
+                  checked={!reachesProgram}
+                  onChange={(e) => {
+                    if (e.target.checked)
+                      for (const library of djLibraries) reachProgram(library, false)
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                />
+                <span className="text-sm font-medium">{tr('onboarding.djLibraryNone')}</span>
+              </label>
+            </div>
+            {reachesProgram && destination === 'folder' && (
+              <p className="mt-3 flex min-w-0 items-center gap-2 text-sm text-fg-muted">
+                {/* Grows to the row's width rather than to its text: the path is cut to
+                        fit the width it measures, and a width taken from the cut text
+                        would shrink it again on every pass. */}
+                <span data-testid="onboarding-dj-folder" className="min-w-0 flex-1 truncate">
+                  <Tooltip label={local.outputDir} />
+                  <MiddleTruncatedPath
+                    path={local.outputDir}
+                    text={tr('onboarding.djFolder', { folder: local.outputDir })}
+                  />
+                </span>
+                <button
+                  type="button"
+                  data-testid="onboarding-dj-folder-change"
+                  onClick={() => void changeOutputDir()}
+                  className="press shrink-0 rounded-lg px-2 py-1 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
+                >
+                  {tr('onboarding.djFolderChange')}
+                </button>
+              </p>
+            )}
+            <p className="mt-4 text-xs text-fg-dim">{tr('onboarding.djLibrariesNote')}</p>
+          </>
+        )}
       </div>
-    </div>
+      <ScrollFade testid="onboarding-scroll-fade" show={moreBelow} />
+
+      <div className="mt-6 flex shrink-0 items-center justify-between border-t border-[var(--color-line)] pt-4">
+        <button
+          type="button"
+          data-testid="onboarding-skip"
+          onClick={() => (again || step <= lastOpeningStep ? discard() : finish())}
+          className={SECONDARY_BUTTON}
+        >
+          {tr(again ? 'common.cancel' : 'onboarding.skip')}
+        </button>
+        <div className="flex items-center gap-3">
+          <div data-testid="onboarding-step-dots" className="flex items-center gap-1.5">
+            <span className="sr-only">
+              {tr('onboarding.step', { current: step + 1, total: STEPS.length })}
+            </span>
+            {STEPS.map((id, i) => (
+              <span
+                key={id}
+                aria-hidden="true"
+                data-testid={`onboarding-step-dot-${i}`}
+                data-current={i === step || undefined}
+                className={`h-1.5 w-1.5 rounded-full ${
+                  i === step ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line-strong)]'
+                }`}
+              />
+            ))}
+          </div>
+          {/* The first step keeps Back's place, unseen and out of reach, so the dots
+                  do not jump left when it appears on the second. */}
+          <button
+            type="button"
+            data-testid="onboarding-back"
+            aria-hidden={step === 0 || undefined}
+            tabIndex={step === 0 ? -1 : undefined}
+            onClick={() => {
+              setDir('back')
+              setStep((s) => s - 1)
+            }}
+            className={`${SECONDARY_BUTTON} ${step === 0 ? 'invisible' : ''}`}
+          >
+            {tr('onboarding.back')}
+          </button>
+          {/* Both labels size the slot, so Finish replacing Next on the last step
+                  leaves the footer where it was in every language. */}
+          <div data-testid="onboarding-next-slot" className="grid">
+            {(['next', 'finish'] as const).map((label) => (
+              <span
+                key={label}
+                data-testid="onboarding-next-sizer"
+                aria-hidden="true"
+                className="invisible col-start-1 row-start-1 whitespace-nowrap px-4 py-2 text-center text-sm font-medium"
+              >
+                {tr(`onboarding.${label}`)}
+              </span>
+            ))}
+            <button
+              ref={nextRef}
+              type="submit"
+              data-testid="onboarding-next"
+              disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
+              className={`col-start-1 row-start-1 whitespace-nowrap ${PRIMARY_BUTTON}`}
+            >
+              {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalShell>
   )
 }
 
