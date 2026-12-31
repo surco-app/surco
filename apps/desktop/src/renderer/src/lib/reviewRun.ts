@@ -30,8 +30,8 @@ export interface ReviewStep {
   before?: GridBefore
 }
 
-// skipped: the program no longer holds what was saved.
-export type NotBack = 'skipped' | 'failed'
+// skipped: the program no longer holds what was saved. stillLeft: a Leave whose acceptance stays.
+export type NotBack = 'skipped' | 'failed' | 'stillLeft'
 
 export interface ReviewRun {
   id: number

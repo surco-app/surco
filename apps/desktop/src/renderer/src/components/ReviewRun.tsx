@@ -213,7 +213,9 @@ export function ReviewRunBar({
   const notBackSays =
     notBack === 'failed'
       ? tr('editor.cues.marks.undoFailed')
-      : tr('editor.cues.gridBatch.notBack', { count: 1 })
+      : notBack === 'stillLeft'
+        ? tr('transfer.undoFailed')
+        : tr('editor.cues.gridBatch.notBack', { count: 1 })
   return (
     <div
       data-testid="review-run-bar"

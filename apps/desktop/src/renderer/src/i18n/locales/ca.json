@@ -584,6 +584,7 @@
     "prepareSaved": "Desada a «{{name}}»",
     "undone": "Desfet · {{what}}",
     "notUndone": "No s'ha desfet · {{what}}",
+    "notBackInReview": "No ha tornat a Per revisar · {{name}}",
     "undoUnanswered": "No s'ha desfet · el programa no respon",
     "fileKept": {
       "listed": "Fitxer conservat, l'usa un programa de DJ · {{name}}",

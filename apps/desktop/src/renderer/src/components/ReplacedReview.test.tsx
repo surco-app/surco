@@ -198,18 +198,27 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
   })
 
-  // The track stays out of To review, though the DJ took back having looked at it: told
-  // «Undone», nobody would look.
-  it('says it was not undone when the store did not take the grid entry back', async () => {
+  // The conversion is back to review and its grid is not. Told «Undone», nobody would look at the
+  // grid, and «Not undone» was false of the conversion.
+  it('says only that the grid is not in To review when the store did not take its entry back', async () => {
     const { line, reportUndo, gridReviews } = setup(ASIDE)
     gridReviews.add.mockResolvedValue(false)
     fireEvent.click(screen.getByTestId('cues-reviewed'))
     await waitFor(() => expect(reportUndo).toHaveBeenCalled())
     expect(await reportUndo.mock.calls[0][1]()).toBe(false)
     expect(line.getState().message).toMatchObject({
-      text: 'Not undone · Reviewed · Name',
+      text: 'Not back in To review · Name',
       tone: 'warn',
     })
+  })
+
+  it('says it was not undone when the conversion could not go back', async () => {
+    const { line, reportUndo, restoreReplaced } = setup(ASIDE)
+    restoreReplaced.mockRejectedValue(new Error('store is locked'))
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    expect(await reportUndo.mock.calls[0][1]()).toBe(false)
+    expect(line.getState().message).toMatchObject({ text: 'Not undone · Reviewed · Name' })
   })
 
   // Taking a grid as it is needs to know which grid: unread, it stays to review, and Undo

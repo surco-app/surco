@@ -584,6 +584,7 @@
     "prepareSaved": "In „{{name}}“ gespeichert",
     "undone": "Zurückgenommen · {{what}}",
     "notUndone": "Nicht rückgängig gemacht · {{what}}",
+    "notBackInReview": "Nicht wieder in Zu prüfen · {{name}}",
     "undoUnanswered": "Nicht zurückgenommen · das Programm antwortet nicht",
     "fileKept": {
       "listed": "Datei behalten, ein DJ-Programm nutzt sie · {{name}}",

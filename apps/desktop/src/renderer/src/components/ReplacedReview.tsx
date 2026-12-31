@@ -54,6 +54,14 @@ export function ReviewedButton({
     if (!read) return false
     return reviewGrid(queryClient, entry, read.gridFingerprint)
   }
+  const went = (write: Promise<void>): Promise<boolean> =>
+    write.then(
+      () => true,
+      (error) => {
+        window.api.logError(String(error))
+        return false
+      },
+    )
   const onClick = async () => {
     onPress?.()
     const before = await review(path).catch((error) => {
@@ -71,18 +79,21 @@ export function ReviewedButton({
     const gridKept = grid !== undefined && !answered
     const said = tr(gridKept ? 'notices.conversionReviewed' : 'notices.reviewed', { name })
     reportUndo(said, () =>
-      Promise.all([restore(before), answered && restoreGridReview(queryClient, grid)]).then(
-        () => true,
-        (error) => {
-          window.api.logError(String(error))
-          line.arrive({
-            text: tr('notices.notUndone', { what: said }),
-            tone: 'warn',
-            testid: 'app-notice',
-          })
-          return false
-        },
-      ),
+      Promise.all([
+        went(restore(before)),
+        !answered || went(restoreGridReview(queryClient, grid)),
+      ]).then(([conversion, listed]) => {
+        if (conversion && listed) return true
+        // The conversion back, only its grid is missing there.
+        line.arrive({
+          text: conversion
+            ? tr('notices.notBackInReview', { name })
+            : tr('notices.notUndone', { what: said }),
+          tone: 'warn',
+          testid: 'app-notice',
+        })
+        return false
+      }),
     )
     // After the Undo: it may be told in the bar's line too, where the one said last is read.
     if (gridKept) onGridKept?.()

@@ -584,6 +584,7 @@
     "prepareSaved": "Salva em “{{name}}”",
     "undone": "Desfeito · {{what}}",
     "notUndone": "Não foi desfeito · {{what}}",
+    "notBackInReview": "Não voltou a Para revisar · {{name}}",
     "undoUnanswered": "Não desfeito · o programa não responde",
     "fileKept": {
       "listed": "Arquivo mantido, em uso por um programa de DJ · {{name}}",

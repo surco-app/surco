@@ -567,6 +567,19 @@ function placeReviewed(key: string): boolean {
   return true
 }
 
+// A grid of the quick review that went back and could not be listed again. In the bar: the mark
+// beside Undo tells of what did not go back.
+function useSayNotBackInReview(): (name: string) => void {
+  const { t: tr } = useTranslation()
+  const line = useActionLine()
+  return (name) =>
+    void line.arrive({
+      text: tr('notices.notBackInReview', { name }),
+      tone: 'warn',
+      testid: 'app-notice',
+    })
+}
+
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
   expectSave: (reqs: { contentId: string; path: string }[]) => void
@@ -977,6 +990,7 @@ function Editing({
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const line = useActionLine()
+  const sayNotBackInReview = useSayNotBackInReview()
   const settings = useAppSettings()
   const flows = settings.cueFlows
   const active = activeCueFlow(settings)
@@ -3284,7 +3298,7 @@ function Editing({
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
-    await undoLastDecision(queryClient, twinSettings, puttable)
+    await undoLastDecision(queryClient, twinSettings, puttable, sayNotBackInReview)
     savingRef.current = false
     setSaving(false)
   }
@@ -5354,6 +5368,7 @@ export function CuesSection({
   // A and D are kept from the list, which would move the selection off the queue and end the run.
   const runKeysHere = runOn && (arriving || !editable || measuring)
   const appSettings = useAppSettings()
+  const sayNotBackInReview = useSayNotBackInReview()
   const undoArriving = useStableCallback(() => {
     // Known only once an editor of a Traktor track asked: unknown, nothing is written there.
     const canSave =
@@ -5365,6 +5380,7 @@ export function CuesSection({
           queryClient,
           twinSettingsOf(appSettings),
           (id) => canSave || cueProgramOf(id).collectionGate === null,
+          sayNotBackInReview,
         ),
       ),
     )

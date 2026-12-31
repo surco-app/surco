@@ -584,6 +584,7 @@
     "prepareSaved": "「{{name}}」に保存しました",
     "undone": "元に戻しました · {{what}}",
     "notUndone": "元に戻せませんでした · {{what}}",
+    "notBackInReview": "「要確認」に戻っていません · {{name}}",
     "undoUnanswered": "元に戻せませんでした · ソフトが応答しません",
     "fileKept": {
       "listed": "ファイルは残しました。DJソフトが使用中です · {{name}}",

@@ -18,6 +18,7 @@ import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shar
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { rereadTrackFileQueries, trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from '../lib/actionUndo'
 import {
   autoMarkOf,
@@ -225,26 +226,29 @@ function arrive(
   startReviewRun([first, ...more])
   const onStepTrack = vi.fn()
   const onSaveThen = vi.fn()
+  const line = createActionLineStore()
   const tree = (id: string) => (
     <QueryClientProvider client={client}>
-      <SettingsProvider
-        settings={{ cueFlows: [MY_FLOW, ONE_AT_32], activeCueFlow: 'mine', ...settings }}
-      >
-        <CuesSection
-          key={id}
-          cue={{ contentId: id, path: `/m/${id}.wav`, label: `Track ${id}` }}
-          open
-          onToggle={vi.fn()}
-          onStepTrack={onStepTrack}
-          saveThen={saveThen}
-          onSaveThen={onSaveThen}
-          tagUndo={tagUndo}
-        />
-      </SettingsProvider>
+      <ActionLineContext.Provider value={line}>
+        <SettingsProvider
+          settings={{ cueFlows: [MY_FLOW, ONE_AT_32], activeCueFlow: 'mine', ...settings }}
+        >
+          <CuesSection
+            key={id}
+            cue={{ contentId: id, path: `/m/${id}.wav`, label: `Track ${id}` }}
+            open
+            onToggle={vi.fn()}
+            onStepTrack={onStepTrack}
+            saveThen={saveThen}
+            onSaveThen={onSaveThen}
+            tagUndo={tagUndo}
+          />
+        </SettingsProvider>
+      </ActionLineContext.Provider>
     </QueryClientProvider>
   )
   const view = render(tree(first.contentId))
-  return { client, onStepTrack, onSaveThen, show: (id: string) => view.rerender(tree(id)) }
+  return { client, line, onStepTrack, onSaveThen, show: (id: string) => view.rerender(tree(id)) }
 }
 
 const maximize = async () => {
@@ -1628,6 +1632,34 @@ describe('the screen of a quick review', () => {
     )
     await act(() => new Promise((r) => setTimeout(r, 50)))
     expect(screen.getByTestId('review-run-accept')).toBeEnabled()
+  })
+
+  // The grid is back in the program: the mark beside Undo said the cues were still saved.
+  it.each([
+    ['in its editor', () => key('z', { metaKey: true })],
+    [
+      'while the next track arrives',
+      () => {
+        key('ArrowRight')
+        fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+      },
+    ],
+  ])('takes back %s a grid whose entry could not be written, and says so', async (_, undo) => {
+    const { line } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+    })
+    vi.mocked(putGridsBack).mockResolvedValueOnce({ back: ['101'], skipped: [], failed: false })
+    vi.mocked(window.api.gridReviews.add).mockResolvedValue(false)
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    undo()
+    await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+    expect(line.getState().message).toMatchObject({
+      text: 'No ha vuelto a Para revisar · Track 101',
+      tone: 'warn',
+    })
   })
 
   // Review Focus 5: the program no longer holds what was saved, so nothing is given back and the

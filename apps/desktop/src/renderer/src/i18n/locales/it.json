@@ -584,6 +584,7 @@
     "prepareSaved": "Salvata in «{{name}}»",
     "undone": "Annullato · {{what}}",
     "notUndone": "Non annullato · {{what}}",
+    "notBackInReview": "Non è tornato in Da rivedere · {{name}}",
     "undoUnanswered": "Non annullato · il programma non risponde",
     "fileKept": {
       "listed": "File conservato, lo usa un programma DJ · {{name}}",

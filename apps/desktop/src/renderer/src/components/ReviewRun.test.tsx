@@ -172,6 +172,11 @@ describe('ReviewRunBar', () => {
     expect(mark).toHaveAccessibleName('1 no se pudo devolver porque cambió después')
   })
 
+  it('speaks of no saved cues when it was a Leave that stayed', () => {
+    render(<ReviewRunBar {...bar({ undoable: true, notBack: 'stillLeft' })} />)
+    expect(screen.getByTestId('review-run-not-back')).toHaveAccessibleName('No se pudo deshacer')
+  })
+
   it('leaves the arrows off at the ends of the queue', () => {
     render(<ReviewRunBar {...bar({ canPrev: false, canNext: false, canLeave: false })} />)
     expect(screen.getByTestId('review-run-prev')).toBeDisabled()
