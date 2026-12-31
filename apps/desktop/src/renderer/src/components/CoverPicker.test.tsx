@@ -362,7 +362,7 @@ describe('CoverPicker while the tags are read', () => {
     renderPicker({ loadingMeta: true })
     expect(screen.getByTestId('cover-skeleton')).toBeInTheDocument()
     expect(screen.queryByTestId('cover-pick')).not.toBeInTheDocument()
-    expect(screen.queryByText('Drag or click to add artwork')).not.toBeInTheDocument()
+    expect(screen.queryByText('Add artwork')).not.toBeInTheDocument()
   })
 
   // A library row is read first without its artwork: for a second every track of the library
@@ -1002,7 +1002,7 @@ describe('CoverPicker multi-select with different artwork', () => {
     const stack = screen.getByTestId('cover-stack')
     expect(stack.querySelectorAll('img')).toHaveLength(3)
     expect(screen.getByTestId('cover-pick')).toHaveTextContent(
-      i18n.t('editor.coversDistinct', { count: 3 }),
+      i18n.t('editor.coversDistinctShort', { count: 3 }),
     )
   })
 
@@ -1010,7 +1010,7 @@ describe('CoverPicker multi-select with different artwork', () => {
     renderMulti(['http://img/a.jpg', 'http://img/b.jpg', 'http://img/c.jpg', 'http://img/d.jpg'])
     expect(screen.getByTestId('cover-stack').querySelectorAll('img')).toHaveLength(3)
     expect(screen.getByTestId('cover-pick')).toHaveTextContent(
-      i18n.t('editor.coversDistinct', { count: 4 }),
+      i18n.t('editor.coversDistinctShort', { count: 4 }),
     )
   })
 
@@ -1019,7 +1019,7 @@ describe('CoverPicker multi-select with different artwork', () => {
   it('counts the tracks that carry artwork when only some do', () => {
     renderMulti(['http://img/a.jpg', undefined, 'http://img/a.jpg'])
     expect(screen.getByTestId('cover-pick')).toHaveTextContent(
-      i18n.t('editor.coversSome', { count: 2, total: 3 }),
+      i18n.t('editor.coversSomeShort', { count: 2, total: 3 }),
     )
   })
 
