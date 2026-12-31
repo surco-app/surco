@@ -13569,6 +13569,133 @@ describe('App source playlists', () => {
       expect(screen.getAllByTestId('track-replaced')).toHaveLength(2)
     })
 
+    describe('an order put back while the DJ is somewhere else', () => {
+      const openLive = async () => {
+        const { replacedTracks: _, ...api } = reviewable()
+        let live: SourcePlaylistEntry[] = [...FACTORY_ENTRIES]
+        const edit = vi.fn<ProgramReads['editPlaylist']>(async (e) => {
+          if (e.kind === 'move') live = movedEntries(live, e.linkIds, e.beforeLinkId)
+          if (e.kind === 'reorder') live = reorderedEntries(live, e.linkIds)
+          return { applied: true }
+        })
+        await openFactory({
+          ...api,
+          platform: 'darwin',
+          dj: djReads({
+            rekordbox: {
+              editPlaylist: edit,
+              playlist: vi.fn<ProgramReads['playlist']>(async (id) => (id === 'h' ? [] : live)),
+            },
+          }),
+        })
+        const charlie = screen.getAllByTestId('track-row')[2]
+        fireEvent.click(charlie)
+        act(() => charlie.focus())
+        await screen.findByTestId('cue-wave')
+        return { edit, links: () => live.map((e) => e.linkId).join() }
+      }
+      const press = (init: KeyboardEventInit) =>
+        fireEvent.keyDown(document.activeElement as Element, init)
+      const up = () => press({ key: 'ArrowUp', metaKey: true, altKey: true })
+      const undo = () => press({ key: 'z', metaKey: true })
+      // The focus follows a row for as long as focusWhenMounted waits for it.
+      const frames = () => act(async () => new Promise((r) => setTimeout(r, 250)))
+      const moved = async (links: () => string) => {
+        up()
+        await waitFor(() => expect(links()).toBe('l1,s1,l3,l2'))
+        await frames()
+      }
+      const putBack = async (links: () => string) => {
+        await waitFor(() => expect(links()).toBe('l1,s1,l2,l3'))
+        await frames()
+      }
+
+      // ⌫ on a row takes it out of the playlist, and the DJ would not even see it.
+      it('keeps the focus in the cue editor at full window, so ⌫ there removes no track', async () => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+        const overlay = await screen.findByTestId('section-maximized-overlay')
+        await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+        undo()
+        await putBack(links)
+        expect(overlay).toContainElement(document.activeElement as HTMLElement)
+        press({ key: 'Backspace' })
+        await frames()
+        expect(edit.mock.calls.map(([e]) => e.kind)).toEqual(['move', 'reorder'])
+      })
+
+      it.each([
+        ['the cue editor', 'cues-editor'],
+        ['a field', 'field-title'],
+        ['the search', 'track-search'],
+      ])('keeps the focus in %s, also when the order goes forward again', async (_name, testid) => {
+        const { edit, links } = await openLive()
+        await moved(links)
+        const place = screen.getByTestId(testid)
+        act(() => place.focus())
+        runMenu('undo-meta')
+        await putBack(links)
+        expect(place).toHaveFocus()
+        runMenu('redo-meta')
+        await waitFor(() => expect(links()).toBe('l1,s1,l3,l2'))
+        await frames()
+        expect(place).toHaveFocus()
+        expect(edit).toHaveBeenCalledTimes(3)
+      })
+
+      it('keeps the focus off the row the DJ left while the order was being put back', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        let answer: (() => void) | undefined
+        const [alpha, separator, bravo, charlie] = FACTORY_ENTRIES
+        vi.mocked(window.api.dj.playlist).mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              answer = () => resolve([alpha, separator, charlie, bravo])
+            }),
+        )
+        undo()
+        await waitFor(() => expect(answer).toBeDefined())
+        const search = screen.getByTestId('track-search')
+        act(() => search.focus())
+        await act(async () => answer?.())
+        await putBack(links)
+        expect(search).toHaveFocus()
+      })
+
+      it('goes with the row that moved when the focus was on the list', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        act(() => screen.getAllByTestId('track-row')[0].focus())
+        undo()
+        await putBack(links)
+        expect(screen.getAllByTestId('track-row')[2]).toHaveFocus()
+        expect(screen.getAllByTestId('track-row')[2]).toHaveTextContent('Charlie')
+      })
+
+      it('keeps the focus in the cue editor at full window after Move to… from the palette', async () => {
+        const { edit, links } = await openLive()
+        fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+        const overlay = await screen.findByTestId('section-maximized-overlay')
+        await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+        press({ key: 'k', metaKey: true })
+        fireEvent.change(await screen.findByTestId('palette-input'), {
+          target: { value: 'move to…' },
+        })
+        fireEvent.keyDown(screen.getByTestId('palette-input'), { key: 'Enter' })
+        const input = await screen.findByTestId('move-to-input')
+        fireEvent.change(input, { target: { value: '1' } })
+        fireEvent.keyDown(input, { key: 'Enter' })
+        await waitFor(() => expect(links()).toBe('l3,l1,s1,l2'))
+        await frames()
+        expect(overlay).toContainElement(document.activeElement as HTMLElement)
+        press({ key: 'Backspace' })
+        await frames()
+        expect(edit).toHaveBeenCalledOnce()
+      })
+    })
+
     describe('⌘Z in the cue editor over a tag edit', () => {
       const twoCalls = [
         { id: 'c1', ms: 32000, kind: 0, color: null },

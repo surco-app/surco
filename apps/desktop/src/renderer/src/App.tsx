@@ -5788,7 +5788,8 @@ export default function App(): React.JSX.Element {
   })
   const showRunInActivity = useStableCallback((summary: BatchSummary) => {
     const kept = runRows.current.get(summary)
-    const id = kept && activityStore.getRows().some((r) => r.id === kept) ? kept : reportRun(summary)
+    const id =
+      kept && activityStore.getRows().some((r) => r.id === kept) ? kept : reportRun(summary)
     measureActivityAnchor()
     clearMaximizedSection()
     setActivityOpen(true)
@@ -8218,9 +8219,10 @@ export default function App(): React.JSX.Element {
   // Plain ⌫, ⇧↑/↓ and the menu key act on the focused row, so the focus goes with a selection
   // renamed or put back on another row. Only from a row of the list: focus held anywhere else
   // stays.
+  const focusedRow = (): HTMLElement | undefined =>
+    [...rowEls.current.values()].find((row) => row === document.activeElement)
   const focusRowFromList = (key: string | null): void => {
-    const focused = document.activeElement
-    if (key === null || ![...rowEls.current.values()].some((row) => row === focused)) return
+    if (key === null || !focusedRow()) return
     const mounted = rowEls.current.get(key)
     if (mounted) {
       mounted.focus({ preventScroll: true })
@@ -8345,10 +8347,13 @@ export default function App(): React.JSX.Element {
   const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) =>
     moveRows(keys, beforeKey, false),
   )
-  const revealMoved = useRef(false)
+  // Armed by a new order: the list goes to the row that moved once it is drawn. `row` is the one
+  // that had the focus when an undo began, null when it was anywhere else.
+  const revealMoved = useRef<{ undoing: boolean; row: Element | null } | null>(null)
   // Takes a playlist back to how it read before `change`, whichever one is open.
   const putOrder = useStableCallback(
     async (made: OrderMade, change: OrderChange, name: string): Promise<OrderUndone> => {
+      const focused = focusedRow() ?? null
       await made.written.catch(() => {})
       const { playlistId } = made
       const open = browser.playlist?.id === playlistId
@@ -8388,6 +8393,8 @@ export default function App(): React.JSX.Element {
       // The list follows the selection only when what moved is what is selected.
       revealMoved.current =
         drawn && selectedKey !== null && moved.indexOf(selectedKey) !== order.indexOf(selectedKey)
+          ? { undoing: true, row: focused }
+          : null
       const result = await (drawn
         ? sendNewOrder(moved, edit, () => editRekordbox(edit, name))
         : editRekordbox(edit, name))
@@ -8407,7 +8414,7 @@ export default function App(): React.JSX.Element {
       if (!wholeBlocks) {
         const moved = moveBefore(order, (key) => key, new Set(keys), spot.before)
         if (!moved || moved.every((key, i) => key === order[i])) return
-        revealMoved.current = true
+        revealMoved.current = { undoing: false, row: null }
         moveInRekordbox(keys, spot.before)
         return
       }
@@ -8423,7 +8430,7 @@ export default function App(): React.JSX.Element {
         spot.after === null ? null : linkFor(spot.after),
       )
       if (linkIds.every((link, i) => link === links[i])) return
-      revealMoved.current = true
+      revealMoved.current = { undoing: false, row: null }
       const keyOf = new Map(order.map((key) => [linkFor(key), key]))
       void sendNewOrder(
         linkIds.flatMap((link) => keyOf.get(link) ?? []),
@@ -8444,10 +8451,16 @@ export default function App(): React.JSX.Element {
   // The row can land far from where it was, so the list follows it once it is drawn there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the new order is what it waits for
   useEffect(() => {
-    if (!revealMoved.current) return
-    revealMoved.current = false
+    const moved = revealMoved.current
+    if (!moved) return
+    revealMoved.current = null
     revealSelectedNow()
-    if (selectedKey) focusWhenMounted(rowEls.current, selectedKey)
+    // From the cue editor or a field the focus would land behind it, and the next ⌫ would take
+    // the row out of the playlist. Drawn far away, the row that had it is mounted again.
+    const lost =
+      moved.row !== null && !moved.row.isConnected && document.activeElement === document.body
+    const follows = lost || (focusedRow() && (!moved.undoing || moved.row))
+    if (selectedKey && follows) focusWhenMounted(rowEls.current, selectedKey)
   }, [visibleKeys, revealSelectedNow])
   const renumberReason = renumberReasonOf({
     canReorder:
