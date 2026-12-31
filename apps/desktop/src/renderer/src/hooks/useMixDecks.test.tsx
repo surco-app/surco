@@ -3674,6 +3674,19 @@ describe('useMixDecks: a file that cannot be opened', () => {
     expect(hook.result.current.a.sync).toBe(true)
   })
 
+  // A streamed track's element can read as paused by the time it says its file is gone.
+  it('keeps the pair synced when the leading deck dies already reading as paused', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(true))
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(audioOf('gb').paused).toBe(false))
+    audioOf('ga').paused = true
+    act(() => audioOf('ga').onerror?.(new Error('network gone')))
+    expect(hook.result.current.master).toBe('b')
+    expect(hook.result.current.a.sync).toBe(true)
+  })
+
   // Never heard, it was no part of what the room was matched to.
   it('lights no sync on a leading deck that dies stopped', async () => {
     const hook = await loaded()

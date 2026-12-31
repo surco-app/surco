@@ -303,6 +303,9 @@ interface Deck {
   ticket: number
   // Pressed to play and not yet playing: its file reopening or the context waking.
   starting: boolean
+  // Set playing and not stopped since. A media element whose file is gone may read as paused, so
+  // the voice cannot say it.
+  sounding: boolean
   // CUE is down, and whether it is playing the deck from the cue point until it is let go.
   cueHeld: boolean
   previewing: boolean
@@ -1255,6 +1258,7 @@ export function useMixDecks(
     (deck: Deck) => {
       deck.ticket++
       deck.starting = false
+      deck.sounding = false
       deck.previewing = false
       deck.voice?.pause()
       if (live(deck)) mark(deck.which, false)
@@ -1303,7 +1307,7 @@ export function useMixDecks(
       // A try waiting for this deck is over.
       trial.current++
       const other = otherOf(which)
-      if (rolling(deck) && !deck.previewing) handOn.current(which)
+      if (deck.sounding && !deck.previewing) handOn.current(which)
       if (settings.current.pair.master === which && heard(decks.current[other]))
         masterTo.current(other)
       close(which)
@@ -1639,6 +1643,7 @@ export function useMixDecks(
         loopDue: false,
         ticket: 0,
         starting: false,
+        sounding: false,
         cueHeld: false,
         previewing: false,
       }
@@ -1895,6 +1900,7 @@ export function useMixDecks(
           if (!current) return
           if (current !== voice) wire(deck, current)
           deck.starting = false
+          deck.sounding = true
           void current
             .play()
             .then(() => {
