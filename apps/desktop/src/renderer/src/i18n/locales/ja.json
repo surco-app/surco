@@ -773,7 +773,14 @@
     "playerBPadB": "デッキBのパッドB",
     "playerBPadC": "デッキBのパッドC",
     "playerBPadD": "デッキBのパッドD",
-    "addToPrepare": "準備に追加"
+    "addToPrepare": "準備に追加",
+    "off": {
+      "track": "曲を選択",
+      "oneTrack": "1曲のみ",
+      "lossless": "ロスレスのみ",
+      "noBackup": "バックアップなし",
+      "titleFormat": "タイトル形式が未設定"
+    }
   },
   "trackList": {
     "matchingPartner": "選択したトラックとMatching",

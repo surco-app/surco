@@ -773,7 +773,14 @@
     "playerBPadB": "Pad B de la platine B",
     "playerBPadC": "Pad C de la platine B",
     "playerBPadD": "Pad D de la platine B",
-    "addToPrepare": "Ajouter à Préparation"
+    "addToPrepare": "Ajouter à Préparation",
+    "off": {
+      "track": "Choisis un morceau",
+      "oneTrack": "Un seul morceau",
+      "lossless": "Sans perte uniquement",
+      "noBackup": "Aucune copie",
+      "titleFormat": "Aucun format de titre"
+    }
   },
   "trackList": {
     "matchingPartner": "Matching avec le morceau choisi",

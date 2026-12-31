@@ -773,7 +773,14 @@
     "playerBPadB": "Deck B pad B",
     "playerBPadC": "Deck B pad C",
     "playerBPadD": "Deck B pad D",
-    "addToPrepare": "Add to Prepare"
+    "addToPrepare": "Add to Prepare",
+    "off": {
+      "track": "Select a track",
+      "oneTrack": "One track only",
+      "lossless": "Lossless only",
+      "noBackup": "No backup",
+      "titleFormat": "No title format set"
+    }
   },
   "trackList": {
     "matchingPartner": "Matches the chosen track",

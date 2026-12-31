@@ -190,13 +190,31 @@ export function CommandPalette({
                 // a fade on the row taking the highlight lags the cursor while one on the row
                 // losing it leaves a trail behind a held key.
                 className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${
-                  c.enabled ? 'cursor-pointer' : 'opacity-30'
+                  c.enabled ? 'cursor-pointer' : ''
                 } ${i === active ? 'bg-[var(--color-accent-soft)]' : ''}`}
               >
-                <span data-testid="palette-item-title" className="min-w-0 truncate">
+                <span
+                  data-testid="palette-item-title"
+                  className={`min-w-0 truncate ${c.enabled ? '' : 'opacity-30'}`}
+                >
                   {c.title}
                 </span>
-                {c.hint && <span className="ml-4 shrink-0 text-xs text-fg-dim">{c.hint}</span>}
+                {!c.enabled && c.off ? (
+                  <span
+                    data-testid="palette-item-off"
+                    className="ml-4 shrink-0 text-xs text-fg-dim"
+                  >
+                    {c.off}
+                  </span>
+                ) : (
+                  c.hint && (
+                    <span
+                      className={`ml-4 shrink-0 text-xs text-fg-dim ${c.enabled ? '' : 'opacity-30'}`}
+                    >
+                      {c.hint}
+                    </span>
+                  )
+                )}
               </div>
             </div>
           ))

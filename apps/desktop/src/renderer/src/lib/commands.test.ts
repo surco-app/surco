@@ -1148,6 +1148,12 @@ describe('buildCommands editor + theme entries', () => {
     expect(split({ selected: track({ inputPath: '/in/a.mp3' }) })?.enabled).toBe(false)
     expect(split({ selected: side, selectedTracksCount: 2 })?.enabled).toBe(false)
     expect(split({ selected: side, openSplitSide: undefined })?.enabled).toBe(false)
+    // Switched off without a word, Enter did nothing and nobody could tell why.
+    expect(split({})?.off).toBe('commands.off.track')
+    expect(split({ selected: track({ inputPath: '/in/a.mp3' }) })?.off).toBe(
+      'commands.off.lossless',
+    )
+    expect(split({ selected: side, selectedTracksCount: 2 })?.off).toBe('commands.off.oneTrack')
     const ready = split({ selected: side })
     expect(ready?.enabled).toBe(true)
     ready?.run()

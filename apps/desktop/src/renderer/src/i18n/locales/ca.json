@@ -773,7 +773,14 @@
     "playerBPadB": "Pad B del deck B",
     "playerBPadC": "Pad C del deck B",
     "playerBPadD": "Pad D del deck B",
-    "addToPrepare": "Afegir a Preparació"
+    "addToPrepare": "Afegir a Preparació",
+    "off": {
+      "track": "Tria una pista",
+      "oneTrack": "Només amb una pista",
+      "lossless": "Només sense pèrdua",
+      "noBackup": "Sense còpia",
+      "titleFormat": "Sense format de títol"
+    }
   },
   "trackList": {
     "matchingPartner": "Fa Matching amb la pista triada",

@@ -45,6 +45,22 @@ describe('CommandPalette', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
+  it('says what a switched-off command is missing, and keeps the shortcut of one that runs', () => {
+    render(
+      <CommandPalette
+        commands={[
+          cmd({ id: 'a', title: 'Split one', hint: '⌘1', enabled: false, off: 'Lossless only' }),
+          cmd({ id: 'b', title: 'Split two', hint: '⌘2', off: 'Lossless only' }),
+        ]}
+        onClose={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'split' } })
+    const [two, one] = screen.getAllByTestId('palette-item')
+    expect(two).toHaveTextContent('Split two⌘2')
+    expect(one).toHaveTextContent('Split oneLossless only')
+  })
+
   it('exposes an accessible name on the dialog and search field', () => {
     render(<CommandPalette commands={[cmd({ id: 'a', title: 'Add' })]} onClose={vi.fn()} />)
     expect(screen.getByRole('dialog')).toHaveAccessibleName()
