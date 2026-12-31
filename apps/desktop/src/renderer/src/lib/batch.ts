@@ -84,6 +84,8 @@ export function leftOutForMissing(
   const perTrack: number[] = []
   for (const track of candidates(tracks, again)) {
     if (!inScope(track, again)) continue
+    // Its tags are still on their way: a field nobody has read yet is not a missing one.
+    if (track.loadingMeta) continue
     const fields = missingRequiredOf(track, requiredFields, customFields)
     if (fields.length === 0) continue
     perTrack.push(fields.length)
