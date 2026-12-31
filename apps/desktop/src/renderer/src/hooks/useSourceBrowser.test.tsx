@@ -1711,6 +1711,36 @@ describe('useSourceBrowser reading a list that is not open', () => {
     expect(await hook.result.current.readList('rekordbox', 'house')).toEqual([])
   })
 
+  // Music takes seconds to answer, and opening its tab reads it again anyway.
+  describe('of Apple Music', () => {
+    const never = () => new Promise<never>(() => {})
+    const paths = (entries: { path: string | null }[]) => entries.map((e) => e.path)
+
+    it('has what Music last said, without asking again', async () => {
+      const { result, client } = setup({ loadAppleMusicPlaylists: vi.fn(never) })
+      client.setQueryData(['source-playlist', 'appleMusic', 'p1'], [path('/m/a.wav')])
+      await client.invalidateQueries({ queryKey: ['source-playlist', 'appleMusic'] })
+      expect(paths(await result.current.readList('appleMusic', 'p1'))).toEqual(['/m/a.wav'])
+    })
+
+    it('has the copy kept from the last session when nothing was read in this one', async () => {
+      const { result } = setup({
+        loadAppleMusicPlaylists: vi.fn(never),
+        loadAppleMusicPlaylistCached: vi
+          .fn()
+          .mockResolvedValue({ paths: ['/m/k.wav'], persistentIds: {}, meta: {}, missing: 0 }),
+      })
+      expect(paths(await result.current.readList('appleMusic', 'p1'))).toEqual(['/m/k.wav'])
+    })
+
+    it('has nothing for a playlist Music already said was gone', async () => {
+      const { result, client } = setup({ loadAppleMusicPlaylists: vi.fn(never) })
+      client.setQueryData(['source-tree', 'appleMusic'], [])
+      client.setQueryData(['source-playlist', 'appleMusic', 'p1'], [path('/m/a.wav')])
+      expect(await result.current.readList('appleMusic', 'p1')).toEqual([])
+    })
+  })
+
   it('has what is in Prepare now', async () => {
     const hook = setup(reads())
     hook.prepare({ rekordbox: [{ path: '/m/b.wav', contentId: 'rekordbox:/m/b.wav' }] })

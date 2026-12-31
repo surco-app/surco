@@ -42,6 +42,7 @@ export interface SourceBrowser {
   playlistPending: boolean
   tree: SourceNode[] | undefined
   treeFailed: boolean
+  treeFetching: boolean
   // To review's node waits on the whole collection, read about a second after the library.
   toReviewReading: boolean
   // The open program's prepare list as its library holds it, empty until the collection is read.
@@ -56,7 +57,8 @@ export interface SourceBrowser {
   selectPlaylist: (node: SourceNode, folders: string[]) => void
   openPlaylist: (source: PlaylistSource, node: SourceNode, folders: string[]) => void
   loadTrees: () => Promise<{ source: PlaylistSource; tree: SourceNode[] }[]>
-  // What a list holds now, without opening it. Empty for one that cannot be opened.
+  // What a list holds now, without opening it: Music's as it was last read, since opening its
+  // tab reads it again. Empty for one that cannot be opened.
   readList: (source: PlaylistSource, id: string) => Promise<SourcePlaylistEntry[]>
 }
 
@@ -530,6 +532,7 @@ export function useSourceBrowser({
           })
         : shownTree,
     treeFailed: tree.isError,
+    treeFetching: tree.isFetching,
     toReviewReading: reviewHere && allForMatching.isLoading,
     prepared: prepareEntries ?? NO_ENTRIES,
     libraryMissing:
@@ -580,6 +583,14 @@ export function useSourceBrowser({
       }
       // A program may still answer for a playlist it no longer has.
       const made = [ALL_TRACKS_ID, RECENTLY_ADDED_ID, MATCHING_ID]
+      if (of === 'appleMusic') {
+        const known = queryClient.getQueryData<SourceNode[]>(['source-tree', of])
+        if (known && !made.includes(id) && !findNode(known, id)) return []
+        const last =
+          queryClient.getQueryData<SourcePlaylistEntry[]>(['source-playlist', of, id]) ??
+          (await window.api.loadAppleMusicPlaylistCached(id).then((l) => l && musicEntries(l)))
+        if (last) return last
+      }
       if (!made.includes(id) && !findNode(await queryClient.fetchQuery(treeQuery(of)), id))
         return []
       return read(id)

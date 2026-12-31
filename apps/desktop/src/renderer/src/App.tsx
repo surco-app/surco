@@ -1578,12 +1578,14 @@ export default function App(): React.JSX.Element {
       settings.virtualdjLibraryDir,
       settings.traktorNmlPath,
     ],
-    onPlaylistGone: (name, source) =>
+    onPlaylistGone: (name, source) => {
+      if (goneUnderCount()) return
       lineStore.arrive({
         text: tr(`sources.gone.${source}`, { name }),
         tone: 'plain',
         testid: 'app-notice',
-      }),
+      })
+    },
   })
 
   const reportNoAudioFound = (): void =>
@@ -5642,6 +5644,42 @@ export default function App(): React.JSX.Element {
   // behind a quality or format filter the user left on from earlier work — the click has
   // to show what it promises. Search is cleared for the same reason.
   const countPresses = useRef(0)
+  // The list a press led to while its program is still being read again: Music's is opened as
+  // it was last read, and by the end of that read it may hold none of the rows.
+  const countLanding = useRef<{
+    summary: BatchSummary
+    conversion: 'failed' | 'skipped'
+    ids: ReadonlySet<string>
+    at: [PlaylistSource | null, number]
+    told: boolean
+  } | null>(null)
+  const landedHere = useStableCallback((): boolean => {
+    const at = countLanding.current?.at
+    return at?.[0] === viewOwner.current && at?.[1] === playlistPicks.current
+  })
+  const showRunInActivity = useStableCallback((summary: BatchSummary) => {
+    const kept = runRows.current.get(summary)
+    const id = kept && activityStore.getRows().some((r) => r.id === kept) ? kept : reportRun(summary)
+    measureActivityAnchor()
+    clearMaximizedSection()
+    setActivityOpen(true)
+    setVisitedActivity((was) => ({ id, count: (was?.count ?? 0) + 1 }))
+  })
+  const leaveLandingForActivity = useStableCallback(() => {
+    const landing = countLanding.current
+    if (!landing || landing.told) return
+    landing.told = true
+    if (filterSelection.conversion === landing.conversion)
+      setFilterSelection({ ...filterSelection, conversion: null })
+    showRunInActivity(landing.summary)
+  })
+  // Said in the line, it would take the place of the count the DJ is there for.
+  const goneUnderCount = useStableCallback((): boolean => {
+    if (!landedHere()) return false
+    leaveLandingForActivity()
+    countLanding.current = null
+    return true
+  })
   const showConversion = useStableCallback(
     async (conversion: 'failed' | 'skipped', summary: BatchSummary) => {
       const { list, leftOut } = summary
@@ -5665,15 +5703,10 @@ export default function App(): React.JSX.Element {
       // One still waiting for its library would take the DJ away from here once it is read.
       setRevealing(null)
       setRevealingTrack(null)
+      countLanding.current = null
       // The result a review is writing stays in front, and Activity opens over it.
       if (place === 'activity' || (review !== null && reviewApplying.current)) {
-        const kept = runRows.current.get(summary)
-        const id =
-          kept && activityStore.getRows().some((r) => r.id === kept) ? kept : reportRun(summary)
-        measureActivityAnchor()
-        clearMaximizedSection()
-        setActivityOpen(true)
-        setVisitedActivity((was) => ({ id, count: (was?.count ?? 0) + 1 }))
+        showRunInActivity(summary)
         return
       }
       // Before its section closes, or it would give back the list it began over in place of this.
@@ -5691,6 +5724,14 @@ export default function App(): React.JSX.Element {
       setSearch('')
       // Asked for after the files were added, it stays though it hides them.
       setArrivals([])
+      if (place === 'began' || browser.entriesFetching || browser.treeFetching)
+        countLanding.current = {
+          summary,
+          conversion,
+          ids,
+          at: [viewOwner.current, playlistPicks.current],
+          told: false,
+        }
     },
   )
   const lastRun = useRef<BatchSummary | null>(null)
@@ -8999,6 +9040,34 @@ export default function App(): React.JSX.Element {
   // dismissal. Deselect is skipped while a field is focused so Escape stays a field action
   // (cancel an edit, close a field's own popover) instead of yanking the editor away.
   const { maximized, setMaximized } = useMaximizedSection()
+  useEffect(() => {
+    const landing = countLanding.current
+    if (!landing) return
+    if (!landedHere() || similarTo !== null) {
+      countLanding.current = null
+      return
+    }
+    // What the DJ opened over the list meanwhile is not taken from them.
+    if (review !== null || copiesOpen !== null || maximized !== null) return
+    if (browser.entriesLoading || browser.entriesFetching) return
+    const rows = browser.entriesFailed ? [] : countedTracks
+    if (
+      filterSelection.conversion === landing.conversion &&
+      !rows.some((t) => landing.ids.has(t.id))
+    )
+      leaveLandingForActivity()
+    if (!browser.treeFetching) countLanding.current = null
+  }, [
+    browser,
+    countedTracks,
+    similarTo,
+    review,
+    copiesOpen,
+    maximized,
+    filterSelection,
+    landedHere,
+    leaveLandingForActivity,
+  ])
   // The program comes back with the search and the filter it was left with, and either can
   // hide the very row being revealed.
   const showRevealed = useStableCallback((id: string) => {

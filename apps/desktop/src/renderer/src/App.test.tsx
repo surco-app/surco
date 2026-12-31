@@ -21421,6 +21421,140 @@ describe('App conversion failure notice', () => {
       expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
     })
 
+    // Opening Music's tab reads it again, which can take seconds, so the press goes by what Music
+    // last said and puts it right once that read ends.
+    describe('of a playlist of Apple Music', () => {
+      const failedInMusic = async () => {
+        const friday = { persistentId: 'p1', name: 'Friday', count: 2 }
+        const other = { persistentId: 'p2', name: 'Other', count: 1 }
+        const music = {
+          paths: ['/m/a.wav', '/m/b.wav'],
+          lists: [friday, other],
+          answer: Promise.resolve(),
+          broken: false,
+        }
+        await oneFailed({
+          platform: 'darwin',
+          cues: inPlaylist.cues,
+          loadAppleMusicPlaylists: vi.fn<Api['loadAppleMusicPlaylists']>(async () => {
+            await music.answer
+            return music.lists
+          }),
+          loadAppleMusicPlaylistTracks: vi.fn<Api['loadAppleMusicPlaylistTracks']>(async (id) => {
+            await music.answer
+            if (music.broken) throw new Error('Music got an error')
+            const paths = id === 'p1' ? music.paths : ['/m/z.wav']
+            return { paths, persistentIds: {}, meta: {}, missing: 0, total: paths.length }
+          }),
+        })
+        fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+        fireEvent.click(await screen.findByTestId('source-node-p1'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveTextContent('/m/a'))
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+        fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+        await screen.findByTestId('batch-failed-count')
+        await goTo('tracks')
+        let answer = (): void => {}
+        music.answer = new Promise<void>((resolve) => {
+          answer = resolve
+        })
+        return {
+          music,
+          other,
+          // Music answers only when the test says so, after the press.
+          answers: async () => {
+            await act(async () => answer())
+            await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+          },
+        }
+      }
+      const pressed = async () => {
+        fireEvent.click(failedCount())
+        await waitFor(() => {
+          expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+          expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav')
+        })
+        expect(screen.getByTestId('source-rail-appleMusic')).toHaveAttribute('aria-pressed', 'true')
+      }
+      const inActivity = async () => {
+        expect(await screen.findByTestId('activity-left-out')).toHaveTextContent('/m/b.wav')
+        expect(failedCount()).toBeInTheDocument()
+        expect(screen.queryByTestId('app-notice')).toBeNull()
+      }
+
+      it('opens it without waiting for Music, and stays there while it has the row', async () => {
+        const { answers } = await failedInMusic()
+        await pressed()
+        await answers()
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/m/b.wav')
+        expect(screen.queryByTestId('activity-panel')).toBeNull()
+      })
+
+      it('opens Activity once Music says the track is no longer in it, and shows the rest', async () => {
+        const { music, answers } = await failedInMusic()
+        music.paths = ['/m/a.wav']
+        await pressed()
+        await answers()
+        await inActivity()
+        expect(screen.getByTestId('source-node-p1')).toHaveAttribute('aria-current', 'true')
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/m/a.wav')
+      })
+
+      it('opens Activity once Music says the playlist is gone, and the count stays', async () => {
+        const { music, other, answers } = await failedInMusic()
+        music.lists = [other]
+        music.paths = []
+        await pressed()
+        await answers()
+        await inActivity()
+        expect(screen.queryByTestId('source-node-p1')).toBeNull()
+      })
+
+      it('opens Activity when Music fails and the list cannot be drawn', async () => {
+        const { music, answers } = await failedInMusic()
+        music.broken = true
+        await pressed()
+        await answers()
+        await inActivity()
+      })
+
+      it('opens Activity too when it was pressed in the list while Music was being read', async () => {
+        const { music, answers } = await failedInMusic()
+        music.paths = ['/m/a.wav']
+        await goTo('appleMusic')
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        await pressed()
+        await answers()
+        await inActivity()
+        expect(screen.getByTestId('track-row')).toHaveTextContent('/m/a.wav')
+      })
+
+      it('waits for the DJ to close what they opened over the list meanwhile', async () => {
+        const { music, answers } = await failedInMusic()
+        music.paths = ['/m/a.wav']
+        await pressed()
+        fireEvent.click(screen.getByTestId('source-rail-copies'))
+        await screen.findByTestId('copies-screen')
+        await answers()
+        expect(screen.queryByTestId('activity-panel')).toBeNull()
+        fireEvent.keyDown(window, { key: 'Escape' })
+        await waitFor(() => expect(screen.queryByTestId('copies-screen')).toBeNull())
+        await inActivity()
+      })
+
+      it('leaves the DJ alone when they went to another list before Music answered', async () => {
+        const { music, answers } = await failedInMusic()
+        music.paths = ['/m/a.wav']
+        await pressed()
+        fireEvent.click(screen.getByTestId('source-node-p2'))
+        await answers()
+        expect(screen.queryByTestId('activity-panel')).toBeNull()
+        expect(screen.getByTestId('source-node-p2')).toHaveAttribute('aria-current', 'true')
+      })
+    })
+
     // The review keeps the list as it was before it, to give it back when it is left.
     describe('pressed in the review of grids one by one', () => {
       const review = async (path: string) => {
