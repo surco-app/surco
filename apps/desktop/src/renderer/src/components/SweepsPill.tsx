@@ -86,6 +86,11 @@ export function SweepsPill({
     document.addEventListener('pointerdown', onPointer)
     return () => document.removeEventListener('pointerdown', onPointer)
   }, [open])
+  // Out of sight with its last job, it would answer Escape and open by itself with the next one.
+  const idle = tasks.length === 0
+  useEffect(() => {
+    if (idle) setOpen(false)
+  }, [idle])
 
   const lead = tasks[0]
   if (!lead) return null

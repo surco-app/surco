@@ -53,6 +53,47 @@ describe('SweepsPill', () => {
   })
 })
 
+// The pill goes with its last job. Left open behind it, the menu would take an Escape meant for
+// something else and open by itself with the next job.
+describe('SweepsPill once its last job ends', () => {
+  const pill = (done: number | null) => (
+    <SweepsPill
+      tasks={done === null ? [] : [{ kind: 'trim', done, total: 4 }]}
+      slowed={false}
+      onStop={{
+        import: vi.fn(),
+        analyze: vi.fn(),
+        match: vi.fn(),
+        trim: vi.fn(),
+        similar: vi.fn(),
+      }}
+    />
+  )
+  const endedWithItsMenuOpen = () => {
+    const { rerender } = render(pill(3))
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    expect(screen.getByTestId('sweeps-menu')).toBeInTheDocument()
+    rerender(pill(null))
+    return rerender
+  }
+
+  it('leaves its menu closed for the next job', () => {
+    const rerender = endedWithItsMenuOpen()
+    rerender(pill(0))
+    expect(screen.getByTestId('sweeps-pill')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('sweeps-menu')).toBeNull()
+  })
+
+  it('leaves Escape to what is on screen', () => {
+    endedWithItsMenuOpen()
+    const onKey = vi.fn()
+    window.addEventListener('keydown', onKey)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    window.removeEventListener('keydown', onKey)
+    expect(onKey).toHaveBeenCalledOnce()
+  })
+})
+
 describe('SweepsPill silence detection', () => {
   it('has its own icon, row and Stop', () => {
     const trim = vi.fn()
