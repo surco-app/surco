@@ -22,6 +22,7 @@ import { formatFileSize } from '../lib/properties'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { holderText } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
+import { Checkbox } from './Checkbox'
 import { CheckTree } from './CheckTree'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -420,8 +421,7 @@ export function UsbExportModal({
             </div>
             {view.settingsBox && (
               <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
+                <Checkbox
                   data-testid="usb-settings"
                   checked={settings}
                   onChange={(e) => setSettings(e.target.checked)}
@@ -431,8 +431,7 @@ export function UsbExportModal({
             )}
             {!folder && view.pruneBox && (
               <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
+                <Checkbox
                   data-testid="usb-prune"
                   checked={prune}
                   onChange={(e) => setPrune(e.target.checked)}

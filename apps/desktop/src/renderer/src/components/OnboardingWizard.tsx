@@ -24,6 +24,7 @@ import { formatKHz } from '../lib/quality'
 import { type LocalDraft, pickLocal, pickSynced, type SyncedDraft } from '../lib/settingsDraft'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { AutoMatchControl } from './AutoMatchControl'
+import { Checkbox } from './Checkbox'
 import { DestinationPicker } from './DestinationPicker'
 import { DiscogsTokenField } from './DiscogsTokenField'
 import { EngineLibraryFields } from './EngineLibraryFields'
@@ -653,12 +654,7 @@ export function OnboardingWizard({
               {/* Correct metadata is what Surco is for — shown ticked and disabled so
                       the DJ reads it as always-on, not as something they could turn off. */}
               <label className="flex cursor-not-allowed items-start gap-3 opacity-80">
-                <input
-                  type="checkbox"
-                  checked
-                  disabled
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                />
+                <Checkbox checked disabled className="mt-0.5" />
                 <span className="text-sm">
                   {tr('onboarding.intent.metadata')}
                   <span className="mt-0.5 block text-xs text-fg-dim">
@@ -668,12 +664,11 @@ export function OnboardingWizard({
               </label>
               {AUDIO_INTENTS.map((intent) => (
                 <label key={intent} className="flex cursor-pointer items-start gap-3">
-                  <input
+                  <Checkbox
                     data-testid={`onboarding-intent-${intent}`}
-                    type="checkbox"
                     checked={audioIntents.includes(intent)}
                     onChange={(e) => toggleIntent(intent, e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                    className="mt-0.5"
                   />
                   <span className="text-sm">
                     {tr(`onboarding.intent.${intent}`)}
@@ -711,12 +706,11 @@ export function OnboardingWizard({
               {djLibraries.map((library) => (
                 <div key={library.id} className="py-2.5">
                   <label className="flex cursor-pointer items-start gap-3">
-                    <input
+                    <Checkbox
                       data-testid={`onboarding-sync-${library.id}`}
-                      type="checkbox"
                       checked={reaches(library)}
                       onChange={(e) => reachProgram(library, e.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                      className="mt-0.5"
                     />
                     <span className="min-w-0 flex-1 text-sm font-medium">
                       {tr(`onboarding.djLibrary.${library.id}`)}
@@ -748,15 +742,14 @@ export function OnboardingWizard({
                 </div>
               ))}
               <label className="flex cursor-pointer items-start gap-3 py-2.5">
-                <input
+                <Checkbox
                   data-testid="onboarding-sync-none"
-                  type="checkbox"
                   checked={!reachesProgram}
                   onChange={(e) => {
                     if (e.target.checked)
                       for (const library of djLibraries) reachProgram(library, false)
                   }}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                  className="mt-0.5"
                 />
                 <span className="text-sm font-medium">{tr('onboarding.djLibraryNone')}</span>
               </label>

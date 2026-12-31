@@ -504,6 +504,17 @@ describe('the main action of a view is one button, drawn from lib/buttons', () =
   })
 })
 
+describe('a tick', () => {
+  // Drawn by hand in fourteen places, four of them had lost the accent and the size.
+  it('is the common Checkbox everywhere', () => {
+    expect(
+      offenders(/type="checkbox"/g, () => false).filter(
+        (o) => !o.startsWith('components/Checkbox.tsx'),
+      ),
+    ).toEqual([])
+  })
+})
+
 describe('a window opens with one title bar', () => {
   it('draws the line under the title only in ModalHeader', () => {
     expect(

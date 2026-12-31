@@ -85,7 +85,8 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Acción secundaria de una ventana, junto al botón principal | `SECONDARY_BUTTON` | `lib/buttons.ts` |
 | Acción secundaria dentro de un panel | `SECONDARY_BUTTON_SMALL` | `lib/buttons.ts` |
 | Acción secundaria en Ajustes, alineada con su rótulo | `SETTINGS_ACTION` | `components/settings/SettingsPrimitives.tsx` |
-| Una casilla en Ajustes | `CheckboxRow` | `components/settings/CheckboxRow.tsx` |
+| Una casilla. Su texto lo pone cada sitio | `Checkbox` | `components/Checkbox.tsx` |
+| Una casilla con su texto en Ajustes | `CheckboxRow` | `components/settings/CheckboxRow.tsx` |
 | Un menú o algo que flota | `MENU_SURFACE`, `FLOAT_SURFACE` | `lib/floatSurface.ts` |
 | Una fila que lleva otras dentro, como una cara y sus canciones. La flecha va junto al nombre, las hijas entran 24 px con la misma altura de fila y el aro de ajuste propio tiene su hueco siempre (un aro de 8 px en acento, nunca un punto lleno, que es lo que llevan los cambios sin guardar) | Fila con hijas, con `sideInfo` y `onFoldSide` | `components/TrackList.tsx` |
 | Devolver un ajuste de una canción al de su cara, con su hueco siempre reservado | `FollowSide` | `components/FollowSide.tsx` |
@@ -161,6 +162,5 @@ Una selección de varias pistas no tiene onda y conserva la composición de la c
 
 Repaso del 25/12/2026. Al arreglar uno, se borra de esta lista.
 
-- [ ] **Las casillas** fuera de Ajustes se escriben a mano en cada sitio.
 - [ ] **La ventana de donar** lleva la cifra como título y no tiene ✕, porque no hay un texto de título en los catálogos.
 - [ ] **`SETTINGS_ACTION`** sirve para toda la app, pero su nombre y su sitio dicen que es solo de Ajustes.

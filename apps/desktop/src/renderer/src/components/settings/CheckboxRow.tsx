@@ -1,4 +1,5 @@
 import type React from 'react'
+import { Checkbox } from '../Checkbox'
 
 // One boolean setting: the checkbox and its label.
 //
@@ -36,13 +37,12 @@ export function CheckboxRow({
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       } ${className}`}
     >
-      <input
+      <Checkbox
         data-testid={testid}
-        type="checkbox"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className={`mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)] ${disabled ? 'opacity-50' : ''}`}
+        className={`mt-0.5 ${disabled ? 'opacity-50' : ''}`}
       />
       <span className="text-sm">
         <span className={disabled ? 'opacity-50' : ''}>{label}</span>

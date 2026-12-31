@@ -6,6 +6,7 @@ import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchLocal, PatchSynced } from '../../lib/settingsTabs'
 import { AutoMatchControl } from '../AutoMatchControl'
 import { BeatportAccountField } from '../BeatportAccountField'
+import { Checkbox } from '../Checkbox'
 import { DiscogsTokenField } from '../DiscogsTokenField'
 import { SearchProvidersControl } from '../SearchProvidersControl'
 import { Select } from '../Select'
@@ -91,9 +92,8 @@ export function SearchTab({
                 key={f}
                 className={`flex items-center gap-2 ${formatsOn ? 'cursor-pointer' : 'cursor-not-allowed'}`}
               >
-                <input
+                <Checkbox
                   data-testid={`settings-format-${f}`}
-                  type="checkbox"
                   checked={synced.discogsFormats.includes(f)}
                   disabled={!formatsOn}
                   onChange={(e) =>
@@ -104,7 +104,6 @@ export function SearchTab({
                         : synced.discogsFormats.filter((x) => x !== f),
                     )
                   }
-                  className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
                 />
                 <span className="text-sm">{tr(`settings.format.${f}`)}</span>
               </label>

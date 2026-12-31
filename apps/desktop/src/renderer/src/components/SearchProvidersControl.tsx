@@ -2,6 +2,7 @@ import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { SEARCH_PROVIDERS } from '../../../shared/defaults'
 import type { SearchProviderId, Settings } from '../../../shared/types'
+import { Checkbox } from './Checkbox'
 
 // The catalog-source checkboxes, shared by Settings and the onboarding wizard. The list
 // is baked in for the same reason the format picker's is: each surface once declared its
@@ -36,12 +37,10 @@ export function SearchProvidersControl({
       <div className="flex flex-wrap gap-x-5 gap-y-2" data-testid={testid}>
         {SEARCH_PROVIDERS.map((p) => (
           <label key={p} className="flex cursor-pointer items-center gap-2">
-            <input
+            <Checkbox
               data-testid={`${testidPrefix}-${p}`}
-              type="checkbox"
               checked={value.includes(p)}
               onChange={(e) => toggle(p, e.target.checked)}
-              className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
             />
             <span className="text-sm">{tr(`settings.provider.${p}`)}</span>
           </label>
@@ -59,12 +58,10 @@ export function SearchProvidersControl({
         >
           <div className="flex items-center gap-x-3">
             <label className="flex w-36 shrink-0 cursor-pointer items-center gap-3">
-              <input
+              <Checkbox
                 data-testid={`${testidPrefix}-${p}`}
-                type="checkbox"
                 checked={value.includes(p)}
                 onChange={(e) => toggle(p, e.target.checked)}
-                className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
               />
               <span className="text-sm">{tr(`settings.provider.${p}`)}</span>
             </label>

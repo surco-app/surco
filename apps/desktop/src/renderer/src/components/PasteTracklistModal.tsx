@@ -24,6 +24,7 @@ import {
 } from '../lib/tracklistMatch'
 import { parseTracklist, type TracklistLine } from '../lib/tracklistParse'
 import { WINDOW_SCROLL_BLEED } from '../lib/windowScroll'
+import { Checkbox } from './Checkbox'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
@@ -464,15 +465,14 @@ export function PasteTracklistModal({
                         {level === 'absent' ? (
                           <span />
                         ) : (
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             data-control
                             data-testid={`paste-tracklist-include-${i}`}
                             checked={row.included}
                             disabled={held[i]}
                             onChange={(e) => update(i, { included: e.target.checked })}
                             aria-label={tr('pasteTracklist.include', { line: match.line.raw })}
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)] disabled:opacity-40"
+                            className="mt-0.5 disabled:opacity-40"
                           />
                         )}
                         <button

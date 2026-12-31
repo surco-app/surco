@@ -42,6 +42,12 @@
       "correctness": {
         "noComponentHookFactories": "off"
       },
+      "a11y": {
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": { "inputComponents": ["Checkbox"] }
+        }
+      },
       "suspicious": {
         "noIdenticalTestTitle": "off"
       }
