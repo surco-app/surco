@@ -5146,6 +5146,19 @@ describe('Editor export control', () => {
     expect(screen.queryByTestId('field-title')).not.toBeInTheDocument()
   })
 
+  // The footer refuses to convert a track with a required field empty; folded, the section
+  // that holds the field is the one to say which.
+  it('says the required field that is missing in the folded metadata header', () => {
+    const folded = [{ id: 'form' as const, open: false }]
+    renderEditor({ id: 'a', meta: { artist: 'Critical Mass', title: '' } }, 'wav', {
+      requiredFields: ['title'],
+      editorSections: folded,
+    })
+    expect(screen.getByTestId('form-missing')).toHaveTextContent(/^Missing Title$/)
+    expect(screen.getByTestId('form-missing')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.queryByTestId('form-summary')).toBeNull()
+  })
+
   // Other Metadata is now a section of its own — it shows for a single track that carries
   // foreign tags, independent of the metadata form's own fold state.
   it('renders Other Metadata as a section when the track has foreign tags', () => {
