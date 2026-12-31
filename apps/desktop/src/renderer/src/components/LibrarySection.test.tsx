@@ -949,6 +949,21 @@ describe('LibrarySection', () => {
       expect(screen.getAllByTestId('library-row-state')).toHaveLength(2)
     })
 
+    // Which library could not be read is what the DJ needs, so its own row tells it. Folded there
+    // are no rows, and the mark is the triangle every other warning has.
+    it('says on its row that a library could not be read, and in the header once folded', () => {
+      const rows = [absent({ id: 'appleMusic', name: 'Apple Music', verdict: 'unread' })]
+      mount({ open: true, rows })
+      const state = screen.getByTestId('library-row-state')
+      expect(state).toHaveAttribute('data-state', 'unread')
+      expect(state).toHaveTextContent(/^No se puede leer$/)
+      expect(state.querySelector('[data-shape]')).toHaveAttribute('data-shape', 'triangle')
+      expect(screen.queryByTestId('library-verdict')).toBeNull()
+      cleanup()
+      mount({ open: false, rows })
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'unread')
+    })
+
     // One library lacking the track says nothing about the copy another holds, so the header
     // speaks for the copy that is there.
     it('leaves a lacking library out of the folded header when another row has a verdict', () => {

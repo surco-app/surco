@@ -28301,14 +28301,21 @@ describe('App Apple Music library filter', () => {
     expect(await screen.findByTestId('action-line-failure')).toHaveAccessibleName(
       i18n.t('editor.libraryCheckFailed'),
     )
-    const verdict = () => screen.getByTestId('library-verdict').getAttribute('data-state')
-    await waitFor(() => expect(verdict()).toBe('unread'))
+    const section = within(screen.getByTestId('library-section'))
+    const row = () => section.getByTestId('library-row-state').getAttribute('data-state')
+    const folded = () => section.getByTestId('library-verdict').getAttribute('data-state')
+    const fold = () => fireEvent.click(section.getByTestId('section-title'))
+    await waitFor(() => expect(row()).toBe('unread'))
+    fold()
+    expect(folded()).toBe('unread')
 
     act(() => {
       for (const cb of focus) cb(true)
     })
     await waitFor(() => expect(screen.queryByTestId('action-line-failure')).toBeNull())
-    await waitFor(() => expect(verdict()).toBe('absent'))
+    await waitFor(() => expect(folded()).toBe('absent'))
+    fold()
+    expect(row()).toBe('absent')
   })
 
   // Off macOS there is no library to read, so a Windows build shows no Apple Music section

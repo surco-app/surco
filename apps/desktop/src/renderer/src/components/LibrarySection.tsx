@@ -62,7 +62,7 @@ const STATE: Record<
   unread: {
     label: 'editor.libraryStateUnreadable',
     tone: 'text-[var(--color-warn-label)]',
-    mark: true,
+    mark: GRADE_MARK.warn,
   },
 }
 
@@ -546,6 +546,7 @@ const ROW_ONLY: LibraryVerdict[] = [
   'unmeasurable',
   'several',
   'absent',
+  'unread',
 ]
 
 // The state every copy shares, with the length when it is another version of one length, as
