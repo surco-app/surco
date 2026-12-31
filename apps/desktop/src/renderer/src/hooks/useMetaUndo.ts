@@ -148,7 +148,7 @@ interface MetaUndo {
   recordOrder: (step: OrderStep) => void
   // Takes a step out of the history, as when its write was refused.
   dropOrder: (step: OrderStep) => void
-  // Whether the DJ did nothing else since, nor pressed a ⌘Z that waits and may be for it.
+  // Whether the DJ did nothing else since.
   isLastOrder: (step: OrderStep) => boolean
   // Leaving the program: an undo must not write in one the DJ is not looking at.
   dropOrders: () => void
@@ -333,7 +333,7 @@ export function useMetaUndo(
     const top = stack.current.at(-1)
     if (!top || redoStack.current.length > 0 || orderSteps.current.get(top) !== step) return false
     const at = stamps.current.get(top) ?? 0
-    return !awaited(at) && (topActionAt() ?? 0) < at && !steppedElsewhereSince(at)
+    return (topActionAt() ?? 0) < at && !steppedElsewhereSince(at)
   }, [])
 
   const restore = useCallback(
