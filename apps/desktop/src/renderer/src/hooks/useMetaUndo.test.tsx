@@ -192,6 +192,27 @@ describe('useMetaUndo with playlist orders', () => {
       expect(newer.redo).toHaveBeenCalledOnce()
     })
 
+    // Each letter typed is an edit of the same step, and each empties the redo again.
+    it('keeps an undone move to be redone when the DJ went on typing after it landed', async () => {
+      const { result } = setup([track('a', { title: 'One' })])
+      const { move, answer } = slow('undo')
+      const newer = orderStep()
+      act(() => result.current.recordOrder(move))
+      act(() => result.current.recordOrder(newer))
+      await press(() => result.current.undo())
+      await press(() => result.current.undo())
+      edited(result)
+      await answer()
+      edited(result)
+      expect(result.current.canRedo()).toBe(false)
+      calledOff(result)
+      expect(result.current.tracks[0].meta.title).toBe('One')
+      await press(() => result.current.redo())
+      expect(move.redo).toHaveBeenCalledOnce()
+      await press(() => result.current.redo())
+      expect(newer.redo).toHaveBeenCalledOnce()
+    })
+
     it('does not bring back the moves of a program the DJ has left', async () => {
       const { result } = setup([track('a', { title: 'One' })])
       act(() => result.current.recordOrder(orderStep()))

@@ -530,6 +530,8 @@ export function useMetaUndo(
       if (!opts?.keepRedo) {
         undone = redoStack.current
         redoStack.current = []
+        // An undo that landed since this step began left more to redo.
+        if (joining && displaced.current?.entry === top) displaced.current.redo.push(...undone)
         if (joining || opts?.group === undefined) revokeDisplacedCovers(coversOf(undone), held())
       }
       const cover = !!opts?.cover
