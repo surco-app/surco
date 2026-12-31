@@ -13570,9 +13570,9 @@ describe('App source playlists', () => {
     })
 
     describe('an order put back while the DJ is somewhere else', () => {
-      const openLive = async () => {
+      const openLive = async (entries = FACTORY_ENTRIES) => {
         const { replacedTracks: _, ...api } = reviewable()
-        let live: SourcePlaylistEntry[] = [...FACTORY_ENTRIES]
+        let live: SourcePlaylistEntry[] = [...entries]
         const edit = vi.fn<ProgramReads['editPlaylist']>(async (e) => {
           if (e.kind === 'move') live = movedEntries(live, e.linkIds, e.beforeLinkId)
           if (e.kind === 'reorder') live = reorderedEntries(live, e.linkIds)
@@ -13720,6 +13720,88 @@ describe('App source playlists', () => {
         expect(links()).toBe('l1,l3,s1,l2')
         fireEvent.keyDown(window, { key: 'z', metaKey: true })
         await putBack(links)
+      })
+
+      // The next read of the playlist, the one of the undo, waits for `answer`.
+      const slowUndo = async () => {
+        const read = vi.mocked(window.api.dj.playlist)
+        const real = read.getMockImplementation() as Api['dj']['playlist']
+        let answer: (() => void) | undefined
+        read.mockImplementationOnce(
+          (...args) =>
+            new Promise((resolve) => {
+              answer = () => resolve(real(...args))
+            }),
+        )
+        undo()
+        await waitFor(() => expect(answer).toBeDefined())
+        return () => act(async () => answer?.())
+      }
+
+      it.each([2, 3])(
+        'moves the row as many lines as presses made while an undo is slow (%i), and one ⌘Z takes them back',
+        async (presses) => {
+          const four = [
+            ...FACTORY_ENTRIES.slice(0, 3),
+            linked('/m/d.wav', 'l4'),
+            FACTORY_ENTRIES[3],
+          ]
+          const { links } = await openLive(four)
+          const charlie = screen.getAllByTestId('track-row')[3]
+          fireEvent.click(charlie)
+          act(() => charlie.focus())
+          up()
+          await waitFor(() => expect(links()).toBe('l1,s1,l2,l3,l4'))
+          await frames()
+          const answer = await slowUndo()
+          for (let i = 0; i < presses; i++) {
+            up()
+            await frames()
+          }
+          await answer()
+          const order = presses === 2 ? 'l1,l3,s1,l2,l4' : 'l3,l1,s1,l2,l4'
+          await waitFor(() => expect(links()).toBe(order))
+          await frames()
+          expect(links()).toBe(order)
+          undo()
+          await waitFor(() => expect(links()).toBe('l1,s1,l2,l4,l3'))
+        },
+      )
+
+      it('moves the row that was selected at the press, not one picked while the undo is slow', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        const answer = await slowUndo()
+        up()
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        await answer()
+        await waitFor(() => expect(links()).toBe('l1,l3,s1,l2'))
+        expect(selectedRowIndexes()).toEqual([0])
+      })
+
+      // Both rows are the same track and their keys count copies: a key renamed before the list
+      // is drawn again names the other one.
+      it('takes out the copy that is selected when ⌘⌫ comes before a waiting move', async () => {
+        const { edit, links } = await openLive([
+          linked('/m/_.mp3', 's1', true),
+          linked('/m/a.wav', 'l1'),
+          linked('/m/b.wav', 'l2'),
+          linked('/m/a.wav', 'l3'),
+        ])
+        up()
+        await waitFor(() => expect(links()).toBe('s1,l1,l3,l2'))
+        await frames()
+        expect(selectedRowIndexes()).toEqual([1])
+        const answer = await slowUndo()
+        up()
+        await frames()
+        expect(selectedRowIndexes()).toEqual([1])
+        press({ key: 'Backspace', metaKey: true })
+        await frames()
+        await answer()
+        await frames()
+        const taken = edit.mock.calls.map(([e]) => e).filter((e) => e.kind === 'remove')
+        expect(taken).toEqual([expect.objectContaining({ linkIds: ['l3'] })])
       })
 
       it('takes that move back with a ⌘Z pressed before it was written', async () => {

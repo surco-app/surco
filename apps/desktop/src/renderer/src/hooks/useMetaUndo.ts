@@ -1,6 +1,12 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { awaited, nextStepAt, steppedElsewhereSince, topActionAt } from '../lib/actionUndo'
+import {
+  awaited,
+  awaitedByUndo,
+  nextStepAt,
+  steppedElsewhereSince,
+  topActionAt,
+} from '../lib/actionUndo'
 import { revokeDisplacedCovers } from '../lib/coverUrl'
 import type { TrackItem } from '../types'
 import { useLatest } from './useLatest'
@@ -343,7 +349,7 @@ export function useMetaUndo(
     const top = stack.current.at(-1)
     if (!top || redoStack.current.length > 0 || orderSteps.current.get(top) !== step) return false
     const at = stamps.current.get(top) ?? 0
-    return !awaited(at) && (topActionAt() ?? 0) < at && !steppedElsewhereSince(at)
+    return !awaitedByUndo(at) && (topActionAt() ?? 0) < at && !steppedElsewhereSince(at)
   }, [])
 
   const restore = useCallback(

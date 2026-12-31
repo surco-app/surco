@@ -47,8 +47,7 @@ let taken: Entry[] = []
 type Undo = () => void | Promise<void>
 
 let undoing = false
-let waiting: Undo[] = []
-let lastQueuedAt = 0
+let waiting: { run: Undo; at: number; move: boolean }[] = []
 // Changes when everything is cleared: an undo from before must not start one from after.
 let round = 0
 
@@ -59,7 +58,7 @@ function begin(run: Undo): void {
     if (ours !== round) return
     undoing = false
     const following = waiting.shift()
-    if (following) begin(following)
+    if (following) begin(following.run)
   }
   let pending: void | Promise<void> | null = null
   try {
@@ -73,15 +72,23 @@ function begin(run: Undo): void {
 // Runs an undo, or a redo, once those pressed before it have ended, however they end. With
 // none pending it runs at once.
 export function queueUndo(run: Undo): void {
-  if (undoing) {
-    waiting.push(run)
-    lastQueuedAt = clock
-  } else begin(run)
+  if (undoing) waiting.push({ run, at: clock, move: false })
+  else begin(run)
+}
+
+// A move of the DJ's own, that waits for the undo being written.
+export function queueMove(run: Undo): void {
+  if (undoing) waiting.push({ run, at: clock, move: true })
+  else begin(run)
 }
 
 // Whether a press that waits its turn may be for a step taken at `at`. Nothing may join that
 // step meanwhile: it would count as newer than the press, which would skip it for an older one.
-export const awaited = (at: number): boolean => waiting.length > 0 && at <= lastQueuedAt
+export const awaited = (at: number): boolean => waiting.some((press) => at <= press.at)
+
+// The same for the undos alone: the next press of a held ⌥⌘↑ goes on with the move before it.
+export const awaitedByUndo = (at: number): boolean =>
+  waiting.some((press) => !press.move && at <= press.at)
 
 export const undoPending = (): boolean => undoing
 
