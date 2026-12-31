@@ -5667,6 +5667,7 @@ export default function App(): React.JSX.Element {
         const id =
           kept && activityStore.getRows().some((r) => r.id === kept) ? kept : reportRun(summary)
         measureActivityAnchor()
+        clearMaximizedSection()
         setActivityOpen(true)
         setVisitedActivity((was) => ({ id, count: (was?.count ?? 0) + 1 }))
         return

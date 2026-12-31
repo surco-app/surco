@@ -33284,6 +33284,21 @@ describe('App Similar to list', () => {
       expect(screen.getByTestId('batch-failed-count')).toBeInTheDocument()
     }
 
+    // Activity stands under a section at full window, and would open where nobody sees it.
+    it('leaves the section at full window to show Activity', async () => {
+      const { convert } = await run(similar)
+      await findSimilarOfAlpha()
+      await convert()
+      fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click((await screen.findAllByTestId('section-maximize'))[0])
+      await screen.findByTestId('section-maximized-overlay')
+      press()
+      await leadsToActivity()
+      expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    })
+
     it('stays in the similar tracks while they are open', async () => {
       const { convert } = await run(similar)
       await findSimilarOfAlpha()
