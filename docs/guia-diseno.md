@@ -142,7 +142,7 @@ Lo que se dice en una fila, una sección o un deck no lleva región hablada prop
 Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se lee en voz alta con `announce`. Ocupa un hueco que ya estaba o que se reserva, así que nada se mueve al salir ni al irse. Se va al volver a intentarlo.
 
 - **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
-- **El reproductor pequeño** lo dice donde va el artista, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista.
+- **El reproductor pequeño** lo dice donde van el artista y el tiempo, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista.
 - **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `useRaisedWords`, y luego al pasar por encima. Dejar, en el repaso de una en una, pone la marca en el sitio de su tecla.
 - **Compartir**, en Ajustes › Estadísticas, lo dice debajo de sus botones, en una línea que siempre guarda su alto.
 - **Una imagen arrastrada que no sirve de carátula** lo dice debajo de ella, en el espacio que ya la separa de los campos, hasta que se prueba otra o cambia la carátula.

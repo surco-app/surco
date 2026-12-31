@@ -632,6 +632,7 @@
     "otherPrograms": "Són en programes diferents",
     "needsA": "Carrega una pista a l’A",
     "cannotOpen": "No es pot obrir {{title}}",
+    "cannotOpenShort": "No es pot obrir",
     "cannotOpenFile": "Comprova que el fitxer continua al seu lloc",
     "cannotOpenApp": "Surco no l'ha pogut preparar. Torna-la a carregar",
     "reasonSaved": "Parella desada",

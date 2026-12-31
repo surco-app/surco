@@ -632,6 +632,7 @@
     "otherPrograms": "Ils sont dans des logiciels différents",
     "needsA": "Charge un morceau sur A",
     "cannotOpen": "Impossible d’ouvrir {{title}}",
+    "cannotOpenShort": "Impossible à ouvrir",
     "cannotOpenFile": "Vérifie que le fichier est toujours là",
     "cannotOpenApp": "Surco n’a pas pu le préparer. Charge-le à nouveau",
     "reasonSaved": "Paire enregistrée",

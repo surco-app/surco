@@ -19384,7 +19384,7 @@ describe('App row playback', () => {
     expect(within(player).queryByTestId('player-unplayable')).toBeNull()
     fireEvent.error(audio)
     expect(within(player).getByTestId('player-unplayable')).toHaveTextContent(
-      i18n.t('player.cannotOpenFile'),
+      i18n.t('player.cannotOpenShort'),
     )
     expect(screen.getByTestId('action-line-live')).toHaveTextContent(
       `${i18n.t('player.cannotOpen', { title })}. ${i18n.t('player.cannotOpenFile')}`,

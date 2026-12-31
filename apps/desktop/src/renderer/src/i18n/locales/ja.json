@@ -632,6 +632,7 @@
     "otherPrograms": "別々のプログラムの曲です",
     "needsA": "A にトラックを読み込んで",
     "cannotOpen": "{{title}} を開けません",
+    "cannotOpenShort": "開けません",
     "cannotOpenFile": "ファイルがまだあるか確認して",
     "cannotOpenApp": "Surco で準備できませんでした。もう一度読み込んで",
     "reasonSaved": "保存したペア",

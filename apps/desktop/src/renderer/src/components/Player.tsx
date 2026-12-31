@@ -359,7 +359,7 @@ export function Player({
                     label={`${t('player.cannotOpen', { title: track.meta.title || track.fileName })}. ${t('player.cannotOpenFile')}`}
                   />
                   <CircleAlert className="h-3 w-3 shrink-0 text-danger" aria-hidden="true" />
-                  <span className="truncate">{t('player.cannotOpenFile')}</span>
+                  <span className="truncate">{t('player.cannotOpenShort')}</span>
                 </span>
               ) : (
                 <span className="min-w-0 flex-1 truncate">
@@ -367,9 +367,12 @@ export function Player({
                   {track.meta.artist}
                 </span>
               )}
-              <span data-testid="player-time" className="shrink-0 text-label tabular-nums">
-                {formatTime(currentTime)} / {formatTime(duration)}
-              </span>
+              {/* Beside the clock the words of a failure were cut before what they say. */}
+              {!unplayable && (
+                <span data-testid="player-time" className="shrink-0 text-label tabular-nums">
+                  {formatTime(currentTime)} / {formatTime(duration)}
+                </span>
+              )}
             </div>
           </div>
         </div>

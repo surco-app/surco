@@ -632,6 +632,7 @@
     "otherPrograms": "Sono in programmi diversi",
     "needsA": "Carica un brano su A",
     "cannotOpen": "Impossibile aprire {{title}}",
+    "cannotOpenShort": "Impossibile da aprire",
     "cannotOpenFile": "Controlla che il file sia ancora al suo posto",
     "cannotOpenApp": "Surco non è riuscito a prepararlo. Caricalo di nuovo",
     "reasonSaved": "Coppia salvata",
