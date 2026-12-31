@@ -14103,7 +14103,10 @@ describe('App source playlists', () => {
             press({ key: 'Backspace', metaKey: true })
           }
           takeFirst()
+          takeFirst()
           expect(orderNotice()).toHaveTextContent(/changed in (Traktor|VirtualDJ)/)
+          fireEvent.click(screen.getByTestId('action-line-close'))
+          expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
           await arrive()
           await frames()
           expect(edit.mock.calls.filter(([e]) => e.kind === 'remove')).toHaveLength(0)
@@ -21789,6 +21792,57 @@ describe('App multi-select convert', () => {
       act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
       await readAloud('Done in rekordbox · 1 track')
       await stillUndoes()
+    })
+
+    // Nothing was done, so it is not the other action that ends the Undo.
+    it('keeps it when a move is not made because an undo is under way, and says so after it', async () => {
+      const linked = (name: string): SourcePlaylistEntry => ({
+        path: `/music/${name}.wav`,
+        separator: false,
+        meta: {},
+        linkId: name,
+      })
+      await clearedWithOneLeft({
+        platform: 'darwin',
+        dj: djReads({
+          virtualdj: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'p', name: 'Techno', kind: 'playlist', count: 2 }]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([linked('b'), linked('c')]),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+      fireEvent.click(await screen.findByTestId('source-node-p'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      let release = (): void => {}
+      act(() =>
+        queueUndo(
+          () =>
+            new Promise<void>((resolve) => {
+              release = resolve
+            }),
+        ),
+      )
+      const up = () => fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+      up()
+      up()
+      const undo = within(lineMessage('batch-summary')).getByTestId('action-line-action')
+      await act(async () => release())
+      fireEvent.click(undo)
+      await waitFor(() =>
+        expect(lineMessage('rekordbox-edit-notice')).toHaveTextContent(
+          'Nothing was moved in “Techno”',
+        ),
+      )
+      // Once, however many times it was pressed.
+      fireEvent.click(screen.getByTestId('action-line-close'))
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
     })
 
     it('keeps it when the open playlist turns out to be gone from its program', async () => {

@@ -8355,15 +8355,19 @@ export default function App(): React.JSX.Element {
     return sent
   }
   // A new order is worked out over the lines drawn, which an undo or a redo under way is about to
-  // change, so it is not made and the DJ is told.
+  // change, so it is not made and the DJ is told. Nothing was done, so an Undo that has no other
+  // way back stays on the line and this waits for it. A key held down says it once.
   const takeHeldBack = useRef<(() => void) | undefined>(undefined)
+  const tellHeldBack = (text: string): void => {
+    takeHeldBack.current?.()
+    takeHeldBack.current = lineStore.arrive({ text, tone: 'warn', testid: 'rekordbox-edit-notice' })
+  }
   const orderHeld = (): boolean => {
     if (!undoPending()) {
       takeHeldBack.current?.()
       return false
     }
-    notifyEdit(tr('notices.orderNotMade', { name: browser.playlist?.name ?? '' }), 'warn')
-    takeHeldBack.current = takeEditBack.current
+    tellHeldBack(tr('notices.orderNotMade', { name: browser.playlist?.name ?? '' }))
     return true
   }
   const moveRows = (keys: string[], beforeKey: string | null, nudge: boolean): void => {
@@ -8574,7 +8578,12 @@ export default function App(): React.JSX.Element {
   const rowsRenamed = (playlistId: string): boolean => {
     if (!SOURCE_PROGRAMS[editProgram].linksByPlace || orderComingBack.current !== playlistId)
       return false
-    tellRefused('stale')
+    const message = refusalMessage(
+      tr,
+      { applied: false, reason: 'stale' },
+      sourceEdit?.messagePrefix,
+    )
+    if (message) tellHeldBack(message.text)
     return true
   }
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
