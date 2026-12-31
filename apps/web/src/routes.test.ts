@@ -1,14 +1,17 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createElement, type ReactElement } from 'react'
+import { createElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider, type I18nextProviderProps } from 'react-i18next'
 import type { RouteObject } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LatestRelease from './components/LatestRelease'
 import { LANGUAGES } from './i18n'
 import releasesJa from './i18n/changelog/ja.json'
 import { HOME, PAGES } from './lib/nav'
+
+// The head the site is built with writes nowhere a test can read. This one leaves its tags in place.
+const PlainHead = ({ children }: { children: ReactNode }) => children
 
 const loaded = new Set<string>()
 
@@ -66,5 +69,32 @@ describe('the screenshot search engines are given', () => {
   it.each(LANGUAGES)('is on the site for %s', (lng) => {
     const file = join(import.meta.dirname, `../public/hero-app-${lng}.webp`)
     expect(existsSync(file)).toBe(true)
+  })
+})
+
+// All 360 pages were shared with one old Spanish picture, whatever language they were in.
+describe('the picture a shared link shows', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.doMock('vite-react-ssg', () => ({ Head: PlainHead }))
+  })
+  afterEach(() => {
+    vi.doUnmock('vite-react-ssg')
+  })
+
+  it.each(LANGUAGES)('speaks %s on every kind of page', async (lng) => {
+    expect(existsSync(join(import.meta.dirname, `../public/og/${lng}.jpg`))).toBe(true)
+    for (const path of [HOME[lng], PAGES.features[lng], PAGES.markingWays[lng]]) {
+      const meta = renderToStaticMarkup(await open(path))
+      for (const name of ['og:image', 'twitter:image'])
+        expect(meta, path).toMatch(
+          new RegExp(`"${name}"[^>]*content="https://getsurco.app/og/${lng}.jpg"`),
+        )
+    }
+  })
+
+  it('is said once, since a second one in the template would win', () => {
+    const template = readFileSync(join(import.meta.dirname, '../index.html'), 'utf8')
+    expect(template).not.toMatch(/"(og|twitter):image"/)
   })
 })

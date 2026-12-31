@@ -27,6 +27,10 @@ const APPLIED: QueueApply = {
 function queue() {
   return {
     state: vi.fn(() => ({ tracks: 1, changes: 0, items: [] })),
+    settled: vi.fn(async () => {}),
+    busy: vi.fn(() => false),
+    queuedOps: vi.fn(() => []),
+    dropMany: vi.fn(),
     discard: vi.fn(),
     apply: vi.fn<RekordboxQueue['apply']>(async (ensureClosed) =>
       (await ensureClosed()) ? APPLIED : { status: 'refused', reason: 'cancelled' },

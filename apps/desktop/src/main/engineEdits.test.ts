@@ -598,6 +598,31 @@ describe('Engine DJ playlist edits', () => {
     expect(titles(dir, '5')).toEqual(['b', 'a', 'c'])
   })
 
+  it('adds tracks before the row named', async () => {
+    const dir = await library(true)
+    const add = (beforeLinkId: string) =>
+      applyEngineCuesBatch(
+        dir,
+        [
+          op({
+            kind: 'add',
+            playlistId: '5',
+            tracks: [{ paths: [at(dir, 'c.mp3')] }],
+            beforeLinkId,
+          }),
+        ],
+        deps(),
+      )
+    expect(await add('99')).toMatchObject({ outcomes: [{ applied: false, reason: 'stale' }] })
+    expect(titles(dir, '5')).toEqual(['b', 'a'])
+    const second = read(
+      dir,
+      (db) => readEnginePlaylist(db, dir, '5', join(dir, 'art'))[1].linkId as string,
+    )
+    expect(await add(second)).toMatchObject({ outcomes: [{ applied: true }] })
+    expect(titles(dir, '5')).toEqual(['b', 'c', 'a'])
+  })
+
   // PlaylistEntity is UNIQUE on (listId, databaseUuid, trackId): a second row for the same
   // track would fail the write, so the flag other programs honour changes nothing here. A
   // track named twice in the gesture is one track to Engine, as it is without the flag.

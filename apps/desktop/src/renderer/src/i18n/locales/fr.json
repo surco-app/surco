@@ -128,6 +128,7 @@
     "folderUnread": "Impossible de lire {{folder}}, une autre copie pourrait s’y trouver. Choisis un autre dossier",
     "unreadable": "Impossible de lire la bibliothèque",
     "none": "Tous les morceaux ont leur fichier",
+    "unplugged": "Leurs fichiers sont sur un disque déconnecté",
     "away_one": "{{count}} autre morceau est sur un disque déconnecté",
     "away_other": "{{count}} autres morceaux sont sur un disque déconnecté",
     "search": "Chercher dans un dossier…",
@@ -135,6 +136,9 @@
     "searching": "Recherche…",
     "repair_one": "Réparer {{count}} morceau",
     "repair_other": "Réparer {{count}} morceaux",
+    "repairAll": "Réparer…",
+    "repairPicked_one": "Réparer {{count}} morceau…",
+    "repairPicked_other": "Réparer {{count}} morceaux…",
     "repairing": "Réparation…",
     "repaired_one": "{{count}} morceau réparé",
     "repaired_other": "{{count}} morceaux réparés",
@@ -305,6 +309,7 @@
       "unanalysedRekordbox": "Non analysés dans rekordbox",
       "unanalysedEngine": "Non analysés dans Engine DJ",
       "awaitingRekordbox": "En attente de rekordbox",
+      "lostFiles": "Sans fichier",
       "autoMarkProposed": "Avec propositions",
       "autoMarkMarked": "Déjà marqué",
       "autoMarkNone": "Aucune proposition",
@@ -356,6 +361,7 @@
       "clear": "Effacer la recherche",
       "empty": "Aucun morceau ne correspond.",
       "away": "Ses fichiers sont introuvables.",
+      "awayList": "Voir les fichiers manquants",
       "reset": "Effacer la recherche et les filtres"
     },
     "sort": {
@@ -398,10 +404,12 @@
     "settingsLoad": "Impossible de charger tes réglages. Les valeurs par défaut sont utilisées pour cette session.",
     "settingsSave": "Impossible d’enregistrer tes réglages.",
     "trash": "Impossible de mettre {{detail}} à la corbeille.",
+    "trashMissing": "{{detail}} n’est plus à sa place et n’a pas pu être mis à la corbeille.",
     "qualityReport": "Le rapport de qualité n’a pas pu être enregistré.",
     "statsImage": "L’image de statistiques n’a pas pu être enregistrée.",
     "draggedCover": "Cette image n’a pas pu être utilisée comme pochette.",
     "fileMissing": "Ce fichier n’est plus à cet emplacement. Il a peut-être été déplacé ou renommé.",
+    "fileDenied": "Tu n’as pas l’autorisation de lire ce fichier. Vérifie-le dans les informations du fichier.",
     "coverUrlBlocked": "Cette adresse de pochette n’est pas autorisée, rien n’a été téléchargé.",
     "deezerRateLimit": "Deezer limite les recherches. Patiente un instant et réessaie.",
     "itunesRateLimit": "Apple Music limite les recherches. Patiente un instant et réessaie.",
@@ -569,6 +577,7 @@
     "undoneMeta_other": "{{count}} morceaux restaurés",
     "redoneMeta_one": "{{count}} morceau rétabli",
     "redoneMeta_other": "{{count}} morceaux rétablis",
+    "orderBack": "« {{name}} » retrouve son ordre précédent",
     "metaReadFailed_one": "Impossible de lire les tags de {{count}} fichier, seul son nom est affiché.",
     "metaReadFailed_other": "Impossible de lire les tags de {{count}} fichiers, seuls leurs noms sont affichés.",
     "appliesLater": "S'applique à la fermeture de {{program}}",
@@ -688,6 +697,8 @@
     "selectAll": "Tout sélectionner",
     "moveUp": "Monter d’un cran",
     "moveDown": "Descendre d’un cran",
+    "moveTo": "Déplacer vers…",
+    "moveToKeywords": "position numéro place réordonner",
     "trackMenu": "Ouvrir le menu du morceau",
     "fillAll": "Remplir depuis le nom du fichier, toute la liste",
     "deriveTags": "Remplir depuis le nom du fichier, morceaux sélectionnés",
@@ -700,8 +711,8 @@
     "splitSideKeywords": "couper découper face vinyle disque enregistrement",
     "trimDetected": "Rogner le silence détecté sur la sélection",
     "clearMeta": "Effacer les métadonnées",
-    "undoMeta": "Annuler la dernière modification de métadonnées",
-    "redoMeta": "Rétablir la dernière modification de métadonnées annulée",
+    "undoMeta": "Annuler la dernière modification",
+    "redoMeta": "Rétablir la dernière modification annulée",
     "analyzeQuality": "Analyser la qualité de tous les morceaux",
     "trashSuspects": "Mettre les fichiers douteux à la corbeille",
     "trashSelected": "Mettre la sélection à la corbeille",
@@ -763,7 +774,14 @@
     "playerBPadB": "Pad B de la platine B",
     "playerBPadC": "Pad C de la platine B",
     "playerBPadD": "Pad D de la platine B",
-    "addToPrepare": "Ajouter à Préparation"
+    "addToPrepare": "Ajouter à Préparation",
+    "off": {
+      "track": "Choisis un morceau",
+      "oneTrack": "Un seul morceau",
+      "lossless": "Sans perte uniquement",
+      "noBackup": "Aucune copie",
+      "titleFormat": "Aucun format de titre"
+    }
   },
   "trackList": {
     "matchingPartner": "Matching avec le morceau choisi",
@@ -1895,7 +1913,6 @@
     "loadFailed": "Impossible de charger l’audio.",
     "previewFailed": "Impossible de générer l’aperçu.",
     "rendering": "{{percent}} %",
-    "cancel": "Annuler le rendu",
     "play": "Lecture",
     "pause": "Pause",
     "hearingRepaired": "Écoute : réparé",
@@ -2868,6 +2885,21 @@
       "app": "Application"
     }
   },
+  "moveTo": {
+    "title": "Déplacer « {{name}} »",
+    "titleMany_one": "Déplacer {{count}} morceau",
+    "titleMany_other": "Déplacer {{count}} morceaux",
+    "scope": "Que déplacer",
+    "track_one": "Morceau",
+    "track_other": "Morceaux",
+    "block": "Bloc",
+    "placeholder": "Position ou morceau…",
+    "after": "après {{name}}",
+    "start": "Début de la playlist",
+    "addTitle": "Ajouter « {{name}} » à « {{playlist}} »",
+    "addTitleMany_one": "Ajouter {{count}} morceau à « {{playlist}} »",
+    "addTitleMany_other": "Ajouter {{count}} morceaux à « {{playlist}} »"
+  },
   "onboarding": {
     "welcomeTitle": "Bienvenue dans Surco",
     "welcomeBody": "Configurons l’essentiel. Ça prend moins d’une minute, et tu pourras tout changer plus tard dans les Réglages.",
@@ -3482,6 +3514,7 @@
     },
     "menu": {
       "addTo": "Ajouter à une playlist",
+      "addAt": "Ajouter à une playlist après…",
       "takeTo": "Transférer vers",
       "insertSeparator": "Insérer un séparateur au-dessus",
       "removeFrom": "Retirer de « {{name}} »",
@@ -3545,6 +3578,7 @@
       "value": "Valeur",
       "valueTo": "Jusqu’à",
       "notNumber": "Pas un nombre",
+      "notTime": "Pas une durée",
       "rangeReversed": "Finit en dessous du début",
       "removeRule": "Retirer la règle",
       "addRule": "Ajouter une règle",
@@ -3563,6 +3597,8 @@
       "lastYear": "L’an dernier",
       "years_one": "{{count}} an",
       "years_other": "{{count}} ans",
+      "days_one": "jour",
+      "days_other": "jours",
       "ops": {
         "is": "est",
         "isNot": "n’est pas",
@@ -3576,7 +3612,11 @@
         "lt": "inférieur à",
         "between": "entre",
         "keyIs": "est",
-        "keyIn": "est l’une de"
+        "keyIn": "est l’une de",
+        "inLast": "il y a moins de",
+        "notInLast": "il y a plus de",
+        "since": "depuis le",
+        "before": "avant le"
       }
     }
   },

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 interface HeaderRule {
   source: string
+  has?: { type: string; key: string }[]
   headers: { key: string; value: string }[]
 }
 
@@ -53,5 +54,29 @@ describe('cache headers for the images and videos in public/', () => {
 
   it('keeps the hashed bundles immutable', () => {
     expect(cacheControl('/assets/app-D0REKscl.js')).toBe('public, max-age=31536000, immutable')
+  })
+})
+
+// Scrolling the first screen asks for some sixty frames. Their address changes with the boxes of
+// the recording, but not when only its pixels do, so they are kept for days and not for good.
+describe('the frames of the first screen', () => {
+  const rule = vercel.headers.find((candidate) => candidate.has)
+
+  it('stay in the browser for a week when their address names the recording', () => {
+    expect(rule?.has).toEqual([{ type: 'query', key: 'v' }])
+    expect(new RegExp(`^${rule?.source}$`).test('/portada/pt-BR/hero/1-0.avif')).toBe(true)
+    expect(rule?.headers[0].value).toMatch(/max-age=604800\b/)
+    expect(rule?.headers[0].value).not.toMatch(/immutable/)
+  })
+})
+
+describe('security headers', () => {
+  it('go with every page, so nobody can frame the download or have it sniffed as something else', () => {
+    const all = vercel.headers.find((rule) => rule.source === '/(.*)')?.headers
+    expect(Object.fromEntries((all ?? []).map(({ key, value }) => [key, value]))).toEqual({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    })
   })
 })

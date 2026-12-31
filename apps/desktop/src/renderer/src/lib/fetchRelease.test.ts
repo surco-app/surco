@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
+import { onlineManager } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SearchResult } from '../../../shared/types'
-import { fetchRelease } from './fetchRelease'
+import { fetchRelease, releaseQueryOptions } from './fetchRelease'
+import { createQueryClient } from './queryClient'
 
 function setApi(getRelease: ReturnType<typeof vi.fn>): void {
   ;(window as unknown as { api: unknown }).api = { getRelease }
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  onlineManager.setOnline(true)
+})
 
 const base = { provider: 'discogs', title: 'A Release' } as const
 
@@ -44,4 +49,24 @@ describe('fetchRelease', () => {
     const release = await fetchRelease({ ...base, id: 42 } as SearchResult, 'high')
     expect(release.tracklist).toEqual(tracks)
   })
+})
+
+// A track opens the release it was matched to with one load, and nothing asks for it again:
+// failing at once without a connection would leave it unopened when the network returns.
+it('waits for the connection to load a release', async () => {
+  const getRelease = vi.fn().mockResolvedValue({ id: 7, tracklist: [] })
+  setApi(getRelease)
+  const client = createQueryClient()
+  client.mount()
+  onlineManager.setOnline(false)
+
+  const loading = client.fetchQuery(
+    releaseQueryOptions({ provider: 'discogs', id: 7, title: '' }, 'high'),
+  )
+  await Promise.resolve()
+  expect(getRelease).not.toHaveBeenCalled()
+  onlineManager.setOnline(true)
+
+  await expect(loading).resolves.toMatchObject({ id: 7 })
+  client.unmount()
 })

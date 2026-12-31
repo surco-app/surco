@@ -31,9 +31,9 @@ import {
   productPath,
 } from './lib/productPages'
 import { SCROLL_HOME } from './lib/scrollHomeCopy'
-import { alternates, productJsonLd, SOFTWARE_BASE, siteJsonLd } from './lib/seo'
+import { alternates, ogImage, productJsonLd, SOFTWARE_BASE, siteJsonLd } from './lib/seo'
 import { SITE } from './lib/sitemap'
-import { type RecipePage, recipePages } from './lib/useCases'
+import { type RecipePage, recipeDescription, recipePages } from './lib/useCases'
 
 const PATHS = HOME
 const FEATURE_PATHS = PAGES.features
@@ -44,10 +44,24 @@ const PRIVACY_PATHS = PAGES.privacy
 const STATS_PATHS = PAGES.stats
 const MARKING_WAYS_PATHS = PAGES.markingWays
 
+function SocialImage({ lng }: { lng: Language }) {
+  return (
+    <Head>
+      <meta property="og:image" content={ogImage(lng)} />
+      <meta name="twitter:image" content={ogImage(lng)} />
+    </Head>
+  )
+}
+
 function localized(lng: Language, page: ReactNode, releases = false) {
   return {
     lazy: async () => ({
-      element: <I18nextProvider i18n={await loadI18n(lng, { releases })}>{page}</I18nextProvider>,
+      element: (
+        <I18nextProvider i18n={await loadI18n(lng, { releases })}>
+          <SocialImage lng={lng} />
+          {page}
+        </I18nextProvider>
+      ),
     }),
     entry: 'src/routes.tsx',
   }
@@ -64,6 +78,7 @@ function DocumentHead({ lng }: { lng: Language }) {
   const url = SITE + PATHS[lng]
   const jsonLd = {
     ...SOFTWARE_BASE,
+    image: ogImage(lng),
     url,
     screenshot: `${SITE}/hero-app-${lng}.webp`,
     inLanguage: t('meta.inLanguage'),
@@ -189,19 +204,20 @@ function RecipeHead({ page }: { page: RecipePage }) {
   const c = cases.find((o) => o.id === page.id) as UseCase
   const url = SITE + page.path
   const title = t('useCases.recipeMetaTitle', { title: c.title })
+  const description = recipeDescription(c)
   return (
     <Head>
       <html lang={t('meta.htmlLang')} />
       <title>{title}</title>
-      <meta name="description" content={c.body[0]} />
+      <meta name="description" content={description} />
       <link rel="canonical" href={url} />
       {alternateLinks(page.alternates)}
       <meta property="og:locale" content={t('meta.ogLocale')} />
       <meta property="og:url" content={url} />
       <meta property="og:title" content={title} />
-      <meta property="og:description" content={c.body[0]} />
+      <meta property="og:description" content={description} />
       <meta name="twitter:title" content={title} />
-      <meta name="twitter:description" content={c.body[0]} />
+      <meta name="twitter:description" content={description} />
     </Head>
   )
 }
@@ -408,18 +424,6 @@ function SharedFlowHead() {
   )
 }
 
-function NotFoundPage() {
-  return (
-    <>
-      <Head>
-        <html lang="en" />
-        <title>Page not found · Surco</title>
-      </Head>
-      <NotFound />
-    </>
-  )
-}
-
 function NoIndex({ children }: { children: ReactNode }) {
   return (
     <>
@@ -436,6 +440,8 @@ function NoIndex({ children }: { children: ReactNode }) {
 function RootLayout() {
   return (
     <>
+      {/* For the few pages written in one language. The rest name their own over it. */}
+      <SocialImage lng="en" />
       <Outlet />
       <Analytics />
       <GoogleAnalytics />
@@ -473,6 +479,7 @@ export const routes: RouteRecord[] = [
             return {
               element: (
                 <I18nextProvider i18n={i18n}>
+                  <SocialImage lng={lng} />
                   <MarkingWaysHead lng={lng} />
                   <MarkingWays words={words} />
                 </I18nextProvider>
@@ -531,7 +538,7 @@ export const routes: RouteRecord[] = [
         path: '404',
         element: (
           <NoIndex>
-            <NotFoundPage />
+            <NotFound />
           </NoIndex>
         ),
         entry: 'src/routes.tsx',
@@ -540,7 +547,7 @@ export const routes: RouteRecord[] = [
         path: '*',
         element: (
           <NoIndex>
-            <NotFoundPage />
+            <NotFound />
           </NoIndex>
         ),
         entry: 'src/routes.tsx',

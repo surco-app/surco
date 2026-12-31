@@ -143,6 +143,7 @@ describe('registerDjIpc', () => {
       read: vi.fn(() => ({ ...state, tracks: name.length })),
       apply: vi.fn(async () => applied),
       discard: vi.fn(async () => {}),
+      withdraw: vi.fn(async () => true),
       ready: vi.fn(),
     })
     const engine = queue('engine')
@@ -154,6 +155,8 @@ describe('registerDjIpc', () => {
     await handler('dj:discardCueQueue')({}, 'engine')
     await handler('dj:cueQueueReady')({}, 'engine')
     expect(engine.discard).toHaveBeenCalled()
+    expect(await handler('dj:withdrawEdits')({}, 'engine', ['op1'])).toBe(true)
+    expect(engine.withdraw).toHaveBeenCalledWith(['op1'])
     expect(engine.ready).toHaveBeenCalled()
     expect(serato.read).not.toHaveBeenCalled()
     expect(serato.apply).not.toHaveBeenCalled()

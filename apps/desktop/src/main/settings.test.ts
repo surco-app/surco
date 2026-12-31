@@ -66,11 +66,13 @@ import {
   migrateFindReplaceKey,
   migrateImportFields,
   migrateMixInBars,
+  migrateOtherTagsLast,
   migrateProviderDefaults,
   recordConversion,
   recordDonationOpened,
   recordStat,
   replaceSettings,
+  runMigrations,
   sanitizeSettingsPatch,
   saveSettings,
   setConfigDir,
@@ -644,7 +646,7 @@ describe('a settings file that exists but cannot be read', () => {
 
 describe('the settings folder the renderer may move to', () => {
   it('is only one the folder dialog in main returned, or the default', () => {
-    const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
+    const source = readFileSync(join(__dirname, 'settingsFolderIpc.ts'), 'utf-8')
     const handler = source.slice(source.indexOf("ipcMain.handle('settings:setConfigDir'"))
     expect(handler.slice(0, 300)).toContain(
       "if (dir !== null && !pickedConfigDirs.has(dir)) throw errorWithKey('pathNotAllowed')",
@@ -1282,6 +1284,59 @@ describe('migrateBackupLimits', () => {
     const s = getSettings()
     expect(s.backupRetentionDays).toBe(30)
     expect(s.backupMaxGb).toBe(10)
+  })
+})
+
+// They run before the window is made: one that cannot write kept Surco from opening at all.
+describe('runMigrations', () => {
+  it('goes on past a migration that cannot be saved, and says which', () => {
+    const next = vi.fn()
+    const warn = vi.fn()
+    function readOnly(): void {
+      throw new Error('EROFS')
+    }
+    runMigrations([readOnly, next], warn)
+    expect(next).toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith('readOnly could not be saved: Error: EROFS')
+  })
+})
+
+describe('migrateOtherTagsLast', () => {
+  const file = (): string => join(app.getPath('userData'), 'settings.json')
+  const wipe = (): void => {
+    rmSync(file(), { force: true })
+    rmSync(join(app.getPath('userData'), 'config-dir.json'), { force: true })
+  }
+  beforeEach(wipe)
+  afterEach(wipe)
+  const stored = (ids: string[], rest: Record<string, unknown> = {}): void =>
+    writeFileSync(
+      file(),
+      JSON.stringify({
+        editorSections: ids.map((id) => ({ id, open: id === 'quality' })),
+        ...rest,
+      }),
+    )
+  const order = (): string[] => getSettings().editorSections.map((s) => s.id)
+
+  // Settings are saved whole, so every install that pressed Save holds the old order and the
+  // new default would never reach it.
+  it('moves Other Metadata from its old place under the form to the end, once', () => {
+    stored(['library', 'form', 'otherTags', 'quality', 'output'])
+    migrateOtherTagsLast()
+    expect(order()).toEqual(['library', 'form', 'quality', 'output', 'otherTags'])
+    expect(getSettings().editorSections.find((s) => s.id === 'quality')?.open).toBe(true)
+    expect(getSettings().otherTagsLastMigrated).toBe(true)
+  })
+
+  it('leaves it where the user put it, before and after the move', () => {
+    stored(['library', 'form', 'quality', 'otherTags', 'output'])
+    migrateOtherTagsLast()
+    expect(order()).toEqual(['library', 'form', 'quality', 'otherTags', 'output'])
+
+    stored(['library', 'form', 'otherTags', 'quality', 'output'], { otherTagsLastMigrated: true })
+    migrateOtherTagsLast()
+    expect(order()).toEqual(['library', 'form', 'otherTags', 'quality', 'output'])
   })
 })
 

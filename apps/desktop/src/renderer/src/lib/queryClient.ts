@@ -25,6 +25,11 @@ export function createQueryClient(): QueryClient {
         gcTime: Number.POSITIVE_INFINITY,
         retry: false,
         refetchOnWindowFocus: false,
+        // Nearly every read is of the disk or of a DJ program. By default they would all wait for
+        // the network whenever it drops, and a booth has none.
+        networkMode: 'always',
+        // Off by itself with the line above, and a failed search must come back with the network.
+        refetchOnReconnect: true,
       },
     },
   })

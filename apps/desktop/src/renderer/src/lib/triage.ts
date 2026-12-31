@@ -8,7 +8,6 @@ import {
   MINOR_NAMES,
 } from '../../../shared/keyNames'
 import { bpmText } from '../../../shared/metadata'
-import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
 import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem } from '../types'
@@ -97,6 +96,8 @@ export type DuplicatesFilter = 'duplicates'
 // library to read cues from, so it never lands there.
 // 'unanalysedRekordbox' and 'unanalysedEngine' are the rows that program has not analysed
 // yet, read the way the row's own mark reads them (see unanalysedIn).
+// 'lostFiles' are the tracks of the open program whose file is gone. None is a row of the list,
+// which only holds files: App shows them in its place (LostFilesList).
 export type AttentionFilter =
   | 'silence'
   | 'clipping'
@@ -108,6 +109,7 @@ export type AttentionFilter =
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
   | 'awaitingRekordbox'
+  | 'lostFiles'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
@@ -209,6 +211,7 @@ export function attentionOffered(mode: AttentionFilter, tab: FilterTab): boolean
     mode === 'noCues' ||
     mode === 'offGrid' ||
     mode === 'badGrid' ||
+    mode === 'lostFiles' ||
     mode === 'autoMarkProposed' ||
     mode === 'autoMarkMarked' ||
     mode === 'autoMarkNone' ||
@@ -294,6 +297,7 @@ export function matchesFilter(
   if (sel.conversion && !matchesConversion(track, sel.conversion, facts)) return false
   if (sel.library && !matchesLibrary(track, sel.library, facts)) return false
   if (sel.duplicates && track.duplicate !== true) return false
+  if (sel.attention === 'lostFiles') return false
   if (sel.attention === 'silence' && track.audioIssues?.silence !== true) return false
   if (sel.attention === 'clipping' && track.audioIssues?.clipping !== true) return false
   if (sel.attention === 'paddedBits' && !hasPaddedBits(track)) return false
@@ -387,9 +391,9 @@ function matchesTags(track: TrackItem, filter: TagsFilter, facts: FilterFacts): 
 // The DJ program still to analyse this row. rekordbox ships no wave file for a track it has
 // not analysed; Engine DJ says so in the row it reads. Traktor's rows carry neither.
 export function unanalysedIn(track: TrackItem): 'rekordbox' | 'engine' | undefined {
-  if (isFrom(track, 'rekordbox') && track.sourcePreview && !track.sourcePreview.analysisPath)
-    return 'rekordbox'
-  if (isFrom(track, 'engine') && track.sourcePreview?.unanalysed) return 'engine'
+  const { previewOf, sourcePreview } = track
+  if (previewOf === 'rekordbox' && sourcePreview && !sourcePreview.analysisPath) return 'rekordbox'
+  if (previewOf === 'engine' && sourcePreview?.unanalysed) return 'engine'
   return undefined
 }
 

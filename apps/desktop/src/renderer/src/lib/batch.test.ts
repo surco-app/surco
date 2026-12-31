@@ -158,6 +158,16 @@ describe('leftOutForMissing', () => {
       apart: true,
     })
   })
+
+  // A big folder just dropped said "2,718 tracks are left out: Artist is missing" and counted
+  // down as their tags arrived.
+  it('leaves out of the count the tracks whose tags are still being read', () => {
+    const reading = { ...track('a', 'idle', { title: 'T' }), loadingMeta: true }
+    expect(leftOutForMissing([reading, track('b', 'idle', { title: 'T' })], ['artist'])).toEqual({
+      count: 1,
+      fields: ['artist'],
+    })
+  })
 })
 
 describe('convertGate', () => {

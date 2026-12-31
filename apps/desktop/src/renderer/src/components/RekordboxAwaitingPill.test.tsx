@@ -170,3 +170,20 @@ describe('RekordboxAwaitingPill', () => {
     expect(screen.queryByTestId('rekordbox-awaiting-menu')).toBeNull()
   })
 })
+
+// A keystroke gets its menu on the next frame; a click keeps the pop.
+describe('RekordboxAwaitingPill menu entrance', () => {
+  it('opens without the pop when a key opened it', () => {
+    setup()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('rekordbox-awaiting-pill'))
+    expect(screen.getByTestId('rekordbox-awaiting-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    setup()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('rekordbox-awaiting-pill'))
+    expect(screen.getByTestId('rekordbox-awaiting-menu')).toHaveAttribute('data-bare', 'false')
+  })
+})

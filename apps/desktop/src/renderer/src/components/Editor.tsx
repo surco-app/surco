@@ -153,6 +153,7 @@ import { buildFieldSpecs, type FieldRestore, type PlaylistsSpec } from '../lib/f
 import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
 import { focusHeld, releaseHeldFocus } from '../lib/focusHold'
 import { genreChips as buildGenreChips } from '../lib/genre'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { MAXIMIZED_ENTRY, ownsKeystroke } from '../lib/keymap'
 import { LAYER } from '../lib/layers'
 import {
@@ -407,6 +408,8 @@ interface Props {
   // ⌘⇧R shortcut and the menu can open it too).
   onOpenRename: () => void
   onSplitSide?: () => void
+  // The silence filter is on: what cuts the silence shows even where Settings hide it.
+  showTrim?: boolean
   // Rebuilds this track's output name from the Settings naming pattern in one click.
   // App owns the format and writes the result, so the editor just signals intent.
   onRegenerateName: () => void
@@ -599,6 +602,7 @@ export const Editor = memo(function Editor({
   onToggleClearList,
   onOpenRename,
   onSplitSide,
+  showTrim = false,
   onRegenerateName,
   onTrimDetectedAll,
   trimDone,
@@ -685,7 +689,16 @@ export const Editor = memo(function Editor({
   const [narrow, setNarrow] = useState(false)
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
+    if (!el) return
+    // The observer first answers after the paint, and the editor mounts anew on each track: the
+    // header drew its words for a frame before dropping them.
+    const { paddingLeft, paddingRight } = getComputedStyle(el)
+    const width =
+      el.clientWidth -
+      (Number.parseFloat(paddingLeft) || 0) -
+      (Number.parseFloat(paddingRight) || 0)
+    if (el.clientWidth > 0) setNarrow(width < NARROW_EDITOR_PX)
+    if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(([entry]) =>
       setNarrow(entry.contentRect.width < NARROW_EDITOR_PX),
     )
@@ -771,7 +784,8 @@ export const Editor = memo(function Editor({
     const from = editorPlace.scrollTop
     // Set here, not left to the scroll event: going to a top it is already at fires none.
     editorPlace.scrollTop = 0
-    if (from === 0 || prefersReducedMotion()) {
+    // A key gets the new track's top on the next frame; only the pointer sees the glide.
+    if (from === 0 || prefersReducedMotion() || lastInputWasKeyboard()) {
       el.scrollTop = 0
       return
     }
@@ -2918,7 +2932,12 @@ export const Editor = memo(function Editor({
             {(() => {
               let lifted: React.ReactElement | null = null
               const column = editorSections
-                .filter((s) => s.id !== 'form' && s.id !== 'library' && s.hidden !== true)
+                .filter(
+                  (s) =>
+                    s.id !== 'form' &&
+                    s.id !== 'library' &&
+                    (s.hidden !== true || (s.id === 'trim' && showTrim)),
+                )
                 .flatMap(({ id }) => {
                   // Typed as element-or-falsy (not the wider ReactNode) so the arrays
                   // returned below are Element lists flatMap accepts, and the `!element`

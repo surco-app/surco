@@ -128,6 +128,7 @@
     "folderUnread": "No se pudo leer {{folder}}, así que podría haber otra copia ahí. Elige otra carpeta",
     "unreadable": "No se ha podido leer la biblioteca",
     "none": "Todas las pistas tienen su archivo",
+    "unplugged": "Sus archivos están en un disco desconectado",
     "away_one": "{{count}} pista más está en un disco desconectado",
     "away_other": "{{count}} pistas más están en un disco desconectado",
     "search": "Buscar en una carpeta…",
@@ -135,6 +136,9 @@
     "searching": "Buscando…",
     "repair_one": "Reparar {{count}} pista",
     "repair_other": "Reparar {{count}} pistas",
+    "repairAll": "Reparar…",
+    "repairPicked_one": "Reparar {{count}} pista…",
+    "repairPicked_other": "Reparar {{count}} pistas…",
     "repairing": "Reparando…",
     "repaired_one": "{{count}} pista reparada",
     "repaired_other": "{{count}} pistas reparadas",
@@ -305,6 +309,7 @@
       "unanalysedRekordbox": "Sin analizar en rekordbox",
       "unanalysedEngine": "Sin analizar en Engine DJ",
       "awaitingRekordbox": "Esperan a rekordbox",
+      "lostFiles": "Sin archivo",
       "autoMarkProposed": "Con propuestas",
       "autoMarkMarked": "Ya marcada",
       "autoMarkNone": "Sin propuestas",
@@ -356,6 +361,7 @@
       "clear": "Borrar búsqueda",
       "empty": "Ninguna pista coincide.",
       "away": "No se encuentran sus archivos.",
+      "awayList": "Ver qué archivos faltan",
       "reset": "Borrar búsqueda y filtros"
     },
     "sort": {
@@ -398,10 +404,12 @@
     "settingsLoad": "No se ha podido cargar tu configuración. Se usan los valores por defecto en esta sesión.",
     "settingsSave": "No se ha podido guardar tu configuración.",
     "trash": "No se ha podido enviar {{detail}} a la papelera.",
+    "trashMissing": "{{detail}} ya no está en su sitio y no se ha podido enviar a la papelera.",
     "qualityReport": "No se ha podido guardar el informe de calidad.",
     "statsImage": "No se ha podido guardar la imagen de estadísticas.",
     "draggedCover": "Esa imagen no se ha podido usar como carátula.",
     "fileMissing": "Este archivo ya no está en esa ubicación. Puede que se haya movido o renombrado.",
+    "fileDenied": "No tienes permiso para leer este archivo. Revísalo en la información del archivo.",
     "coverUrlBlocked": "Esa dirección de carátula no está permitida, así que no se ha descargado nada.",
     "deezerRateLimit": "Deezer está limitando las búsquedas. Espera un momento y vuelve a intentarlo.",
     "itunesRateLimit": "Apple Music está limitando las búsquedas. Espera un momento y vuelve a intentarlo.",
@@ -569,6 +577,7 @@
     "undoneMeta_other": "{{count}} pistas restauradas",
     "redoneMeta_one": "{{count}} pista rehecha",
     "redoneMeta_other": "{{count}} pistas rehechas",
+    "orderBack": "«{{name}}» vuelve a su orden anterior",
     "metaReadFailed_one": "No se pudieron leer los metadatos de {{count}} archivo, así que solo se muestra su nombre.",
     "metaReadFailed_other": "No se pudieron leer los metadatos de {{count}} archivos, así que solo se muestran sus nombres.",
     "appliesLater": "Se aplica al cerrar {{program}}",
@@ -688,6 +697,8 @@
     "selectAll": "Seleccionar todo",
     "moveUp": "Subir un puesto",
     "moveDown": "Bajar un puesto",
+    "moveTo": "Mover a…",
+    "moveToKeywords": "posición número puesto reordenar",
     "trackMenu": "Abrir el menú de la pista",
     "fillAll": "Rellenar desde el nombre del archivo, toda la lista",
     "deriveTags": "Rellenar desde el nombre del archivo, pistas seleccionadas",
@@ -700,8 +711,8 @@
     "splitSideKeywords": "cortar cara vinilo disco grabación",
     "trimDetected": "Recortar el silencio detectado en la selección",
     "clearMeta": "Borrar metadatos",
-    "undoMeta": "Deshacer última edición de metadatos",
-    "redoMeta": "Rehacer la última edición de metadatos deshecha",
+    "undoMeta": "Deshacer el último cambio",
+    "redoMeta": "Rehacer el último cambio deshecho",
     "analyzeQuality": "Analizar la calidad de todas las pistas",
     "trashSuspects": "Mover los archivos dudosos a la papelera",
     "trashSelected": "Mover la selección a la papelera",
@@ -763,7 +774,14 @@
     "playerBPadB": "Pad B del deck B",
     "playerBPadC": "Pad C del deck B",
     "playerBPadD": "Pad D del deck B",
-    "addToPrepare": "Añadir a Preparación"
+    "addToPrepare": "Añadir a Preparación",
+    "off": {
+      "track": "Elige una pista",
+      "oneTrack": "Solo con una pista",
+      "lossless": "Solo sin pérdida",
+      "noBackup": "Sin copia",
+      "titleFormat": "Sin formato de título"
+    }
   },
   "trackList": {
     "matchingPartner": "Hace Matching con la pista elegida",
@@ -1895,7 +1913,6 @@
     "loadFailed": "No se ha podido cargar el audio.",
     "previewFailed": "No se ha podido renderizar la previsualización.",
     "rendering": "{{percent}} %",
-    "cancel": "Cancelar el renderizado",
     "play": "Reproducir",
     "pause": "Pausar",
     "hearingRepaired": "Escuchando: reparada",
@@ -2868,6 +2885,21 @@
       "app": "Aplicación"
     }
   },
+  "moveTo": {
+    "title": "Mover «{{name}}»",
+    "titleMany_one": "Mover {{count}} pista",
+    "titleMany_other": "Mover {{count}} pistas",
+    "scope": "Qué mover",
+    "track_one": "Pista",
+    "track_other": "Pistas",
+    "block": "Bloque",
+    "placeholder": "Posición o pista…",
+    "after": "detrás de {{name}}",
+    "start": "Inicio de la playlist",
+    "addTitle": "Añadir «{{name}}» a «{{playlist}}»",
+    "addTitleMany_one": "Añadir {{count}} pista a «{{playlist}}»",
+    "addTitleMany_other": "Añadir {{count}} pistas a «{{playlist}}»"
+  },
   "onboarding": {
     "welcomeTitle": "Te damos la bienvenida a Surco",
     "welcomeBody": "Vamos a configurar lo esencial. Tardas menos de un minuto y podrás cambiarlo todo después en Ajustes.",
@@ -3482,6 +3514,7 @@
     },
     "menu": {
       "addTo": "Añadir a playlist",
+      "addAt": "Añadir a playlist detrás de…",
       "takeTo": "Llevar a",
       "insertSeparator": "Insertar separador encima",
       "removeFrom": "Quitar de «{{name}}»",
@@ -3545,6 +3578,7 @@
       "value": "Valor",
       "valueTo": "Hasta",
       "notNumber": "No es un número",
+      "notTime": "No es una duración",
       "rangeReversed": "Acaba por debajo de donde empieza",
       "removeRule": "Quitar regla",
       "addRule": "Añadir regla",
@@ -3563,6 +3597,8 @@
       "lastYear": "El año pasado",
       "years_one": "{{count}} año",
       "years_other": "{{count}} años",
+      "days_one": "día",
+      "days_other": "días",
       "ops": {
         "is": "es",
         "isNot": "no es",
@@ -3576,7 +3612,11 @@
         "lt": "menor que",
         "between": "entre",
         "keyIs": "es",
-        "keyIn": "es una de"
+        "keyIn": "es una de",
+        "inLast": "en los últimos",
+        "notInLast": "hace más de",
+        "since": "desde",
+        "before": "antes de"
       }
     }
   },

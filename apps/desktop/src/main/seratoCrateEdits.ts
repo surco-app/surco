@@ -222,6 +222,14 @@ function addTracks(
   roots: SeratoLibraryRoot[],
 ): { report?: PlaylistAddReport; breaksLeftOut?: true } | Refused {
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
+  let before: { crateFile: string; at: number } | null = null
+  if (edit.beforeLinkId !== undefined) {
+    const own = new Set(roots.map((r) => crateFileOf(r, edit.playlistId)))
+    const found = rowsByCrate(draft, [edit.beforeLinkId], own)
+    if (found === 'gone') return {}
+    if (!(found instanceof Map)) return found
+    for (const [crateFile, { positions }] of found) before = { crateFile, at: positions[0] }
+  }
   const lists = new Map<string, { crate: Working; rows: CrateTrack[]; there: Set<string> }>()
   const placed: boolean[] = []
   let gone = false
@@ -254,7 +262,10 @@ function addTracks(
     else if (!existsSync(file)) report.notInCollection++
     else {
       list.there.add(path.normalize('NFC'))
-      list.rows.push({ path })
+      // Each disk keeps its own part of the crate, so a track of another disk goes at the end
+      // of its part.
+      const at = before?.crateFile === crateFile ? before.at++ : list.rows.length
+      list.rows.splice(at, 0, { path })
       placed.push(false)
       report.added++
     }

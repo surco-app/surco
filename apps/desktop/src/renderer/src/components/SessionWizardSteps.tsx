@@ -7,6 +7,7 @@ import type { PlaylistRole, SessionHarmony } from '../../../shared/sessionTypes'
 import type { SourceNode } from '../../../shared/types'
 import { playlistIdsUnder } from '../lib/playlistEdits'
 import { playlistOptions } from '../lib/rekordboxPlaylists'
+import { Checkbox } from './Checkbox'
 import { InfoTip } from './InfoTip'
 import { PlaylistRolePicker } from './PlaylistRolePicker'
 import { PlaylistTree } from './PlaylistTree'
@@ -332,12 +333,11 @@ export function CharacterStep({
   const option = (key: CharacterKey): React.JSX.Element => (
     <Fragment key={key}>
       <label className="flex cursor-pointer items-start gap-3">
-        <input
-          type="checkbox"
+        <Checkbox
           data-testid={`session-wizard-opt-${key}`}
           checked={options[key]}
           onChange={(e) => onChange({ [key]: e.target.checked })}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+          className="mt-0.5"
         />
         <span className="text-sm">{tr(`sessions.wizard.character.${key}`)}</span>
       </label>

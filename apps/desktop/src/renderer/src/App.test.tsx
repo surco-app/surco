@@ -40,6 +40,7 @@ import { gridReviewKey } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
+import { movedEntries, reorderedEntries } from '../../shared/playlistOrder'
 import { PREPARE_ID } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import { DEFAULT_SESSION_WIZARD } from '../../shared/sessionSettings'
@@ -698,6 +699,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     // The repair section subscribes to render progress on mount, so the bridge must
     // hand back an unsubscribe even in tests that never open it.
     onDeclickPreviewProgress: vi.fn().mockReturnValue(() => {}),
+    declickPreview: vi.fn().mockResolvedValue(null),
     cancelDeclickPreview: vi.fn().mockResolvedValue(undefined),
     // Fired at the top of every convert-all run (it resets main's conflict-decision
     // memory), at the end of every run (it flushes main's recorded Traktor patches), and
@@ -1156,6 +1158,91 @@ describe('App Engine DJ cues', () => {
     await screen.findByTestId('cue-wave')
     await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
   }
+
+  // A row kept the reading it was loaded with, so a track whose cues the DJ had just aligned
+  // and saved stayed in Cues mal with its old ms until Surco was opened again.
+  it('takes a track out of Cues mal once Engine DJ holds its aligned cues', async () => {
+    let applied: (a: RekordboxQueueApplied) => void = () => {}
+    let drift = 51
+    const row = (path: string, contentId: string, gridDriftMs: number) => ({
+      path,
+      separator: false,
+      meta: {},
+      contentId,
+      preview: {
+        title: contentId,
+        artist: 'x',
+        durationSec: 400,
+        cues: [{ ms: 64000, kind: 1, color: null }],
+        gridDriftMs,
+      },
+    })
+    openEngine({
+      dj: djReads({
+        engine: {
+          playlist: vi.fn<ProgramReads['playlist']>(async () => [
+            row('/m/a.wav', 'engine:11', drift),
+            row('/m/b.wav', 'engine:12', 29),
+          ]),
+          onCueQueueApplied: (cb) => {
+            applied = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    await openFriday()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    await waitFor(() =>
+      expect(screen.getByTestId('quality-filter-offGrid')).not.toHaveAttribute('data-empty'),
+    )
+    fireEvent.click(screen.getByTestId('quality-filter-offGrid'))
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-note').map((n) => n.textContent)).toEqual([
+        '51 ms',
+        '29 ms',
+      ]),
+    )
+    drift = 0
+    act(() => applied({ tracks: 1, changes: 1, notices: [], written: [] }))
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-note').map((n) => n.textContent)).toEqual(['29 ms']),
+    )
+  })
+
+  // A track with no file is never a row, so the DJ could not find which ones of the playlist
+  // would not play: the only way in was a right click on All tracks.
+  it('lists the tracks of the open playlist whose file is gone, and repairs the one picked', async () => {
+    const lost = (id: string, path: string) => ({
+      contentId: `engine:${id}`,
+      title: `Lost ${id}`,
+      artist: 'x',
+      path,
+    })
+    const searchBefore = vi.fn<Api['lostFiles']['searchBefore']>(async () => ({ matches: {} }))
+    const list = vi.fn<Api['lostFiles']['list']>(async () => ({
+      tracks: [lost('12', '/m/b.wav'), lost('13', '/m/elsewhere.wav')],
+      away: 4,
+    }))
+    openEngine({
+      lostFiles: { list, searchBefore, search: async () => null, repair: async () => ({}) },
+    })
+    await openFriday()
+    expect(list).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    fireEvent.click(screen.getByTestId('quality-filter-lostFiles'))
+    const row = await screen.findByTestId('lost-row-engine:12')
+    expect(screen.queryByTestId('lost-row-engine:13')).toBeNull()
+    expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+    expect(screen.getByTestId('lost-list-away')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('list-result-count')).toHaveTextContent(/^1 /)
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByTestId('lost-menu-repair'))
+    expect(await screen.findByTestId('lost-files-row-engine:12')).toBeInTheDocument()
+    await waitFor(() => expect(searchBefore).toHaveBeenCalledWith('engine', ['engine:12']))
+  })
 
   // The remembered way lives in Settings and the step is the list's own arrow-down, so the
   // DJ who saves and moves on lands on the row under the one they just finished.
@@ -6472,6 +6559,42 @@ describe('App source rail', () => {
       expect(screen.queryByTestId('reset-view')).not.toBeInTheDocument()
     })
 
+    // The line alone was a dead end: the list of what is missing, with its repair, was only
+    // reachable through the filters.
+    it('goes on to the list of its missing files', async () => {
+      unplugged()
+      const list = vi.fn<Api['lostFiles']['list']>(async () => ({
+        tracks: [{ contentId: 'x', title: 'A', artist: 'DJ', path: '/nas/a.wav' }],
+        away: 0,
+      }))
+      Object.assign(window.api, {
+        lostFiles: { list, searchBefore: vi.fn(), search: vi.fn(), repair: vi.fn() },
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      fireEvent.click(await screen.findByTestId('source-playlist-away-list'))
+      expect(await screen.findByTestId('lost-row-x')).toHaveTextContent('/nas/a.wav')
+    })
+
+    // Streaming tracks have no path: there is no file to look for, nor a drive to connect.
+    it('offers no list of missing files on a playlist of only streaming tracks', async () => {
+      rekordboxWithFactory({
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([{ path: null, separator: false, meta: {} }]),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      expect(await screen.findByTestId('source-playlist-away')).toBeInTheDocument()
+      expect(screen.queryByTestId('source-playlist-away-list')).not.toBeInTheDocument()
+    })
+
     it('keeps "No tracks match" and its reset for a search that hides every row', async () => {
       rekordboxWithFactory({
         dj: djReads({
@@ -11286,6 +11409,315 @@ describe('App source playlists', () => {
         'Factory',
       ),
     )
+  })
+
+  describe('Move to…', () => {
+    const typePlace = async (value: string) => {
+      const input = await screen.findByTestId('move-to-input')
+      fireEvent.change(input, { target: { value } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+    }
+    const openWith = async (over: Partial<ProgramReads> = {}) => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit, ...over } }) })
+      return edit
+    }
+
+    // Behind Alpha and before the separator: the track asked for joins Alpha's block.
+    it('moves the right-clicked track to the position typed, keeping it selected', async () => {
+      const edit = await openWith()
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      await typePlace('2')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 's1' },
+          'Factory',
+        ),
+      )
+      await waitFor(() => expect(screen.queryByTestId('move-to')).not.toBeInTheDocument())
+    })
+
+    it('moves the selection from the palette', async () => {
+      const edit = await openWith()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.keyDown(window, { key: 'k', metaKey: true })
+      fireEvent.change(await screen.findByTestId('palette-input'), {
+        target: { value: 'move to…' },
+      })
+      fireEvent.keyDown(screen.getByTestId('palette-input'), { key: 'Enter' })
+      await typePlace('charlie')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'move', playlistId: 'f', linkIds: ['l1'], beforeLinkId: null },
+          'Factory',
+        ),
+      )
+    })
+
+    describe('adding to another playlist', () => {
+      const HOUSE_ENTRIES: SourcePlaylistEntry[] = [
+        {
+          path: '/m/x.wav',
+          separator: false,
+          meta: {},
+          linkId: 'h1',
+          streamed: { title: 'Xray', artist: '' },
+        },
+        { path: '/m/_.mp3', separator: true, meta: {}, linkId: 'hs' },
+        {
+          path: '/m/y.wav',
+          separator: false,
+          meta: {},
+          linkId: 'h2',
+          streamed: { title: 'Yoke', artist: '' },
+        },
+      ]
+      const pickHouse = async (house: SourcePlaylistEntry[]) => {
+        const edit = await openWith({
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+            id === 'h' ? house : FACTORY_ENTRIES,
+          ),
+        })
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(await screen.findByTestId('track-menu-add-at'))
+        fireEvent.click(await screen.findByTestId('track-menu-playlist-h'))
+        return edit
+      }
+
+      // Behind Xray, so in its block: before the separator that follows it.
+      it('puts the track behind the one named', async () => {
+        const edit = await pickHouse(HOUSE_ENTRIES)
+        await typePlace('xray')
+        await waitFor(() =>
+          expect(edit).toHaveBeenCalledWith(
+            expect.objectContaining({ kind: 'add', playlistId: 'h', beforeLinkId: 'hs' }),
+            'House',
+          ),
+        )
+      })
+
+      it('adds at once to an empty playlist, which has only one place', async () => {
+        const edit = await pickHouse([])
+        await waitFor(() => expect(edit).toHaveBeenCalledOnce())
+        expect(edit.mock.calls[0][0]).not.toHaveProperty('beforeLinkId')
+        expect(screen.queryByTestId('move-to')).not.toBeInTheDocument()
+      })
+    })
+
+    describe('undone with ⌘Z', () => {
+      const SEEN = ['l1', 's1', 'l2', 'l3']
+      // A program that keeps what is written, as the undo reads the playlist again.
+      const openLive = async () => {
+        let live: SourcePlaylistEntry[] = [...FACTORY_ENTRIES]
+        const edit = vi.fn<ProgramReads['editPlaylist']>(async (e) => {
+          if (e.kind === 'move') live = movedEntries(live, e.linkIds, e.beforeLinkId)
+          if (e.kind === 'reorder') live = reorderedEntries(live, e.linkIds)
+          return { applied: true }
+        })
+        const reads: Partial<ProgramReads> = {
+          editPlaylist: edit,
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) => (id === 'h' ? [] : live)),
+        }
+        await openFactory({ platform: 'darwin', dj: djReads({ rekordbox: reads }) })
+        return {
+          edit,
+          links: () => live.map((e) => e.linkId),
+          change: (next: typeof live) => {
+            live = next
+          },
+        }
+      }
+      const undo = (shiftKey = false) =>
+        fireEvent.keyDown(window, { key: shiftKey ? 'Z' : 'z', metaKey: true, shiftKey })
+      const sendToEnd = async (row: number) => {
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[row])
+        fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+        await typePlace('99')
+        await waitFor(() => expect(screen.queryByTestId('move-to')).not.toBeInTheDocument())
+      }
+
+      it('puts the track back, and forward again with ⇧⌘Z', async () => {
+        const { links } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(links()).toEqual(['s1', 'l2', 'l3', 'l1']))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        undo(true)
+        await waitFor(() => expect(links()).toEqual(['s1', 'l2', 'l3', 'l1']))
+      })
+
+      // Pressed fast, the second arrives while the first is being written.
+      it('takes back two moves with two quick presses', async () => {
+        const { links, edit } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        undo()
+        undo()
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(4))
+        expect(links()).toEqual(SEEN)
+      })
+
+      it('takes back a row stepped several lines at once', async () => {
+        const { links, edit } = await openLive()
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        for (let i = 1; i <= 3; i++) {
+          fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+          await waitFor(() => expect(edit).toHaveBeenCalledTimes(i))
+        }
+        await waitFor(() => expect(links()).toEqual(['l3', 'l1', 's1', 'l2']))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+        expect(edit).toHaveBeenCalledTimes(4)
+      })
+
+      // Traktor, Engine, Serato and VirtualDJ show the playlist without what waits, so there is
+      // no new order on it to put back: the move itself has to go.
+      it('takes a move still waiting for the program to close out of the queue', async () => {
+        const withdrawEdits = vi.fn<ProgramReads['withdrawEdits']>().mockResolvedValue(true)
+        const edit = vi
+          .fn<ProgramReads['editPlaylist']>()
+          .mockResolvedValue({ applied: false, queued: true, opId: 'op1' })
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({ rekordbox: { editPlaylist: edit, withdrawEdits } }),
+        })
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        undo()
+        await waitFor(() => expect(withdrawEdits).toHaveBeenCalledWith(['op1']))
+        undo(true)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['s1', 'l2', 'l3', 'l1'] },
+          'Factory',
+        )
+      })
+
+      it('still takes back the steps written before one of a held key is refused', async () => {
+        const { links, edit } = await openLive()
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(links()).toEqual(['l1', 's1', 'l3', 'l2']))
+        edit.mockResolvedValueOnce({ applied: false, reason: 'write-failed' })
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+      })
+
+      it('writes nothing over a playlist changed in the program since', async () => {
+        const { edit, change } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        change([FACTORY_ENTRIES[0]])
+        undo()
+        expect(await screen.findByText(/The playlist changed in rekordbox/)).toBeInTheDocument()
+        expect(edit).toHaveBeenCalledTimes(1)
+      })
+
+      // Nothing on screen would show it otherwise.
+      it('says so when the playlist put back is not the one open', async () => {
+        const { links, edit } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        fireEvent.click(await screen.findByTestId('source-node-h'))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+        await waitFor(() => expect(lineMessage()).toHaveTextContent('“Factory” is back'))
+      })
+    })
+
+    // The entry with no file is not on screen. Left out of the order written it would be sent
+    // to the end of the DJ's playlist without a word.
+    it('moves a whole block with its hidden entries, leaving the separator between the two', async () => {
+      const edit = await openWith({
+        playlist: vi
+          .fn<ProgramReads['playlist']>()
+          .mockResolvedValue([
+            FACTORY_ENTRIES[0],
+            { path: null, separator: false, meta: {}, linkId: 'lost' },
+            ...FACTORY_ENTRIES.slice(1),
+          ]),
+      })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      fireEvent.click(await screen.findByTestId('move-to-scope-block'))
+      await typePlace('charlie')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['l2', 'l3', 's1', 'l1', 'lost'] },
+          'Factory',
+        ),
+      )
+    })
+
+    // A block of files gone is not drawn, and its two separators read as one break. The list
+    // has to show what is written, or the DJ sees one order and rekordbox plays another.
+    it('shows the order it writes when a block between has none of its files', async () => {
+      const lost = { path: null, separator: false, meta: {}, linkId: 'lost' }
+      const edit = await openWith({
+        playlist: vi
+          .fn<ProgramReads['playlist']>()
+          .mockResolvedValue([
+            FACTORY_ENTRIES[0],
+            FACTORY_ENTRIES[1],
+            lost,
+            linked('/m/_.mp3', 's2', true),
+            ...FACTORY_ENTRIES.slice(2),
+          ]),
+      })
+      edit.mockReturnValue(new Promise(() => {}))
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      fireEvent.click(await screen.findByTestId('move-to-scope-block'))
+      await typePlace('charlie')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['lost', 's1', 'l2', 'l3', 's2', 'l1'] },
+          'Factory',
+        ),
+      )
+      const lines = () =>
+        [
+          ...document.querySelectorAll(
+            '[data-testid="track-row"], [data-testid^="track-separator-"]',
+          ),
+        ].map((el) => el.getAttribute('data-testid'))
+      await waitFor(() =>
+        expect(lines()).toEqual([
+          'track-separator-s1',
+          'track-row',
+          'track-row',
+          'track-separator-s2',
+          'track-row',
+        ]),
+      )
+    })
+
+    it('writes nothing when the track is already there', async () => {
+      const edit = await openWith()
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      await typePlace('3')
+      await act(async () => {})
+      expect(edit).not.toHaveBeenCalled()
+    })
+
+    // Under another sort the position asked for is not the one on screen, so it says how to
+    // get there instead of moving by a number the DJ cannot see.
+    it('is off under another sort, saying why', async () => {
+      await openWith()
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      const item = await screen.findByTestId('track-menu-move-to')
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+      expect(item).toHaveTextContent('sort by “Order”')
+    })
   })
 
   // Windows has no ⌥⌘, and Ctrl+Alt is AltGr there. A row passes a separator one press at a
@@ -22181,6 +22613,11 @@ describe('App normalize peak preferences', () => {
 })
 
 describe('App player mode', () => {
+  // A file tagged as its entry is named: its row and the deck it loads read the same.
+  const taggedAsEntries = async (path: string) => ({
+    ...emptyMetadata(),
+    title: path.split('/').pop() ?? '',
+  })
   const entry = (path: string) => ({
     path,
     separator: false,
@@ -22200,6 +22637,7 @@ describe('App player mode', () => {
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues },
       startTrackDrag: vi.fn(),
+      readTags: taggedAsEntries,
       dj: djReads({
         traktor: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
@@ -23098,6 +23536,7 @@ describe('App player mode', () => {
   it("opens the player from Matching's Probar with the editor's track on A and a Traktor pair on B", async () => {
     const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
+      readTags: taggedAsEntries,
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues: read },
       dj: djReads({
@@ -23133,6 +23572,7 @@ describe('App player mode', () => {
   it("loads Probar's pair on the decks when To review is the open playlist", async () => {
     const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
+      readTags: taggedAsEntries,
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues: read },
       replacedTracks: vi.fn().mockResolvedValue(
@@ -23370,7 +23810,7 @@ describe('App player mode', () => {
     // click lands on another row.
     it('holds the order a later deck load brings after the pointer has been over the list before', async () => {
       await loadedOnA({}, false)
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-title-text-a')).toHaveTextContent(/^a$/))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
       fireEvent.click(screen.getByTestId('fit-reference-b'))
@@ -23381,7 +23821,7 @@ describe('App player mode', () => {
       fireEvent.pointerEnter(list)
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
       fireEvent.click(await screen.findByTestId('track-menu-load-b'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-title-text-b')).toHaveTextContent(/^b$/))
       await act(async () => {})
       expect(titles()).toEqual(['b', 'c', 'a'])
       fireEvent.pointerLeave(list)
@@ -23930,6 +24370,7 @@ describe('App player mode', () => {
   it("loads Traktor's All tracks rows on the decks under their Traktor ids", async () => {
     const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
+      readTags: taggedAsEntries,
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues: read },
       dj: djReads({
@@ -23996,6 +24437,36 @@ describe('App player mode', () => {
     fireEvent.click(screen.getByTestId('track-menu-backdrop'))
     expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+  })
+
+  // The program keeps its own title for a file. A deck showing that one while the list shows
+  // the file's read as another track.
+  it('names a loaded track as its row does', async () => {
+    openTraktor()
+    Object.assign(window.api, {
+      readMeta: vi.fn(async () => ({
+        tags: { ...emptyMetadata(), title: 'As the file has it' },
+        duration: 180,
+        cover: null,
+        foreignTags: [],
+      })),
+    })
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(rowMenuItem(0, 'load-a'))
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-title-text-a')).toHaveTextContent('As the file has it'),
+    )
+  })
+
+  it('puts the Activity panel away when a review takes the list, which it covered', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getByTestId('open-activity'))
+    expect(await screen.findByTestId('activity-panel')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('toolbar-review'))
+    expect(await screen.findByTestId('music-review-detail')).toBeInTheDocument()
+    expect(screen.queryByTestId('activity-panel')).toBeNull()
   })
 
   // The switch has a key like the sidebar's, so the DJ flips views without the mouse.
@@ -27099,6 +27570,38 @@ describe('App metadata undo', () => {
     expect(end).toHaveAccessibleName(/9\.9.s of silence at the end/)
   })
 
+  // The onboarding hides Recorte from a DJ who does not repair vinyl, but the filter still
+  // offers them the silences: they opened the track and found nothing to cut them with.
+  it('shows the trim section while the silence filter is on even if Settings hide it, and hides it again after', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          editorSections: DEFAULT_EDITOR_SECTIONS.map((s) =>
+            s.id === 'trim' ? { ...s, hidden: true } : s,
+          ),
+        }),
+      ),
+      waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('normalize.title') }))
+    const trim = () => screen.queryByRole('button', { name: i18n.t('trim.title') })
+    fireEvent.click(await screen.findByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    const filter = await screen.findByTestId('quality-filter-silence')
+    await waitFor(() => expect(filter).not.toHaveAttribute('data-empty'))
+    expect(trim()).toBeNull()
+    fireEvent.click(filter)
+    await waitFor(() => expect(trim()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    fireEvent.click(screen.getByTestId('quality-filter-silence'))
+    await waitFor(() => expect(trim()).toBeNull())
+  })
+
   // Nothing to cut leaves the track as it was, and without a word the press would seem dead.
   it('says in the bar that one track has no silence to trim', async () => {
     const peaks = Array.from({ length: 200 }, () => 0.3)
@@ -29485,6 +29988,15 @@ describe('App Music review', () => {
     expect(await screen.findByTestId('music-review-empty')).toBeInTheDocument()
   })
 
+  it('switches the palette button off while the review is open', async () => {
+    reviewApi()
+    await renderApp()
+    expect(screen.getByTestId('open-palette')).toBeEnabled()
+    runMenu('music-review')
+    await screen.findByTestId('music-review-empty')
+    expect(screen.getByTestId('open-palette')).toBeDisabled()
+  })
+
   it('opens on the duplicates filter from its own command', async () => {
     reviewApi()
     await renderApp()
@@ -29492,6 +30004,31 @@ describe('App Music review', () => {
     await screen.findByTestId('music-review-empty')
     expect(screen.getByTestId('music-review-filter-trigger')).toHaveTextContent('Duplicates')
   })
+
+  // The commands read the whole library, and the duplicates one offers to remove entries: a
+  // Music the DJ took out of Surco is not to be opened from the palette either.
+  it.each([
+    { addToAppleMusic: false, offered: false },
+    // Conversions still land there, so its library is part of the setup.
+    { addToAppleMusic: true, offered: true },
+  ])(
+    'offers the Music review with Music hidden: $offered when adding to it is $addToAppleMusic',
+    async ({ addToAppleMusic, offered }) => {
+      reviewApi({
+        getSettings: vi
+          .fn()
+          .mockResolvedValue(settings({ hiddenSources: ['appleMusic'], addToAppleMusic })),
+      })
+      await renderApp()
+      fireEvent.keyDown(document.body, { key: 'k', metaKey: true })
+      await screen.findByTestId('palette-input')
+      const listed = (id: string) => document.getElementById(`palette-option-${id}`) !== null
+      expect(listed('add')).toBe(true)
+      expect(listed('music-review')).toBe(offered)
+      expect(listed('music-duplicates')).toBe(offered)
+      expect(listed('import-apple-playlist')).toBe(false)
+    },
+  )
 
   // A file the review rewrote may be open in the list. The row has to say what the file
   // now says and count as clean, or a later Update writes the old artist back over the fix.
@@ -29984,6 +30521,34 @@ describe('App list review', () => {
     await screen.findByTestId('music-review-empty')
     expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
   })
+
+  // Opening a review used to ask a running Music about every grouped file, even for a DJ
+  // who took Music out of Surco.
+  it.each([
+    { addToAppleMusic: false, asked: false },
+    { addToAppleMusic: true, asked: true },
+  ])(
+    'reads a hidden Music for the list review: $asked when adding to it is $addToAppleMusic',
+    async ({ addToAppleMusic, asked }) => {
+      const appleMusicFileEntries = vi.fn().mockResolvedValue({ consulted: false, entries: {} })
+      listApi({
+        platform: 'darwin',
+        getSettings: vi
+          .fn()
+          .mockResolvedValue(settings({ hiddenSources: ['appleMusic'], addToAppleMusic })),
+        cancelMusicFileEntries: vi.fn().mockResolvedValue(undefined),
+        appleMusicFileEntries,
+      })
+      await renderApp()
+      await addThree()
+      runMenu('list-review')
+      await screen.findByTestId('music-review-stage')
+      await waitFor(() =>
+        expect(screen.queryByTestId('list-review-music-pending')).not.toBeInTheDocument(),
+      )
+      expect(appleMusicFileEntries.mock.calls.length > 0).toBe(asked)
+    },
+  )
 
   it('saves what is ignored in the list apart from Music', async () => {
     listApi()
@@ -34377,7 +34942,7 @@ describe('App Similar to list', () => {
       await openSaturday(rows)
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
     }
 
@@ -34435,7 +35000,7 @@ describe('App Similar to list', () => {
       await openSaturday(rows)
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
     }
 
     // A DJ who numbered a playlist 1 to 10 must not see it reshuffle because a track landed on a
@@ -34526,7 +35091,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
       fireEvent.click(screen.getAllByTestId('track-row')[4])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.click(screen.getByTestId('fit-reference-off'))
@@ -34650,7 +35215,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'none')
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
@@ -34694,7 +35259,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
       await waitFor(() =>
@@ -34713,7 +35278,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('player-switch-list'))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       expect(screen.getByTestId('fit-reference-off')).toHaveAttribute('aria-checked', 'true')
       expect(screen.getByTestId('fit-reference-b')).toHaveAttribute('aria-checked', 'false')
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
@@ -34735,7 +35300,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual(allFive))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
@@ -34838,7 +35403,7 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('track-sort-option-name'))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       await findSimilarOfAlpha()
@@ -34861,7 +35426,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual([...allFive].reverse()))
       fireEvent.click(screen.getAllByTestId('track-row')[4])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       const scrollTo = vi.fn()
@@ -34912,7 +35477,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() => expect(fit).toHaveBeenCalled())
       await act(async () => {
@@ -34951,7 +35516,7 @@ describe('App Similar to list', () => {
       pointerOverList()
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
       fireEvent.click(await screen.findByTestId('track-menu-load-a'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
       await waitFor(() =>
         expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
       )
@@ -34986,7 +35551,7 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       fireEvent.click(screen.getByTestId('mix-save-pair'))
       await waitFor(() =>
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
@@ -35006,7 +35571,7 @@ describe('App Similar to list', () => {
       fit.mockImplementation(() => new Promise(() => {}))
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[titles().indexOf('Eclair')])
       fireEvent.click(await screen.findByTestId('track-menu-load-a'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('éclair.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Eclair'))
       await waitFor(() => expect(titles()).toEqual(allFive))
       expect(reasons()).toEqual([undefined, undefined, undefined, undefined, undefined])
     })
@@ -35019,13 +35584,13 @@ describe('App Similar to list', () => {
       fireEvent.click(screen.getByTestId('player-switch-player'))
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
       fireEvent.click(await screen.findByTestId('track-menu-load-b'))
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('c.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Charlie'))
       fireEvent.click(screen.getByTestId('fit-reference-auto'))
       await waitFor(() =>
         expect(screen.getByTestId('list-column-fit')).toHaveAttribute('aria-sort', 'descending'),
       )
       await waitFor(() => expect(fit).toHaveBeenLastCalledWith('/m/c.wav', everything))
-      expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('.wav')
+      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Drop to load')
       await waitFor(() =>
         expect(titles()).toEqual(['Alpha', 'Eclair', 'Bravo', 'Delta', 'Charlie']),
       )
@@ -35037,7 +35602,7 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-master'))
       const againstB = ['Eclair', 'Delta', 'Alpha', 'Charlie', 'Bravo']
       await waitFor(() => expect(titles()).toEqual(againstB))
@@ -35056,7 +35621,7 @@ describe('App Similar to list', () => {
       await toPlayerWithAlpha(allFive)
       await waitFor(() => expect(titles()).toEqual(bestFirst))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       vi.mocked(useFitScores).mockClear()
       fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-master'))
       await waitFor(() =>
@@ -35077,7 +35642,7 @@ describe('App Similar to list', () => {
       pointerOverList()
       fireEvent.click(screen.getByTestId('fit-reference-b'))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
-      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Bravo'))
       await act(async () => {})
       expect(titles()).toEqual(bestFirst)
       pointerOffList()
@@ -37459,7 +38024,11 @@ describe('splitting a recorded side', () => {
 
     // The new file sits at the old one's path, and the old wave would be drawn on it.
     it('asks for the wave of a song written again, and not of the one that stayed', async () => {
-      const rowWaves = vi.fn(async () => ({}))
+      // Every song has its wave: one without is measured and asked for a second time, which on a
+      // slow machine came after the clear below and read as the song that stayed asked for again.
+      const rowWaves = vi.fn(async (asked: { path: string }[]) =>
+        Object.fromEntries(asked.map(({ path }) => [path, [1]])),
+      )
       await reopenSide({ rowWaves })
       const asked = () =>
         rowWaves.mock.calls.flatMap((call) =>

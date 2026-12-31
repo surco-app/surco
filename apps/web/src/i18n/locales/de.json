@@ -6,8 +6,8 @@
     "htmlLang": "de",
     "ogLocale": "de_DE",
     "inLanguage": "de",
-    "title": "Surco: Deine DJ-Tracks in Sekunden bereit",
-    "description": "Surco macht deine DJ-Tracks in Sekunden bereit. Konvertiere zwischen AIFF, WAV, FLAC, ALAC und MP3 in jede Richtung, bearbeite Tags und Metadaten aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music und bring die Tracks nach Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ. Dazu entlarvt Surco neu kodierte MP3s, die sich als verlustfrei ausgeben.",
+    "title": "Surco · DJ-Tracks taggen, konvertieren, falsche FLACs finden",
+    "description": "Kostenlose Open-Source-App für DJs. Tagge aus Discogs und Beatport, entlarve falsche Lossless-Dateien, konvertiere zu AIFF oder MP3 und bediene rekordbox.",
     "ogTitle": "Surco: Deine DJ-Tracks in Sekunden bereit",
     "ogDescription": "Weniger vorbereiten, mehr auflegen. Zwischen AIFF, WAV, FLAC, ALAC und MP3 in jede Richtung konvertieren, aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music taggen und in Sekunden ordnen. Und MP3s entlarven, die sich als verlustfrei ausgeben.",
     "jsonLdDescription": "Track-Organizer für DJs. Konvertiert zwischen AIFF, WAV, FLAC, ALAC und MP3 in jede Richtung, taggt aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music, bringt die Tracks nach Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ und analysiert das Spektrum, um neu kodierte MP3s zu erkennen."
@@ -44,8 +44,8 @@
   },
   "hero": {
     "latestRelease": "Neu in {{version}}",
-    "h1a": "Vom Download",
-    "h1b": "in die Booth, mit einem Klick."
+    "h1a": "Deine Musik,",
+    "h1b": "bereit für die Booth."
   },
   "features": {
     "kicker": "Funktionen",
@@ -259,12 +259,12 @@
           {
             "t": "Deine rekordbox-Playlists",
             "s": "Öffne und organisiere deine rekordbox-Playlists, ohne Surco zu verlassen.",
-            "d": "Öffne sie in Surco mit ihren Ordnern und in ihrer Reihenfolge, mit der Wellenform und den Cues von rekordbox bei jedem Track. Und organisiere sie von hier aus. Leg Playlists und Ordner an, benenne sie um und lösche sie, verschiebe sie per Drag-and-drop, füge Tracks hinzu, entferne und sortiere sie, und wähle im Editor, in welchen Playlists jeder Track steckt. Ist rekordbox offen, warten die Änderungen, bis du es schließt. „Alle Tracks“ steht ganz oben, mit deiner ganzen Sammlung, auch dem, was in keiner Playlist ist, und öffnet sich, wenn du keine andere Liste wählst. Danach kommt „Zuletzt hinzugefügt“, mit dem, was du in den letzten 30 Tagen zur Sammlung hinzugefügt hast. Nutzt du rekordbox oder Apple Music nicht, blende diese Quelle aus. Und hast du die Tracklist eines Sets, fügst du sie mit „Tracklist einfügen…“ in eine Playlist ein, und Surco sucht jede Zeile in deiner Sammlung, zeigt dir, was es gefunden hat, und fügt die Tracks in der Reihenfolge des Sets hinzu. Auch in Traktor, Serato und VirtualDJ."
+            "d": "Öffne sie in Surco mit ihren Ordnern und in ihrer Reihenfolge, mit der Wellenform und den Cues von rekordbox bei jedem Track. Und organisiere sie von hier aus. Leg Playlists und Ordner an, benenne sie um und lösche sie, verschiebe sie per Drag-and-drop, füge Tracks hinzu, entferne und sortiere sie, bring sie mit „Verschieben nach…“ an die Position, die du eintippst, mach das mit ⌘Z rückgängig, und wähle im Editor, in welchen Playlists jeder Track steckt. Ist rekordbox offen, warten die Änderungen, bis du es schließt. „Alle Tracks“ steht ganz oben, mit deiner ganzen Sammlung, auch dem, was in keiner Playlist ist, und öffnet sich, wenn du keine andere Liste wählst. Danach kommt „Zuletzt hinzugefügt“, mit dem, was du in den letzten 30 Tagen zur Sammlung hinzugefügt hast. Nutzt du rekordbox oder Apple Music nicht, blende diese Quelle aus. Und hast du die Tracklist eines Sets, fügst du sie mit „Tracklist einfügen…“ in eine Playlist ein, und Surco sucht jede Zeile in deiner Sammlung, zeigt dir, was es gefunden hat, und fügt die Tracks in der Reihenfolge des Sets hinzu. Auch in Traktor, Serato und VirtualDJ."
           },
           {
             "t": "Intelligente Listen von Surco",
             "s": "Eine Liste aus Regeln über deine Tags, die dein DJ-Programm als normale Playlist sieht.",
-            "d": "Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint als normale Playlist in jedem DJ-Programm, das Surco aktualisiert, ob rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ. Jedes Programm bekommt nur die Tracks, die es schon in seiner Sammlung hat. Die Regeln lesen die Tags der Datei, nicht was du nur im Programm änderst. Nur „Wiedergaben“ kommt aus dem jeweiligen Programm, das seine eigenen zählt. In Engine DJ kannst du nach denen eines Jahres fragen. Ist das Programm offen, wartet sie, bis du es schließt."
+            "d": "Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint als normale Playlist in jedem DJ-Programm, das Surco aktualisiert, ob rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ. Jedes Programm bekommt nur die Tracks, die es schon in seiner Sammlung hat. Die Regeln lesen die Tags der Datei, nicht was du nur im Programm änderst. „Wiedergaben“, „Hinzugefügt“ und „Dauer“ kommen aus dem jeweiligen Programm. In Engine DJ kannst du nach den Wiedergaben eines oder mehrerer Jahre fragen. Ist das Programm offen, wartet sie, bis du es schließt."
           },
           {
             "t": "Vorbereitungsliste",
@@ -473,7 +473,7 @@
           {
             "t": "Tracks ohne Datei",
             "s": "Findet Tracks, die dein DJ-Programm verloren hat, und verknüpft sie neu.",
-            "d": "In rekordbox, Engine DJ, Traktor, Serato und VirtualDJ. Du siehst, welchen die Datei fehlt, wählst einen Ordner und Surco sucht dieselbe Datei nach Name und Länge. Cues und Playlists bleiben erhalten, mit einer Sicherung vor dem Schreiben. Hast du die Datei umbenannt oder ihr Format geändert, wird sie nicht zugeordnet."
+            "d": "In rekordbox, Engine DJ, Traktor, Serato und VirtualDJ. Du siehst, welchen die Datei fehlt, in der ganzen Sammlung oder in einer Playlist mit dem Filter „Ohne Datei“. Surco sucht dieselbe Datei nach Name und Länge, zuerst in den Ordnern, in denen sie lagen, und dann in dem, den du wählst. Cues und Playlists bleiben erhalten, mit einer Sicherung vor dem Schreiben. Hast du die Datei umbenannt oder ihr Format geändert, wird sie nicht zugeordnet."
           }
         ]
       },
@@ -564,7 +564,7 @@
       }
     },
     "metaTitle": "Alles, was Surco kann · Funktionen",
-    "metaDescription": "Konvertieren, aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz oder Apple Music taggen, Qualität analysieren, Knackser reparieren, Stille kürzen und nach rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ exportieren. Kostenlos."
+    "metaDescription": "Aus Discogs und Beatport taggen, Qualität prüfen, Knackser reparieren, Stille kürzen, konvertieren und nach rekordbox, Traktor oder Serato. Kostenlos."
   },
   "shortcuts": {
     "title": "Flieg durch, ohne die Maus anzufassen",
@@ -597,8 +597,8 @@
   "install": {
     "kicker": "Installieren",
     "title": "Herunterladen und installieren",
-    "lede": "Lade es für dein System herunter oder installiere es mit Homebrew. So oder so aktualisiert es sich selbst.",
-    "or": "Oder mit Homebrew",
+    "lede": "Lade es für dein System herunter oder installiere es mit Homebrew oder winget. So oder so aktualisiert es sich selbst.",
+    "or": "Oder mit {{tool}}",
     "copy": "Kopieren",
     "copied": "Kopiert!",
     "note": "Homebrew gibt es nur für macOS. Windows und Linux über den Download-Button."
@@ -686,12 +686,18 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 oder neuer",
     "otherMac": "Ist dein Mac ein <other>{{chip}}</other>-Mac oder auf <monterey>macOS 12</monterey>?",
-    "smartscreen": "Wenn du das Installationsprogramm öffnest, zeigt Windows „Der Computer wurde durch Windows geschützt“. Klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Das ist SmartScreen, das den Herausgeber nicht kennt. Mit der Datei ist alles in Ordnung.",
-    "unsupported": "Für dein System gibt es noch kein Installationsprogramm."
+    "smartscreen": "Unter Windows noch nicht signiert. Beim Download sagen wir dir, was du klickst.",
+    "unsupported": "Für dein System gibt es noch kein Installationsprogramm.",
+    "steps": {
+      "mac": "Öffne nach dem Download die Datei und zieh Surco in den Ordner Programme.",
+      "windows": "Öffne nach dem Download das Installationsprogramm. Windows meldet „Der Computer wurde durch Windows geschützt“, weil es den Herausgeber noch nicht kennt. Klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.",
+      "linux": "Mach das AppImage nach dem Download ausführbar und öffne es."
+    },
+    "firstSteps": "Erste Schritte →"
   },
   "guide": {
     "metaTitle": "So nutzt du Surco: Schritt-für-Schritt-Anleitung",
-    "metaDescription": "Surco Schritt für Schritt: Tracks importieren, mit Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music taggen, das Spektrum analysieren, konvertieren, Cues setzen und alles zu Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ bringen.",
+    "metaDescription": "Surco Schritt für Schritt. Tracks importieren, mit Discogs taggen, das Spektrum lesen, konvertieren, Cues setzen und alles in deine DJ-Software bringen.",
     "title": "So nutzt du Surco",
     "lede": "Vom Reinziehen deiner Tracks, bis sie bereit zum Auflegen sind, in dreiundzwanzig kurzen Schritten.",
     "tocLabel": "In dieser Anleitung",
@@ -1163,7 +1169,7 @@
         ],
         "points": [
           "Sie hält sich selbst aktuell, wenn Surco Tags speichert, beim Start und wenn du deine DJ-Software schließt.",
-          "Die Regeln lesen die Tags der Datei, nur „Wiedergaben“ kommt aus dem jeweiligen Programm. Eine Liste sammelt Tracks, die das Programm schon hat, und fügt nie andere hinzu.",
+          "Die Regeln lesen die Tags der Datei, nur „Wiedergaben“, „Hinzugefügt“ und „Dauer“ kommen aus dem jeweiligen Programm. Eine Liste sammelt Tracks, die das Programm schon hat, und fügt nie andere hinzu.",
           "Die Regeln gewinnen. Was du in dieser Playlist im Programm von Hand hinzufügst oder entfernst, wird wieder so, wie sie es sagen.",
           "Im Menü der Liste findest du „Regeln bearbeiten…“, „Duplizieren“ und „Löschen“, das sie aus allen Programmen entfernt."
         ],
@@ -1446,18 +1452,37 @@
     "outroLede": "Lade Surco herunter und bereite deine ersten Tracks in ein paar Minuten vor."
   },
   "home": {
-    "heroFree": "Kostenlos. macOS, Windows und Linux. Ohne Konto.",
+    "heroFree": "Kostenlos und Open Source. macOS, Windows und Linux. Ohne Konto.",
     "heroStatsTotal_one": "<n>{{total}}</n> Download",
     "heroStatsTotal_other": "<n>{{total}}</n> Downloads",
     "closeTitle": "Alles in einem Fenster.",
     "allFeatures": "Alles sehen, was es kann →",
     "cues": {
       "moreWays": "Sieh dir andere Markierweisen an →"
-    }
+    },
+    "questions": [
+      {
+        "q": "Rührt es meine Originaldateien an?",
+        "a": "Eine Datei, die kein Programm nutzt, bleibt unberührt, und das Ergebnis landet in einem anderen Ordner. Eine, die schon in deiner Bibliothek ist, wird dort aktualisiert, wo sie liegt. Ändert sich das Audio, sichert Surco vorher eine Kopie, die du wiederherstellen kannst."
+      },
+      {
+        "q": "Bleiben meine Cue-Points erhalten?",
+        "a": "Ja. Die von Traktor reisen in der Datei in jedes Format mit, außer ALAC, das keinen Platz dafür hat. Die von rekordbox, Engine DJ und VirtualDJ bleiben beim Track, wenn du deren Bibliothek beim Konvertieren aktualisierst."
+      },
+      {
+        "q": "Ist es wirklich kostenlos?",
+        "a": "Ja. Surco ist kostenlos und vollständig: kein Konto, kein Abo, keine Grenzen. Wenn es dir Stunden spart, kannst du die Entwicklung mit einer Spende unterstützen."
+      },
+      {
+        "q": "Ist die Installation sicher?",
+        "a": "Surco ist Open Source und unter macOS von Apple notarisiert. Unter Windows ist es noch nicht signiert, deshalb siehst du beim ersten Mal eine Warnung, und wir sagen dir, was du klickst."
+      }
+    ],
+    "allQuestions": "Alle Fragen →"
   },
   "convert": {
-    "metaTitle": "Audio zwischen AIFF, WAV, FLAC, ALAC und MP3 konvertieren, für DJs",
-    "metaDescription": "Konvertiere in jede Richtung zwischen AIFF, WAV, FLAC, ALAC und MP3, im Stapel und ohne Tags, Cover oder Traktor-Cues zu verlieren. Liest auch M4A, AAC, OGG und OPUS. Für Mac, Windows und Linux.",
+    "metaTitle": "AIFF, WAV, FLAC, ALAC und MP3 konvertieren, für DJs",
+    "metaDescription": "Konvertiere im Stapel zwischen AIFF, WAV, FLAC, ALAC und MP3, ohne Tags, Cover oder Traktor-Cues zu verlieren. Liest auch M4A, AAC, OGG und OPUS.",
     "h1a": "Konvertiere deine Musik",
     "h1b": "in das Format, das du brauchst.",
     "lede": "Von FLAC zu AIFF für den CDJ, von WAV zu MP3, damit es auf den USB-Stick passt, oder von MP3 in das, was deine Software verlangt. Surco konvertiert in jede Richtung und nimmt Tags, Cover und Traktor-Cues mit dem Audio mit.",
@@ -1573,8 +1598,8 @@
     }
   },
   "flacToAiff": {
-    "metaTitle": "FLAC in AIFF konvertieren auf Mac & Windows, mit Tags und Cues",
-    "metaDescription": "FLAC im Stapel verlustfrei in AIFF konvertieren, für rekordbox, Serato oder CDJs. Surco behält Tags, Cover und Traktor-Cue-Points und erkennt falsche FLACs, die in Wahrheit MP3s sind.",
+    "metaTitle": "FLAC in AIFF konvertieren, mit Tags und Cues",
+    "metaDescription": "FLAC im Stapel verlustfrei in AIFF konvertieren, für rekordbox, Serato oder CDJs. Surco behält Tags, Cover und Traktor-Cues und erkennt falsche FLACs.",
     "h1a": "FLAC in AIFF konvertieren,",
     "h1b": "ohne einen Tag zu verlieren.",
     "lede": "Zieh einen Ordner mit FLACs hinein und bekomm AIFFs, bereit für rekordbox, Serato oder ältere CDJs. Das Audio bleibt bit für bit verlustfrei, und Tags, Cover und Traktor-Cue-Points kommen mit.",
@@ -1685,8 +1710,8 @@
     }
   },
   "wavToAiff": {
-    "metaTitle": "WAV in AIFF konvertieren, ohne Tags, Cover oder Cues zu verlieren",
-    "metaDescription": "WAV im Stapel verlustfrei in AIFF konvertieren. Das Audio ist identisch, und Surco bringt Tags, Cover und Traktor-Cues ins AIFF, für rekordbox, Serato, Traktor und Apple Music.",
+    "metaTitle": "WAV in AIFF konvertieren, mit Tags, Cover und Cues",
+    "metaDescription": "WAV im Stapel verlustfrei in AIFF konvertieren. Das Audio ist identisch, und Tags, Cover und Traktor-Cues kommen mit ins AIFF.",
     "h1a": "WAV in AIFF konvertieren,",
     "h1b": "mit allen Tags an Bord.",
     "lede": "WAV und AIFF tragen dasselbe Audio, Sample für Sample. Der Unterschied liegt in den Tags, die jede DJ-Software in einem AIFF liest. Surco konvertiert den ganzen Ordner und nimmt Cover und Traktor-Cues mit.",
@@ -1797,7 +1822,7 @@
     }
   },
   "flacToMp3": {
-    "metaTitle": "FLAC in MP3 mit 320 kbps konvertieren, ohne Tags oder Cues zu verlieren",
+    "metaTitle": "FLAC in MP3 mit 320 kbps konvertieren, mit Tags und Cues",
     "metaDescription": "FLAC im Stapel in MP3 konvertieren, mit 320 kbps oder der Qualität deiner Wahl. Surco behält Tags, Cover und Traktor-Cues, mit ausgeglichenem MP3-Versatz.",
     "h1a": "FLAC in MP3 konvertieren,",
     "h1b": "damit es auf den USB-Stick passt.",
@@ -1904,7 +1929,7 @@
     }
   },
   "wavToMp3": {
-    "metaTitle": "WAV in MP3 mit 320 kbps konvertieren, ohne Tags oder Cues zu verlieren",
+    "metaTitle": "WAV in MP3 mit 320 kbps konvertieren, mit Tags und Cues",
     "metaDescription": "WAV im Stapel in MP3 konvertieren, mit 320 kbps oder der Qualität deiner Wahl, für viermal kleinere Dateien. Surco behält Tags, Cover und Traktor-Cues.",
     "h1a": "WAV in MP3 konvertieren,",
     "h1b": "viermal kleiner.",
@@ -2016,9 +2041,9 @@
     }
   },
   "useCases": {
-    "metaTitle": "Surco-Anwendungsfälle: So richtest du es für jede Aufgabe ein",
-    "metaDescription": "Schritt-für-Schritt-Rezepte für Surco. Welche Einstellungen du änderst und was du klickst, um einen ganzen Ordner zu taggen, Duplikate in Apple Music zu entfernen, die Lautheit anzugleichen oder deine Tracks nach rekordbox und Engine DJ zu bringen.",
-    "recipeMetaTitle": "{{title}} mit Surco",
+    "metaTitle": "Surco-Anwendungsfälle für jede Aufgabe",
+    "metaDescription": "Schritt für Schritt einen ganzen Ordner taggen, Duplikate in Apple Music entfernen, die Lautheit angleichen oder Tracks nach rekordbox und Engine DJ bringen.",
+    "recipeMetaTitle": "{{title}} · Surco",
     "kicker": "Anwendungsfälle",
     "title": "Surco für genau die Aufgabe, wegen der du hier bist",
     "lede": "Rezepte für die alltäglichen Aufgaben. Zuerst die Einstellungen, die du einmal änderst. Dann die Schritte, die du jedes Mal wiederholst.",
@@ -3608,7 +3633,7 @@
       }
     ],
     "webHeading": "Diese Website",
-    "webBody": "getsurco.app nutzt Google Analytics und Vercel Analytics, um Besuche und Downloads zu zählen. Die Desktop-App nutzt keins von beidem.",
+    "webBody": "getsurco.app nutzt Google Analytics und Vercel Analytics, um Besuche und Downloads zu zählen. Die Desktop-App nutzt keins von beidem. Damit dieselbe Person nicht doppelt gezählt wird, legt Google Analytics zwei Cookies in deinem Browser ab, _ga und _ga_QWKNHNEBQE.",
     "webPolicies": "Datenschutzerklärungen von Google und Vercel",
     "webPolicyLinks": [
       {
@@ -3648,6 +3673,46 @@
     "measuredSince": "Alles vor dem {{date}} ist aus dem Datum jeder Version rekonstruiert.",
     "loading": "Zahlen werden geladen…",
     "error": "Die Zahlen konnten nicht geladen werden. Lade die Seite neu."
+  },
+  "wayAround": {
+    "tools": {
+      "label": "Werkzeuge",
+      "spectrum": "Sieh dir das Spektrum deiner Datei an",
+      "convert": "Konvertieren",
+      "convertNote": "AIFF, WAV, FLAC, ALAC und MP3",
+      "discogs": "Tags und Cover ohne Tippen",
+      "compare": "Surco vergleichen",
+      "spek": "Mit Spek",
+      "fakin": "Mit Fakin’ The Funk",
+      "all": "Alle Vergleiche"
+    },
+    "links": {
+      "spectrum": "Sieh dir das Spektrum deiner Datei an",
+      "discogs": "So kommen die Tags aus Discogs",
+      "formats": "Alle Formate, die Surco konvertiert"
+    },
+    "onPage": "Auf dieser Seite",
+    "next": "Hier geht es weiter",
+    "index": {
+      "fake": "Eine Fälschung",
+      "detects": "Was es erkennt",
+      "steps": "Drei Schritte",
+      "fix": "Reparieren",
+      "compare": "Vergleich",
+      "faq": "Fragen",
+      "adds": "Was dazukommt",
+      "when": "Wann die andere passt",
+      "try": "Ausprobieren",
+      "auto": "Automatisch",
+      "catalogs": "Kataloge",
+      "respect": "Deine Arbeit",
+      "quality": "Qualität",
+      "library": "Tags",
+      "others": "Die anderen",
+      "carry": "Was erhalten bleibt",
+      "formats": "Wofür",
+      "your-file": "Sieh dir deine an"
+    }
   },
   "productPages": {
     "common": {
@@ -3754,13 +3819,18 @@
               "cells": [
                 "Kostenlos",
                 "Kostenlos bis 100 Fälschungen, danach kostenpflichtig",
-                "24,99 $",
+                "24,99 $, die ersten 100 Tracks kostenlos",
                 "Kostenlos"
               ]
             },
             {
               "label": "Läuft auf",
-              "cells": ["macOS, Windows, Linux", "Windows, macOS", "macOS", "macOS, Windows, Linux"]
+              "cells": [
+                "macOS, Windows, Linux",
+                "Windows, macOS, Linux über PlayOnLinux",
+                "macOS 13 oder neuer",
+                "macOS, Windows, Linux"
+              ]
             },
             {
               "label": "Ganze Ordner",
@@ -4380,5 +4450,15 @@
     "title": "Markierweisen",
     "intro": "Abläufe, die deine Cues von allein setzen. Öffne einen in Surco und er wird zu deinen Abläufen hinzugefügt, ohne deine anzutasten.",
     "closing": "Hast du eine Markierweise, die funktioniert? Teile sie aus Surco mit Link kopieren und <share>schick sie uns</share>."
+  },
+  "ownSpectrum": {
+    "title": "Sieh dir deine an",
+    "lede": "Zieh eine FLAC oder WAV hierher und du siehst ihr Spektrum. Sie wird in deinem Browser gelesen und nirgendwohin hochgeladen. Eine flache Decke ist ein Hinweis, kein Beweis. Das Urteil gibt dir Surco, das mehr misst.",
+    "choose": "Datei wählen",
+    "reading": "Wird gelesen…",
+    "another": "Andere Datei",
+    "failed": "Dein Browser konnte diese Datei nicht lesen. Versuch es in Chrome.",
+    "alt": "Spektrum von {{name}}",
+    "unsupported": "Hier gehen nur FLAC und WAV bis 300 MB."
   }
 }

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -12,6 +12,7 @@ import {
   repoRoot,
 } from './big-fixtures.mjs'
 import { foreground, quietLaunch } from './quiet-launch.mjs'
+import { testProfile } from './test-profile.mjs'
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -71,18 +72,18 @@ const SCENARIOS = {
     ],
   },
   traktor: {
-    settings: (ud) => ({ traktorNmlPath: bigTraktor({ entries: 8268, sessions: 180 }), rekordboxDbPath: join(ud, 'none', 'master.db') }),
+    settings: (ud) => ({ traktorNmlPath: bigTraktor({ entries: 8268, sessions: 180 }) }),
     phases: [
       ['open tab', (page) => page.locator('[data-testid="source-rail-traktor"]').click({ timeout: ACT_TIMEOUT }), 15000],
       ['come back to the window twice', null, 8000],
     ],
   },
   engine: {
-    settings: (ud) => ({ engineLibraryDir: bigEngine(), rekordboxDbPath: join(ud, 'none', 'master.db') }),
+    settings: (ud) => ({ engineLibraryDir: bigEngine() }),
     phases: bigListPhases('engine'),
   },
   virtualdj: {
-    settings: (ud) => ({ virtualdjLibraryDir: bigVirtualdj(), rekordboxDbPath: join(ud, 'none', 'master.db') }),
+    settings: (ud) => ({ virtualdjLibraryDir: bigVirtualdj() }),
     phases: bigListPhases('virtualdj'),
   },
   serato: {
@@ -97,19 +98,12 @@ async function measure(appTree, name) {
   await new Promise((r) => setTimeout(r, 3000))
   const ud = join(tmpdir(), `surco-gate-profile-${Date.now()}`)
   mkdirSync(ud, { recursive: true })
-  writeFileSync(
-    join(ud, 'settings.json'),
-    JSON.stringify({
-      hasSeenOnboarding: true,
-      lastSeenChangelogVersion: '99.0.0',
-      donateNudgeDismissed: true,
-      addToAppleMusic: false,
-      autoAnalyze: false,
-      cueLearnFromEdits: false,
-      outputDir: join(ud, 'out'),
-      ...scenario.settings(ud),
-    }),
-  )
+  testProfile(ud, {
+    autoAnalyze: false,
+    cueLearnFromEdits: false,
+    outputDir: join(ud, 'out'),
+    ...scenario.settings(ud),
+  })
   const quiet = quietLaunch(join(appTree, 'apps/desktop/out/main/index.js'), electronPath)
   const app = await electron.launch({
     executablePath: quiet.executablePath,

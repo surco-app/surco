@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
 import { playlistIdsUnder } from '../lib/playlistEdits'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
+import { Checkbox } from './Checkbox'
 import { flattenPlaylists } from './SourceTree'
 
 // The rekordbox tree with a checkbox per playlist and per folder, for choosing what goes on
@@ -132,15 +133,12 @@ export function CheckTree({
           )}
           {/* The whole row past the chevron ticks: the name is a far easier target than the box. */}
           <label className="flex h-full min-w-0 flex-1 items-center gap-1.5">
-            <input
-              type="checkbox"
+            <Checkbox
               data-testid={`check-node-${node.id}`}
               aria-label={tr('usbExport.choose.tick', { name: node.name })}
               checked={state === 'all'}
               disabled={covered}
-              ref={(el) => {
-                if (el) el.indeterminate = state === 'some'
-              }}
+              mixed={state === 'some'}
               onChange={() => toggle(node)}
             />
             <span className={`min-w-0 truncate ${isFolder ? 'font-semibold' : ''}`}>

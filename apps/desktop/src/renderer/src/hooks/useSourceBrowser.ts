@@ -330,11 +330,18 @@ export function useSourceBrowser({
     return rows
   }, [reviewOpen, toReviewEntries, selectedPaths, run])
   const prepareOpen = program !== null && playlist?.id === PREPARE_ID
+  // Surco's own rows stand over the DJ's playlists from the start and their counts fill in: each
+  // coming in with its count moved every playlist down. One whose read fails goes.
+  const holdsAll = program !== null && !all.isLoadingError
+  const holdsRecent = !recent.isLoadingError
+  const holdsMatching = program === 'rekordbox' && !matching.isLoadingError
+  const holdsReview = reviewHere && allForMatching.isPending
+  const holdsPrepare = prepareHere && allForMatching.isPending
   const shownTree = useMemo(
     () =>
       hasRecent && tree.data
         ? [
-            ...(all.data !== undefined
+            ...(holdsAll
               ? [
                   {
                     id: ALL_TRACKS_ID,
@@ -344,7 +351,7 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...(recent.data !== undefined
+            ...(holdsRecent
               ? [
                   {
                     id: RECENTLY_ADDED_ID,
@@ -354,27 +361,27 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...(toReviewShown && (reviewRows?.length ?? 0) > 0
+            ...(holdsReview || (toReviewShown && (reviewRows?.length ?? 0) > 0)
               ? [
                   {
                     id: TO_REVIEW_ID,
                     name: tr('sources.toReview'),
                     kind: 'playlist' as const,
-                    count: reviewCount,
+                    count: holdsReview ? undefined : reviewCount,
                   },
                 ]
               : []),
-            ...(prepareCount > 0
+            ...(holdsPrepare || prepareCount > 0
               ? [
                   {
                     id: PREPARE_ID,
                     name: tr('sources.prepare'),
                     kind: 'playlist' as const,
-                    count: prepareCount,
+                    count: holdsPrepare ? undefined : prepareCount,
                   },
                 ]
               : []),
-            ...(matchingCount !== undefined
+            ...(holdsMatching || matchingCount !== undefined
               ? [
                   {
                     id: MATCHING_ID,
@@ -390,6 +397,11 @@ export function useSourceBrowser({
     [
       hasRecent,
       tree.data,
+      holdsAll,
+      holdsRecent,
+      holdsMatching,
+      holdsReview,
+      holdsPrepare,
       all.data,
       recent.data,
       toReviewShown,

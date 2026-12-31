@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { onlineManager, QueryObserver } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from './queryClient'
 
 describe('createQueryClient', () => {
@@ -57,5 +58,40 @@ describe('createQueryClient', () => {
     client.setQueryData(['waveformScan', '/m/a.wav'], null)
 
     expect(client.getQueryData(['scanVerdict', '/m/a.wav'])).toBeUndefined()
+  })
+
+  describe('without a connection', () => {
+    afterEach(() => onlineManager.setOnline(true))
+
+    // Waves, cues and tags are read from the disk: a DJ in a booth without Wi-Fi needs them all.
+    it('still reads what is on the disk', async () => {
+      const client = createQueryClient()
+      onlineManager.setOnline(false)
+      const read = vi.fn(async () => 'tags')
+
+      void client.fetchQuery({ queryKey: ['trackTags', '/m/a.wav'], queryFn: read })
+
+      await vi.waitFor(() => expect(client.getQueryData(['trackTags', '/m/a.wav'])).toBe('tags'))
+    })
+
+    // A search that failed for want of a connection comes back by itself, without a new press.
+    it('tries again what failed once the connection is back', async () => {
+      const client = createQueryClient()
+      client.mount()
+      onlineManager.setOnline(false)
+      const search = vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue('found')
+      const observer = new QueryObserver(client, { queryKey: ['search', 'x'], queryFn: search })
+      const stop = observer.subscribe(() => {})
+      await vi.waitFor(() => expect(observer.getCurrentResult().isError).toBe(true))
+
+      onlineManager.setOnline(true)
+
+      await vi.waitFor(() => expect(observer.getCurrentResult().data).toBe('found'))
+      stop()
+      client.unmount()
+    })
   })
 })

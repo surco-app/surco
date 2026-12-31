@@ -95,6 +95,7 @@ import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from '../hook
 import { useCueUndo } from '../hooks/useCueUndo'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { gridReviewsQuery, useGridReviews } from '../hooks/useGridReviews'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
 import { useSettled } from '../hooks/useSettled'
@@ -612,6 +613,7 @@ function CueKeys({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const rootRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -670,6 +672,7 @@ function CueKeys({
       {open && (
         <ul
           data-testid="cues-legend"
+          data-bare={keyed}
           aria-label={tr('editor.cues.keys.label')}
           className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1 grid w-max origin-top-right grid-cols-2 gap-x-5 gap-y-1.5 p-3 text-xs text-fg-dim`}
         >
@@ -793,6 +796,7 @@ function TwinChip({
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -834,6 +838,8 @@ function TwinChip({
       </button>
       {open && (
         <div
+          data-testid="cues-twins-menu"
+          data-bare={keyed}
           className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1 w-80 origin-top-right`}
         >
           <TwinRows plans={plans} onOverwrite={onOverwrite} bare />
@@ -2297,6 +2303,7 @@ function Editing({
   }
   const [colourFor, setColourFor] = useState<string | null>(null)
   const colourOpen = colourFor !== null && colourFor === state.selected
+  const colourKeyed = useKeyedChange(colourOpen)
   const colourRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!colourOpen) return
@@ -4706,6 +4713,7 @@ function Editing({
               {colourOpen && (
                 <div
                   data-testid="cues-colour-popover"
+                  data-bare={colourKeyed}
                   className={`${FLOAT_SURFACE} animate-pop-flat absolute z-30 mt-1 origin-top-left p-2`}
                 >
                   <CuePalette

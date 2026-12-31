@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { awaited, nextStepAt } from '../lib/actionUndo'
+import { awaited, nextStepAt, topActionAt } from '../lib/actionUndo'
 import { revokeDisplacedCovers } from '../lib/coverUrl'
 import type { TrackItem } from '../types'
 import { useLatest } from './useLatest'
@@ -113,6 +113,18 @@ export interface FileStep {
   forget: () => void
 }
 
+// 'kept' is a write the DJ called off or the program refused for now, so the step can be tried
+// again. 'gone' is a playlist changed since, which would answer the same every time.
+export type OrderUndone = 'done' | 'kept' | 'gone'
+
+// A step that changed the order of a playlist, written in the DJ program and not on the rows.
+export interface OrderStep {
+  // Its steps lean on each other's order, the last one first.
+  playlistId: string
+  undo: () => Promise<OrderUndone>
+  redo: () => Promise<OrderUndone>
+}
+
 // One tag step, for the notice that names it.
 export interface TagStep {
   // Takes back this step alone, wherever it is in the history. A field written again since
@@ -133,11 +145,18 @@ interface MetaUndo {
     targets: TrackItem[],
     opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
   ) => TagStep | undefined
+  recordOrder: (step: OrderStep) => void
+  // Takes a step out of the history, as when its write was refused.
+  dropOrder: (step: OrderStep) => void
+  // Whether the DJ did nothing else since, nor pressed a ⌘Z that waits and may be for it.
+  isLastOrder: (step: OrderStep) => boolean
+  // Leaving the program: an undo must not write in one the DJ is not looking at.
+  dropOrders: () => void
   // Restores the most recent snapshot that still changes something; returns how many
   // tracks actually changed (0 once no snapshot left on the stack changes anything),
   // so the caller can word — or skip — its confirmation toast.
-  // A step that moved files answers 0 and goes on by itself, and nothing else is undone until
-  // it ends. With a floor it stops at the steps
+  // A step that moved files or changed an order answers 0 and goes on by itself, and nothing
+  // else is undone until it ends. With a floor it stops at the steps
   // taken before that mark, even when the ones above changed nothing: another action of the
   // DJ's lies in between, and that one goes first. With a mark in `before` it leaves alone the
   // steps taken since. Undefined when those wrote over all it would have given back: the press
@@ -146,7 +165,7 @@ interface MetaUndo {
   // When the newest step was taken, on the clock it shares with actionUndo.
   topAt: (before?: number) => number | undefined
   undoFiles: (files: FileStep) => void
-  // The undo that is moving files now, while it lasts.
+  // The undo that is moving files or writing an order now, while it lasts.
   filesMoving: () => Promise<void> | undefined
   dropFiles: (side: string) => void
   // The sides with a step that moved files.
@@ -182,9 +201,9 @@ function coversOf(entries: MetaSnapshot[][]): (string | undefined)[] {
 
 // The session-scoped undo stack for tag operations (fill-all, find & replace, clear,
 // paste, derive, release applies, auto-match, accepted reviews and cover changes).
-// Only metadata, its match flags and, when asked, the artwork are recorded — file
-// operations and conversions are not undoable, so this deliberately isn't a general
-// history. Kept in a ref: recording must never re-render the list mid-operation, and
+// Besides metadata, its match flags and, when asked, the artwork, it holds the playlist orders
+// the DJ changed, so ⌘Z takes back the newest of either. Conversions are not undoable, so this
+// deliberately isn't a general history. Kept in a ref: recording must never re-render the list mid-operation, and
 // the command registry reads canUndo lazily at fire time.
 export function useMetaUndo(
   tracksRef: { current: TrackItem[] },
@@ -205,6 +224,7 @@ export function useMetaUndo(
   // the write never happened as far as the DJ is concerned, so its redo comes back with it.
   const displaced = useRef<{ entry: MetaSnapshot[]; redo: MetaSnapshot[][] } | null>(null)
   const fileSteps = useRef(new Map<MetaSnapshot[], FileStep>())
+  const orderSteps = useRef(new WeakMap<MetaSnapshot[], OrderStep>())
   const stamps = useRef(new WeakMap<MetaSnapshot[], number>())
   const whenGone = useRef(new Map<MetaSnapshot[], () => void>())
   const moving = useRef<Promise<void> | undefined>(undefined)
@@ -266,6 +286,50 @@ export function useMetaUndo(
     const told = whenGone.current.get(entry)
     whenGone.current.delete(entry)
     told?.()
+  }, [])
+
+  const trim = useCallback((): void => {
+    if (stack.current.length <= MAX_META_UNDO) return
+    const dropped = stack.current.shift() ?? []
+    leave(dropped)
+    fileSteps.current.get(dropped)?.forget()
+    fileSteps.current.delete(dropped)
+    revokeDisplacedCovers(coversOf([dropped]), held())
+  }, [held, leave])
+
+  const recordOrder = useCallback(
+    (order: OrderStep): void => {
+      letGo()
+      topGroup.current = undefined
+      const undone = redoStack.current
+      redoStack.current = []
+      revokeDisplacedCovers(coversOf(undone), held())
+      const entry: MetaSnapshot[] = []
+      orderSteps.current.set(entry, order)
+      stack.current.push(entry)
+      stamps.current.set(entry, nextStepAt())
+      trim()
+    },
+    [held, letGo, trim],
+  )
+  const dropOrdersOf = useCallback((gone: (order: OrderStep) => boolean): void => {
+    const stays = (entry: MetaSnapshot[]): boolean => {
+      const order = orderSteps.current.get(entry)
+      return !order || !gone(order)
+    }
+    stack.current = stack.current.filter(stays)
+    redoStack.current = redoStack.current.filter(stays)
+  }, [])
+  const dropOrder = useCallback(
+    (step: OrderStep) => dropOrdersOf((order) => order === step),
+    [dropOrdersOf],
+  )
+  const dropOrders = useCallback(() => dropOrdersOf(() => true), [dropOrdersOf])
+  const isLastOrder = useCallback((step: OrderStep): boolean => {
+    const top = stack.current.at(-1)
+    if (!top || redoStack.current.length > 0 || orderSteps.current.get(top) !== step) return false
+    const at = stamps.current.get(top) ?? 0
+    return !awaited(at) && (topActionAt() ?? 0) < at
   }, [])
 
   const restore = useCallback(
@@ -359,6 +423,31 @@ export function useMetaUndo(
       })
     },
     [moveBack],
+  )
+
+  // `at` is when it counts as taken from now on: a redo goes by its press.
+  const putBack = useCallback(
+    (
+      entry: MetaSnapshot[],
+      order: OrderStep,
+      from: { current: MetaSnapshot[][] },
+      to: { current: MetaSnapshot[][] },
+      at?: number,
+    ): void => {
+      const write = async (): Promise<void> => {
+        const undone = await (from === stack ? order.undo() : order.redo())
+        if (undone === 'gone') dropOrdersOf((other) => other.playlistId === order.playlistId)
+        // Gone already if the DJ left the program meanwhile.
+        if (undone !== 'done' || !from.current.includes(entry)) return
+        from.current = from.current.filter((other) => other !== entry)
+        to.current.push(entry)
+        stamps.current.set(entry, at ?? nextStepAt())
+      }
+      moving.current ??= write().finally(() => {
+        moving.current = undefined
+      })
+    },
+    [dropOrdersOf],
   )
 
   // Takes a step out from under newer ones. A field one of those wrote again is theirs to give
@@ -463,16 +552,10 @@ export function useMetaUndo(
       if (opts?.files) fileSteps.current.set(fresh, opts.files)
       if (opts?.group !== undefined && !opts.keepRedo)
         displaced.current = { entry: fresh, redo: undone }
-      const handle = opts?.files ? undefined : handleOf(fresh)
-      if (stack.current.length <= MAX_META_UNDO) return handle
-      const dropped = stack.current.shift() ?? []
-      leave(dropped)
-      fileSteps.current.get(dropped)?.forget()
-      fileSteps.current.delete(dropped)
-      revokeDisplacedCovers(coversOf([dropped]), held())
-      return handle
+      trim()
+      return opts?.files ? undefined : handleOf(fresh)
     },
-    [held, letGo, forgetFailed, handleOf, leave],
+    [held, letGo, forgetFailed, handleOf, trim],
   )
 
   const lastBefore = useCallback(
@@ -494,13 +577,18 @@ export function useMetaUndo(
           takeBack(entry, files)
           return 0
         }
+        const order = orderSteps.current.get(entry)
+        if (order) {
+          putBack(entry, order, stack, redoStack)
+          return 0
+        }
         const taken = takeOut(at)
         const restored = restore(taken.entry, redoStack, undone)
         if (restored > 0) return restored
         if (taken.writtenOver) return undefined
       }
     },
-    [restore, letGo, takeBack, takeOut, undone, lastBefore],
+    [restore, letGo, takeBack, putBack, takeOut, undone, lastBefore],
   )
   const undoFiles = useCallback(
     (files: FileStep): void => {
@@ -523,6 +611,11 @@ export function useMetaUndo(
       for (;;) {
         const entry = redoStack.current.at(-1)
         if (!entry || (stamps.current.get(entry) ?? 0) <= floor) return 0
+        const order = orderSteps.current.get(entry)
+        if (order) {
+          putBack(entry, order, redoStack, stack, at)
+          return 0
+        }
         redoStack.current.pop()
         const restored = restore(entry, stack, {
           toMatched: true,
@@ -534,7 +627,7 @@ export function useMetaUndo(
         return restored
       }
     },
-    [restore, letGo, flips],
+    [restore, letGo, putBack, flips],
   )
   const revert = useCallback(
     (group: string): boolean => {
@@ -579,6 +672,10 @@ export function useMetaUndo(
 
   return {
     record,
+    recordOrder,
+    dropOrder,
+    dropOrders,
+    isLastOrder,
     undo,
     topAt,
     undoFiles,

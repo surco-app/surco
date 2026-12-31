@@ -36,4 +36,8 @@ describe('privacy page', () => {
       expect(locale.privacy.privacyItems.join(' ')).toContain('hello@vicent.io')
     }
   })
+
+  it('says that counting visits leaves cookies in the browser', () => {
+    for (const locale of [en, es]) expect(locale.privacy.webBody).toMatch(/cookies.*_ga/)
+  })
 })

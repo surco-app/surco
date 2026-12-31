@@ -22,6 +22,11 @@ export interface TrackPlaylistMenu {
   openName: string | null
   canInsertSeparator: boolean
   onAddTo: (node: SourceNode) => void
+  // Asks which track of the playlist they go behind. Only where the program lets rows be moved.
+  onAddAt?: (node: SourceNode) => void
+  // Only where the program lets its rows be moved. `blocked` says why this list cannot be
+  // reordered as it is shown.
+  move?: { onPick: () => void; blocked?: string }
   // Only where the program's writer takes a separator at all.
   onInsertSeparator?: () => void
   // Only for a row with a separator right above it.
@@ -422,14 +427,14 @@ export function TrackContextMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
   const isWin = isWindows()
-  const [openSub, setOpenSub] = useState<'addTo' | 'takeTo' | 'searchOn' | null>(null)
+  const [openSub, setOpenSub] = useState<'addTo' | 'addAt' | 'takeTo' | 'searchOn' | null>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closeTimer.current), [])
   const keepSub = (): void => clearTimeout(closeTimer.current)
   // Resting on the item and clicking it both come here, so neither undoes the other: the
   // pointer has opened the submenu by the time the click lands, and a click that toggled
   // shut it again.
-  const hoverSub = (which: 'addTo' | 'takeTo' | 'searchOn'): void => {
+  const hoverSub = (which: 'addTo' | 'addAt' | 'takeTo' | 'searchOn'): void => {
     keepSub()
     if (openSub !== which) setSub(SUBMENU_REST)
     setOpenSub(which)
@@ -528,6 +533,44 @@ export function TrackContextMenu({
     action()
     onClose()
   }
+
+  const addMenu = (
+    which: 'addTo' | 'addAt',
+    label: string,
+    onAdd: (node: SourceNode) => void,
+  ): React.JSX.Element => (
+    <div key={which} className="relative">
+      <MenuItem
+        testid={which === 'addTo' ? 'track-menu-add-to' : 'track-menu-add-at'}
+        label={`${label} ›`}
+        expanded={openSub === which}
+        onHover={() => hoverSub(which)}
+        onClick={() => hoverSub(which)}
+      />
+      {openSub === which && (
+        <div
+          ref={subRef}
+          role="menu"
+          aria-label={label}
+          data-testid="track-menu-playlists"
+          data-playlist-list
+          onPointerEnter={keepSub}
+          data-side={sub.side}
+          style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
+          className={`${MENU_SURFACE} absolute max-w-[320px] min-w-[220px] overflow-y-auto ${
+            sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+          }`}
+        >
+          <PlaylistItems
+            targets={playlist?.targets ?? []}
+            depth={0}
+            side={sub.side}
+            onPick={(node) => run(() => onAdd(node))}
+          />
+        </div>
+      )}
+    </div>
+  )
 
   // Over a selection the items that act on one track are left out instead of greyed, so the
   // menu reads only what the click does to every selected track.
@@ -649,6 +692,8 @@ export function TrackContextMenu({
           )}
         </div>
       ),
+    ],
+    [
       !multi && (
         <MenuItem
           key="copy-meta"
@@ -686,39 +731,8 @@ export function TrackContextMenu({
           onClick={() => run(prepare.onPick)}
         />
       ),
-      playlist && (
-        <div key="add-to" className="relative">
-          <MenuItem
-            testid="track-menu-add-to"
-            label={`${tr('sources.menu.addTo')} ›`}
-            expanded={openSub === 'addTo'}
-            onHover={() => hoverSub('addTo')}
-            onClick={() => hoverSub('addTo')}
-          />
-          {openSub === 'addTo' && (
-            <div
-              ref={subRef}
-              role="menu"
-              aria-label={tr('sources.menu.addTo')}
-              data-testid="track-menu-playlists"
-              data-playlist-list
-              onPointerEnter={keepSub}
-              data-side={sub.side}
-              style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
-              className={`${MENU_SURFACE} absolute max-w-[320px] min-w-[220px] overflow-y-auto ${
-                sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
-              }`}
-            >
-              <PlaylistItems
-                targets={playlist.targets}
-                depth={0}
-                side={sub.side}
-                onPick={(node) => run(() => playlist.onAddTo(node))}
-              />
-            </div>
-          )}
-        </div>
-      ),
+      playlist && addMenu('addTo', tr('sources.menu.addTo'), playlist.onAddTo),
+      playlist?.onAddAt && addMenu('addAt', tr('sources.menu.addAt'), playlist.onAddAt),
       takeTo && takeTo.targets.length > 0 && (
         <div key="take-to" className="relative">
           <MenuItem
@@ -752,6 +766,17 @@ export function TrackContextMenu({
             </div>
           )}
         </div>
+      ),
+      playlist?.move && (!multi || !playlist.move.blocked) && (
+        <MenuItem
+          key="move-to"
+          onHover={leaveSub}
+          testid="track-menu-move-to"
+          label={tr('commands.moveTo')}
+          disabled={playlist.move.blocked !== undefined}
+          hint={playlist.move.blocked}
+          onClick={() => run(() => playlist.move?.onPick())}
+        />
       ),
       !multi && playlist && playlist.openName !== null && playlist.onInsertSeparator && (
         <MenuItem

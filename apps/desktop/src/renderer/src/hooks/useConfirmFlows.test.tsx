@@ -235,7 +235,7 @@ describe('useConfirmFlows move to Trash', () => {
     const { flows, removeTracks } = setup([a], { reportTrashFailure })
     await flows.askTrash([a])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
-    expect(reportTrashFailure).toHaveBeenCalledWith('Artist - a.wav')
+    expect(reportTrashFailure).toHaveBeenCalledWith('a', undefined)
   })
 
   it('moves a selection split between the Trash and a disk with none without a dialog, since Backups keeps the rest', async () => {
@@ -338,7 +338,7 @@ describe('useConfirmFlows move to Backups without asking', () => {
     })
     await flows.askTrash([a])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
-    expect(reportTrashFailure).toHaveBeenCalledWith('Artist - a.wav')
+    expect(reportTrashFailure).toHaveBeenCalledWith('a', undefined)
     expect(offerTrashUndo).not.toHaveBeenCalled()
   })
 
@@ -647,7 +647,7 @@ describe('useConfirmFlows clean up previous files', () => {
     expect(opened[0].items?.[0]).toContain('a.wav')
     expect(opened[0].items?.[0]).not.toContain('Music')
     opened[0].onConfirm()
-    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('a.wav'))
+    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('a.wav', undefined))
   })
 
   // The user confirmed a destructive dialog; a silent failure would read as done.
@@ -661,7 +661,7 @@ describe('useConfirmFlows clean up previous files', () => {
     const { flows, opened } = setup([a], { reportTrashFailure })
     await flows.askCleanUp(a, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
     opened[0].onConfirm()
-    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('a.wav'))
+    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('a.wav', undefined))
   })
 
   it('reports a failed Apple Music removal out loud', async () => {
@@ -1764,7 +1764,7 @@ describe('useConfirmFlows a Music tab row', () => {
     await flows.askTrash([m], { musicTab: true })
     opened[0].onConfirm()
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
-    expect(reportTrashFailure).toHaveBeenCalledWith('Artist - m.wav')
+    expect(reportTrashFailure).toHaveBeenCalledWith('m', undefined)
   })
 
   it('refreshes the library membership once a Music row went, and not for loose files alone', async () => {

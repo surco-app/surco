@@ -852,6 +852,7 @@ describe('TrackList', () => {
       track({ id: 'b', autoMatched: true, matchConfidence: 0.9 }),
     ])
     const sparks = screen.getAllByTestId('track-automatched')
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focusIn(sparks[0])
     expect(screen.getByRole('tooltip')).toHaveTextContent('Auto-matched from Bandcamp · 96%')
     fireEvent.focusOut(sparks[0])
@@ -909,6 +910,11 @@ describe('TrackList', () => {
     expect(screen.getAllByRole('option')[0]).not.toHaveTextContent(
       i18n.t('trackList.metaReadFailed'),
     )
+  })
+
+  it('says a file it may not open needs permission rather than calling it unreadable', () => {
+    renderList([track({ id: 'a', metaReadFailed: true, metaDenied: true })])
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(i18n.t('errors.fileDenied'))
   })
 
   it('marks a row whose audio could not be read, so the files the quality sweep skipped can be found in a long list', () => {
@@ -1384,8 +1390,13 @@ describe('TrackList', () => {
   it('says which Engine DJ tracks Engine has not analysed yet, in Engine’s name', () => {
     const preview = { title: 'A', artist: '', durationSec: 200, cues: [] }
     renderList([
-      track({ id: 'new', programs: ['engine'], sourcePreview: { ...preview, unanalysed: true } }),
-      track({ id: 'done', programs: ['engine'], sourcePreview: preview }),
+      track({
+        id: 'new',
+        programs: ['engine'],
+        previewOf: 'engine',
+        sourcePreview: { ...preview, unanalysed: true },
+      }),
+      track({ id: 'done', programs: ['engine'], previewOf: 'engine', sourcePreview: preview }),
     ])
     const rows = screen.getAllByTestId('track-wave-line')
     expect(within(rows[0]).getByTestId('track-unanalyzed')).toBeInTheDocument()
@@ -1398,14 +1409,15 @@ describe('TrackList', () => {
   it('says which rekordbox tracks still need analysing, and says nothing for files outside rekordbox', () => {
     const preview = { title: 'A', artist: '', durationSec: 200, cues: [] }
     renderList([
-      track({ id: 'new', programs: ['rekordbox'], sourcePreview: preview }),
+      track({ id: 'new', programs: ['rekordbox'], previewOf: 'rekordbox', sourcePreview: preview }),
       track({
         id: 'done',
         programs: ['rekordbox'],
+        previewOf: 'rekordbox',
         sourcePreview: { ...preview, analysisPath: '/share/ANLZ0000.DAT' },
       }),
       track({ id: 'file' }),
-      track({ id: 'engine', sourcePreview: preview }),
+      track({ id: 'engine', previewOf: 'engine', sourcePreview: preview }),
     ])
     const rows = screen.getAllByTestId('track-wave-line')
     expect(within(rows[0]).getByTestId('track-unanalyzed')).toBeInTheDocument()
@@ -1944,6 +1956,7 @@ describe('TrackList', () => {
       },
     ])
     const dots = screen.getAllByTestId('track-status')
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focusIn(dots[0])
     expect(screen.getByRole('tooltip')).toHaveTextContent('Done')
     fireEvent.focusOut(dots[0])
@@ -3326,6 +3339,7 @@ describe('TrackList quality badge', () => {
     expect(mark).toContainElement(clean)
     expect(mark).not.toContainElement(unanalyzed)
     expect(mark).toHaveTextContent(i18n.t('editor.qualityGood'))
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focusIn(mark)
     expect(screen.getByRole('tooltip')).toHaveTextContent(i18n.t('editor.qualityGood'))
   })

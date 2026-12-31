@@ -9,6 +9,7 @@ import { coverSourceOf, keepCoverArg } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { buildReleaseMeta } from '../lib/release'
 import { hasStagedEdits } from '../lib/sessionEdits'
+import { unanalysedIn } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { resetEditorSections, useMaximizedSection } from './useEditorSections'
 import { type LeftRow, useTrackLibrary } from './useTrackLibrary'
@@ -1157,7 +1158,7 @@ describe('an Engine DJ playlist over rows already loaded', () => {
       foreignTags: [],
     })
 
-  it('leaves a row loaded from Files unmarked and without Engine’s preview, as Engine DJ is never asked to keep a row’s name', async () => {
+  it('leaves a row loaded from Files unmarked, as Engine DJ is never asked to keep a row’s name, and gives it the cues Engine holds', async () => {
     const { result } = setup({ readMeta: readA() })
     await act(async () => {
       await result.current.addPaths(['/m/e.aiff'])
@@ -1171,10 +1172,11 @@ describe('an Engine DJ playlist over rows already loaded', () => {
     })
     const row = result.current.tracks[0]
     expect(isFrom(row, 'engine')).toBe(false)
-    expect(row.sourcePreview).toBeUndefined()
+    expect(row.sourcePreview?.cues).toEqual([{ ms: 1000, kind: 1, color: null }])
   })
 
-  it('keeps the cues it painted when the Engine DJ playlist is read again', async () => {
+  // A save reads the playlist again: the row that kept its old cues stayed in Cues mal.
+  it('takes the cues Engine DJ holds now when its playlist is read again', async () => {
     const read = vi.fn<Api['readMetaLight']>(() => new Promise(() => {}))
     const { result } = setup({ readMeta: read, readMetaLight: read })
     await act(async () => {
@@ -1190,9 +1192,36 @@ describe('an Engine DJ playlist over rows already loaded', () => {
       )
     })
     expect(result.current.tracks[0].sourcePreview?.cues).toEqual([
-      { ms: 1000, kind: 1, color: null },
+      { ms: 5000, kind: 1, color: null },
     ])
   })
+
+  // Only rekordbox names an analysis file, so a row now showing another program's reading
+  // looked like a track rekordbox had never analysed.
+  it.each(['engine', 'traktor', 'serato', 'virtualdj'] as const)(
+    'does not call a rekordbox track unanalysed once a %s playlist lists it too',
+    async (program) => {
+      const { result } = setup({ readMeta: readA(), readMetaLight: readA() })
+      const cues = [{ ms: 1000, kind: 1, color: null }]
+      const analysed = entry(cues)
+      await act(async () => {
+        await result.current.openSourcePlaylist(
+          [
+            {
+              ...analysed,
+              contentId: '7',
+              preview: { ...analysed.preview, analysisPath: '/a/ANLZ.DAT' },
+            },
+          ],
+          'rekordbox',
+        )
+      })
+      await act(async () => {
+        await result.current.openSourcePlaylist([analysed], program)
+      })
+      expect(unanalysedIn(result.current.tracks[0])).toBeUndefined()
+    },
+  )
 
   it('fills no BPM or key of a loaded row from Engine DJ', async () => {
     const { result } = setup({ readMeta: readA() })

@@ -9,13 +9,13 @@ import { isLosslessFile, SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
 import { trimFilter } from '../shared/trim'
 import type { SplitPiece } from '../shared/types'
 import { isAbortError } from './analysisCancel'
+import type { ProbeResult } from './audioProbe'
 import { ffmpegPath } from './binaries'
 import { busyPathKey } from './busyPaths'
 import {
   convertTmpPath,
   deliveredDurationSec,
   firstErrorLine,
-  type ProbeResult,
   probeAudio,
   proveDecodable,
   run,

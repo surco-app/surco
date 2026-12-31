@@ -75,9 +75,8 @@ describe('Pick a click repair by ear and get exactly that in the file', () => {
     surco.close()
   })
 
-  it('renders the repair to listen to before converting', async () => {
+  it('renders the repair to listen to as soon as it is picked', async () => {
     fireEvent.click(await screen.findByTestId('declick-mode-standard'))
-    fireEvent.click(await screen.findByTestId('declick-render', undefined, { timeout: 30_000 }))
     await screen.findByTestId('declick-ab', undefined, { timeout: 60_000 })
     expect(auditions).toHaveLength(1)
   }, 90_000)

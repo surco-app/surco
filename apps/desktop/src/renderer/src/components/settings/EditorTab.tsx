@@ -62,7 +62,7 @@ function ProgressRing({ fraction }: { fraction: number }): React.JSX.Element {
         strokeLinecap="round"
         strokeDasharray={RING_LENGTH}
         strokeDashoffset={RING_LENGTH * (1 - fraction)}
-        className="transition-[stroke-dashoffset] duration-200 ease-standard"
+        className="transition-[stroke-dashoffset] duration-200 ease-standard motion-reduce:transition-none"
       />
     </svg>
   )

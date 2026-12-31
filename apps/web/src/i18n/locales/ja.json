@@ -6,8 +6,8 @@
     "htmlLang": "ja",
     "ogLocale": "ja_JP",
     "inLanguage": "ja",
-    "title": "Surco: DJトラックを数秒で準備",
-    "description": "SurcoがDJトラックの準備を数秒で済ませます。AIFF、WAV、FLAC、ALAC、MP3を相互に変換し、Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Musicの情報でタグとメタデータを編集。トラックをApple Music、rekordbox、Engine DJ、Traktor、Serato、VirtualDJへ送れます。ロスレスを装った、MP3からの再変換ファイルも検出します。",
+    "title": "Surco · DJ向けのタグ付け、変換、偽FLACの検出",
+    "description": "DJのための無料オープンソースアプリ。DiscogsやBeatportからタグ付けし、偽ロスレスを検出。AIFFやMP3に変換してrekordboxへ。",
     "ogTitle": "Surco: DJトラックを数秒で準備",
     "ogDescription": "準備の時間を減らして、プレイをもっと。AIFF、WAV、FLAC、ALAC、MP3を相互に変換し、Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Musicの情報でタグ付け。数秒で整理し、ロスレスを装ったMP3も検出します。",
     "jsonLdDescription": "DJ向け音源整理アプリ。AIFF、WAV、FLAC、ALAC、MP3の相互変換、Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Musicの情報によるタグ付け、Apple Music、rekordbox、Engine DJ、Traktor、Serato、VirtualDJへの取り込みに対応。スペクトラム解析で、MP3から再変換された音源も検出します。"
@@ -44,8 +44,8 @@
   },
   "hero": {
     "latestRelease": "{{version}} の新機能",
-    "h1a": "ダウンロードから",
-    "h1b": "ブースまで、ワンクリック。"
+    "h1a": "あなたの曲を、",
+    "h1b": "すぐブースへ。"
   },
   "features": {
     "kicker": "機能",
@@ -259,12 +259,12 @@
           {
             "t": "rekordboxのプレイリスト",
             "s": "Surcoから離れずに、rekordboxのプレイリストを開いて整理できます。",
-            "d": "フォルダー構成と並び順はそのままにSurcoで開け、各トラックにはrekordboxの波形とキューが表示されます。整理もここから行えます。プレイリストやフォルダーの作成・名前変更・削除・ドラッグでの移動、トラックの追加・削除・並べ替えに加え、エディタで各トラックが入るプレイリストを選べます。rekordboxが開いている場合、変更は閉じるまで待機します。先頭には「すべてのトラック」があり、どのプレイリストにも入っていないものも含めてコレクション全体が並びます。ほかのリストを選んでいなければ、ここが開きます。その次の「最近追加した項目」には、過去30日間にコレクションに追加したトラックが並びます。rekordboxやApple Musicを使わない場合は、そのソースを非表示にできます。セットのトラックリストがあれば、「トラックリストを貼り付け…」でプレイリストに貼り付けると、Surco が各行をコレクションから探し、見つかったものを見せて、セットの順番でトラックを追加します。Traktor、Serato、VirtualDJ でも同じです。"
+            "d": "フォルダー構成と並び順はそのままにSurcoで開け、各トラックにはrekordboxの波形とキューが表示されます。整理もここから行えます。プレイリストやフォルダーの作成・名前変更・削除・ドラッグでの移動、トラックの追加・削除・並べ替えに加え、「移動先を指定…」で入力した位置に移動でき、⌘Zで元に戻せます。エディタで各トラックが入るプレイリストを選べます。rekordboxが開いている場合、変更は閉じるまで待機します。先頭には「すべてのトラック」があり、どのプレイリストにも入っていないものも含めてコレクション全体が並びます。ほかのリストを選んでいなければ、ここが開きます。その次の「最近追加した項目」には、過去30日間にコレクションに追加したトラックが並びます。rekordboxやApple Musicを使わない場合は、そのソースを非表示にできます。セットのトラックリストがあれば、「トラックリストを貼り付け…」でプレイリストに貼り付けると、Surco が各行をコレクションから探し、見つかったものを見せて、セットの順番でトラックを追加します。Traktor、Serato、VirtualDJ でも同じです。"
           },
           {
             "t": "Surcoのスマートリスト",
             "s": "タグのルールで作り、DJソフトには通常のプレイリストとして届くリストです。",
-            "d": "「新規スマートリスト」で、グルーピング、ジャンル、BPM、キー、評価など、ファイルのタグに対するルールからリストを作れます。自動で最新に保たれ、Surcoが更新する各DJソフト（rekordbox、Traktor、Engine DJ、Serato、VirtualDJ）に通常のプレイリストとして表示されます。各ソフトには、そのコレクションにすでにあるトラックだけが入ります。ルールが読むのはファイルのタグで、ソフトの中だけで変えた内容は見ません。「再生回数」だけは各ソフトの記録を使います。Engine DJでは、1年分だけを指定できます。ソフトが開いているときは、閉じるまで待ちます。"
+            "d": "「新規スマートリスト」で、グルーピング、ジャンル、BPM、キー、評価など、ファイルのタグに対するルールからリストを作れます。自動で最新に保たれ、Surcoが更新する各DJソフト（rekordbox、Traktor、Engine DJ、Serato、VirtualDJ）に通常のプレイリストとして表示されます。各ソフトには、そのコレクションにすでにあるトラックだけが入ります。ルールが読むのはファイルのタグで、ソフトの中だけで変えた内容は見ません。「再生回数」「追加」「時間」は各ソフトの記録を使います。Engine DJでは、1年または複数の年の再生回数を指定できます。ソフトが開いているときは、閉じるまで待ちます。"
           },
           {
             "t": "準備リスト",
@@ -473,7 +473,7 @@
           {
             "t": "ファイルがないトラック",
             "s": "DJソフトが見失ったトラックを見つけて、つなぎ直します。",
-            "d": "rekordbox、Engine DJ、Traktor、Serato、VirtualDJに対応。ファイルがないトラックを確認してフォルダーを選ぶと、Surcoが名前と長さから同じファイルを探します。キューとプレイリストは残り、書き込み前にバックアップを取ります。ファイル名や形式を変えた場合は対象になりません。"
+            "d": "rekordbox、Engine DJ、Traktor、Serato、VirtualDJに対応。ファイルがないトラックを、コレクション全体でも、「ファイルなし」フィルターを使ってプレイリストごとにも確認できます。Surcoは名前と長さから同じファイルを、まず元のフォルダーで、次に選んだフォルダーで探します。キューとプレイリストは残り、書き込み前にバックアップを取ります。ファイル名や形式を変えた場合は対象になりません。"
           }
         ]
       },
@@ -564,7 +564,7 @@
       }
     },
     "metaTitle": "Surco にできることすべて · 機能",
-    "metaDescription": "変換、Discogs・Bandcamp・Deezer・Beatport・MusicBrainz・Apple Music からのタグ付け、品質分析、クリック修復、無音トリミング、そして rekordbox・Engine DJ・Traktor・Serato・VirtualDJ へのエクスポート。無料。"
+    "metaDescription": "Discogs や Beatport からのタグ付け、品質チェック、クリック修復、無音トリミング、変換、rekordbox や Traktor へのエクスポート。無料。"
   },
   "shortcuts": {
     "title": "マウスなしで、すばやく操作",
@@ -597,8 +597,8 @@
   "install": {
     "kicker": "インストール",
     "title": "ダウンロードとインストール",
-    "lede": "お使いのOS向けのファイルをダウンロードするか、Homebrewでインストールしてください。どちらの方法でも自動更新に対応します。",
-    "or": "または Homebrew で",
+    "lede": "お使いのOS向けのファイルをダウンロードするか、Homebrewや winget でインストールしてください。どちらの方法でも自動更新に対応します。",
+    "or": "または {{tool}} で",
     "copy": "コピー",
     "copied": "コピーしました！",
     "note": "Homebrew：macOS のみ。Windows と Linux はダウンロードボタンから。"
@@ -686,12 +686,18 @@
     "archIntel": "Intel",
     "macRequirement": "macOS 13 以降",
     "otherMac": "お使いの Mac が <other>{{chip}}</other> または <monterey>macOS 12</monterey> の場合",
-    "smartscreen": "インストーラーを開くと Windows に「Windows によって PC が保護されました」と表示されます。「詳細情報」をクリックし、次に「実行」をクリックしてください。これは SmartScreen が発行元を認識していないというだけで、ファイルに問題があるわけではありません。",
-    "unsupported": "お使いのシステム向けのインストーラはまだありません。"
+    "smartscreen": "Windows 版はまだ署名されていません。ダウンロード後に手順を表示します。",
+    "unsupported": "お使いのシステム向けのインストーラはまだありません。",
+    "steps": {
+      "mac": "ダウンロードが終わったらファイルを開き、Surco を「アプリケーション」にドラッグしてください。",
+      "windows": "ダウンロードが終わったらインストーラーを開いてください。発行元がまだ認識されていないため「Windows によって PC が保護されました」と表示されます。「詳細情報」をクリックし、次に「実行」をクリックしてください。",
+      "linux": "ダウンロードが終わったら、AppImage に実行権限を付けて開いてください。"
+    },
+    "firstSteps": "はじめの一歩 →"
   },
   "guide": {
     "metaTitle": "Surco の使い方：ステップバイステップガイド",
-    "metaDescription": "Surcoのステップガイド。トラックの読み込み、Discogs・Bandcamp・Deezer・Beatport・MusicBrainz・Apple Musicでのタグ付け、スペクトラム分析、変換、キューの設定、そしてApple Music・rekordbox・Engine DJ・Traktor・Serato・VirtualDJへの書き出しまで。",
+    "metaDescription": "Surcoのステップガイド。読み込み、Discogsでのタグ付け、スペクトラムの確認、変換、キューの設定、DJソフトへの書き出しまで。",
     "title": "Surco の使い方",
     "lede": "トラックの追加からプレイの準備が整うまで、23の短いステップで解説します。",
     "tocLabel": "このガイドでは",
@@ -1163,7 +1169,7 @@
         ],
         "points": [
           "Surcoがタグを保存したとき、起動時、DJソフトを閉じたときに、自動で最新になります。",
-          "ルールはファイルのタグを読みます。「再生回数」だけは各ソフトの記録を使います。リストはソフトにすでにあるトラックだけを集め、新しく登録することはありません。",
+          "ルールはファイルのタグを読みます。「再生回数」「追加」「時間」は各ソフトの記録を使います。リストはソフトにすでにあるトラックだけを集め、新しく登録することはありません。",
           "優先されるのはルールです。DJソフト内でそのプレイリストに手動で追加、削除しても、ルールどおりに戻ります。",
           "リストのメニューに「ルールを編集…」「複製」「削除」があり、削除するとすべてのソフトから消えます。"
         ],
@@ -1446,18 +1452,37 @@
     "outroLede": "Surco をダウンロードし、数分で最初のトラックを準備しましょう。"
   },
   "home": {
-    "heroFree": "無料。macOS、Windows、Linux。アカウント不要。",
+    "heroFree": "無料のオープンソース。macOS、Windows、Linux。アカウント不要。",
     "heroStatsTotal_one": "<n>{{total}}</n> ダウンロード",
     "heroStatsTotal_other": "<n>{{total}}</n> ダウンロード",
     "closeTitle": "すべてを一つのウィンドウで。",
     "allFeatures": "すべての機能を見る →",
     "cues": {
       "moreWays": "ほかのマークの付け方を見る →"
-    }
+    },
+    "questions": [
+      {
+        "q": "元のファイルは変更されますか？",
+        "a": "どのアプリも使っていないファイルはそのまま残り、結果は別のフォルダーに保存されます。すでにライブラリにあるファイルはその場所で更新されます。オーディオが変わる場合は、復元できるバックアップを先に作成します。"
+      },
+      {
+        "q": "キューポイントは保持されますか？",
+        "a": "はい。Traktor のキューは、保存場所のない ALAC を除くすべてのフォーマットでファイルに引き継がれます。rekordbox、Engine DJ、VirtualDJ のキューは、変換時にライブラリを更新すればトラックに付いたまま残ります。"
+      },
+      {
+        "q": "本当に無料ですか？",
+        "a": "はい。Surcoは全機能を無料で利用できます。アカウント不要、サブスクリプション不要、制限もありません。時間を節約できたら、寄付で開発を支援できます。"
+      },
+      {
+        "q": "インストールしても安全ですか？",
+        "a": "オープンソースで、macOS 版は Apple による公証済みです。Windows 版はまだ署名されていないため初回に警告が出ますが、手順をご案内します。"
+      }
+    ],
+    "allQuestions": "すべての質問 →"
   },
   "convert": {
     "metaTitle": "DJ のために AIFF、WAV、FLAC、ALAC、MP3 を相互変換",
-    "metaDescription": "AIFF、WAV、FLAC、ALAC、MP3 をどの方向にもバッチ変換。タグ、アートワーク、Traktor のキューを失いません。M4A、AAC、OGG、OPUS も読み取ります。Mac、Windows、Linux 対応。",
+    "metaDescription": "AIFF、WAV、FLAC、ALAC、MP3 を相互にバッチ変換。タグ、アートワーク、Traktor のキューはそのまま。M4A、AAC、OGG、OPUS も読み取れます。",
     "h1a": "音楽を変換",
     "h1b": "必要なフォーマットへ。",
     "lede": "CDJ のために FLAC を AIFF へ、USB に収まるよう WAV を MP3 へ、MP3 からはソフトが求める形式へ。Surco はどの方向にも変換し、タグ、アートワーク、Traktor のキューをオーディオと一緒に移します。",
@@ -1573,8 +1598,8 @@
     }
   },
   "flacToAiff": {
-    "metaTitle": "Mac と Windows で FLAC を AIFF に変換し、タグとキューを保持する",
-    "metaDescription": "rekordbox、Serato、CDJ 用に FLAC を AIFF にロスレスでバッチ変換。Surco はタグ、アートワーク、Traktor のキューポイントを保持し、実際には MP3 である偽 FLAC を検出します。",
+    "metaTitle": "FLAC を AIFF に変換、タグとキューもそのまま",
+    "metaDescription": "rekordbox、Serato、CDJ 用に FLAC を AIFF へロスレスでバッチ変換。タグ、アートワーク、Traktor のキューを保持し、偽 FLAC も検出。",
     "h1a": "FLAC を AIFF に変換する",
     "h1b": "タグを失わずに",
     "lede": "FLAC のフォルダーをドロップすると、rekordbox、Serato、または古い CDJ 用の AIFF が準備されます。オーディオはビット単位でロスレスで、タグ、アートワーク、Traktor のキューポイントもそのまま移行されます。",
@@ -1686,7 +1711,7 @@
   },
   "wavToAiff": {
     "metaTitle": "タグ、アートワーク、キューを失わずに WAV を AIFF に変換",
-    "metaDescription": "WAV を AIFF にロスレスでバッチ変換。オーディオは同一で、Surco はタグ、アートワーク、Traktor のキューを AIFF に移し、rekordbox、Serato、Traktor、Apple Music で使えるようにします。",
+    "metaDescription": "WAV を AIFF にロスレスでバッチ変換。オーディオは同一で、タグ、アートワーク、Traktor のキューも AIFF に引き継がれます。",
     "h1a": "WAV を AIFF に変換",
     "h1b": "タグを付けたまま。",
     "lede": "WAV と AIFF のオーディオはサンプル単位で同じです。違いはタグで、AIFF ならどの DJ ソフトでも読めます。Surco はフォルダー全体を変換し、アートワークと Traktor のキューも一緒に移します。",
@@ -2017,8 +2042,8 @@
   },
   "useCases": {
     "metaTitle": "Surco の使用例：作業ごとの設定方法",
-    "metaDescription": "Surco のステップバイステップのレシピ。フォルダー全体のタグ付け、Apple Music の重複の削除、音量の均一化、rekordbox や Engine DJ への持ち込みに、どの設定を変えて何をクリックするか。",
-    "recipeMetaTitle": "Surcoで{{title}}",
+    "metaDescription": "フォルダー全体のタグ付け、Apple Music の重複の削除、音量の均一化、rekordbox や Engine DJ への書き出しを手順ごとに解説。",
+    "recipeMetaTitle": "{{title}} · Surco",
     "kicker": "使用例",
     "title": "やりたいことから探すSurcoの使い方",
     "lede": "よくある作業を、最初に一度だけ行う設定と、毎回の操作手順に分けて紹介します。",
@@ -3603,7 +3628,7 @@
       }
     ],
     "webHeading": "このウェブサイト",
-    "webBody": "getsurco.appはGoogle AnalyticsとVercel Analyticsを使用して訪問とダウンロードをカウントします。デスクトップアプリは使用しません。",
+    "webBody": "getsurco.appはGoogle AnalyticsとVercel Analyticsを使用して訪問とダウンロードをカウントします。デスクトップアプリは使用しません。同じ人を二重に数えないよう、Google Analyticsはブラウザに2つのCookie（_ga、_ga_QWKNHNEBQE）を保存します。",
     "webPolicies": "GoogleとVercelのポリシー",
     "webPolicyLinks": [
       {
@@ -3643,6 +3668,46 @@
     "measuredSince": "{{date}}より前は各バージョンの公開日から再構成したものです。",
     "loading": "数字を読み込み中…",
     "error": "数字を読み込めませんでした。ページを再読み込みしてください。"
+  },
+  "wayAround": {
+    "tools": {
+      "label": "ツール",
+      "spectrum": "手持ちのファイルのスペクトルを見る",
+      "convert": "変換",
+      "convertNote": "AIFF、WAV、FLAC、ALAC、MP3",
+      "discogs": "入力なしでタグとジャケット",
+      "compare": "Surcoを比較",
+      "spek": "Spekと比較",
+      "fakin": "Fakin’ The Funkと比較",
+      "all": "すべての比較"
+    },
+    "links": {
+      "spectrum": "手持ちのファイルのスペクトルを見る",
+      "discogs": "Discogsからタグを入力する方法",
+      "formats": "変換できるすべての形式"
+    },
+    "onPage": "このページの内容",
+    "next": "次に読む",
+    "index": {
+      "fake": "偽物の例",
+      "detects": "見つけるもの",
+      "steps": "3ステップ",
+      "fix": "直す",
+      "compare": "比較",
+      "faq": "よくある質問",
+      "adds": "加わるもの",
+      "when": "ほかが向くとき",
+      "try": "試す",
+      "auto": "自動",
+      "catalogs": "カタログ",
+      "respect": "あなたの編集",
+      "quality": "音質",
+      "library": "タグ",
+      "others": "ほかのツール",
+      "carry": "引き継ぐもの",
+      "formats": "使い分け",
+      "your-file": "手持ちの曲で確かめる"
+    }
   },
   "productPages": {
     "common": {
@@ -3746,11 +3811,21 @@
           "rows": [
             {
               "label": "価格",
-              "cells": ["無料", "偽物100件までは無料、その後は有料", "$24.99", "無料"]
+              "cells": [
+                "無料",
+                "偽物100件までは無料、その後は有料",
+                "$24.99、最初の100トラックは無料",
+                "無料"
+              ]
             },
             {
               "label": "対応OS",
-              "cells": ["macOS、Windows、Linux", "Windows、macOS", "macOS", "macOS、Windows、Linux"]
+              "cells": [
+                "macOS、Windows、Linux",
+                "Windows、macOS、PlayOnLinux経由でLinux",
+                "macOS 13以降",
+                "macOS、Windows、Linux"
+              ]
             },
             {
               "label": "フォルダー全体",
@@ -4003,7 +4078,7 @@
     },
     "discogsTagger": {
       "metaTitle": "DJ向けの無料Discogsタグ付けツール、自動マッチ対応 · Surco",
-      "metaDescription": "Discogs、Bandcamp、Beatportなどからトラックにタグ付け。Surcoはインポートしたトラックをまとめて自動でマッチさせ、タイトル、長さ、アーティストが一致したときだけ書き込みます。",
+      "metaDescription": "DiscogsやBeatportからトラックに一括でタグ付け。タイトル、長さ、アーティストが一致したときだけSurcoが自動で書き込みます。",
       "crumb": "Discogsタグ付け",
       "h1": "Discogsのタグを、入力せずに。",
       "lede": "SurcoはDiscogsとほかの5つのカタログで各トラックを検索し、アーティスト、アルバム、レーベル、カタログ番号、アートワークをワンクリックで、または自動で入力します。",
@@ -4357,5 +4432,15 @@
     "title": "マークの付け方",
     "intro": "キューを自動で置くフローです。Surco で開くと、あなたのフローはそのままで追加されます。",
     "closing": "うまくいくマークの付け方はありますか。Surco の「リンクをコピー」で共有して、<share>私たちに送ってください</share>。"
+  },
+  "ownSpectrum": {
+    "title": "手持ちの曲で確かめる",
+    "lede": "FLAC か WAV をここにドロップすると、スペクトラムが表示されます。ファイルはブラウザの中だけで読み込まれ、どこにも送信されません。平らな天井は手がかりであって、証拠ではありません。判定は、さらに多くを測定する Surco が行います。",
+    "choose": "ファイルを選ぶ",
+    "reading": "読み込み中…",
+    "another": "別のファイルを試す",
+    "failed": "お使いのブラウザではこのファイルを読み込めませんでした。Chrome でお試しください。",
+    "alt": "{{name}} のスペクトラム",
+    "unsupported": "ここで表示できるのは 300 MB までの FLAC と WAV だけです。"
   }
 }

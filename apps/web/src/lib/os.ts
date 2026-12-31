@@ -96,3 +96,11 @@ export function montereyUrl(arch: MacArch | undefined): string {
   if (!arch) return MONTEREY_RELEASE
   return `https://github.com/surco-app/surco-releases/releases/download/v${MONTEREY_VERSION}/Surco-${MONTEREY_VERSION}-${arch}.dmg`
 }
+
+// The package managers that carry Surco. Before the system is known it is Homebrew, as the
+// prerendered page has to say something.
+export function installCommand(os: OS): { tool: string; command: string } | null {
+  if (os === 'windows') return { tool: 'winget', command: 'winget install SurcoApp.Surco' }
+  if (os === 'linux') return null
+  return { tool: 'Homebrew', command: 'brew install --cask surco-app/surco/surco' }
+}

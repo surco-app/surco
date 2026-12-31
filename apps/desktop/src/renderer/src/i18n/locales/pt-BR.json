@@ -128,6 +128,7 @@
     "folderUnread": "Não foi possível ler {{folder}}, pode haver outra cópia ali. Escolha outra pasta",
     "unreadable": "Não foi possível ler a biblioteca",
     "none": "Todas as faixas têm seu arquivo",
+    "unplugged": "Os arquivos estão em um disco desconectado",
     "away_one": "Mais {{count}} faixa está em um disco desconectado",
     "away_other": "Mais {{count}} faixas estão em um disco desconectado",
     "search": "Procurar em uma pasta…",
@@ -135,6 +136,9 @@
     "searching": "Procurando…",
     "repair_one": "Reparar {{count}} faixa",
     "repair_other": "Reparar {{count}} faixas",
+    "repairAll": "Reparar…",
+    "repairPicked_one": "Reparar {{count}} faixa…",
+    "repairPicked_other": "Reparar {{count}} faixas…",
     "repairing": "Reparando…",
     "repaired_one": "{{count}} faixa reparada",
     "repaired_other": "{{count}} faixas reparadas",
@@ -305,6 +309,7 @@
       "unanalysedRekordbox": "Não analisadas no rekordbox",
       "unanalysedEngine": "Não analisadas no Engine DJ",
       "awaitingRekordbox": "Esperando o rekordbox",
+      "lostFiles": "Sem arquivo",
       "autoMarkProposed": "Com propostas",
       "autoMarkMarked": "Já marcada",
       "autoMarkNone": "Sem sugestões",
@@ -356,6 +361,7 @@
       "clear": "Limpar busca",
       "empty": "Nenhuma faixa corresponde.",
       "away": "Os arquivos não foram encontrados.",
+      "awayList": "Ver quais arquivos faltam",
       "reset": "Limpar busca e filtros"
     },
     "sort": {
@@ -398,10 +404,12 @@
     "settingsLoad": "Não foi possível carregar suas configurações. Os padrões estão em uso nesta sessão.",
     "settingsSave": "Não foi possível salvar suas configurações.",
     "trash": "Não foi possível mover {{detail}} para a Lixeira.",
+    "trashMissing": "{{detail}} não está mais no lugar e não foi possível enviar para a lixeira.",
     "qualityReport": "Não foi possível salvar o relatório de qualidade.",
     "statsImage": "Não foi possível salvar a imagem de estatísticas.",
     "draggedCover": "Não foi possível usar essa imagem como capa.",
     "fileMissing": "Este arquivo não está mais nesse local. Ele pode ter sido movido ou renomeado.",
+    "fileDenied": "Você não tem permissão para ler este arquivo. Confira nas informações do arquivo.",
     "coverUrlBlocked": "Esse endereço de capa não é permitido, então nada foi baixado.",
     "deezerRateLimit": "O Deezer está limitando as buscas. Espere um momento e tente de novo.",
     "itunesRateLimit": "O Apple Music está limitando as buscas. Espere um momento e tente de novo.",
@@ -569,6 +577,7 @@
     "undoneMeta_other": "{{count}} faixas restauradas",
     "redoneMeta_one": "{{count}} faixa refeita",
     "redoneMeta_other": "{{count}} faixas refeitas",
+    "orderBack": "“{{name}}” voltou à ordem anterior",
     "metaReadFailed_one": "Não foi possível ler as tags de {{count}} arquivo, então só o nome dele aparece.",
     "metaReadFailed_other": "Não foi possível ler as tags de {{count}} arquivos, então só os nomes deles aparecem.",
     "appliesLater": "Aplicado quando o {{program}} fechar",
@@ -688,6 +697,8 @@
     "selectAll": "Selecionar tudo",
     "moveUp": "Mover para cima",
     "moveDown": "Mover para baixo",
+    "moveTo": "Mover para…",
+    "moveToKeywords": "posição número lugar reordenar",
     "trackMenu": "Abrir o menu da faixa",
     "fillAll": "Preencher a partir do nome do arquivo, lista inteira",
     "deriveTags": "Preencher a partir do nome do arquivo, faixas selecionadas",
@@ -700,8 +711,8 @@
     "splitSideKeywords": "cortar lado vinil disco gravação",
     "trimDetected": "Cortar o silêncio detectado na seleção",
     "clearMeta": "Limpar metadados",
-    "undoMeta": "Desfazer última edição de metadados",
-    "redoMeta": "Refazer a última edição de metadados desfeita",
+    "undoMeta": "Desfazer a última alteração",
+    "redoMeta": "Refazer a última alteração desfeita",
     "analyzeQuality": "Analisar a qualidade de todas as faixas",
     "trashSuspects": "Mover os arquivos duvidosos para a Lixeira",
     "trashSelected": "Mover a seleção para a Lixeira",
@@ -763,7 +774,14 @@
     "playerBPadB": "Pad B do deck B",
     "playerBPadC": "Pad C do deck B",
     "playerBPadD": "Pad D do deck B",
-    "addToPrepare": "Adicionar à Preparação"
+    "addToPrepare": "Adicionar à Preparação",
+    "off": {
+      "track": "Escolha uma faixa",
+      "oneTrack": "Só com uma faixa",
+      "lossless": "Só sem perdas",
+      "noBackup": "Sem cópia",
+      "titleFormat": "Sem formato de título"
+    }
   },
   "trackList": {
     "matchingPartner": "Faz Matching com a faixa escolhida",
@@ -1895,7 +1913,6 @@
     "loadFailed": "Não foi possível carregar o áudio.",
     "previewFailed": "Não foi possível renderizar a prévia.",
     "rendering": "{{percent}}%",
-    "cancel": "Cancelar a renderização",
     "play": "Reproduzir",
     "pause": "Pausar",
     "hearingRepaired": "Ouvindo: reparada",
@@ -2868,6 +2885,21 @@
       "app": "App"
     }
   },
+  "moveTo": {
+    "title": "Mover “{{name}}”",
+    "titleMany_one": "Mover {{count}} faixa",
+    "titleMany_other": "Mover {{count}} faixas",
+    "scope": "O que mover",
+    "track_one": "Faixa",
+    "track_other": "Faixas",
+    "block": "Bloco",
+    "placeholder": "Posição ou faixa…",
+    "after": "depois de {{name}}",
+    "start": "Início da playlist",
+    "addTitle": "Adicionar “{{name}}” a “{{playlist}}”",
+    "addTitleMany_one": "Adicionar {{count}} faixa a “{{playlist}}”",
+    "addTitleMany_other": "Adicionar {{count}} faixas a “{{playlist}}”"
+  },
   "onboarding": {
     "welcomeTitle": "Boas-vindas ao Surco",
     "welcomeBody": "Vamos configurar o essencial. Leva menos de um minuto e você pode mudar tudo depois em Ajustes.",
@@ -3482,6 +3514,7 @@
     },
     "menu": {
       "addTo": "Adicionar à playlist",
+      "addAt": "Adicionar à playlist depois de…",
       "takeTo": "Levar para",
       "insertSeparator": "Inserir separador acima",
       "removeFrom": "Remover de “{{name}}”",
@@ -3545,6 +3578,7 @@
       "value": "Valor",
       "valueTo": "Até",
       "notNumber": "Não é um número",
+      "notTime": "Não é uma duração",
       "rangeReversed": "Termina abaixo de onde começa",
       "removeRule": "Remover regra",
       "addRule": "Adicionar regra",
@@ -3563,6 +3597,8 @@
       "lastYear": "Ano passado",
       "years_one": "{{count}} ano",
       "years_other": "{{count}} anos",
+      "days_one": "dia",
+      "days_other": "dias",
       "ops": {
         "is": "é",
         "isNot": "não é",
@@ -3576,7 +3612,11 @@
         "lt": "menor que",
         "between": "entre",
         "keyIs": "é",
-        "keyIn": "é uma de"
+        "keyIn": "é uma de",
+        "inLast": "nos últimos",
+        "notInLast": "há mais de",
+        "since": "desde",
+        "before": "antes de"
       }
     }
   },

@@ -1,6 +1,5 @@
-import { X } from 'lucide-react'
 import type React from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { declickFilter } from '../../../shared/declick'
 import { losesTraktorCues } from '../../../shared/outputFormats'
@@ -10,6 +9,7 @@ import { useDeclickAb } from '../hooks/useDeclickAb'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useWaveform } from '../hooks/useWaveform'
+import { holdForAudition } from '../lib/auditionHolds'
 import { clickFinding } from '../lib/clickFinding'
 import { clickMarks, nextClick } from '../lib/clickMarks'
 import { formatTime } from '../lib/duration'
@@ -27,7 +27,6 @@ import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
 import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
-import { returnFocusTo } from './useFocusTrap'
 import { Strip, useWaveColors, ZOOM_MAX, zoomLabel } from './WaveformCompare'
 import { WaveOverview } from './WaveOverview'
 import { ZoomStepper } from './ZoomStepper'
@@ -154,7 +153,7 @@ export function DeclickSection({
     coastRef.current = requestAnimationFrame(step)
   }
 
-  const [preview, setPreview] = useState<string | null>(null)
+  const [rendered, setRendered] = useState<string | null>(null)
   const [rendering, setRendering] = useState(false)
   const [progress, setProgress] = useState(0)
   // The latest thing that went wrong, the one the DJ is owed an answer about.
@@ -163,20 +162,30 @@ export function DeclickSection({
   // nothing to repair, and where the clicks are heard before a repair is rendered. Loaded only
   // on that first press, like the render: most tracks are never listened to here.
   const [hearOriginal, setHearOriginal] = useState(false)
-  const playOnLoadRef = useRef(false)
+  // While the original is on, a render that lands waits: swapping it in would cut what sounds.
+  const preview = hearOriginal ? null : rendered
+  // What the DJ is waiting for: to hear the audio as soon as there is some, or to go from the
+  // original that is on to the repaired version. The ref is what an answer that comes back
+  // later reads.
+  const [asked, setAsked] = useState<'play' | 'switch' | null>(null)
+  const askedRef = useRef(asked)
+  const ask = useCallback((next: 'play' | 'switch' | null): void => {
+    askedRef.current = next
+    setAsked(next)
+  }, [])
   const ab = useDeclickAb(inputPath, preview ?? (hearOriginal ? inputPath : null))
 
   const playingRef = useRef(false)
   playingRef.current = ab.playing
 
   useEffect(() => {
-    if (ab.failed) playOnLoadRef.current = false
-    if (!ab.ready || !playOnLoadRef.current) return
-    playOnLoadRef.current = false
+    if (ab.failed) ask(null)
+    if (!ab.ready || askedRef.current !== 'play') return
+    ask(null)
     // A render outlasts the moment it was asked for: a section folded meanwhile, or a wave
     // gone with a wider selection, stays silent.
     if (solo) ab.play()
-  }, [ab.ready, ab.failed, ab.play, solo])
+  }, [ab.ready, ab.failed, ab.play, solo, ask])
 
   // Folding the section or widening the selection takes the pause off the screen.
   useEffect(() => {
@@ -194,25 +203,6 @@ export function DeclickSection({
   // the audio of the preset now on screen.
   const renderGen = useRef(0)
 
-  // A preset change (or a new track) invalidates the render: the audio no longer matches
-  // the dials, and playing on would tell the user Gentle sounds exactly like Strong. Kills
-  // an in-flight render too — nobody should wait on audio they no longer asked for.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `value`'s fields are deliberately the trigger — a mode change is what invalidates the render.
-  useEffect(() => {
-    return () => {
-      renderGen.current++
-      void window.api.cancelDeclickPreview()
-      setPreview(null)
-      setHearOriginal(false)
-      playOnLoadRef.current = false
-      setRendering(false)
-      setProgress(0)
-      setFailure(null)
-    }
-  }, [value.mode, value.noise, inputPath])
-
-  // On demand, never on open: this is a full-length encode (tens of seconds on a long
-  // side), and most tracks are never auditioned at all.
   const render = useCallback(async (): Promise<void> => {
     const gen = ++renderGen.current
     setRendering(true)
@@ -222,34 +212,56 @@ export function DeclickSection({
     if (gen !== renderGen.current) return
     setRendering(false)
     if (!out) {
-      playOnLoadRef.current = false
+      ask(null)
       setFailure('render')
       return
     }
-    // The original left playing during the render hands over to the repaired version.
-    if (playingRef.current) playOnLoadRef.current = true
-    setPreview(out.path)
-  }, [inputPath, value])
+    if (askedRef.current === 'switch') {
+      // The original left playing during the render hands over to the repaired version.
+      ask(playingRef.current ? 'play' : null)
+      setHearOriginal(false)
+    }
+    setRendered(out.path)
+  }, [inputPath, value, ask])
 
-  const cancel = useCallback((): void => {
-    renderGen.current++
-    void window.api.cancelDeclickPreview()
-    playOnLoadRef.current = false
-    setRendering(false)
-    setProgress(0)
-  }, [])
+  // A preset change (or a new track) invalidates the render: the audio no longer matches
+  // the dials, and playing on would tell the user Gentle sounds exactly like Strong. Kills
+  // an in-flight render too — nobody should wait on audio they no longer asked for.
+  //
+  // A change on the track in front of the DJ also renders at once, so the audio is there, or
+  // nearly, by the time they press play. Not on opening nor on a new track: a repair left on
+  // would render every track the DJ walks past, and most are never listened to here.
+  const lastRef = useRef({ mode: value.mode, noise: value.noise, inputPath })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `value`'s fields are deliberately the trigger — a mode change is what invalidates the render.
+  useEffect(() => {
+    const last = lastRef.current
+    lastRef.current = { mode: value.mode, noise: value.noise, inputPath }
+    const picked = last.mode !== value.mode || last.noise !== value.noise
+    if (picked && last.inputPath === inputPath && solo && repairs) void render()
+    return () => {
+      renderGen.current++
+      void window.api.cancelDeclickPreview()
+      setRendered(null)
+      setHearOriginal(false)
+      ask(null)
+      setRendering(false)
+      setProgress(0)
+      setFailure(null)
+    }
+  }, [value.mode, value.noise, inputPath])
 
-  // The switch leaves the row when a render starts and cancel when it ends. The focus one of
-  // them had goes to play, which never leaves; React sends no blur for a removed element, so
-  // the last one focused is still the one here.
-  const playRef = useRef<HTMLButtonElement>(null)
-  const rowFocusRef = useRef<Element | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendering` is what swaps the row's controls.
-  useLayoutEffect(() => {
-    if (!rowFocusRef.current || rowFocusRef.current.isConnected) return
-    rowFocusRef.current = null
-    returnFocusTo(playRef.current)
-  }, [rendering])
+  // It reads the file, which on Windows blocks a conversion's rename over it as playing does. It
+  // starts by itself, so a DJ who picks a repair and converts at once would run into it.
+  useEffect(() => {
+    if (!rendering) return
+    return holdForAudition(inputPath, () => {
+      renderGen.current++
+      void window.api.cancelDeclickPreview()
+      ask(null)
+      setRendering(false)
+      setProgress(0)
+    })
+  }, [rendering, inputPath, ask])
 
   const marks = useMemo(
     () => clickMarks(clicks?.marks ?? [], durationSec, view),
@@ -258,17 +270,23 @@ export function DeclickSection({
   const revealRef = useRef(false)
   const loaded = preview !== null || hearOriginal
   const playOriginal = useCallback((): void => {
-    playOnLoadRef.current = true
+    ask('play')
     setHearOriginal(true)
-  }, [])
+  }, [ask])
+  // The audio may still be loading, unasked, after a render nobody waited for: then it starts
+  // when it lands. One that failed is loaded again by play itself.
+  const start = useCallback((): void => {
+    if (!ab.ready) ask('play')
+    if (ab.ready || ab.failed) ab.play()
+  }, [ab.ready, ab.failed, ab.play, ask])
   const jump = useCallback(
     (sec: number) => {
       revealRef.current = true
       ab.seek(sec)
       if (!loaded) playOriginal()
-      else if (!ab.playing) ab.play()
+      else if (!ab.playing) start()
     },
-    [ab, loaded, playOriginal],
+    [ab, loaded, playOriginal, start],
   )
   // Where the areas of two marks overlap, the press belongs to the nearer one, not to the one
   // painted on top. A press from the keyboard has no position and is the focused mark's own.
@@ -305,13 +323,26 @@ export function DeclickSection({
   const playPause = (): void => {
     if (loaded) {
       if (ab.playing) ab.pause()
-      else ab.play()
+      else start()
     } else if (!repairs) {
       playOriginal()
-      // A render is tens of seconds; an impatient second press must not queue another.
-    } else if (!rendering) {
-      playOnLoadRef.current = true
-      void render()
+    } else if (asked === 'play') {
+      // Takes back the wait, not the render: it goes on, so the next press has it sooner.
+      ask(null)
+    } else {
+      ask('play')
+      if (!rendering) void render()
+    }
+  }
+  const switchVersion = (): void => {
+    if (preview) ab.toggle()
+    else if (asked === 'switch') ask(null)
+    else if (rendered) {
+      ask(ab.playing ? 'play' : null)
+      setHearOriginal(false)
+    } else {
+      ask('switch')
+      if (!rendering) void render()
     }
   }
   const spaceRef = useRef<() => void>(() => {})
@@ -403,10 +434,17 @@ export function DeclickSection({
   const sideLabel = tr(side === 'repaired' ? 'declick.hearingRepaired' : 'declick.hearingOriginal')
   const canSwitch = preview !== null || (repairs && hearOriginal)
   const willRender = repairs && !loaded
-  const playLabel = tr(
-    willRender ? 'declick.preview' : ab.playing ? 'declick.pause' : 'declick.play',
-  )
-  const blocked = ab.loading || (rendering && !loaded)
+  const stops = willRender && asked === 'play'
+  const playLabel = stops
+    ? tr('common.cancel')
+    : tr(willRender ? 'declick.preview' : ab.playing ? 'declick.pause' : 'declick.play')
+  const playTip = rendering
+    ? `${playLabel} · ${tr('declick.rendering', { percent: Math.round(progress * 100) })}`
+    : willRender
+      ? tr('declick.previewHint')
+      : undefined
+  // Audio loading by itself after a render nobody waited for shows nothing.
+  const awaited = ab.loading && (asked === 'play' || ab.ready)
 
   const explain = (name: string, text: string): string =>
     tr('declick.helpEntry', { name: tr(name), text: tr(text) })
@@ -607,116 +645,88 @@ export function DeclickSection({
   // One height in every state, so nothing under it moves while a render runs, lands or fails.
   // In the narrowest editor the zoom goes under the words, one over the other beside play.
   const listen = (
-    // biome-ignore lint/a11y/noStaticElementInteractions: only follows which of its controls has the focus
     <div
       data-testid="declick-listen"
       className="flex h-9 items-center gap-1 @max-[24rem]:h-22 @max-[24rem]:flex-wrap @max-[24rem]:content-start"
-      onFocus={(e) => {
-        rowFocusRef.current = e.target
-      }}
-      onBlur={() => {
-        rowFocusRef.current = null
-      }}
     >
-      {/* In place through a render too, since the original may be sounding. Off with
-                    aria-disabled: a native disabled would drop the focus the press left on it. */}
+      {/* Off with aria-disabled while the audio loads: a native disabled would drop the focus
+                    the press left on it. */}
       <AuditionButton
-        ref={playRef}
         testid={willRender ? 'declick-render' : 'declick-play'}
         label={playLabel}
         labelTellsState
-        tip={willRender ? tr('declick.previewHint') : undefined}
-        playing={ab.playing || ab.loading}
-        waiting={ab.loading}
-        blocked={blocked}
+        tip={playTip}
+        playing={ab.playing || awaited}
+        waiting={awaited}
+        blocked={awaited}
         ringed
-        onClick={playPause}
+        progress={rendering ? progress : undefined}
+        stops={stops}
+        // The second press of a double click would take back what the first one asked for.
+        onClick={(e) => {
+          if (!stops || e.detail < 2) playPause()
+        }}
       />
-      {rendering ? (
-        <div
-          data-testid="declick-rendering"
-          className="flex min-w-0 flex-1 items-center gap-3 @max-[24rem]:min-h-14 @max-[24rem]:basis-[calc(100%-2.5rem)]"
-        >
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--color-panel-2)]">
-            <div
-              data-testid="declick-progress"
-              className="h-full rounded-full bg-accent transition-[width]"
-              style={{ width: `${Math.round(progress * 100)}%` }}
-            />
-          </div>
-          <span className="shrink-0 text-xs tabular-nums text-fg-muted">
-            {tr('declick.rendering', { percent: Math.round(progress * 100) })}
-          </span>
-          <button
-            type="button"
-            data-testid="declick-cancel"
-            onClick={cancel}
-            aria-label={tr('declick.cancel')}
-            className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={tr('declick.cancel')} />
+      <div className="flex min-w-0 flex-1 items-center gap-1 @max-[24rem]:basis-[calc(100%-2.5rem)] @max-[24rem]:flex-col @max-[24rem]:items-start @max-[24rem]:gap-0">
+        {(count ?? 0) > 0 ? (
+          <button type="button" data-testid="declick-skip" onClick={skip} className={LISTEN_ACTION}>
+            {tr('declick.nextClick')}
           </button>
-        </div>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1 @max-[24rem]:basis-[calc(100%-2.5rem)] @max-[24rem]:flex-col @max-[24rem]:items-start @max-[24rem]:gap-0">
-          {(count ?? 0) > 0 ? (
-            <button
-              type="button"
-              data-testid="declick-skip"
-              onClick={skip}
-              className={LISTEN_ACTION}
+        ) : (
+          // Its place is kept, so the clicks landing do not push the switch.
+          <span aria-hidden="true" className={`invisible ${LISTEN_ACTION}`}>
+            {tr('declick.nextClick')}
+          </span>
+        )}
+        {/* As wide as the longer of its two texts, so a press moves nothing. */}
+        <div className="grid justify-items-start">
+          {(['declick.hearingRepaired', 'declick.hearingOriginal'] as const).map((key) => (
+            <span
+              key={key}
+              data-testid="declick-ab-sizer"
+              aria-hidden="true"
+              className={`invisible col-start-1 row-start-1 ${LISTEN_ACTION}`}
             >
-              {tr('declick.nextClick')}
-            </button>
-          ) : (
-            // Its place is kept, so the clicks landing do not push the switch.
-            <span aria-hidden="true" className={`invisible ${LISTEN_ACTION}`}>
-              {tr('declick.nextClick')}
+              {tr(key)}
             </span>
-          )}
-          {/* As wide as the longer of its two texts, so a press moves nothing. */}
-          <div className="grid justify-items-start">
-            {(['declick.hearingRepaired', 'declick.hearingOriginal'] as const).map((key) => (
-              <span
-                key={key}
-                data-testid="declick-ab-sizer"
-                aria-hidden="true"
-                className={`invisible col-start-1 row-start-1 ${LISTEN_ACTION}`}
-              >
-                {tr(key)}
-              </span>
-            ))}
-            {/* The A/B itself. One button, not two: the user is answering a single
+          ))}
+          {/* The A/B itself. One button, not two: the user is answering a single
                           question — "is the repaired one better?" — and the switch has to be
                           instant, because the difference that matters (a softened transient)
                           does not survive a gap in the audio. */}
-            {canSwitch ? (
-              <button
-                type="button"
-                data-testid="declick-ab"
-                onClick={preview ? ab.toggle : () => void render()}
-                className={`col-start-1 row-start-1 ${LISTEN_ACTION}`}
-              >
-                <span
-                  data-testid="declick-ab-state"
-                  className={side === 'repaired' ? 'text-accent' : undefined}
-                >
-                  {sideLabel}
-                </span>
-                <Tooltip label={tr(preview ? 'declick.abHint' : 'declick.previewHint')} />
-              </button>
-            ) : (
+          {canSwitch ? (
+            <button
+              type="button"
+              data-testid="declick-ab"
+              onClick={switchVersion}
+              className={`col-start-1 row-start-1 ${LISTEN_ACTION}`}
+            >
               <span
                 data-testid="declick-ab-state"
-                className="col-start-1 row-start-1 whitespace-nowrap px-2 py-1.5 text-xs text-fg-dim"
+                className={side === 'repaired' ? 'text-accent' : undefined}
               >
                 {sideLabel}
               </span>
-            )}
-          </div>
+              <Tooltip
+                label={tr(
+                  preview
+                    ? 'declick.abHint'
+                    : asked === 'switch'
+                      ? 'common.cancel'
+                      : 'declick.previewHint',
+                )}
+              />
+            </button>
+          ) : (
+            <span
+              data-testid="declick-ab-state"
+              className="col-start-1 row-start-1 whitespace-nowrap px-2 py-1.5 text-xs text-fg-dim"
+            >
+              {sideLabel}
+            </span>
+          )}
         </div>
-      )}
+      </div>
       <ZoomStepper
         label={zoomLabel(zoom, i18n.language)}
         onOut={() => setZoom((z) => Math.max(1, z / 2))}

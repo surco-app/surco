@@ -8,6 +8,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
 import { compileFindReplace, findReplaceTrack, isValidRegex } from '../lib/findReplace'
 import type { TrackItem } from '../types'
+import { Checkbox } from './Checkbox'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
@@ -124,8 +125,7 @@ export function FindReplaceModal({
       <ModalHeader id="find-replace-title" title={tr('findReplace.title')}>
         <div className="flex items-center gap-4">
           <label className="flex items-center gap-2 text-xs text-fg-dim">
-            <input
-              type="checkbox"
+            <Checkbox
               data-testid="find-replace-case"
               checked={caseSensitive}
               onChange={(e) => setCaseSensitive(e.target.checked)}
@@ -133,8 +133,7 @@ export function FindReplaceModal({
             {tr('findReplace.caseSensitive')}
           </label>
           <label className="flex items-center gap-2 text-xs text-fg-dim">
-            <input
-              type="checkbox"
+            <Checkbox
               data-testid="find-replace-regex"
               checked={regex}
               onChange={(e) => setRegex(e.target.checked)}

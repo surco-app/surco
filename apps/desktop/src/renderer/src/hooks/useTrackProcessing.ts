@@ -68,6 +68,7 @@ import {
 } from '../lib/reapply'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import { jobPlaylists } from '../lib/trackPrograms'
+import { unreadFileKey } from '../lib/unreadFile'
 import { settleVerification } from '../lib/verificationBuffer'
 import type { TrackItem } from '../types'
 import { withMusicCover } from './useAppleMusicArtwork'
@@ -385,6 +386,16 @@ export function useTrackProcessing({
   // there and idle, and hold the file's own tags with every required field filled.
   // Gives the track as it stands after any re-read, or the outcome to report instead.
   const readyTrack = async (id: string): Promise<TrackItem | 'skipped' | 'failed'> => {
+    const refuseUnread = (unread: string): 'failed' => {
+      const row = tracksRef.current.find((t) => t.id === unread)
+      updateTrack(unread, {
+        status: 'error',
+        error: tr(`errors.${unreadFileKey(row) ?? 'sourceTagsUnread'}`),
+        skipReason: undefined,
+        stage: undefined,
+      })
+      return 'failed'
+    }
     let track = tracksRef.current.find((t) => t.id === id)
     // A track removed after being queued was a user decision, not a failure — count
     // it as skipped so the summary never reports an error with no visible row.
@@ -401,13 +412,7 @@ export function useTrackProcessing({
       const ok = await refreshChangedTrack(id)
       const fresh = ok ? tracksRef.current.find((t) => t.id === id) : undefined
       if (!fresh || fresh.metaReadFailed) {
-        updateTrack(id, {
-          status: 'error',
-          error: tr('errors.sourceTagsUnread'),
-          skipReason: undefined,
-          stage: undefined,
-        })
-        return 'failed'
+        return refuseUnread(id)
       }
       track = fresh
     }
@@ -415,13 +420,7 @@ export function useTrackProcessing({
       await completeTrackMeta(id)
       const fresh = tracksRef.current.find((t) => t.id === id)
       if (!fresh || fresh.metaPartial) {
-        updateTrack(id, {
-          status: 'error',
-          error: tr('errors.sourceTagsUnread'),
-          skipReason: undefined,
-          stage: undefined,
-        })
-        return 'failed'
+        return refuseUnread(id)
       }
       track = fresh
     }
@@ -429,13 +428,7 @@ export function useTrackProcessing({
       const ok = await rereadTrackMeta(id)
       const fresh = ok ? tracksRef.current.find((t) => t.id === id) : undefined
       if (!fresh || fresh.metaReadFailed) {
-        updateTrack(id, {
-          status: 'error',
-          error: tr('errors.sourceTagsUnread'),
-          skipReason: undefined,
-          stage: undefined,
-        })
-        return 'failed'
+        return refuseUnread(id)
       }
       track = fresh
     }

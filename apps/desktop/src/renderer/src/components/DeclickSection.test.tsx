@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mediaUrl } from '../../../shared/media'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import i18n from '../i18n'
+import { stopAuditionsOf } from '../lib/auditionHolds'
 import { createQueryClient } from '../lib/queryClient'
 import { runKeyClaim } from '../lib/spaceClaim'
 import type { TrackItem } from '../types'
@@ -771,18 +772,37 @@ describe('DeclickSection', () => {
     expect(screen.queryByTestId('declick-skip')).not.toBeInTheDocument()
   })
 
-  // A render is tens of seconds. Without a way out, a user who picked the wrong preset
-  // is stuck watching audio they no longer want.
-  it('can abandon a running render', async () => {
+  // Without a way out, a press that has to wait would sound later, when the DJ has moved on.
+  it('takes back a play that is waiting for the render', async () => {
+    let answer: (out: { path: string } | null) => void = () => {}
+    ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockReturnValue(
+      new Promise((r) => {
+        answer = r
+      }),
+    )
+    render(section({ value: { mode: 'standard', noise: 'off' } }))
+    const button = await screen.findByTestId('declick-render')
+    await act(async () => fireEvent.click(button))
+    expect(within(button).getByTestId('audition-stop')).toBeInTheDocument()
+    expect(button).toHaveAccessibleName(i18n.t('common.cancel'))
+    await act(async () => fireEvent.click(button))
+    expect(within(button).queryByTestId('audition-stop')).not.toBeInTheDocument()
+    await act(async () => answer({ path: '/tmp/repaired.wav' }))
+    await act(async () => loadPair())
+    expect(play).not.toHaveBeenCalled()
+    // What was rendered meanwhile is not thrown away.
+    await act(async () => fireEvent.click(screen.getByTestId('declick-play')))
+    expect(play).toHaveBeenCalled()
+    expect(window.api.declickPreview).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take the second press of a double click as a change of mind', async () => {
     ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     render(section({ value: { mode: 'standard', noise: 'off' } }))
-    await act(async () => {
-      fireEvent.click(await screen.findByTestId('declick-render'))
-    })
-    expect(screen.getByTestId('declick-rendering')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('declick-cancel'))
-    expect(window.api.cancelDeclickPreview).toHaveBeenCalled()
-    expect(screen.queryByTestId('declick-rendering')).not.toBeInTheDocument()
+    const button = await screen.findByTestId('declick-render')
+    await act(async () => fireEvent.click(button, { detail: 1 }))
+    await act(async () => fireEvent.click(button, { detail: 2 }))
+    expect(within(button).getByTestId('audition-stop')).toBeInTheDocument()
   })
 
   // A preset change invalidates the audio: playing on would tell the user that Gentle
@@ -793,30 +813,33 @@ describe('DeclickSection', () => {
       fireEvent.click(await screen.findByTestId('declick-render'))
     })
     expect(await screen.findByTestId('declick-ab')).toBeInTheDocument()
+    ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     rerender(section({ value: { mode: 'strong', noise: 'off' } }))
     await waitFor(() => expect(screen.queryByTestId('declick-ab')).not.toBeInTheDocument())
     expect(window.api.cancelDeclickPreview).toHaveBeenCalled()
     expect(screen.getByTestId('declick-render')).toBeInTheDocument()
   })
 
-  // Cancel kills the render and main answers the dead render with no audio. That answer is
-  // the cancel the user asked for, not a failure: reporting it as one told them the repair
-  // had broken on a track it never finished trying.
-  it('does not report a render the user abandoned as failed', async () => {
-    let answer: (out: { path: string } | null) => void = () => {}
-    ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockReturnValue(
-      new Promise((r) => {
-        answer = r
-      }),
+  // A change of setting kills the render and main answers the dead one with no audio. That is
+  // the end it was given, not a failure: reporting it as one told them the repair had broken.
+  it('does not report a render the change of setting killed as failed', async () => {
+    const answers: ((out: { path: string } | null) => void)[] = []
+    ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise((r) => {
+          answers.push(r)
+        }),
     )
-    render(section({ value: { mode: 'standard', noise: 'off' } }))
+    const { rerender } = render(section({ value: { mode: 'standard', noise: 'off' } }))
     await act(async () => {
       fireEvent.click(await screen.findByTestId('declick-render'))
     })
-    fireEvent.click(screen.getByTestId('declick-cancel'))
-    await act(async () => answer(null))
+    rerender(section({ value: { mode: 'strong', noise: 'off' } }))
+    await act(async () => answers[0](null))
     expect(screen.queryByTestId('declick-failed')).not.toBeInTheDocument()
-    expect(screen.getByTestId('declick-render')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('declick-listen')).getByTestId('audition-progress'),
+    ).toBeInTheDocument()
   })
 
   // Standard is rendering, the user switches to Strong and renders again. The Standard
@@ -1211,10 +1234,12 @@ describe('DeclickSection layout', () => {
     act(() => elements[0].onerror?.())
     expect(screen.getByTestId('declick-load-failed')).toBeInTheDocument()
     still()
+    const words = row.children[1]
     rerender(section({ value: { mode: 'standard', noise: 'off' } }))
     still()
     await act(async () => fireEvent.click(screen.getByTestId('declick-render')))
-    for (const id of ['declick-rendering', 'declick-cancel', 'waveform-zoom-in'])
+    expect(row.children[1]).toBe(words)
+    for (const id of ['audition-progress', 'declick-ab-state', 'waveform-zoom-in'])
       expect(within(row).getByTestId(id)).toBeInTheDocument()
     still()
     await act(async () => answer(null))
@@ -1377,18 +1402,22 @@ describe('DeclickSection listening row', () => {
   })
 
   // The answer to the old mode's render must not turn up as the new mode's.
-  it('offers a fresh render after the mode changes mid-render', async () => {
-    let answer: (out: { path: string } | null) => void = () => {}
-    ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockReturnValue(
-      new Promise((r) => {
-        answer = r
-      }),
+  it('renders the new mode after a change mid-render, and drops the old answer', async () => {
+    const answers: ((out: { path: string } | null) => void)[] = []
+    ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise((r) => {
+          answers.push(r)
+        }),
     )
     const { rerender } = render(section({ value: { mode: 'standard', noise: 'off' } }))
     await act(async () => fireEvent.click(await screen.findByTestId('declick-render')))
     rerender(section({ value: { mode: 'strong', noise: 'off' } }))
-    await act(async () => answer({ path: '/tmp/standard.wav' }))
-    expect(screen.queryByTestId('declick-rendering')).not.toBeInTheDocument()
+    expect(window.api.declickPreview).toHaveBeenLastCalledWith('/in/track.wav', {
+      mode: 'strong',
+      noise: 'off',
+    })
+    await act(async () => answers[0]({ path: '/tmp/standard.wav' }))
     expect(screen.queryByTestId('declick-ab')).not.toBeInTheDocument()
     expect(screen.getByTestId('declick-render')).toBeInTheDocument()
     expect(elements).toHaveLength(0)
@@ -1412,7 +1441,7 @@ describe('DeclickSection listening row', () => {
     await act(async () => loadPair())
     await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
     const row = screen.getByTestId('declick-listen')
-    expect(within(row).getByTestId('declick-rendering')).toBeInTheDocument()
+    expect(within(row).getByTestId('audition-progress')).toBeInTheDocument()
     pause.mockClear()
     const button = within(row).getByTestId('declick-play')
     expect(button).toHaveAccessibleName(i18n.t('declick.pause'))
@@ -1434,28 +1463,150 @@ describe('DeclickSection listening row', () => {
     expect(document.activeElement).toBe(screen.getByTestId('declick-play'))
   })
 
-  it('hands the focus to play when the switch or cancel goes away under it', async () => {
-    pendingRender()
+  it('keeps the switch in place through the render it asks for', async () => {
+    const answer = pendingRender()
     render(section({ value: { mode: 'standard', noise: 'off' } }))
     await act(async () => fireEvent.click(await screen.findByTestId('declick-hear')))
     await act(async () => loadPair())
-    screen.getByTestId('declick-ab').focus()
-    await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
-    expect(document.activeElement).toBe(screen.getByTestId('declick-play'))
-    screen.getByTestId('declick-cancel').focus()
-    fireEvent.click(screen.getByTestId('declick-cancel'))
-    expect(document.activeElement).toBe(screen.getByTestId('declick-play'))
+    const ab = screen.getByTestId('declick-ab')
+    ab.focus()
+    await act(async () => fireEvent.click(ab))
+    expect(document.activeElement).toBe(ab)
+    await act(async () => answer({ path: '/tmp/repaired.wav' }))
+    expect(document.activeElement).toBe(screen.getByTestId('declick-ab'))
   })
 
-  it('leaves the focus alone when it is somewhere else', async () => {
+  it('takes back the switch with a second press, and leaves the original playing', async () => {
     const answer = pendingRender()
     render(section({ value: { mode: 'standard', noise: 'off' } }))
-    await act(async () => fireEvent.click(await screen.findByTestId('declick-render')))
-    const ladder = screen.getByTestId('declick-noise-off')
-    screen.getByTestId('declick-cancel').focus()
-    ladder.focus()
+    await act(async () => fireEvent.click(await screen.findByTestId('declick-hear')))
+    await act(async () => loadPair())
+    await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
+    await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
+    pause.mockClear()
     await act(async () => answer({ path: '/tmp/repaired.wav' }))
-    expect(document.activeElement).toBe(ladder)
+    expect(pause).not.toHaveBeenCalled()
+    expect(elements).toHaveLength(2)
+    expect(screen.getByTestId('declick-ab-state')).toHaveTextContent('original')
+  })
+
+  // Waiting for the render only once play is pressed made every change of setting a wait.
+  describe('rendering ahead of the play', () => {
+    const off = { mode: 'off', noise: 'off' } as const
+    const soft = { mode: 'soft', noise: 'off' } as const
+
+    it('renders as soon as the setting changes, so play has it at once', async () => {
+      const { rerender } = render(section({ value: off }))
+      await screen.findByTestId('declick-playhead')
+      await act(async () => rerender(section({ value: soft })))
+      expect(window.api.declickPreview).toHaveBeenCalledWith('/in/track.wav', soft)
+      await act(async () => loadPair())
+      expect(play).not.toHaveBeenCalled()
+      const button = screen.getByTestId('declick-play')
+      expect(button).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(button)
+      expect(play).toHaveBeenCalled()
+      expect(window.api.declickPreview).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows how far it got round a play that can be pressed', async () => {
+      pendingRender()
+      const { rerender } = render(section({ value: off }))
+      await screen.findByTestId('declick-playhead')
+      await act(async () => rerender(section({ value: soft })))
+      const report = (window.api.onDeclickPreviewProgress as ReturnType<typeof vi.fn>).mock
+        .calls[0][0]
+      act(() => report(0.42))
+      const button = screen.getByTestId('declick-render')
+      expect(
+        within(button).getByTestId('audition-progress').style.getPropertyValue('--progress'),
+      ).toBe('0.42')
+      expect(button).not.toHaveAttribute('aria-disabled')
+      expect(within(button).queryByTestId('audition-stop')).not.toBeInTheDocument()
+    })
+
+    it('plays when it lands if play was pressed meanwhile, without rendering twice', async () => {
+      const answer = pendingRender()
+      const { rerender } = render(section({ value: off }))
+      await screen.findByTestId('declick-playhead')
+      await act(async () => rerender(section({ value: soft })))
+      await act(async () => fireEvent.click(screen.getByTestId('declick-render')))
+      await act(async () => answer({ path: '/tmp/repaired.wav' }))
+      await act(async () => loadPair())
+      expect(play).toHaveBeenCalled()
+      expect(window.api.declickPreview).toHaveBeenCalledTimes(1)
+    })
+
+    // The file it rendered takes a moment to open; a press in that moment must not be lost.
+    it('plays a press made while the audio it rendered is still opening', async () => {
+      const { rerender } = render(section({ value: off }))
+      await screen.findByTestId('declick-playhead')
+      await act(async () => rerender(section({ value: soft })))
+      const button = screen.getByTestId('declick-play')
+      expect(within(button).queryByTestId('audition-waiting')).not.toBeInTheDocument()
+      await act(async () => fireEvent.click(button))
+      expect(within(button).getByTestId('audition-waiting')).toBeInTheDocument()
+      expect(play).not.toHaveBeenCalled()
+      await act(async () => loadPair())
+      expect(play).toHaveBeenCalled()
+    })
+
+    // Swapping the pair in would cut what the DJ is listening to.
+    it('leaves the original playing when it lands, and has it ready for the switch', async () => {
+      const answer = pendingRender()
+      const { rerender } = render(section({ value: off }))
+      await screen.findByTestId('declick-playhead')
+      await act(async () => rerender(section({ value: soft })))
+      await act(async () => fireEvent.click(screen.getByTestId('declick-hear')))
+      await act(async () => loadPair())
+      pause.mockClear()
+      await act(async () => answer({ path: '/tmp/repaired.wav' }))
+      expect(pause).not.toHaveBeenCalled()
+      expect(elements).toHaveLength(2)
+      play.mockClear()
+      await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
+      await act(async () => loadPair())
+      expect(elements.at(-1)?.src).toContain(encodeURIComponent('/tmp/repaired.wav'))
+      expect(play).toHaveBeenCalled()
+      expect(window.api.declickPreview).toHaveBeenCalledTimes(1)
+    })
+
+    // On Windows an open file blocks the rename that ends a conversion, and this render starts
+    // without anybody asking.
+    it('lets go of the file for a conversion, and renders again when play asks', async () => {
+      pendingRender()
+      const { rerender } = render(section({ value: off }))
+      await screen.findByTestId('declick-playhead')
+      await act(async () => rerender(section({ value: soft })))
+      ;(window.api.cancelDeclickPreview as ReturnType<typeof vi.fn>).mockClear()
+      act(() => {
+        expect(stopAuditionsOf('/in/track.wav')).toBe(true)
+      })
+      expect(window.api.cancelDeclickPreview).toHaveBeenCalled()
+      const button = screen.getByTestId('declick-render')
+      expect(within(button).queryByTestId('audition-progress')).not.toBeInTheDocument()
+      await act(async () => fireEvent.click(button))
+      expect(window.api.declickPreview).toHaveBeenCalledTimes(2)
+    })
+
+    // A repair left on would otherwise render every track the DJ walks past.
+    it('renders nothing on opening nor on moving to another track', async () => {
+      const { rerender } = render(section({ value: soft }))
+      await screen.findByTestId('declick-playhead')
+      await act(async () =>
+        rerender(section({ value: { mode: 'strong', noise: 'off' }, inputPath: '/in/next.wav' })),
+      )
+      expect(window.api.declickPreview).not.toHaveBeenCalled()
+    })
+
+    it('renders nothing for a folded section or a selection', async () => {
+      const { rerender } = render(section({ value: off, open: false }))
+      await act(async () => rerender(section({ value: soft, open: false })))
+      await act(async () => rerender(section({ value: soft, selectedCount: 3 })))
+      await act(async () => rerender(section({ value: off, selectedCount: 3 })))
+      await act(async () => rerender(section({ value: soft, selectedCount: 3 })))
+      expect(window.api.declickPreview).not.toHaveBeenCalled()
+    })
   })
 
   it('says the audio would not load and lets play try again', async () => {

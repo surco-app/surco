@@ -269,6 +269,7 @@ describe('QualityFilterBar sections', () => {
         'offGrid',
         'badGrid',
         'unanalysedRekordbox',
+        'lostFiles',
       ].map((m) => `quality-filter-${m}`),
     )
     expect(screen.queryByTestId('quality-filter-unconverted')).toBeNull()
@@ -283,6 +284,22 @@ describe('QualityFilterBar sections', () => {
     )
     fireEvent.click(screen.getByTestId('quality-filter-upsampled'))
     expect(onChange).toHaveBeenCalledWith(sel({ attention: 'upsampled' }))
+  })
+
+  // Reading which files are gone can take half a minute, so nobody has counted them until the
+  // filter is picked: a 0 there would tell the DJ that nothing is missing.
+  it('offers the lost files in a DJ program only, with no figure until they are read', () => {
+    renderBar({ tab: 'traktor' })
+    openMenu('attention')
+    expect(screen.getByTestId('quality-filter-lostFiles')).toHaveTextContent(/–$/)
+    cleanup()
+    renderBar({ tab: 'traktor', lostCount: 3 })
+    openMenu('attention')
+    expect(screen.getByTestId('quality-filter-lostFiles')).toHaveTextContent(/3$/)
+    cleanup()
+    renderBar({ tab: null })
+    openMenu('attention')
+    expect(screen.queryByTestId('quality-filter-lostFiles')).toBeNull()
   })
 
   // An empty filter stays where it is, dimmed with its 0, instead of vanishing: the user
@@ -300,6 +317,7 @@ describe('QualityFilterBar sections', () => {
       value: sel({ tags: 'noBpm' }),
       tally: tally({ unconverted: 3 }),
       facets: { tally: tally({ unconverted: 3 }), formats: {} },
+      lostCount: 0,
     })
     openMenu()
     expect(screen.getByTestId('quality-filter-section-attention')).toHaveAttribute('data-empty')

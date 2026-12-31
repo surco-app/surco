@@ -162,6 +162,7 @@ beforeEach(() => {
     // The repair section subscribes to render progress on mount, so the bridge
     // must hand back an unsubscribe even in tests that never open it.
     onDeclickPreviewProgress: vi.fn().mockReturnValue(() => {}),
+    declickPreview: vi.fn().mockResolvedValue(null),
     cancelDeclickPreview: vi.fn().mockResolvedValue(undefined),
     reveal: vi.fn(),
     recordStat: vi.fn(),
@@ -1281,6 +1282,23 @@ describe('Editor metadata header', () => {
     expect(screen.getByTestId('derive-btn')).toHaveAccessibleName('Fill from filename')
     expect(screen.getByTestId('clear-meta-btn')).not.toHaveTextContent('Clear')
     expect(screen.getByTestId('clear-meta-btn')).toHaveAccessibleName(/clear/i)
+    vi.unstubAllGlobals()
+  })
+
+  // The observer answers after the first paint: on every track the words showed for a frame and
+  // then left, moving the buttons beside them.
+  it('knows it is narrow on the first paint, before any resize is reported', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    )
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(262)
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav')
+    expect(screen.getByTestId('derive-btn')).not.toHaveTextContent('Fill from filename')
+    width.mockRestore()
     vi.unstubAllGlobals()
   })
 
@@ -3969,6 +3987,9 @@ describe('Editor place across tracks', () => {
   // What changes from one track to the next sits at the top (In your library, the tags), so a
   // new track glides up from where the last one was left: the motion says the track changed,
   // where a jump would only blink.
+  beforeEach(() => {
+    fireEvent.pointerDown(window)
+  })
   function leaveAt(scrollTop: number): void {
     renderEditor({ id: 'a' })
     const scroller = screen.getByTestId('editor-scroll')
@@ -4142,6 +4163,21 @@ describe('Editor place across tracks', () => {
       cleanup()
       renderEditor({ id: 'c' }, 'wav', { selectedTracks: pick('c', 'd') })
       expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    } finally {
+      restore()
+    }
+  })
+
+  // Walking the list with the arrows is faster than the glide lasts, so the editor would
+  // still be travelling when the next track arrives.
+  it('goes up at once, without gliding, when a key changed the track', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      renderEditor({ id: 'b' })
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(0)
     } finally {
       restore()
     }
@@ -10787,6 +10823,7 @@ describe('Editor insert from field', () => {
     })
     const braces = screen.getByTestId('field-format-title')
     expect(braces).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     act(() => braces.focus())
     expect(braces).toHaveAccessibleDescription('Empty field or already formatted')
   })

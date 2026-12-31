@@ -28,7 +28,7 @@ export function BatchRun({
         <span
           data-testid="batch-run-fill"
           aria-hidden="true"
-          className="absolute inset-0 origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard"
+          className="absolute inset-0 origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard motion-reduce:transition-none"
           style={{ transform: `scaleX(${share})` }}
         />
         <span aria-hidden="true" className="progress-sweep absolute inset-0" />

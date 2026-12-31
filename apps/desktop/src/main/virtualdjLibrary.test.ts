@@ -106,7 +106,17 @@ describe('readVirtualdjLibrary', () => {
       artist: 'Tina Cousins',
       durationSec: 428.253333,
       playCount: 1,
+      addedAt: expect.any(Number),
     })
+  })
+
+  it('tells when VirtualDJ first saw each song, for the smart lists', () => {
+    const rowOf = (extra: string) =>
+      virtualdjCollection(
+        readVirtualdjLibrary(local(library([song('/x.mp3', undefined, extra)]))),
+      )[0]
+    expect(rowOf('<Infos FirstSeen="1798000000" />\r\n').addedAt).toBe(1_798_000_000_000)
+    expect(rowOf('')).not.toHaveProperty('addedAt')
   })
 
   it('says how many times VirtualDJ played each song, none included, for the smart lists', () => {

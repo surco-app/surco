@@ -22,6 +22,17 @@ describe('cueGridDrift', () => {
     expect(cueGridDrift([111, 2095], beatsAt120(100, 10))).toBe(11)
   })
 
+  // The editor draws that beat at 0:00 and snaps to it, so a list measuring the real grid
+  // kept calling bad the cue the DJ had just aligned.
+  it('takes 0:00 as the beat of a first kick the file cuts, as the cue editor does', () => {
+    expect(cueGridDrift([0, 984], beatsAt120(484, 10))).toBe(0)
+    expect(cueGridDrift([0], beatsAt120(470, 10))).toBe(30)
+  })
+
+  it('still measures a cue before 0:00 on the real grid, where Engine DJ can hold one', () => {
+    expect(cueGridDrift([-16], beatsAt120(484, 10))).toBe(0)
+  })
+
   it('measures a cue before the first beat against where the grid would continue backwards', () => {
     expect(cueGridDrift([0], beatsAt120(500, 10))).toBe(0)
     expect(cueGridDrift([0], beatsAt120(250, 10))).toBe(250)

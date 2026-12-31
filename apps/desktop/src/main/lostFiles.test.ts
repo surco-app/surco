@@ -404,3 +404,91 @@ describe('repairing', () => {
     expect(followed).toEqual([{ from: join(dir, 'old', 'song.mp3'), to }])
   })
 })
+
+// The DJ who tidies a folder into subfolders has the files right there: asking first for a
+// folder made them look for a place Surco already knew.
+describe('looking first where the files were', () => {
+  it('finds a file moved to a subfolder of its old folder, or to the old folder of another', async () => {
+    const { files } = lost([
+      track('1', join(dir, 'a', 'one.mp3')),
+      track('2', join(dir, 'b', 'two.mp3')),
+      track('3', join(dir, 'b', 'three.mp3')),
+    ])
+    const one = put('a', 'House', 'one.mp3')
+    const two = put('a', 'two.mp3')
+    put('b', 'other.mp3')
+    expect((await files.searchBefore('engine', ['1', '2', '3'])).matches).toEqual({
+      1: { state: 'found', path: one },
+      2: { state: 'found', path: two },
+      3: { state: 'none' },
+    })
+  })
+
+  it('says nothing of a track whose old folder is gone, as it looked nowhere for it', async () => {
+    const { files } = lost([track('1', join(dir, 'gone', 'one.mp3'))])
+    expect((await files.searchBefore('engine', ['1'])).matches).toEqual({})
+  })
+
+  it('looks only for the tracks asked, and still not between two that claim one file', async () => {
+    const { files } = lost([
+      track('1', join(dir, 'a', 'one.mp3')),
+      track('2', join(dir, 'b', 'one.mp3')),
+      track('3', join(dir, 'a', 'three.mp3')),
+    ])
+    put('a', 'x', 'one.mp3')
+    put('a', 'x', 'three.mp3')
+    expect((await files.searchBefore('engine', ['1'])).matches).toEqual({
+      1: { state: 'several' },
+    })
+  })
+
+  // A library with files loose at the top of a drive would have the whole drive walked.
+  it('does not walk a whole drive for a file that was at its top', async () => {
+    const { files } = lost([track('1', '/surco-no-such-song.mp3')])
+    expect((await files.searchBefore('engine', ['1'])).matches).toEqual({})
+  })
+
+  // The window closed on a slow search and opened again on other tracks: what it shows then is
+  // what the repair must hold, however late the first search ends.
+  it('leaves the last search in charge when an earlier one is slower to read the library', async () => {
+    let release = (): void => {}
+    const held = new Promise<void>((done) => (release = done))
+    let reads = 0
+    const rows = [track('1', join(dir, 'a', 'one.mp3')), track('2', join(dir, 'a', 'two.mp3'))]
+    const repoint = vi.fn<LostFilesDeps['repoint']>(async () => {})
+    const { files } = lost(rows, {
+      repoint,
+      collection: async () => {
+        if (reads++ === 0) await held
+        return rows
+      },
+    })
+    put('a', 'x', 'one.mp3')
+    const two = put('a', 'x', 'two.mp3')
+    const first = files.searchBefore('engine', ['1'])
+    await files.searchBefore('engine', ['2'])
+    release()
+    await first
+    await files.repair('engine', ['1', '2'])
+    expect(repoint).toHaveBeenCalledWith('engine', [{ from: rows[1].path, to: two }])
+  })
+
+  it('keeps what it found while the DJ looks for the rest in another folder', async () => {
+    const { files, library } = lost([
+      track('1', join(dir, 'a', 'one.mp3')),
+      track('2', join(dir, 'a', 'two.mp3')),
+    ])
+    const one = put('a', 'x', 'one.mp3')
+    const two = put('new', 'two.mp3')
+    await files.searchBefore('engine', ['1', '2'])
+    await files.search('engine', join(dir, 'new'), ['2'])
+    expect(await files.repair('engine', ['1', '2'])).toEqual({ 1: 'repaired', 2: 'repaired' })
+    expect(library.rows.map((r) => r.path)).toEqual([one, two])
+  })
+
+  it('opens the folder picker at the closest folder that is still there', async () => {
+    const { files } = lost([track('1', join(dir, 'a', 'b', 'c', 'one.mp3'))])
+    mkdirSync(join(dir, 'a'))
+    expect(await files.folderNear('engine', ['1'])).toBe(join(dir, 'a'))
+  })
+})

@@ -28,7 +28,7 @@ export interface CueUndo {
 // change above the floor the press goes on to the step under them.
 export interface TagUndo {
   undo: (floor: number, pressedAt: number) => boolean | Promise<void>
-  redo: (at: number, floor: number) => boolean
+  redo: (at: number, floor: number) => boolean | Promise<void>
   // A press was spent waiting for the answer to a save, and nothing went back.
   unanswered: () => void
 }
@@ -128,6 +128,7 @@ export function undoLastStep(
 export function redoLastStep(cues: CueUndo, at: number, tags?: TagUndo): void | Promise<void> {
   const next = cues.future.at(-1)
   const cueAt = autoSaveIsNext(cues) ? autoSaveUndoneAt(cues.contentId) : next && markOfStep(next)
-  if (tags?.redo(at, Math.max(cues.openedAt, cueAt ?? 0))) return
+  const redone = tags?.redo(at, Math.max(cues.openedAt, cueAt ?? 0))
+  if (redone) return redone === true ? undefined : redone
   return cues.forward?.(at)
 }

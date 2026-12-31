@@ -10,6 +10,9 @@
     "react-helmet-async": {
       "react": "$react",
       "react-dom": "$react-dom"
+    },
+    "electron-updater": {
+      "semver": "7.8.6"
     }
   },
   "devDependencies": {

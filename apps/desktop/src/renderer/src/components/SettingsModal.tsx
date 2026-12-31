@@ -7,6 +7,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import { DONATE_URL } from '../../../shared/donate'
 import { findConflicts, resolveBindings } from '../../../shared/shortcutDefaults'
 import type { PlaylistLibrary, Settings, ThemePref } from '../../../shared/types'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { mainErrorMessage } from '../lib/ipcError'
 import { isMacOS } from '../lib/platform'
@@ -111,6 +112,7 @@ export function SettingsModal({
   // The sidebar's row that holds the open tab: a row joins several tabs, and the tab itself
   // is picked from the switcher above the panel.
   const entry = entryOf(tab)
+  const keyed = useKeyedChange(entry.id)
   // The active tab's pill is one element that TRAVELS between rows — the vertical
   // sibling of the segmented control's sliding relief, so the two switch patterns in
   // the app tell the same story. Measured before paint so opening the modal shows the
@@ -440,7 +442,7 @@ export function SettingsModal({
               <div
                 data-testid="settings-tab-indicator"
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 right-0 left-0 -z-10 rounded-lg bg-[var(--color-row-selected)] transition-[transform,height] duration-200 ease-standard motion-reduce:transition-none"
+                className={`pointer-events-none absolute top-0 right-0 left-0 -z-10 rounded-lg bg-[var(--color-row-selected)] ${keyed ? 'transition-none' : 'transition-[transform,height] duration-200 ease-standard motion-reduce:transition-none'}`}
                 style={{ transform: `translateY(${pill.top}px)`, height: pill.height }}
               />
             )}
@@ -485,7 +487,7 @@ export function SettingsModal({
                       // it does, in the same ink sidebar and selected-row fill as the track
                       // list, so Settings reads like the window it opens over. Text color
                       // shares the pill's 200ms so the two arrive together.
-                      className={`flex h-8 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors duration-200 ${
+                      className={`flex h-8 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm ${keyed ? 'transition-none' : 'transition-colors duration-200'} ${
                         active
                           ? 'font-medium text-[var(--color-on-row-selected)]'
                           : 'text-fg-muted hover:text-fg'

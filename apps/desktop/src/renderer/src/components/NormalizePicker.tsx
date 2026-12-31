@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { NormalizeConfig, NormalizeMode } from '../../../shared/types'
 import { LOUDNESS_PRESETS, PEAK_PRESETS } from '../lib/normalizePresets'
 import { handVolume, wholeSideVolume } from '../lib/sides'
+import { Checkbox } from './Checkbox'
 import { NumberField } from './NumberField'
 import { SegmentedControl } from './SegmentedControl'
 
@@ -139,8 +140,7 @@ export function NormalizePicker({
     <label
       className={`flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-muted ${off ? '' : 'cursor-pointer'}`}
     >
-      <input
-        type="checkbox"
+      <Checkbox
         data-testid={testid}
         // Ticked only while it applies: beside Off it would announce a filter nobody runs.
         checked={value[key] === true && !off}
@@ -149,7 +149,6 @@ export function NormalizePicker({
           const patch = { [key]: e.target.checked }
           onChange({ ...byHand, ...patch }, patch)
         }}
-        className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
       />
       {label}
     </label>

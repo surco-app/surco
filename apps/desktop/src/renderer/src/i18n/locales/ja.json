@@ -128,6 +128,7 @@
     "folderUnread": "{{folder}}を読み込めませんでした。別のコピーがあるかもしれません。別のフォルダーを選んでください",
     "unreadable": "ライブラリを読み込めませんでした",
     "none": "すべてのトラックにファイルがあります",
+    "unplugged": "ファイルは接続されていないディスクにあるよ",
     "away_one": "ほかに{{count}}件のトラックが未接続のディスクにあります",
     "away_other": "ほかに{{count}}件のトラックが未接続のディスクにあります",
     "search": "フォルダーで探す…",
@@ -135,6 +136,9 @@
     "searching": "検索中…",
     "repair_one": "{{count}}件のトラックを修復",
     "repair_other": "{{count}}件のトラックを修復",
+    "repairAll": "修復…",
+    "repairPicked_one": "{{count}}件のトラックを修復…",
+    "repairPicked_other": "{{count}}件のトラックを修復…",
     "repairing": "修復中…",
     "repaired_one": "{{count}}件のトラックを修復しました",
     "repaired_other": "{{count}}件のトラックを修復しました",
@@ -305,6 +309,7 @@
       "unanalysedRekordbox": "rekordbox で未分析",
       "unanalysedEngine": "Engine DJ で未分析",
       "awaitingRekordbox": "rekordbox の分析待ち",
+      "lostFiles": "ファイルなし",
       "autoMarkProposed": "提案あり",
       "autoMarkMarked": "マーク済み",
       "autoMarkNone": "提案なし",
@@ -356,6 +361,7 @@
       "clear": "検索をクリア",
       "empty": "トラックが一致しません。",
       "away": "ファイルが見つかりません。",
+      "awayList": "見つからないファイルを見る",
       "reset": "検索とフィルターをクリア"
     },
     "sort": {
@@ -398,10 +404,12 @@
     "settingsLoad": "設定をロードできませんでした。このセッションではデフォルトが使用されています。",
     "settingsSave": "設定を保存できませんでした。",
     "trash": "{{detail}} をゴミ箱に移動できませんでした。",
+    "trashMissing": "{{detail}} は元の場所にないため、ゴミ箱に移動できませんでした。",
     "qualityReport": "品質レポートを保存できませんでした。",
     "statsImage": "統計画像の保存に失敗しました。",
     "draggedCover": "その画像はアートワークとして使用できません。",
     "fileMissing": "このファイルは現在その場所にありません。移動または名前変更された可能性があります。",
+    "fileDenied": "このファイルを読み込む権限がないよ。ファイルの情報で確認して。",
     "coverUrlBlocked": "そのアートワークアドレスは許可されていないため、何もダウンロードされませんでした。",
     "deezerRateLimit": "Deezer が検索を制限しています。しばらく待って再度お試しください。",
     "itunesRateLimit": "Apple Music が検索を制限しています。しばらく待って再度お試しください。",
@@ -569,6 +577,7 @@
     "undoneMeta_other": "{{count}} トラックを元に戻しました",
     "redoneMeta_one": "{{count}} トラックをやり直しました",
     "redoneMeta_other": "{{count}} トラックをやり直しました",
+    "orderBack": "「{{name}}」を前の順序に戻しました",
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",
@@ -688,6 +697,8 @@
     "selectAll": "全選択",
     "moveUp": "1つ上へ移動",
     "moveDown": "1つ下へ移動",
+    "moveTo": "移動先を指定…",
+    "moveToKeywords": "位置 番号 並べ替え",
     "trackMenu": "トラックメニューを開く",
     "fillAll": "ファイル名から入力（リスト全体）",
     "deriveTags": "ファイル名から入力（選択したトラック）",
@@ -700,8 +711,8 @@
     "splitSideKeywords": "レコード アナログ 片面 録音 カット",
     "trimDetected": "選択範囲の検出された無音部分をトリミング",
     "clearMeta": "メタデータをクリア",
-    "undoMeta": "最後のメタデータ編集を元に戻す",
-    "redoMeta": "取り消したメタデータ編集をやり直す",
+    "undoMeta": "最後の変更を元に戻す",
+    "redoMeta": "取り消した変更をやり直す",
     "analyzeQuality": "すべてのトラックの品質を分析",
     "trashSuspects": "疑わしいファイルをゴミ箱へ移動",
     "trashSelected": "選択範囲をゴミ箱へ移動",
@@ -763,7 +774,14 @@
     "playerBPadB": "デッキBのパッドB",
     "playerBPadC": "デッキBのパッドC",
     "playerBPadD": "デッキBのパッドD",
-    "addToPrepare": "準備に追加"
+    "addToPrepare": "準備に追加",
+    "off": {
+      "track": "曲を選択",
+      "oneTrack": "1曲のみ",
+      "lossless": "ロスレスのみ",
+      "noBackup": "バックアップなし",
+      "titleFormat": "タイトル形式が未設定"
+    }
   },
   "trackList": {
     "matchingPartner": "選択したトラックとMatching",
@@ -1895,7 +1913,6 @@
     "loadFailed": "音声を読み込めませんでした。",
     "previewFailed": "プレビューのレンダリングに失敗しました。",
     "rendering": "{{percent}}%",
-    "cancel": "レンダリングをキャンセル",
     "play": "再生",
     "pause": "一時停止",
     "hearingRepaired": "修復後の音声",
@@ -2868,6 +2885,21 @@
       "app": "アプリケーション"
     }
   },
+  "moveTo": {
+    "title": "「{{name}}」を移動",
+    "titleMany_one": "{{count}}曲を移動",
+    "titleMany_other": "{{count}}曲を移動",
+    "scope": "移動する対象",
+    "track_one": "曲",
+    "track_other": "曲",
+    "block": "ブロック",
+    "placeholder": "位置または曲…",
+    "after": "{{name}}の後",
+    "start": "プレイリストの先頭",
+    "addTitle": "「{{name}}」を「{{playlist}}」に追加",
+    "addTitleMany_one": "{{count}}曲を「{{playlist}}」に追加",
+    "addTitleMany_other": "{{count}}曲を「{{playlist}}」に追加"
+  },
   "onboarding": {
     "welcomeTitle": "Surcoへようこそ",
     "welcomeBody": "基本設定を行いましょう。一分もかからずに済み、あとから設定ですべて変更できます。",
@@ -3482,6 +3514,7 @@
     },
     "menu": {
       "addTo": "プレイリストに追加",
+      "addAt": "プレイリストの指定位置に追加…",
       "takeTo": "移す",
       "insertSeparator": "上に区切り線を挿入",
       "removeFrom": "「{{name}}」から削除",
@@ -3545,6 +3578,7 @@
       "value": "値",
       "valueTo": "まで",
       "notNumber": "数値ではありません",
+      "notTime": "長さではありません",
       "rangeReversed": "開始値より小さい終了値",
       "removeRule": "ルールを削除",
       "addRule": "ルールを追加",
@@ -3563,6 +3597,8 @@
       "lastYear": "昨年",
       "years_one": "{{count}}年分",
       "years_other": "{{count}}年分",
+      "days_one": "日",
+      "days_other": "日",
       "ops": {
         "is": "が次と一致する",
         "isNot": "が次と一致しない",
@@ -3576,7 +3612,11 @@
         "lt": "が次より小さい",
         "between": "が次の範囲内",
         "keyIs": "が次と一致する",
-        "keyIn": "が次のいずれか"
+        "keyIn": "が次のいずれか",
+        "inLast": "が次の日数以内",
+        "notInLast": "が次の日数より前",
+        "since": "が次の日以降",
+        "before": "が次の日より前"
       }
     }
   },

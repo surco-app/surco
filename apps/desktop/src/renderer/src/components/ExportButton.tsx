@@ -524,7 +524,7 @@ export function ExportButton({
               ref={progressRef}
               data-testid="process-progress"
               aria-hidden="true"
-              className="progress-sweep absolute inset-0 origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard"
+              className="progress-sweep absolute inset-0 origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard motion-reduce:transition-none"
               style={{ transform: `scaleX(${STAGE_PROGRESS[liveStage]})` }}
             />
           )}

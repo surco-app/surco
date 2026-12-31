@@ -1,5 +1,5 @@
 import { existsSync, lstatSync } from 'node:fs'
-import { mkdir, symlink } from 'node:fs/promises'
+import { access, mkdir, symlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { clipboard, ipcMain, shell, type WebContents } from 'electron'
 import log from 'electron-log/main'
@@ -120,7 +120,11 @@ export function registerShellIpc(
         return await trashAsConfirmed(path, { permanentConfirmed })
       } catch (err) {
         log.warn('Trash failed', path, err instanceof Error ? err.message : String(err))
-        return { where: 'failed' }
+        const missing = await access(path).then(
+          () => false,
+          (e: NodeJS.ErrnoException) => e.code === 'ENOENT',
+        )
+        return { where: 'failed', ...(missing && { missing }) }
       }
     }
     const results: TrashOutcome[] = asked.map(() => ({ where: 'failed' }))

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import desktop from '../../../desktop/package.json'
+import type { Language } from '../i18n'
 import { type DownloadLocation, trackDownload } from '../lib/analytics'
 import { downloadState } from '../lib/downloadState'
 import { fetchInstallerReleasesCached, pickInstallerRelease } from '../lib/downloads'
+import { PAGES } from '../lib/nav'
 import {
   detectMacArch,
-  detectOS,
   directInstallerUrl,
   installerSuffix,
   type MacArch,
@@ -15,6 +16,7 @@ import {
   type OS,
 } from '../lib/os'
 import { btnPrimary } from '../lib/ui'
+import { useOS } from '../lib/useOS'
 import { formatVersion } from '../lib/version'
 import SendToComputer from './SendToComputer'
 
@@ -77,13 +79,8 @@ export default function DownloadButton({
   // A centred hero lines the button and its small print up on the page's axis.
   center?: boolean
 }) {
-  const { t } = useTranslation()
-  // Resolved after mount and never in the first render: that one has to match the prerendered
-  // HTML, which cannot name a platform, or React discards the whole page and builds it again.
-  const [os, setOs] = useState<OS>('unknown')
-  useEffect(() => {
-    setOs(detectOS())
-  }, [])
+  const { t, i18n } = useTranslation()
+  const os = useOS()
   const [href, setHref] = useState<string | null>(null)
   const [otherMacHref, setOtherMacHref] = useState<string | null>(null)
   const [macArch, setMacArch] = useState<MacArch | undefined>(undefined)
@@ -93,6 +90,7 @@ export default function DownloadButton({
   // and the number rides in the release payload already fetched for the URL.
   const [size, setSize] = useState<number | null>(null)
   const [settled, setSettled] = useState(false)
+  const [started, setStarted] = useState(false)
 
   useEffect(() => {
     if (os === 'other' || os === 'unknown') return
@@ -170,14 +168,15 @@ export default function DownloadButton({
               href={otherMacHref}
               data-testid="download-other-mac"
               className={altLink}
-              onClick={() =>
+              onClick={() => {
+                setStarted(true)
                 trackDownload({
                   href: otherMacHref,
                   os,
                   location,
                   ...(version ? { version } : {}),
                 })
-              }
+              }}
             >
               {otherChip}
             </a>
@@ -210,38 +209,16 @@ export default function DownloadButton({
         }`}
       >
         {pending ? (
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            aria-busy="true"
-            data-testid="download-cta-pending"
-            className="inline-flex cursor-wait items-center gap-2 rounded-lg bg-surface px-5 py-2.5 font-medium text-muted ring-1 ring-line"
-          >
-            <svg
-              data-testid="download-cta-lead"
-              className="size-4 animate-spin"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="9"
-                stroke="currentColor"
-                strokeWidth="3"
-              />
-              <path
-                d="M21 12a9 9 0 0 0-9-9"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-            {t('download.cta', { os: 'Mac' })}
-          </button>
+          <a href={RELEASES} data-testid="download-cta-pending" className={primary}>
+            <DownloadArrow />
+            {/* The name of the system arrives in a moment, so its room is kept. */}
+            <span className="grid justify-items-center *:col-start-1 *:row-start-1">
+              <span aria-hidden="true" className="invisible">
+                {t('download.cta', { os: 'Mac' })}
+              </span>
+              <span>{t('nav.download')}</span>
+            </span>
+          </a>
         ) : os === 'other' ? (
           <a
             href={RELEASES}
@@ -251,68 +228,58 @@ export default function DownloadButton({
             <DownloadArrow />
             {t('download.viewDownloads')}
           </a>
-        ) : href || settled ? (
-          // With no installer resolved (GitHub's 60-an-hour API limit, or no build for this
-          // OS) the button still leads somewhere: the release page loads without the API.
+        ) : (
+          // With no installer resolved (still asking, GitHub's 60-an-hour API limit, or no build for
+          // this OS) the button still leads somewhere: the release page loads without the API.
           <a
             href={href ?? RELEASES}
             data-testid="download-cta"
             className={primary}
-            onClick={() =>
+            onClick={() => {
+              setStarted(href !== null)
               trackDownload(
                 href
                   ? { href, os, location, ...(version ? { version } : {}) }
                   : { href: RELEASES, os, location },
               )
-            }
+            }}
           >
             <DownloadArrow />
             {t('download.cta', { os: LABEL[os] })}
           </a>
-        ) : (
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            aria-busy="true"
-            className="inline-flex cursor-wait items-center gap-2 rounded-lg bg-surface px-5 py-2.5 font-medium text-muted ring-1 ring-line"
-          >
-            <svg
-              data-testid="download-cta-lead"
-              className="size-4 animate-spin"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="9"
-                stroke="currentColor"
-                strokeWidth="3"
-              />
-              <path
-                d="M21 12a9 9 0 0 0-9-9"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-            {t('download.cta', { os: LABEL[os] || 'Mac' })}
-          </button>
         )}
       </div>
-      {/* Windows ships unsigned, so SmartScreen's blue "Windows protected your PC"
-          panel is systematic, not occasional — and it appears once the visitor has
-          left the site, where the FAQ that explains it can't reach them. The macOS
-          half of this reassurance ("notarised by Apple") is already on the page; this
-          is its missing counterpart, shown only to the platform that hits the wall. */}
-      {os === 'windows' && (
+      {/* Windows ships unsigned, so SmartScreen's blue "Windows protected your PC" panel is
+          systematic, and it appears once the visitor has left the site. Before the click it only
+          takes a line: four of them read as an alarm beside the offer. What to press comes with
+          the download, when it is of use. */}
+      {os === 'windows' && !started && (
         <p data-testid="download-smartscreen" className="mt-3 max-w-md text-sm text-muted">
           {t('download.smartscreen')}
         </p>
       )}
+      {/* Always there: a screen reader only announces what changes inside a live region it knew. */}
+      <div
+        role="status"
+        data-steps
+        data-testid="download-steps"
+        className={`max-w-md text-sm leading-relaxed text-pretty text-muted ${started ? 'mt-3' : ''} ${
+          center ? 'mx-auto text-center' : ''
+        }`}
+      >
+        {started && (
+          <p className="reveal-eager">
+            {t(`download.steps.${os}`)}{' '}
+            <a
+              href={`${PAGES.guide[i18n.language as Language]}#importar`}
+              data-testid="download-first-steps"
+              className="font-medium whitespace-nowrap text-fg underline-offset-4 hover:underline"
+            >
+              {t('download.firstSteps')}
+            </a>
+          </p>
+        )}
+      </div>
       {showMeta && (
         // min-h reserves one line so the row doesn't grow from empty (prerender) to
         // version+size once the releases fetch lands, which would shift the hero. The note

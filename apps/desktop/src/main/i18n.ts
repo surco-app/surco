@@ -833,6 +833,8 @@ export function pickMenuLang(locale: string): MenuLang {
   return 'en'
 }
 
+export type MenuT = ReturnType<typeof createMenuT>
+
 export function createMenuT(locale: string): (key: keyof MenuStrings) => string {
   const lang = pickMenuLang(locale)
   return (key) => strings[lang][key]

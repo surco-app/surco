@@ -17,6 +17,7 @@ export function declickRepairedArgs(
   input: string,
   output: string,
   mode: DeclickConfig,
+  piece?: DeclickPiece,
 ): string[] | null {
   const filter = declickFilter(mode)
   if (!filter) return null
@@ -32,7 +33,76 @@ export function declickRepairedArgs(
     '-i',
     input,
     '-af',
+    piece ? pieceFilter(filter, piece) : filter,
+    '-c:a',
+    'pcm_s16le',
+    output,
+  ]
+}
+
+// One stretch of the track to repair on its own, in samples: what is kept, and the wider
+// stretch that is read. A null end is the end of the file, whatever length the probe gave.
+export interface DeclickPiece {
+  from: number
+  to: number | null
+  readFrom: number
+  readTo: number | null
+}
+
+// Shorter than this, a piece costs more in starting ffmpeg than it saves.
+const MIN_PIECE_SEC = 10
+// Repair windows read around a piece, so its edges are repaired knowing what is beside them.
+const MARGIN_HOPS = 16
+
+// Cuts the track where adeclick itself steps from one window to the next (55 ms windows, a
+// quarter of one at a time, both in whole samples), so the pieces joined are the render of
+// the whole track to the last bit. Cut anywhere else, almost every sample comes out different.
+// null when it has to be rendered in one go: a short track, or any noise reduction, which
+// follows the noise from the start of the track to its end.
+export function declickPieces(
+  durationSec: number,
+  sampleRate: number,
+  { mode, noise }: DeclickConfig,
+  most: number,
+): DeclickPiece[] | null {
+  if (mode === 'off' || noise !== 'off') return null
+  const count = Math.min(most, Math.floor(durationSec / MIN_PIECE_SEC))
+  if (!(count > 1 && sampleRate > 0)) return null
+  const hop = Math.floor(Math.floor((sampleRate * 55) / 1000) / 4)
+  const size = Math.ceil((durationSec * sampleRate) / count / hop) * hop
+  const margin = MARGIN_HOPS * hop
+  return Array.from({ length: count }, (_, i) => {
+    const from = i * size
+    const to = i === count - 1 ? null : from + size
+    return {
+      from,
+      to,
+      readFrom: Math.max(0, from - margin),
+      readTo: to === null ? null : to + margin,
+    }
+  })
+}
+
+// Cut by decoded sample and not with -ss, which on an MP3 or an M4A lands near the point
+// asked for and not on it.
+function pieceFilter(filter: string, { from, to, readFrom, readTo }: DeclickPiece): string {
+  const cut = (start: number, end: number | null): string =>
+    `atrim=start_sample=${start}${end === null ? '' : `:end_sample=${end}`},asetpts=PTS-STARTPTS`
+  return [
+    cut(readFrom, readTo),
     filter,
+    cut(from - readFrom, to === null ? null : to - readFrom),
+  ].join(',')
+}
+
+export function joinPiecesArgs(pieces: string[], output: string): string[] {
+  return [
+    '-hide_banner',
+    '-nostats',
+    '-y',
+    ...pieces.flatMap((path) => ['-i', path]),
+    '-filter_complex',
+    `concat=n=${pieces.length}:v=0:a=1`,
     '-c:a',
     'pcm_s16le',
     output,

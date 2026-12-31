@@ -91,7 +91,9 @@ function resolve(model: PlaylistModel | null, op: EditOp): Resolved | null {
       ? edit.beforeLinkId
       : edit.kind === 'insertSeparator'
         ? edit.beforeLinkId
-        : null
+        : edit.kind === 'add'
+          ? (edit.beforeLinkId ?? null)
+          : null
   const before = beforeId === null ? null : (rowAt(node, beforeId) ?? null)
   if (beforeId !== null && before === null) return null
   const parent =
@@ -254,7 +256,10 @@ function apply(r: Resolved, src: Sources): OpOutcome {
   if (edit.kind === 'add') {
     const { keys, report } = resolveKeys(edit.tracks, node.rows, src, null, edit.repeats)
     if (keys.length === 0) return refused('nothing-to-add', report)
-    node.rows.push(...keys.map((key) => ({ key, text: rowText(key, src.eol) })))
+    // An earlier edit of the batch may have taken that row out since it was looked up.
+    const before = r.before ? node.rows.indexOf(r.before) : node.rows.length
+    if (before === -1) return refused('stale')
+    node.rows.splice(before, 0, ...keys.map((key) => ({ key, text: rowText(key, src.eol) })))
     node.dirty = true
     return done({ report })
   }

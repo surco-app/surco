@@ -50,6 +50,8 @@ export interface Command {
   keywords?: string
   hint?: string
   enabled: boolean
+  // What is missing for it to run, shown where the shortcut goes while it is switched off.
+  off?: string
   // Which palette section the command lists under. Required on purpose: a new
   // command without a group would silently render ungrouped.
   group: CommandGroup
@@ -249,11 +251,10 @@ export interface CommandDeps {
   // The sidebar's track-filter field, focused by ⌘F (Ctrl+F) and by the / key.
   trackSearchRef: { readonly current: HTMLInputElement | null }
   pickFiles: () => void
-  // Opens the Apple Music playlist picker. Undefined off macOS, where the command is
-  // not registered at all rather than shown disabled: nothing the user could configure
-  // would make it work there.
+  // Opens the Apple Music playlist picker. Undefined off macOS and with Music hidden in
+  // Settings, where the command is not registered at all rather than shown disabled.
   openApplePlaylist?: () => void
-  // Undefined off macOS, like openApplePlaylist: the review reads the Music library.
+  // Undefined off macOS and while Music is no part of the setup: the review reads its library.
   openMusicReview?: (filter: 'all' | 'duplicates') => void
   // Opens the review of the loaded tracks. Every platform: it reads the list, not Music.
   openListReview: () => void
@@ -267,6 +268,7 @@ export interface CommandDeps {
   // Moves the selection one line in the open playlist, as a drag would; null where the list
   // has no order of its own to change.
   moveRows: ((dir: -1 | 1) => void) | null
+  openMoveTo: (() => void) | null
   askFillAll: () => void
   moveSelection: (delta: number) => void
   stepTrackInField: (delta: 1 | -1) => void
@@ -475,6 +477,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     openLostFiles,
     selectAll,
     moveRows,
+    openMoveTo,
     askFillAll,
     moveSelection,
     stepTrackInField,
@@ -557,6 +560,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
   // What a convert acts on: the picked rows over a selection (bulkTracks is the selection
   // then), else the one open track.
   const editedTracks = selectedTracksCount > 1 ? bulkTracks : selected ? [selected] : []
+  const needsTrack = selected ? undefined : tr('commands.off.track')
   return [
     {
       id: 'add',
@@ -743,6 +747,14 @@ export function buildCommands(deps: CommandDeps): Command[] {
       run: () => moveRows?.(1),
     },
     {
+      id: 'move-to',
+      group: 'library',
+      title: tr('commands.moveTo'),
+      keywords: tr('commands.moveToKeywords'),
+      enabled: openMoveTo !== null && selectedTracksCount > 0,
+      run: () => openMoveTo?.(),
+    },
+    {
       id: 'fill-all',
       group: 'tags',
       title: tr('commands.fillAll'),
@@ -757,6 +769,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.deriveTags'),
       hint: hintFor('derive-tags'),
       enabled: !!selected,
+      off: needsTrack,
       run: deriveTags,
     },
     {
@@ -764,6 +777,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'tags',
       title: tr('commands.fillMeasured'),
       enabled: !!selected,
+      off: needsTrack,
       run: fillMeasured,
     },
     {
@@ -796,6 +810,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.applyTitleFormat'),
       hint: hintFor('apply-title-format'),
       enabled: !!selected && titleFormatSet,
+      off: needsTrack ?? tr('commands.off.titleFormat'),
       run: applyTitleFormat,
     },
     {
@@ -805,6 +820,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.clearMeta'),
       hint: hintFor('clear-meta'),
       enabled: !!selected,
+      off: needsTrack,
       run: clearMeta,
     },
     {
@@ -897,6 +913,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.play'),
       hint: hintFor('play'),
       enabled: !!selected,
+      off: needsTrack,
       run: togglePlay,
     },
     {
@@ -939,6 +956,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.focusMatches'),
       hint: hintFor('focus-matches'),
       enabled: !!selected,
+      off: needsTrack,
       run: focusMatches,
     },
     {
@@ -948,6 +966,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.focusEditor'),
       hint: hintFor('focus-editor'),
       enabled: !!selected,
+      off: needsTrack,
       run: focusEditor,
     },
     {
@@ -1184,6 +1203,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.info'),
       hint: hintFor('info'),
       enabled: !!selected,
+      off: needsTrack,
       run: () => selected && openInfo(selected),
     },
     {
@@ -1192,6 +1212,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.trackBackup'),
       hint: hintFor('track-backup'),
       enabled: !!selected && hasBackup(selected),
+      off: needsTrack ?? tr('commands.off.noBackup'),
       run: () => selected && openTrackBackup(selected),
     },
     {
@@ -1203,6 +1224,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       keywords: tr('commands.renameKeywords'),
       hint: hintFor('rename'),
       enabled: !!selected && selectedTracksCount <= 1,
+      off: needsTrack ?? tr('commands.off.oneTrack'),
       run: openRename,
     },
     {
@@ -1215,6 +1237,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       keywords: tr('commands.renameKeywords'),
       hint: hintFor('regenerate-names'),
       enabled: !!selected,
+      off: needsTrack,
       run: regenerateNames,
     },
     {
@@ -1226,6 +1249,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.trimDetected'),
       hint: hintFor('trim-detected'),
       enabled: !!selected,
+      off: needsTrack,
       run: trimDetected,
     },
     {
@@ -1239,6 +1263,10 @@ export function buildCommands(deps: CommandDeps): Command[] {
         !!selected &&
         selectedTracksCount <= 1 &&
         isLosslessFile(selected.inputPath),
+      off: !openSplitSide
+        ? undefined
+        : (needsTrack ??
+          tr(selectedTracksCount > 1 ? 'commands.off.oneTrack' : 'commands.off.lossless')),
       run: () => openSplitSide?.(),
     },
     ...(platform === 'darwin' && !(selected && neverToMusic([selected]))

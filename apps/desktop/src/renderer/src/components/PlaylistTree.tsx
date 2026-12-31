@@ -12,6 +12,7 @@ import {
 } from '../lib/rekordboxPlaylists'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
+import { Checkbox } from './Checkbox'
 import { foldersHolding } from './CheckTree'
 import { Tooltip } from './Tooltip'
 
@@ -297,17 +298,16 @@ export function PlaylistTree({
           <Tooltip label={pending ? tr('editor.playlists.pending') : tr('editor.playlists.some')} />
         )}
         <span className="w-3 shrink-0" />
-        <input
+        <Checkbox
           ref={(el) => {
             rowRefs.current[i] = el
-            if (el) el.indeterminate = state === 'some'
           }}
-          type="checkbox"
+          mixed={state === 'some'}
           tabIndex={-1}
           data-testid={`playlists-check-${targetKey(row.target)}`}
           checked={state === 'all'}
           onChange={() => toggle(row.target)}
-          className="h-3.5 w-3.5 shrink-0 accent-[var(--color-accent)] outline-none"
+          className="outline-none"
         />
         <span className={`min-w-0 flex-1 truncate ${pending ? 'text-[var(--color-accent)]' : ''}`}>
           {row.target.name}

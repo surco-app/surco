@@ -2,15 +2,22 @@ import { describe, expect, it } from 'vitest'
 import {
   isSmartPeriod,
   matchesSmartList,
+  movesWithTheDay,
+  SMART_ADDED_FIELD,
+  SMART_DURATION_FIELD,
+  SMART_FORMAT_FIELD,
   SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListRules,
   type SmartRule,
   smartFieldClass,
   smartFields,
-  smartNumberProblem,
+  smartFormatOf,
   smartOpsFor,
   smartPlaylistIds,
+  smartValueProblem,
+  tidyDuration,
+  unknownForGood,
 } from './smartList'
 import type { TrackMetadata } from './types'
 
@@ -61,6 +68,153 @@ describe('a rule on the plays', () => {
   it('still answers when another rule settles it without the plays', () => {
     expect(match('all', 'Techno')).toBe(false)
     expect(match('any', 'House')).toBe(true)
+  })
+})
+
+describe('a rule on the length of a track', () => {
+  const match = (op: SmartRule['op'], value: string, seconds?: number, value2?: string) =>
+    one(
+      { field: SMART_DURATION_FIELD, op, value, value2 },
+      tags({ custom: seconds === undefined ? {} : { [SMART_DURATION_FIELD]: String(seconds) } }),
+    )
+
+  it('compares minutes and seconds, a bare number being minutes', () => {
+    expect(match('gt', '6:30', 391)).toBe(true)
+    expect(match('gt', '6:30', 389)).toBe(false)
+    expect(match('lt', '7', 419)).toBe(true)
+    expect(match('lt', '7', 421)).toBe(false)
+    expect(match('gt', '1:02:00', 3721)).toBe(true)
+  })
+
+  // The list shows 3:00 for 180.7 s: a rule that told them apart would look wrong.
+  it('counts whole seconds, as the list shows them', () => {
+    expect(match('gt', '3:00', 180.7)).toBe(false)
+    expect(match('between', '2:00', 180.7, '3:00')).toBe(true)
+  })
+
+  // A false would take the track out of the playlist it is in.
+  it('answers that nobody knows for a track whose length the program does not say', () => {
+    expect(match('lt', '7')).toBeNull()
+    const rules = [{ field: SMART_DURATION_FIELD, op: 'lt' as const, value: '7' }]
+    expect(unknownForGood({ match: 'all', rules }, undefined, undefined)).toBe(true)
+  })
+
+  it.each(['abc', '6:75', '6:', ':30', '-3', '6.5', '1:2:3'])('refuses %s as a length', (value) => {
+    expect(smartValueProblem({ field: SMART_DURATION_FIELD, op: 'gt', value })).toBe('value')
+  })
+
+  it('refuses a range that ends before it starts, comparing times and not text', () => {
+    const range = (value: string, value2: string) =>
+      smartValueProblem({ field: SMART_DURATION_FIELD, op: 'between', value, value2 })
+    expect(range('9:00', '10:00')).toBeNull()
+    expect(range('10:00', '9:00')).toBe('reversed')
+    expect(range('9:00', 'x')).toBe('value2')
+  })
+
+  it('writes a length the way the list shows it, leaving alone what it cannot read', () => {
+    expect(tidyDuration('7')).toBe('7:00')
+    expect(tidyDuration('1:02:05')).toBe('1:02:05')
+    expect(tidyDuration('90')).toBe('1:30:00')
+    expect(tidyDuration('abc')).toBe('abc')
+  })
+})
+
+describe('a rule on the format of a file', () => {
+  const match = (op: SmartRule['op'], path: string): boolean | null =>
+    one(
+      { field: SMART_FORMAT_FIELD, op, value: 'AIFF' },
+      tags({ custom: { [SMART_FORMAT_FIELD]: smartFormatOf(path) } }),
+    )
+
+  it('goes by the extension, the two names of one format being the same', () => {
+    expect(match('is', '/m/a.aiff')).toBe(true)
+    expect(match('is', '/m/a.AIF')).toBe(true)
+    expect(match('is', '/m/a.mp3')).toBe(false)
+    expect(match('isNot', '/m/a.mp3')).toBe(true)
+  })
+})
+
+// Andrea asked to tell what came into the library lately from what has been there for long.
+describe('a rule on the day a track was added', () => {
+  const now = new Date(2026, 11, 30, 9, 0).getTime()
+  const match = (op: SmartRule['op'], value: string, at?: Date): boolean | null =>
+    matchesSmartList(
+      { match: 'all', rules: [{ field: SMART_ADDED_FIELD, op, value }] },
+      tags(),
+      separators,
+      undefined,
+      undefined,
+      { at: at?.getTime(), now },
+    )
+
+  // By calendar days: a track added at 23:00 must not leave the list at 23:00 thirty days on,
+  // in the middle of a night.
+  it('counts whole days back from today, whatever the hour', () => {
+    expect(match('inLast', '30', new Date(2026, 10, 30, 0, 5))).toBe(true)
+    expect(match('inLast', '30', new Date(2026, 10, 29, 23, 55))).toBe(false)
+    expect(match('inLast', '0', new Date(2026, 11, 30, 0, 1))).toBe(true)
+    expect(match('inLast', '0', new Date(2026, 11, 29, 23, 59))).toBe(false)
+  })
+
+  it('takes for older every track the recent ones leave out, and no other', () => {
+    for (const day of [1, 29, 30, 31, 200]) {
+      const at = new Date(2026, 11, 30 - day, 12)
+      expect(match('notInLast', '30', at)).toBe(!match('inLast', '30', at))
+    }
+  })
+
+  it('counts the days across a change of clocks', () => {
+    const spring = {
+      at: new Date(2026, 2, 28, 23, 30).getTime(),
+      now: new Date(2026, 2, 30).getTime(),
+    }
+    const rule = (value: string): SmartListRules => ({
+      match: 'all',
+      rules: [{ field: SMART_ADDED_FIELD, op: 'inLast', value }],
+    })
+    const told = (value: string) =>
+      matchesSmartList(rule(value), tags(), separators, undefined, undefined, spring)
+    expect([told('1'), told('2')]).toEqual([false, true])
+  })
+
+  it('takes the day itself into since and leaves it out of before', () => {
+    const that = new Date(2026, 11, 1, 18)
+    expect(match('since', '2026-12-01', that)).toBe(true)
+    expect(match('before', '2026-12-01', that)).toBe(false)
+    expect(match('since', '2026-12-01', new Date(2026, 10, 30, 23, 59))).toBe(false)
+    expect(match('before', '2026-12-01', new Date(2026, 10, 30, 23, 59))).toBe(true)
+  })
+
+  it('answers that nobody knows for a track with no date, or an op of a later version', () => {
+    expect(match('inLast', '30')).toBeNull()
+    expect(match('before', '2026-12-01')).toBeNull()
+    expect(match('inMonth' as SmartRule['op'], '12', new Date(now))).toBeNull()
+  })
+
+  it('names a value that is no number of days or no day of the calendar', () => {
+    const problem = (op: SmartRule['op'], value: string) =>
+      smartValueProblem({ field: SMART_ADDED_FIELD, op, value })
+    expect(problem('inLast', '30')).toBeNull()
+    expect(problem('inLast', '-3')).toBe('value')
+    expect(problem('notInLast', '1.5')).toBe('value')
+    expect(problem('since', '2026-12-01')).toBeNull()
+    expect(problem('since', '2026-02-30')).toBe('value')
+    expect(problem('before', '30')).toBe('value')
+    expect(problem('before', '')).toBeNull()
+  })
+
+  it('tells the lists that change as the days go by from the ones that do not', () => {
+    const list = (rule: SmartRule): SmartListRules => ({ match: 'all', rules: [rule] })
+    expect(movesWithTheDay(list({ field: SMART_ADDED_FIELD, op: 'inLast', value: '7' }))).toBe(true)
+    expect(
+      movesWithTheDay(list({ field: SMART_ADDED_FIELD, op: 'since', value: '2026-12-01' })),
+    ).toBe(false)
+    expect(
+      movesWithTheDay(
+        list({ field: SMART_PLAYS_FIELD, op: 'gt', value: '0', period: ['lastYear', 2020] }),
+      ),
+    ).toBe(true)
+    expect(movesWithTheDay(list({ field: 'bpm', op: 'gt', value: '120' }))).toBe(false)
   })
 })
 
@@ -318,6 +472,7 @@ describe('smartOpsFor', () => {
     expect(smartOpsFor('text')).toEqual(['is', 'isNot', 'contains', 'notContains', 'startsWith'])
     expect(smartOpsFor('number')).toEqual(['eq', 'gt', 'lt', 'between'])
     expect(smartOpsFor('key')).toEqual(['keyIs', 'keyIn'])
+    expect(smartOpsFor('date')).toEqual(['inLast', 'notInLast', 'since', 'before'])
   })
 })
 
@@ -341,12 +496,12 @@ describe('smartPlaylistIds', () => {
   })
 })
 
-describe('smartNumberProblem', () => {
+describe('smartValueProblem', () => {
   it('names the value of a number rule that no program could compare', () => {
-    expect(smartNumberProblem({ field: 'bpm', op: 'gt', value: 'fast' })).toBe('value')
-    expect(smartNumberProblem({ field: 'bpm', op: 'gt', value: '128.5' })).toBeNull()
-    expect(smartNumberProblem({ field: 'bpm', op: 'gt', value: '' })).toBeNull()
-    expect(smartNumberProblem({ field: 'title', op: 'is', value: 'fast' })).toBeNull()
+    expect(smartValueProblem({ field: 'bpm', op: 'gt', value: 'fast' })).toBe('value')
+    expect(smartValueProblem({ field: 'bpm', op: 'gt', value: '128.5' })).toBeNull()
+    expect(smartValueProblem({ field: 'bpm', op: 'gt', value: '' })).toBeNull()
+    expect(smartValueProblem({ field: 'title', op: 'is', value: 'fast' })).toBeNull()
   })
 
   it('names the end of a range that ends below its start, which would match nothing', () => {
@@ -356,8 +511,8 @@ describe('smartNumberProblem', () => {
       value,
       value2,
     })
-    expect(smartNumberProblem(range('2000', '1990'))).toBe('reversed')
-    expect(smartNumberProblem(range('1990', 'x'))).toBe('value2')
-    expect(smartNumberProblem(range('1990', '2000'))).toBeNull()
+    expect(smartValueProblem(range('2000', '1990'))).toBe('reversed')
+    expect(smartValueProblem(range('1990', 'x'))).toBe('value2')
+    expect(smartValueProblem(range('1990', '2000'))).toBeNull()
   })
 })

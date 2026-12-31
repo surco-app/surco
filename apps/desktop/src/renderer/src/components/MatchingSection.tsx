@@ -7,6 +7,7 @@ import { keyIn } from '../../../shared/camelot'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
 import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LAYER } from '../lib/layers'
@@ -174,6 +175,7 @@ export function MatchingSection({
   // Fixed to the window, since the scrolling editor would cut them, so they are placed again
   // as the field moves under them. Out of the scroller's sight there is no field to hang from.
   const listed = open && results.length > 0
+  const listedKeyed = useKeyedChange(listed)
   const [pos, setPos] = useState<MenuPlacement | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: each keystroke measures again, since the editor may have grown above the field
   useLayoutEffect(() => {
@@ -282,6 +284,7 @@ export function MatchingSection({
                   // Portaled out of the column, whose ⌘[ and ⌘] must still work from a result.
                   data-shortcut-scope="editor"
                   data-testid="matching-results"
+                  data-bare={listedKeyed}
                   aria-label={tr('editor.matchingSearch', { program })}
                   // A press on its scrollbar is not one that leaves the search.
                   onMouseDown={(e) => {

@@ -360,6 +360,12 @@ describe('EditorTab sound engine checkbox', () => {
     expect(screen.getByText(hint)).toBeInTheDocument()
   })
 
+  it('jumps the ring to each amount where less motion is asked for', async () => {
+    renderSimilar({ state: 'downloading', received: 12_400_000, total: 30_942_269 }, true)
+    const ring = await screen.findByTestId('settings-similar-progress')
+    expect(ring.lastElementChild).toHaveClass('motion-reduce:transition-none')
+  })
+
   it('follows the listening run with the same ring once the engine is ready', async () => {
     renderSimilar({ state: 'ready' }, true, { listening: { done: 3, total: 10 } })
     const hint = i18n.t('settings.similarSoundListening', { count: 10, done: '3', total: '10' })

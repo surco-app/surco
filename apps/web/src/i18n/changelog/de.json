@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.62",
+    "date": "December 30, 2026",
+    "title": "Verschieb einen Track genau dorthin, wo du ihn willst",
+    "items": [
+      {
+        "text": "Bring einen Track an jede Stelle einer Playlist, ohne ihn zu ziehen. Klick mit rechts, wähle „Verschieben nach…“ und tippe die Position oder den Namen des Tracks ein, hinter den er soll. Das geht auch mit mehreren auf einmal oder mit einem ganzen Block zwischen Trennern.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Einen Track an die falsche Stelle verschoben? ⌘Z bringt ihn zurück, unter Windows und Linux Strg+Z. Das klappt auch, wenn du ihn gezogen hast.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Wenn du einen Track zu einer anderen Playlist hinzufügst, kannst du wählen, hinter welchen er kommt. Klick mit rechts auf „Zu Playlist hinzufügen nach…“.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Intelligente Listen haben drei neue Regeln, „Hinzugefügt“, „Dauer“ und „Format“. Zum Beispiel alles, was in den letzten 30 Tagen in dein DJ-Programm kam und länger als 6 Minuten ist.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "In Engine DJ kannst du die Wiedergaben mehrerer Jahre zusammen zählen, beim Sortieren der Liste und in intelligenten Listen.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Der Filter „Ohne Datei“ zeigt dir, welche Tracks einer Playlist ihre Datei verloren haben. Du reparierst einen, mehrere oder alle. Surco sucht zuerst in den Ordnern, in denen sie lagen.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Mit dem Filter „Stille zum Kürzen“ sagt dir jeder Track, wie viele Sekunden am Anfang und am Ende zu viel sind.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Wenn bei offenem Surco das Internet ausfällt, laden Wellenformen, Cues und Tags deiner Tracks weiter.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "In Engine DJ verlässt ein Track „Cues falsch“, sobald du seine korrigierten Cues speicherst.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Wenn du Cues in ein anderes Programm bringst, bleibt ein Loop, den der Track dort schon hatte, an seinem Platz und die anderen Cues kommen an. Vorher kam keiner an.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Playlists aus Engine DJ öffnen sich schneller, und das Fenster springt nicht mehr, während ein Track lädt.",
+        "in": "1.62.0"
+      }
+    ]
+  },
+  {
     "version": "1.61",
     "date": "December 30, 2026",
     "title": "Hol dir Tracks zurück, deren Datei fehlt",

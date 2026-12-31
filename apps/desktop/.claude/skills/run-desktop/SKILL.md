@@ -346,8 +346,10 @@ Renderer components (e.g. `src/renderer/src/components/Player.tsx`) likewise hav
   covers every later screen.
 - **A fresh temporary profile writes to your real audio files.** It sees the real Apple Music
   library and starts copying Music's Grouping into the audio files (`groupingFillEnabled` in
-  `src/main/musicGroupingFill.ts`), NAS included. Every test profile's `settings.json` needs
-  `"hiddenSources": ["appleMusic"]` (with `addToAppleMusic` left `false`) before its first launch.
+  `src/main/musicGroupingFill.ts`), NAS included. It also opens the rekordbox collection they
+  play from. Write every profile with `testProfile(ud, settings)` from `test-profile.mjs`, which
+  hides Music and points rekordbox at a file that does not exist. A test fails if a script here
+  writes its own `settings.json`.
 - **A running rekordbox blocks every write, even to a clone.** Surco asks to quit rekordbox
   whenever `pgrep -x rekordbox` finds it, whatever `rekordboxDbPath` points at, so a scene
   that writes to the clone waits on that question. `fake-bin/pgrep` answers "not running" for

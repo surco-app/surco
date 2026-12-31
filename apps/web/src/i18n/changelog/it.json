@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.62",
+    "date": "December 30, 2026",
+    "title": "Sposta un brano nel punto esatto che vuoi",
+    "items": [
+      {
+        "text": "Porta un brano in qualsiasi punto di una playlist senza trascinarlo. Fai clic destro, scegli «Sposta in…» e scrivi la posizione o il nome del brano che verrà prima. Ne sposta anche più di uno alla volta, o un intero blocco tra due separatori.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Hai spostato un brano nel posto sbagliato? ⌘Z lo rimette dov'era, su Windows e Linux Ctrl+Z. Funziona anche se lo hai trascinato.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Quando aggiungi un brano a un'altra playlist, puoi scegliere dopo quale va. Fai clic destro e cerca «Aggiungi alla playlist dopo…».",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Le liste smart hanno tre regole nuove, «Aggiunto», «Durata» e «Formato». Per esempio, quello che è entrato nel tuo programma DJ negli ultimi 30 giorni e dura più di 6 minuti.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "In Engine DJ puoi contare le riproduzioni di più anni insieme, quando ordini la lista e nelle liste smart.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Il filtro «Senza file» ti mostra quali brani di una playlist hanno perso il file. Puoi ripararne uno, alcuni o tutti. Surco guarda prima nelle cartelle dove erano.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Con il filtro «Silenzio da tagliare», ogni brano ti dice quanti secondi ci sono di troppo all'inizio e alla fine.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Se resti senza internet con Surco aperto, le forme d'onda, i cue e i tag dei tuoi brani continuano a caricarsi.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "In Engine DJ, un brano esce da «Cue sbagliati» appena salvi i suoi cue corretti.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Quando porti i cue in un altro programma, un loop che il brano aveva già resta al suo posto e gli altri cue arrivano. Prima non ne arrivava nessuno.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Le playlist di Engine DJ si aprono più in fretta, e la finestra non fa più salti mentre carica un brano.",
+        "in": "1.62.0"
+      }
+    ]
+  },
+  {
     "version": "1.61",
     "date": "December 30, 2026",
     "title": "Ritrova i brani che hanno perso il file",

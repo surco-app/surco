@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.62",
+    "date": "December 30, 2026",
+    "title": "Move a track to the exact spot you want",
+    "items": [
+      {
+        "text": "Take a track to any point of a playlist without dragging it. Right-click, choose “Move to…” and type the position or the name of the track it goes after. It also moves several at once, or a whole block between separators.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Moved a track to the wrong place? ⌘Z puts it back, or Ctrl+Z on Windows and Linux. It works if you dragged it too.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "When you add a track to another playlist, you can choose which one it goes after. Right-click and look for “Add to playlist after…”.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Smart lists have three new rules, “Added”, “Time” and “Format”. For example, what came into your DJ program in the last 30 days and is longer than 6 minutes.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "In Engine DJ you can count the plays of several years at once, when you sort the list and in smart lists.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "The “No file” filter shows you which tracks in a playlist have lost their file. Repair one, several or all of them. Surco looks first in the folders where they were.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "With the “Silence to trim” filter, each track tells you how many seconds are left over at the start and at the end.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "If you lose your internet connection with Surco open, the waveforms, cues and tags of your tracks keep loading.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "In Engine DJ, a track leaves “Bad cues” as soon as you save its corrected cues.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "When you take cues to another program, a loop the track already had stays where it is and the other cues arrive. Before, none of them did.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Engine DJ playlists open faster, and the window no longer jumps around while a track loads.",
+        "in": "1.62.0"
+      }
+    ]
+  },
+  {
     "version": "1.61",
     "date": "December 30, 2026",
     "title": "Bring back the tracks that lost their file",

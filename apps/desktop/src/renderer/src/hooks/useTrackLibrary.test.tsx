@@ -3916,6 +3916,40 @@ describe('useTrackLibrary edits made while the file is read', () => {
       expect(result.current.tracks[0].coverUrl).toBe(release.coverUrl)
     })
 
+    // The editor waits for the artwork of a row read without it, so a read that fails has to
+    // say so or it would wait forever; the next one that lands takes it back.
+    it('says the artwork left for later could not be read, until a read lands', async () => {
+      const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
+      const row = await editThenLand(clicked)
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockRejectedValue(new Error('gone'))
+      await act(() => result.current.completeTrackMeta(row.id))
+      expect(result.current.tracks[0]).toMatchObject({ metaPartial: true, artUnreadable: true })
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+        tags: emptyMetadata(),
+        duration: 180,
+        cover: fileArt,
+        foreignTags: [],
+      })
+      await act(() => result.current.completeTrackMeta(row.id))
+      expect(result.current.tracks[0].metaPartial).toBe(false)
+      expect(result.current.tracks[0].artUnreadable).toBeFalsy()
+    })
+
+    it('waits for the artwork again once a row whose read failed is read again', async () => {
+      const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
+      const row = await editThenLand(clicked)
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockRejectedValue(new Error('gone'))
+      await act(() => result.current.completeTrackMeta(row.id))
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+        tags: emptyMetadata(),
+        duration: 180,
+        cover: null,
+        foreignTags: [],
+      })
+      await act(async () => void (await result.current.rereadTrackMeta(row.id)))
+      expect(result.current.tracks[0].artUnreadable).toBeFalsy()
+    })
+
     it('leaves the art of the file when the first read left it for later', async () => {
       const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
       const row = await editThenLand(clicked)

@@ -36,6 +36,8 @@ export interface GroupingFillEnv {
   syncSmartLists: (only: undefined, paths: string[]) => void
   idle: () => Promise<void>
   reachable: (volume: string) => Promise<boolean>
+  // Where the tracks already looked at are kept between sessions.
+  looked: { read: () => string | null; write: (text: string) => void }
   tmp?: TmpTracking
   followLibrarySize?: Rewritten
 }
@@ -94,6 +96,14 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
       const now = await env.musicReads.run(() => env.locationNow(persistentId), 'low')
       return now !== null && now.normalize('NFC') === path.normalize('NFC')
     },
+    recall: () => {
+      try {
+        return env.looked.read()
+      } catch {
+        return null
+      }
+    },
+    remember: env.looked.write,
     log,
   }
 }

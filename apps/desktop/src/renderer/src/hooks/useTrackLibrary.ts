@@ -989,7 +989,7 @@ export function useTrackLibrary({
   ): boolean {
     const path = base.inputPath
     const { tags, duration, durationWithTags, cover, foreignTags } = read
-    const { failed, missing, reviewRaw, fileDate } = read
+    const { failed, missing, denied, reviewRaw, fileDate } = read
     const s = searchFromTags(parseFileName(path), tags)
     const live = tracksRef.current.find((t) => t.id === base.id)
     const { saved, ...held } = takeRestored(
@@ -1033,6 +1033,7 @@ export function useTrackLibrary({
       listLabel: s.title || base.fileName,
       loadingMeta: false,
       metaPartial: read.partial,
+      artUnreadable: undefined,
       // The pure read IS the file's state: everything staged on top of this
       // snapshot exists nowhere on disk, which is what the session store persists.
       // Stamped before the restored overlay below, so restored edits keep counting
@@ -1098,6 +1099,7 @@ export function useTrackLibrary({
         : t.metaFileMissing
           ? { metaFileMissing: false }
           : {}),
+      ...(denied ? { metaDenied: true } : t.metaDenied ? { metaDenied: false } : {}),
       ...(t.queryTyped && { query: t.query, queryTyped: true }),
       // Against the read the row holds by now: one can land between the start of this read
       // and its end, and its tags, compared with an older base, would pass for typed ones.
@@ -1123,6 +1125,7 @@ export function useTrackLibrary({
       ...newTrack(track.inputPath),
       loadingMeta: true,
       sourcePreview: track.sourcePreview,
+      previewOf: track.previewOf,
       inFiles: track.inFiles,
     }
     onForgetRef.current(track.id, base.id)
@@ -1233,6 +1236,7 @@ export function useTrackLibrary({
       const read = await window.api.readMeta(path).catch(() => null)
       if (!read || read.failed) {
         unreadable.current.add(id)
+        enqueueMetaPatch(id, (t) => ({ ...t, artUnreadable: true }))
         return
       }
       unreadable.current.delete(id)
@@ -1252,6 +1256,7 @@ export function useTrackLibrary({
         return {
           ...t,
           metaPartial: false,
+          artUnreadable: undefined,
           foreignTags,
           ...art,
           ...(overReleased && { coverPicked: undefined }),
@@ -1455,10 +1460,11 @@ export function useTrackLibrary({
       )
     const loaded = loadedNow()
     for (const e of entries) if (e.path && !e.separator) listedBySource.current.add(same(e.path))
-    // The library behind the rows, for the ones that point at the file by path: rows it
-    // lists keep their file name, and their preview follows what the library now holds.
+    // The library behind the rows, for the ones that point at the file by path: their preview
+    // follows what the library now holds, whichever program it is, and the rows it lists keep
+    // their file name.
     const program = source === 'appleMusic' ? null : SOURCE_PROGRAMS[source]
-    if (source !== 'appleMusic' && SOURCE_PROGRAMS[source].marksOrigin) {
+    if (source !== 'appleMusic') {
       const previewOf = new Map(
         entries.flatMap((e) =>
           e.path && !e.separator && e.preview ? [[same(e.path), e.preview] as const] : [],
@@ -1471,12 +1477,19 @@ export function useTrackLibrary({
         tracksRef.current
           .filter((t) => {
             const next = nextPreview(t)
-            return next !== undefined && JSON.stringify(next) !== JSON.stringify(t.sourcePreview)
+            return (
+              next !== undefined &&
+              (t.previewOf !== source || JSON.stringify(next) !== JSON.stringify(t.sourcePreview))
+            )
           })
           .map((t) => t.id),
       )
       if (stale.size > 0)
-        mapTracks((t) => (stale.has(t.id) ? { ...t, sourcePreview: nextPreview(t) } : t))
+        mapTracks((t) =>
+          stale.has(t.id) ? { ...t, sourcePreview: nextPreview(t), previewOf: source } : t,
+        )
+    }
+    if (source !== 'appleMusic' && SOURCE_PROGRAMS[source].marksOrigin) {
       const listed = new Set(entries.flatMap((e) => (e.path && !e.separator ? [same(e.path)] : [])))
       const unmarked = new Set(
         tracksRef.current.filter((t) => !isFrom(t, source) && listedIn(listed, t)).map((t) => t.id),
@@ -1582,7 +1595,7 @@ export function useTrackLibrary({
       if (source !== 'appleMusic')
         pendingSeed.current.set(e.path, {
           programs: [source],
-          ...(e.preview && { sourcePreview: e.preview }),
+          ...(e.preview && { sourcePreview: e.preview, previewOf: source }),
         })
     }
     const freshPaths = [...new Map(fresh.map((e) => [same(e.path), e.path])).values()]
@@ -1825,8 +1838,8 @@ export function useTrackLibrary({
     // Merged against the row as an import makes it: whatever was done to it since stays.
     for (const t of back)
       if (t.loadingMeta) {
-        const { id, sourcePreview, programs } = t
-        void loadTrackMeta({ ...newTrack(t.inputPath), id, sourcePreview, programs })
+        const { id, sourcePreview, previewOf, programs } = t
+        void loadTrackMeta({ ...newTrack(t.inputPath), id, sourcePreview, previewOf, programs })
       }
   })
 

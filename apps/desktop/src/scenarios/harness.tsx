@@ -81,6 +81,7 @@ import { isSeratoRunning } from '../main/seratoProcess'
 import { repointSerato } from '../main/seratoRepoint'
 import { getSettings, recordConversion, recordStat, replaceSettings } from '../main/settings'
 import { registerShellIpc } from '../main/shellIpc'
+import { createStickyConflict, type StickyConflict } from '../main/stickyConflict'
 import { createSurcoTrash, type SurcoTrash } from '../main/surcoTrash'
 import { createTmpManifest } from '../main/tmpManifest'
 import { applyTraktorBatch } from '../main/traktorCuesWrite'
@@ -187,6 +188,8 @@ export interface ScenarioOptions {
   settings: Partial<Settings>
   destination?: SettingsDestination
   onConflict?: (outputName: string) => ConflictChoice
+  // The box under the question, ticked: the first answer goes for the rest of the run.
+  conflictForAll?: boolean
   verify?: boolean
   sabotage?: Sabotage
   realMusic?: boolean
@@ -370,6 +373,7 @@ function processTrackInMain(
   options: ScenarioOptions,
   errors: string[],
   appleMusicSends: string[],
+  stickyConflict: StickyConflict,
   verify?: VerifyWiring,
 ): Promise<ProcessResult> {
   const manifest = tmpManifest()
@@ -486,7 +490,11 @@ function processTrackInMain(
         errors.push(`unexpected conflict prompt for ${outputName}`)
         return 'skip'
       }
-      return options.onConflict(outputName)
+      const { onConflict } = options
+      return stickyConflict.resolve(async () => ({
+        decision: onConflict(outputName),
+        remember: options.conflictForAll === true,
+      }))
     },
     appleMusicEntryLocation: (pid) =>
       withMusic ? appleMusic.appleMusicEntryLocation(pid) : noMusic(),
@@ -1020,6 +1028,7 @@ function wiredDj(): DjApi {
     cueQueue: async () => ({ tracks: 0, changes: 0, items: [] }),
     applyCueQueue: async () => null,
     discardCueQueue: async () => {},
+    withdrawEdits: async () => false,
     cueQueueReady: async () => {},
     onCueQueueChanged: () => () => {},
     onCueQueueApplied: () => () => {},
@@ -1111,6 +1120,7 @@ function scenarioApi(
     WATCH_DEBOUNCE_MS,
     WATCH_SWEEP_MS,
   )
+  const stickyConflict = createStickyConflict()
   const wired: Partial<Api> = {
     platform: process.platform,
     // No scenario has a rekordbox collection: the source rail stays without it, and the
@@ -1437,7 +1447,15 @@ function scenarioApi(
       return flushed.then(() => wrote)
     },
     processTrack: (job) =>
-      processTrackInMain(job, reservations, options, errors, appleMusicSends, verify),
+      processTrackInMain(
+        job,
+        reservations,
+        options,
+        errors,
+        appleMusicSends,
+        stickyConflict,
+        verify,
+      ),
   }
   return new Proxy(wired as Api, {
     get(target, key) {
@@ -1554,7 +1572,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   )
   configureBackupStore(trash, () => getSettings().backupPolicy)
   if (!ipcHandlers.has('audio:meta')) {
-    registerAudioIpc((path) => mediaAccess.allow(path))
+    registerAudioIpc((path) => mediaAccess.allow(path), mediaAccess.isAllowed)
     registerSplitSideIpc({
       media: mediaAccess,
       conversions: createActiveConversions(),

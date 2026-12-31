@@ -8,19 +8,8 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import {
-  access,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  rmdir,
-  stat,
-  unlink,
-  writeFile,
-} from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { access, mkdir, mkdtemp, rm, rmdir, stat, unlink } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import {
   app,
@@ -30,7 +19,6 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   Menu,
-  type NativeImage,
   nativeImage,
   type OpenDialogOptions,
   powerMonitor,
@@ -71,14 +59,11 @@ import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import { smartPlaylistIds } from '../shared/smartList'
 import type {
-  CoverExportJob,
   DuplicateReplaceOutcome,
   LibraryHold,
   LibraryStatus,
   LibraryTagUpdate,
   ProcessJob,
-  SessionData,
-  SessionEdit,
   Settings,
   TrackMetadata,
   WaveformResult,
@@ -87,9 +72,7 @@ import { WINDOW_MIN_SIZE } from '../shared/windowSize'
 import { createActiveConversions } from './activeConversions'
 import { activity } from './activity'
 import {
-  analysisCacheStats,
   carryAnalysis,
-  clearAnalysisCache,
   configureFileSignatures,
   peekVerdict,
   pruneAnalysisCache,
@@ -136,15 +119,13 @@ import { beatportSession, connectBeatport, disconnectBeatport } from './beatport
 import { ffmpegPath } from './binaries'
 import { createBusyPaths } from './busyPaths'
 import { AUDIO_ONLY_NAMESPACES } from './carriedAnalysis'
-import { clipboardHasImage, readClipboardImage, writeClipboardImage } from './clipboardImage'
 import { createQuitIntent, handleGuardedClose } from './closeToQuit'
 import { writeCommentToFile } from './commentFileWrite'
 import { convertAudioArgs } from './convertAudioArgs'
 import { type CopiesProgram, registerCopiesIpc, restoreProgramCopy } from './copiesIpc'
-import type { CoverSource } from './cover'
 import { createCoverMemo, hasCoverSource, prepareProcessedCover } from './cover'
-import { downloadCover, resolveDraggedCover } from './coverDownload'
-import { coverThumbPathOf, pruneCoverThumbs } from './coverThumbs'
+import { registerCoverIpc } from './coverIpc'
+import { pruneCoverThumbs } from './coverThumbs'
 import {
   installCrashGuards,
   logHandlerFailures,
@@ -181,7 +162,7 @@ import {
   DJ_PROCESSES,
   reasonOfDetail,
 } from './djProcesses'
-import { parseDockFrames } from './dockFrames'
+import { registerDockIpc, stopDockAnimation } from './dockAnimation'
 import { type ReplacePair, replaceDuplicates } from './duplicateReplace'
 import { registerEmbeddingIpc } from './embeddingIpc'
 import { engineCueSource } from './engineCueSource'
@@ -196,7 +177,6 @@ import {
 import { engineEdit } from './enginePlaylistEditIpc'
 import { engineDatabasePath } from './enginePlaylists'
 import { engineRead } from './enginePlaylistsIpc'
-import { expandPaths } from './expand'
 import { collectionExporters, registerExportIpc } from './exportIpc'
 import { registerFeedbackIpc } from './feedback'
 import {
@@ -212,6 +192,7 @@ import {
 } from './ffmpeg'
 import { createFileLength } from './fileLength'
 import { createFileSignatures } from './fileSignatures'
+import { registerFilesIpc } from './filesIpc'
 import { underTheOpenCollection } from './gridReviewCollection'
 import { registerGridReviewIpc } from './gridReviewIpc'
 import { createGridReviewStore } from './gridReviewStore'
@@ -378,15 +359,8 @@ import { recoverSeratoTemps } from './seratoLibraryWrite'
 import { seratoEdit } from './seratoPlaylistEditIpc'
 import { seratoRead } from './seratoPlaylistsIpc'
 import { repointSerato, settleSeratoRepoint } from './seratoRepoint'
+import { registerSessionIpc } from './sessionIpc'
 import {
-  clearPreviousSession,
-  loadLastSession,
-  loadPreviousSession,
-  saveLastSession,
-} from './session'
-import {
-  configDirHasSettings,
-  defaultConfigDir,
   getConfigDir,
   getSettings,
   migrateBackupLimits,
@@ -394,18 +368,21 @@ import {
   migrateFindReplaceKey,
   migrateImportFields,
   migrateMixInBars,
+  migrateOtherTagsLast,
   migrateProviderDefaults,
   recordConversion,
   recordDonationOpened,
   recordStat,
+  runMigrations,
   sanitizeSettingsPatch,
   saveSettings,
-  setConfigDir,
   settingsForRenderer,
   settingsPatchEffects,
   smartListLibrary,
 } from './settings'
+import { registerSettingsFolderIpc } from './settingsFolderIpc'
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
+import { createDayWatch } from './smartListDays'
 import { registerSmartListIpc } from './smartListIpc'
 import { createSmartListStore } from './smartListStore'
 import {
@@ -425,17 +402,12 @@ import { createTagIndex, forgetConverted } from './tagIndex'
 import { tagIndexDeps } from './tagIndexWiring'
 import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
+import { registerTraktorCollectionIpc } from './traktorCollectionIpc'
 import { traktorCueSource } from './traktorCueSource'
 import { applyTraktorBatch } from './traktorCuesWrite'
 import { onTraktorDisks } from './traktorDisks'
 import { bootVolumeName, syncCollection } from './traktorNmlLibrary'
-import {
-  cachedTraktorDetection,
-  collectionsTraktorUses,
-  collectionTraktorUses,
-  detectTraktorNmlPaths,
-  sameCollection,
-} from './traktorNmlPath'
+import { cachedTraktorDetection } from './traktorNmlPath'
 import {
   discardedRelocations,
   heldTraktorPaths,
@@ -492,8 +464,6 @@ import { virtualdjEdit } from './virtualdjPlaylistEditIpc'
 import { virtualdjRead } from './virtualdjPlaylistsIpc'
 import { repointVirtualdjTracks, virtualdjBitrateKbps } from './virtualdjTrackWrite'
 import { waitingCueQueueSection } from './waitingCueQueueIpc'
-import { onWatchedFilesChanged } from './watchedFiles'
-import { dirRoots, FolderWatcher } from './watcher'
 import { limitWebPermissions } from './webPermissions'
 import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState, showWhenReady } from './windowState'
@@ -745,6 +715,14 @@ let smartSync: SmartSync | null = null
 const syncSmartLists = (only?: string[], paths?: string[] | 'all'): void => {
   smartSync?.run(only, paths).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
 }
+setInterval(
+  createDayWatch({
+    now: () => new Date(),
+    lists: () => smartListStore.all(),
+    sync: () => syncSmartLists(),
+  }),
+  60_000,
+).unref()
 const syncSmartListsWritten = (paths: string[]): void => syncSmartLists(undefined, paths)
 // onClosed fires just before the watch may apply the program's queue. Waiting for the queue to
 // settle usually lets this run read a queued create's playlist; when the apply starts later,
@@ -1650,17 +1628,6 @@ function openFilesFromArgv(argv: string[]): void {
 }
 openFilesFromArgv(process.argv)
 
-// A single flat file name (the cover-export .jpg): slashes are illegal characters here
-// and become dashes. Deliberately different from inplace.ts's sanitizeOutputName, where
-// "/" is a real subfolder separator the file-name template supports — collapsing the two
-// would either break subfolders there or let a "/" escape the save dialog's folder here.
-function sanitizeFilename(name: string): string {
-  return name
-    .replace(/[/\\:*?"<>|]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 // The locale every native menu/dialog string resolves against: a language pinned
 // in Settings wins over the OS, so "Surco in Spanish" means the menu bar and
 // native dialogs too, not just the renderer UI.
@@ -1948,100 +1915,11 @@ function createWindow(): BrowserWindow {
   return win
 }
 
-// One folder watcher per window: it re-scans the folders a crate was loaded from and tells
-// that window's renderer the folder's current audio list, which the renderer diffs to
-// surface "N new tracks". Lazily created on the first folder load and torn down with the
-// window so a closed crate stops holding OS watches.
-const folderWatchers = new WeakMap<BrowserWindow, FolderWatcher>()
-
-function watcherFor(win: BrowserWindow): FolderWatcher {
-  let watcher = folderWatchers.get(win)
-  if (!watcher) {
-    watcher = new FolderWatcher((root, files) => {
-      if (win.isDestroyed()) return
-      // Grant the new tracks media access before announcing them, or the surco:// handler
-      // would 403 a play on a watched track — it'd appear in the list and player but stay mute.
-      onWatchedFilesChanged(
-        mediaAccess,
-        outputReservations.isReserved,
-        (r, f) => win.webContents.send('folders:changed', r, f),
-        root,
-        files,
-      )
-    })
-    folderWatchers.set(win, watcher)
-    win.on('closed', () => watcher?.close())
-  }
-  return watcher
-}
-
-// Dock playing animation (macOS): the renderer rasterizes the icon frames — main
-// has no DOM to render the SVG — and reports the <audio> element's play/pause.
-let dockFrames: NativeImage[] = []
-let dockResting: NativeImage | null = null
-let dockPlaying = false
 // Whether the list's player or a deck is sounding, as the page reports it: quitting asks first
 // then, as rekordbox does, so a stray ⌘Q never cuts the music in the room.
 let sounding = false
 // The files a deck or an audition holds, as the page reports them, NFC.
 let heldPaths = new Set<string>()
-let dockTimer: NodeJS.Timeout | null = null
-
-function syncDockAnimation(): void {
-  const wasAnimating = dockTimer !== null
-  if (dockTimer) {
-    clearInterval(dockTimer)
-    dockTimer = null
-  }
-  if (dockPlaying && dockFrames.length > 0) {
-    let frame = 0
-    dockTimer = setInterval(() => {
-      app.dock?.setIcon(dockFrames[frame])
-      frame = (frame + 1) % dockFrames.length
-    }, 100)
-  } else if (wasAnimating && dockResting) {
-    // Restore only after having animated, so the shipped .icns stays untouched
-    // until the player is first used.
-    app.dock?.setIcon(dockResting)
-  }
-}
-
-function stopDockAnimation(): void {
-  dockPlaying = false
-  syncDockAnimation()
-}
-
-// Dragging a track row out needs an icon the instant the gesture starts: startDrag
-// rejects an empty icon and can't await one mid-drag. The track's own art makes the
-// drag legible, but only when it's at hand as a data: URL — createFromDataURL is
-// synchronous, unlike fetching a Discogs http cover, which would have to await. A
-// track with no usable cover falls back to the app icon, loaded once.
-const TRACK_DRAG_ICON_POINTS = 48
-function dragIconOf(image: NativeImage): NativeImage {
-  const pixels = TRACK_DRAG_ICON_POINTS * 2
-  return nativeImage.createFromBuffer(image.resize({ width: pixels, height: pixels }).toPNG(), {
-    scaleFactor: 2,
-  })
-}
-let trackDragIconCache: NativeImage | null = null
-function genericDragIcon(): NativeImage {
-  if (!trackDragIconCache)
-    trackDragIconCache = dragIconOf(
-      nativeImage.createFromPath(join(app.getAppPath(), 'build', 'icon.png')),
-    )
-  return trackDragIconCache
-}
-function trackDragIcon(coverUrl?: string): NativeImage {
-  const stored = coverUrl ? coverThumbPathOf(coverUrl) : null
-  const cover = stored
-    ? nativeImage.createFromPath(stored)
-    : coverUrl?.startsWith('data:')
-      ? nativeImage.createFromDataURL(coverUrl)
-      : null
-  if (cover && !cover.isEmpty()) return dragIconOf(cover)
-  return genericDragIcon()
-}
-
 function registerIpc(): void {
   // Synchronous so the preload can expose api.version as a plain value.
   ipcMain.on('window:zoom-check', (e) => {
@@ -2067,15 +1945,7 @@ function registerIpc(): void {
     e.returnValue = app.getVersion()
   })
 
-  ipcMain.on('dock:frames', (_e, payload: unknown) => {
-    const parsed = parseDockFrames(payload)
-    if (!parsed) return
-    dockResting = nativeImage.createFromDataURL(parsed.resting)
-    dockFrames = parsed.frames.map((frame) => nativeImage.createFromDataURL(frame))
-    // Frames can land after the first play already started (they rasterize async),
-    // so apply the current state instead of waiting for the next play/pause.
-    syncDockAnimation()
-  })
+  registerDockIpc()
 
   ipcMain.on('playback:sounding', (_e, on: unknown) => {
     sounding = on === true
@@ -2086,14 +1956,6 @@ function registerIpc(): void {
         ? paths.filter((p): p is string => typeof p === 'string').map((p) => p.normalize('NFC'))
         : [],
     )
-  })
-
-  ipcMain.on('dock:playing', (_e, playing: boolean) => {
-    // Re-sending the current state must not restart the cycle mid-loop (switching
-    // tracks while playing re-fires 'play' without an intervening pause).
-    if (playing === dockPlaying) return
-    dockPlaying = playing
-    syncDockAnimation()
   })
 
   ipcMain.handle('settings:get', () => settingsForRenderer(getSettings()))
@@ -2146,154 +2008,17 @@ function registerIpc(): void {
     if (typeof message === 'string') log.info('[renderer]', message)
   })
 
-  // The reopen-last-session pair: the renderer saves the loaded paths and staged
-  // edits as they change and asks for them back at launch to offer restoring the
-  // previous crate — edits included, so a crash never loses unapplied metadata.
-  ipcMain.handle('session:get', () => loadLastSession())
-  ipcMain.handle('session:get-previous', () => loadPreviousSession())
-  ipcMain.handle('session:clear-previous', () => clearPreviousSession())
-  ipcMain.handle(
-    'session:set',
-    (
-      _e,
-      paths: string[],
-      edits: Record<string, SessionEdit>,
-      view?: unknown,
-      baked?: SessionData['baked'],
-      sides?: SessionData['sides'],
-    ) => saveLastSession(paths, edits, view, baked, sides),
-  )
-  // The renderer's last write as its page goes away. The reply is set even when the write
-  // throws, or the blocked renderer would never be let go.
-  ipcMain.on(
-    'session:set-sync',
-    (
-      e,
-      paths: string[],
-      edits: Record<string, SessionEdit>,
-      view?: unknown,
-      baked?: SessionData['baked'],
-      sides?: SessionData['sides'],
-    ) => {
-      try {
-        saveLastSession(paths, edits, view, baked, sides)
-      } finally {
-        e.returnValue = null
-      }
-    },
-  )
-
-  ipcMain.handle('settings:getConfigDir', () => getConfigDir())
-  ipcMain.handle('settings:defaultConfigDir', () => defaultConfigDir())
-  // Switching the settings folder takes effect immediately (no Save step): it moves
-  // where settings.json lives, returning the settings now in effect from that folder.
-  const pickedConfigDirs = new Set<string>()
-  ipcMain.handle('settings:setConfigDir', (_e, dir: string | null) => {
-    if (dir !== null && !pickedConfigDirs.has(dir)) throw errorWithKey('pathNotAllowed')
-    return settingsForRenderer(setConfigDir(dir))
+  registerSessionIpc()
+  registerSettingsFolderIpc({
+    menuT: () => createMenuT(menuLocale()),
+    forRenderer: settingsForRenderer,
   })
 
-  ipcMain.handle('cache:stats', () => analysisCacheStats())
-  ipcMain.handle('cache:clear', () => clearAnalysisCache())
-
-  ipcMain.handle('settings:configDirHasSettings', (_e, dir: string) => {
-    if (!pickedConfigDirs.has(dir)) throw errorWithKey('pathNotAllowed')
-    return configDirHasSettings(dir)
-  })
-
-  ipcMain.handle('dialog:pickConfigDir', async () => {
-    const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: createMenuT(menuLocale())('dialogConfigDir'),
-      properties: ['openDirectory', 'createDirectory'],
-    })
-    if (canceled) return null
-    pickedConfigDirs.add(filePaths[0])
-    return filePaths[0]
-  })
-
-  ipcMain.handle('dialog:pickFiles', async () => {
-    // macOS lets one dialog select both files and folders; Windows and Linux force a
-    // directory-only picker the moment 'openDirectory' is present, so only mac gets it.
-    // The renderer expands whatever comes back, so a picked folder imports like a dropped one.
-    const properties: Array<'openFile' | 'openDirectory' | 'multiSelections'> =
-      process.platform === 'darwin'
-        ? ['openFile', 'openDirectory', 'multiSelections']
-        : ['openFile', 'multiSelections']
-    const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: createMenuT(menuLocale())('dialogPickTracks'),
-      properties,
-      filters: [
-        {
-          name: 'Audio',
-          extensions: [
-            'wav',
-            'flac',
-            'aif',
-            'aiff',
-            'mp3',
-            'm4a',
-            'mp4',
-            'aac',
-            'ogg',
-            'oga',
-            'opus',
-          ],
-        },
-      ],
-    })
-    if (canceled) return []
-    mediaAccess.allowAll(filePaths)
-    return filePaths
-  })
-
-  // Asked right before a conversion: a row read under a remembered date may show tags the
-  // file no longer has, and those must be read again before anything is written.
-  ipcMain.handle('files:sourceChanged', (_e, path: string) =>
-    mediaAccess.isAllowed(path) ? fileSignatures.changed(path) : false,
-  )
-  ipcMain.handle('files:expand', async (e, paths: string[], reportNotAudio = false) => {
-    // One feed row per drop/pick: the folder walk is the import's visible unit of work
-    // (per-file tag reads flow through the analyze rows already).
-    // Each batch the walk finds is granted access and pushed to the renderer right away,
-    // so rows appear while the rest of a slow (network) tree is still being walked. The
-    // grant must ride the batch, not the final result: a row the renderer shows before
-    // the walk ends still needs its file readable to load tags and play.
-    const streamBatch = (batch: string[]): void => {
-      mediaAccess.allowAll(batch)
-      if (!e.sender.isDestroyed()) e.sender.send('files:expanded', batch)
-    }
-    let notAudio = 0
-    const expanded = await activity.track(
-      'import',
-      'activity.import',
-      () => expandPaths(paths, streamBatch, () => notAudio++, fileSignatures.knows),
-      {
-        summary: (files) => ({
-          detailKey: 'activity.trackCount',
-          detailParams: { count: files.length },
-        }),
-      },
-    )
-    mediaAccess.allowAll(expanded)
-    if (reportNotAudio && notAudio > 0 && !e.sender.isDestroyed())
-      e.sender.send('files:notAudio', notAudio)
-    // Watch the folders the user dropped or picked so tracks copied in later surface as
-    // "N new tracks"; a single dropped file has no folder to grow, so dirRoots drops it.
-    const win = BrowserWindow.fromWebContents(e.sender)
-    if (win) {
-      const roots = await dirRoots(paths, fileSignatures.knows)
-      if (roots.length) watcherFor(win).watch(roots)
-    }
-    return expanded
-  })
-
-  // The renderer calls this when the crate is cleared so a torn-down library stops
-  // auto-detecting. The instance stays in the map and is reused by the next folder
-  // load — close() drops its watches and timers, and watch() reopens it (see
-  // watcher.ts), so the next crate starts from a clean slate on the same object.
-  ipcMain.handle('folders:unwatch', (e) => {
-    const win = BrowserWindow.fromWebContents(e.sender)
-    if (win) folderWatchers.get(win)?.close()
+  registerFilesIpc({
+    mediaAccess,
+    fileSignatures,
+    isReserved: outputReservations.isReserved,
+    menuT: () => createMenuT(menuLocale()),
   })
 
   // Drains the cold-launch open-file buffer; the renderer calls this once on mount so
@@ -2316,43 +2041,7 @@ function registerIpc(): void {
     return canceled ? null : filePaths[0]
   })
 
-  // Proposes, never imposes (see traktorNmlPath.ts): only paths that actually exist
-  // are worth offering, since the version folder itself is what changes on every
-  // Traktor update — an ipcMain.handle can't take fs as a dependency, so existsSync
-  // is applied here rather than inside the pure detector.
-  const traktorCandidates = (): string[] =>
-    detectTraktorNmlPaths(app.getPath('home'), (dir) => {
-      try {
-        return readdirSync(dir)
-      } catch {
-        return []
-      }
-    })
-  const traktorInUse = (): string[] =>
-    collectionsTraktorUses(
-      traktorCandidates(),
-      (path) => {
-        try {
-          return readFileSync(path, 'utf8')
-        } catch {
-          return null
-        }
-      },
-      existsSync,
-      bootVolumeName(),
-    )
-  // The Root Dir of an installed Traktor first: that is where Traktor reads its collection,
-  // and an updated Traktor can keep the folder of an older version.
-  ipcMain.handle('traktor:detectNmlPath', () => {
-    return traktorInUse()[0] ?? traktorCandidates().find((path) => existsSync(path)) ?? null
-  })
-  // Saved into a collection no Traktor reads, nothing ever reached Traktor and nothing said
-  // so: Settings and the cue editor name the collection Traktor uses instead.
-  ipcMain.handle('traktor:collectionInUse', (_e, path: string) =>
-    collectionTraktorUses(path, traktorInUse(), (a, b) =>
-      sameCollection(a, b, realpathSync.native, process.platform),
-    ),
-  )
+  registerTraktorCollectionIpc()
 
   // The rekordbox counterpart, and deliberately simpler: its collection lives in one
   // fixed place per platform, so there is nothing to propose and accept — Settings only
@@ -2675,6 +2364,7 @@ function registerIpc(): void {
       syncSmartLists,
       idle: whenFillIdle,
       reachable: (volume) => volumeAnswers(volume),
+      looked: fileStore(join(app.getPath('userData'), 'music-groupings-looked.json')),
       tmp: tmpManifest,
       followLibrarySize,
     }),
@@ -3271,6 +2961,8 @@ function registerIpc(): void {
         // spanning two runs. Otherwise it shows the box and remembers the choice only when
         // the "apply to the rest" checkbox was ticked.
         stickyConflict.resolve(async () => {
+          // Its turn can come after the run was cancelled: nobody is left to ask for.
+          if (activeConversions.isCancelled(job.id)) return { decision: 'skip', remember: false }
           const t = createMenuT(menuLocale())
           const win = BrowserWindow.fromWebContents(e.sender)
           const opts = {
@@ -3349,125 +3041,7 @@ function registerIpc(): void {
     keepAwake.hold((moved) => convertTrack(e, job, moved)),
   )
 
-  // Saves the artwork the way it gets embedded — run through the same resize/square
-  // pipeline — so what the user exports matches what lands in the output file.
-  ipcMain.handle('cover:export', async (_e, job: CoverExportJob) => {
-    const settings = getSettings()
-    const prepared = await prepareProcessedCover(job, {
-      maxSize: settings.coverMaxSize,
-      square: settings.coverSquare,
-      upscale: settings.coverUpscale,
-    })
-    if (!prepared) return null
-    try {
-      const { canceled, filePath } = await dialog.showSaveDialog({
-        title: createMenuT(menuLocale())('dialogExportCover'),
-        defaultPath: `${sanitizeFilename(job.name)}.jpg`,
-        filters: [{ name: 'JPEG', extensions: ['jpg'] }],
-      })
-      if (canceled || !filePath) return null
-      await copyFile(prepared.path, filePath)
-      return filePath
-    } finally {
-      await prepared.cleanup()
-    }
-  })
-
-  // startDrag must hand the OS a file that already exists, and it can't run after
-  // an await inside dragstart, so the renderer prepares the processed cover ahead
-  // of the gesture and hands back its path. Deleting it here would race the
-  // in-flight drag that copies from it, so it rides the tmp manifest instead: the
-  // next launch sweeps it (Windows never purges %TEMP% on its own). Allowed in
-  // mediaAccess because cover:drag validates the path it gets back against it.
-  ipcMain.handle('cover:prepareDrag', async (_e, src: CoverSource) => {
-    const settings = getSettings()
-    const prepared = await prepareProcessedCover(src, {
-      maxSize: settings.coverMaxSize,
-      square: settings.coverSquare,
-      upscale: settings.coverUpscale,
-    })
-    if (prepared) {
-      tmpManifest.track(prepared.path)
-      mediaAccess.allow(prepared.path)
-    }
-    return prepared?.path ?? null
-  })
-
-  // An image dragged from a browser carries no file — only candidate URLs (the <img>'s
-  // own src, plus the link it sat inside, which is often a page, not a picture). Try each
-  // in turn and keep the first that downloads as a real image, handing the renderer a
-  // local path (so convert/drag/export need no second network trip) plus a data-URL
-  // preview built from those same bytes. The preview must be a data URL because the
-  // renderer CSP only allows img-src from self/data/blob/Discogs — a raw remote URL would
-  // render as a broken thumbnail. Null when nothing resolves to an image, so the drop is
-  // a clean no-op instead of a red ffmpeg error on undecodable bytes.
-  ipcMain.handle('cover:resolveDragged', (_e, urls: string[]) =>
-    resolveDraggedCover(urls, async (url) => {
-      const path = await downloadCover(url)
-      return { path, bytes: await readFile(path) }
-    }),
-  )
-
-  // Same allowlist the shell:* channels apply: a drag hands the OS a file path, so
-  // only paths this app itself produced (prepareDrag's covers) may ride it.
-  ipcMain.on('cover:drag', (e, path: string) => {
-    if (!mediaAccess.isAllowed(path)) return
-    e.sender.startDrag({
-      file: path,
-      icon: nativeImage.createFromPath(path).resize({ width: 128, height: 128 }),
-    })
-  })
-
-  // The dragged source file already exists on disk, so unlike a cover it needs no
-  // prepare pass — hand the OS the untouched path so a row can be dropped straight
-  // onto Spek (or any app) to inspect the original track.
-  ipcMain.on('track:drag', (e, { paths, coverUrl }: { paths: string[]; coverUrl?: string }) => {
-    // Every draggable row is a track the app handed the renderer, so an unknown path
-    // here can only be a forged message — refuse the whole drag like shell:* refuses.
-    if (paths.length === 0 || !paths.every((p) => mediaAccess.isAllowed(p))) return
-    // `files` carries the whole selection; `file` is the (required) single-item field
-    // Electron ignores once `files` is set. One icon represents the whole drag.
-    e.sender.startDrag({ file: paths[0], files: paths, icon: trackDragIcon(coverUrl) })
-  })
-
-  // Copy the artwork to the system clipboard so it can be pasted onto another track
-  // (or into another app). The source is resolved and processed exactly like an
-  // export/drag, then handed to the clipboard as an image; the temp file is removed
-  // once the clipboard has its own copy of the bytes.
-  ipcMain.handle('cover:copyImage', async (_e, src: CoverSource) => {
-    const settings = getSettings()
-    const prepared = await prepareProcessedCover(src, {
-      maxSize: settings.coverMaxSize,
-      square: settings.coverSquare,
-      upscale: settings.coverUpscale,
-    })
-    if (!prepared) return false
-    try {
-      const img = nativeImage.createFromPath(prepared.path)
-      if (img.isEmpty()) return false
-      await writeClipboardImage(img.toPNG())
-      return true
-    } finally {
-      await prepared.cleanup()
-    }
-  })
-
-  // Paste a clipboard image as a cover: write it to a temp PNG and hand back the path
-  // (for the embed) plus a data URL (for the preview), mirroring a picked file. Null
-  // when the clipboard holds no image, so the renderer leaves the artwork alone.
-  ipcMain.handle('cover:pasteImage', async () => {
-    const bytes = await readClipboardImage()
-    if (!bytes) return null
-    const img = nativeImage.createFromBuffer(bytes)
-    if (img.isEmpty()) return null
-    const dir = await mkdtemp(join(tmpdir(), 'surco-paste-'))
-    const coverPath = join(dir, 'cover.png')
-    await writeFile(coverPath, img.toPNG())
-    return { coverPath, coverUrl: img.toDataURL() }
-  })
-
-  // Lets the cover well show its paste affordance only when there's an image to paste.
-  ipcMain.handle('clipboard:hasImage', () => clipboardHasImage())
+  registerCoverIpc({ mediaAccess, tmp: tmpManifest, menuT: () => createMenuT(menuLocale()) })
 
   ipcMain.handle('djApps:running', () => anyDjProgramRunning())
   // Music is asked once for a whole trash or clean-up selection: asked for each file it read
@@ -3664,9 +3238,10 @@ function registerIpc(): void {
         await programQueues[program].applyNow()
       },
     }),
-    async () => {
+    async (startAt) => {
       const { canceled, filePaths } = await dialog.showOpenDialog({
         title: createMenuT(menuLocale())('dialogLostFiles'),
+        ...(startAt !== undefined && { defaultPath: startAt }),
         properties: ['openDirectory'],
       })
       return canceled ? null : (filePaths[0] ?? null)
@@ -3760,7 +3335,7 @@ function registerIpc(): void {
     if (win) checkForUpdates(win)
   })
 
-  registerAudioIpc((path) => mediaAccess.allow(path))
+  registerAudioIpc((path) => mediaAccess.allow(path), mediaAccess.isAllowed)
   registerSplitSideIpc({
     media: mediaAccess,
     conversions: activeConversions,
@@ -3852,12 +3427,18 @@ app.whenReady().then(() => {
       deckPcm: deckPcmStream,
     }),
   )
-  migrateProviderDefaults()
-  migrateBackupPolicy()
-  migrateBackupLimits()
-  migrateMixInBars()
-  migrateImportFields()
-  migrateFindReplaceKey()
+  runMigrations(
+    [
+      migrateProviderDefaults,
+      migrateBackupPolicy,
+      migrateBackupLimits,
+      migrateMixInBars,
+      migrateImportFields,
+      migrateOtherTagsLast,
+      migrateFindReplaceKey,
+    ],
+    (message) => log.warn(message),
+  )
   // Deletes any .tmp-* conversions left behind by a crash or force-quit in the previous
   // run. Once the window is up and in the background: those temps sit in the user's own
   // folders, and a stale NAS mount there used to hold the launch on a black screen.
@@ -3908,9 +3489,9 @@ app.whenReady().then(() => {
     const liveWindow = (): BrowserWindow | undefined =>
       BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
     wireUpdateDelivery(updater, liveWindow, (cb) =>
-      app.on('browser-window-created', (_e, newWin) =>
-        newWin.webContents.once('did-finish-load', () => cb(newWin)),
-      ),
+      // Asked by the page once it listens: it draws after its language loads, which the end of
+      // the load does not wait for, and a version sent before that was lost.
+      ipcMain.on('update:listening', (e) => cb({ webContents: e.sender })),
     )
     const showUpToDate = (): void => {
       const target = liveWindow()

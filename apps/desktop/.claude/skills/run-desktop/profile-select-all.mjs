@@ -1,10 +1,11 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import * as fx from './big-fixtures.mjs'
 import { quietLaunch } from './quiet-launch.mjs'
 import { sourcePositions } from './source-positions.mjs'
+import { testProfile } from './test-profile.mjs'
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -17,11 +18,11 @@ const tree = resolve(arg('tree', fx.repoRoot))
 const program = arg('program', 'engine')
 const ud = join(tmpdir(), `surco-prof-${Date.now()}`)
 mkdirSync(ud, { recursive: true })
-const settings = { hasSeenOnboarding: true, lastSeenChangelogVersion: '99.0.0', donateNudgeDismissed: true, addToAppleMusic: false, autoAnalyze: false, cueLearnFromEdits: false, outputDir: join(ud, 'out'), rekordboxDbPath: join(ud, 'none', 'master.db') }
+const settings = { autoAnalyze: false, cueLearnFromEdits: false, outputDir: join(ud, 'out') }
 if (program === 'engine') settings.engineLibraryDir = fx.bigEngine()
 if (program === 'virtualdj') settings.virtualdjLibraryDir = fx.bigVirtualdj()
 if (program === 'rekordbox') settings.rekordboxDbPath = fx.bigRekordbox()
-writeFileSync(join(ud, 'settings.json'), JSON.stringify(settings))
+testProfile(ud, settings)
 const quiet = quietLaunch(join(tree, 'apps/desktop/out/main/index.js'), rootReq('electron'))
 const app = await electron.launch({ executablePath: quiet.executablePath, args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`], env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } })
 const page = await app.firstWindow()

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import log from 'electron-log/main'
@@ -2711,6 +2711,30 @@ describe('readMeta', () => {
 
     expect(error.mock.calls.filter(([l]) => String(l).includes('again.mp3'))).toHaveLength(1)
   })
+
+  // Neither is damage: one has to be found and the other needs permission.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'tells a file it may not open from one that is gone and one that is damaged',
+    async () => {
+      vi.spyOn(log, 'error').mockImplementation(() => {})
+      const locked = join(testDir, 'locked.mp3')
+      const damaged = join(testDir, 'damaged.mp3')
+      writeFileSync(locked, Buffer.from('not audio at all, just text'.repeat(40)))
+      writeFileSync(damaged, Buffer.from('not audio at all, just text'.repeat(40)))
+      chmodSync(locked, 0o000)
+      try {
+        const why = async (path: string) => {
+          const { failed, missing, denied } = await readMeta(path)
+          return { failed, missing, denied }
+        }
+        expect(await why(locked)).toEqual({ failed: true, denied: true })
+        expect(await why(join(testDir, 'nowhere.mp3'))).toEqual({ failed: true, missing: true })
+        expect(await why(damaged)).toEqual({ failed: true })
+      } finally {
+        chmodSync(locked, 0o600)
+      }
+    },
+  )
 
   // A moved file already shows as missing in its row; it is an ordinary state, not an error.
   it('logs nothing for a file that is no longer there', async () => {

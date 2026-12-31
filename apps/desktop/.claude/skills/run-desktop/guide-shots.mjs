@@ -26,6 +26,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { quietLaunch } from './quiet-launch.mjs'
 import { APP_LANGUAGES } from './recipe-labels.mjs'
+import { testProfile } from './test-profile.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const appDir = resolve(here, '../../..')
@@ -58,28 +59,17 @@ export async function launch(lang, extra = {}, env = {}, tagIndex, scale = 1) {
   const ud = join(tmpdir(), `surco-guide-shots-${lang}-${Date.now()}`)
   mkdirSync(ud, { recursive: true })
   if (tagIndex && existsSync(tagIndex)) copyFileSync(tagIndex, join(ud, 'tag-index.json'))
-  writeFileSync(
-    join(ud, 'settings.json'),
-    JSON.stringify({
-      theme: 'dark',
-      language: lang,
-      hasSeenOnboarding: true,
-      lastSeenChangelogVersion: '99.0.0',
-      donateNudgeDismissed: true,
-      outputDir: join(ud, 'Surco'),
-      addToAppleMusic: false,
-      // With Music on the rail a fresh profile copies Music's Grouping into the audio files,
-      // the ones on the NAS included. A scene that needs Music turns it back on itself.
-      hiddenSources: ['appleMusic'],
-      rekordboxDbPath: join(ud, 'no-rekordbox/master.db'),
-      // MusicBrainz times out often enough to leave a red line in Activity.
-      searchProviders: ['discogs', 'bandcamp', 'deezer', 'itunes'],
-      deezerProviderMigrated: true,
-      musicbrainzProviderMigrated: true,
-      itunesProviderMigrated: true,
-      ...extra,
-    }),
-  )
+  testProfile(ud, {
+    theme: 'dark',
+    language: lang,
+    outputDir: join(ud, 'Surco'),
+    // MusicBrainz times out often enough to leave a red line in Activity.
+    searchProviders: ['discogs', 'bandcamp', 'deezer', 'itunes'],
+    deezerProviderMigrated: true,
+    musicbrainzProviderMigrated: true,
+    itunesProviderMigrated: true,
+    ...extra,
+  })
   const quiet = quietLaunch(mainEntry, electronPath)
   const app = await electron.launch({
     executablePath: quiet.executablePath,

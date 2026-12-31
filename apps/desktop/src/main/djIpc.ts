@@ -78,6 +78,7 @@ export function registerDjIpc(table: DjMainTable): void {
   registerOperation(table, 'cueQueue', 'read', 'cueQueue')
   registerApplyCueQueue(table)
   registerOperation(table, 'cueQueue', 'discard', 'discardCueQueue')
+  registerOperation(table, 'cueQueue', 'withdraw', 'withdrawEdits')
   registerOperation(table, 'cueQueue', 'ready', 'cueQueueReady')
   registerProgramOperation(table, 'exportCollection')
   registerProgramOperation(table, 'pickLibraryPath')

@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useMenuEscape } from '../hooks/useMenuEscape'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { partText, pillCount, pillText, type QueueWords } from '../lib/rekordboxQueueText'
@@ -35,6 +36,7 @@ export function QueuePill({
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const rootRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLButtonElement>(null)
   const { onFocus, onBlur, handBack } = useFocusHandBack(pillRef)
@@ -103,6 +105,7 @@ export function QueuePill({
       {open && (
         <div
           data-testid="queue-menu"
+          data-bare={keyed}
           className={`${FLOAT_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 max-h-[60vh] origin-bottom-left' : 'top-full right-0 mt-1.5 max-h-[calc(100vh-4rem)] origin-top-right'} z-30 w-80 divide-y divide-[var(--color-line)] overflow-auto p-2`}
         >
           {waiting.map(({ queue, text }) => (

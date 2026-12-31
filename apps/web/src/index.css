@@ -105,26 +105,6 @@ button:not(:disabled) {
   outline-offset: 2px;
 }
 
-@keyframes glow {
-  0%,
-  100% {
-    opacity: 0.5;
-  }
-  50% {
-    opacity: 0.9;
-  }
-}
-
-/* The sheen across the replace scene's progress fill, as the app's progress-sweep. */
-@keyframes sheen {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-
 /* Loading bones breathe rather than sweep: a sheen reads as progress the page cannot
    measure, a slow fade only says it is still working. */
 .skeleton {

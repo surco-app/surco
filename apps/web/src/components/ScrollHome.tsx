@@ -1,22 +1,24 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
-import { trackBrewCopy } from '../lib/analytics'
+import { trackInstallCopy } from '../lib/analytics'
 import { PAGES } from '../lib/nav'
+import { installCommand } from '../lib/os'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
 import { heroFrame, mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
 import { CRATE, type ScrollHomeCopy, SLEEVES } from '../lib/scrollHomeCopy'
 import { RECORDINGS } from '../lib/scrollHomeRecordings'
+import { useOS } from '../lib/useOS'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
 import HeroStats from './HeroStats'
 import LatestRelease from './LatestRelease'
 import Picture, { DIR, spectrum, twoSizes } from './Picture'
+import Questions from './Questions'
 import SectionView from './SectionView'
 import SupportSurco from './SupportSurco'
-
-const COMMAND = 'brew install --cask surco-app/surco/surco'
+import ToolLink from './ToolLink'
 
 // The moving layout is chosen while the HTML is still being parsed. Waiting for hydration would
 // paint the still page first and then throw the headline across the screen. The capture the window
@@ -29,21 +31,23 @@ const chooseMotion = (picture?: string) =>
 function CopyCommand({ copy }: { copy: ScrollHomeCopy }) {
   const [copied, setCopied] = useState(false)
   const code = useRef<HTMLElement>(null)
+  const install = installCommand(useOS())
+  if (!install) return null
   const write = async () => {
     try {
-      await navigator.clipboard.writeText(COMMAND)
+      await navigator.clipboard.writeText(install.command)
     } catch {
       // Selected, it is one keystroke away from being copied.
       if (code.current) getSelection()?.selectAllChildren(code.current)
       return
     }
-    trackBrewCopy('home-closing')
+    trackInstallCopy('home-closing', install.command)
     setCopied(true)
     setTimeout(() => setCopied(false), 1600)
   }
   return (
     <div className="brew">
-      <code ref={code}>{COMMAND}</code>
+      <code ref={code}>{install.command}</code>
       <button
         type="button"
         data-testid="copy-brew"
@@ -132,7 +136,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           <div className="stage">
             <div className="head wrap">
               <h2>{copy.quality.title}</h2>
-              <p>{copy.quality.lede}</p>
+              <p>
+                {copy.quality.lede} <ToolLink to="spectrum" className="go" />
+              </p>
             </div>
             <div className="spec">
               <Picture
@@ -180,7 +186,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           <div className="stage wrap">
             <div className="copy">
               <h2>{copy.tags.title}</h2>
-              <p>{copy.tags.lede}</p>
+              <p>
+                {copy.tags.lede} <ToolLink to="discogs" className="go" />
+              </p>
               <dl data-part="tags">
                 {copy.tags.fields.map((field, i) => (
                   <div key={field}>
@@ -220,7 +228,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               <h2>{copy.cues.title}</h2>
               <p>
                 {copy.cues.lede}{' '}
-                <a href={PAGES.markingWays[lang]} data-testid="cues-marking-ways">
+                <a className="go" href={PAGES.markingWays[lang]} data-testid="cues-marking-ways">
                   {t('home.cues.moreWays')}
                 </a>
               </p>
@@ -317,6 +325,16 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           </a>
         </section>
 
+        <section className="asked wrap" data-testid="home-questions">
+          <Questions
+            title={t('faq.title')}
+            items={t('home.questions', { returnObjects: true }) as { q: string; a: string }[]}
+          />
+          <a className="link" href={`${PAGES.features[lang]}#faq`} data-testid="home-all-questions">
+            {t('home.allQuestions')}
+          </a>
+        </section>
+
         <section className="close" data-part="close" id="instalar">
           <SectionView location="home-closing" />
           <div className="wrap">
@@ -325,7 +343,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               <DownloadButton location="home-closing" center />
             </div>
             <CopyCommand copy={copy} />
-            <p>{copy.close}</p>
+            <p>
+              {copy.close} <ToolLink to="formats" className="go" />
+            </p>
           </div>
           <div className="end" data-part="end">
             <Picture

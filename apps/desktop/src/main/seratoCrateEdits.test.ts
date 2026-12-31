@@ -307,6 +307,35 @@ describe('tracks in a crate', () => {
     expect(crateTrackPaths(readFileSync(crateFileOf(roots[0], 'A')))).toEqual([a.slice(1)])
   })
 
+  it('adds tracks before the row named, in the order given', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [['A', ['a', 'b']]] })
+    const [c, d] = ['c.mp3', 'd.mp3'].map((name) => join(base, 'home', 'dj', name))
+    onDisk(c, d)
+    const file = crateFileOf(roots[0], 'A')
+    await apply(roots, deps, {
+      kind: 'add',
+      playlistId: 'A',
+      tracks: [{ paths: [c] }, { paths: [d] }],
+      beforeLinkId: seratoLinkId(1, file, 'b'),
+    })
+    expect(crateTrackPaths(readFileSync(file))).toEqual(['a', c.slice(1), d.slice(1), 'b'])
+  })
+
+  it('refuses to add before a row the crate no longer has there', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [['A', ['a', 'b']]] })
+    const c = join(base, 'home', 'dj', 'c.mp3')
+    onDisk(c)
+    const file = crateFileOf(roots[0], 'A')
+    const outcome = await apply(roots, deps, {
+      kind: 'add',
+      playlistId: 'A',
+      tracks: [{ paths: [c] }],
+      beforeLinkId: seratoLinkId(0, file, 'b'),
+    })
+    expect(outcome).toMatchObject({ applied: false, reason: 'stale' })
+    expect(crateTrackPaths(readFileSync(file))).toEqual(['a', 'b'])
+  })
+
   it('takes the last path of a track as the file to add', async () => {
     const { base, roots, deps } = twoRoots({ internal: [['A', []]] })
     const now = join(base, 'home', 'dj', 'now.mp3')

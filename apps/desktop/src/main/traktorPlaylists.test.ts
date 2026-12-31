@@ -378,7 +378,23 @@ describe('all tracks', () => {
       artist: 'Ann',
       durationSec: 200.5,
       playCount: 0,
+      addedAt: new Date(2019, 2, 1).getTime(),
     })
+  })
+
+  it('tells the day Traktor imported each track, for the smart lists', () => {
+    const rows = readTraktorCollection(
+      nml(
+        [
+          { ...A, imported: '2024/5/2' },
+          { ...B, imported: '' },
+        ],
+        [],
+      ),
+      '',
+    )
+    expect(rows.find((r) => r.title === 'Alpha')?.addedAt).toBe(new Date(2024, 4, 2).getTime())
+    expect(rows.find((r) => r.title !== 'Alpha')).not.toHaveProperty('addedAt')
   })
 
   it('says how many times Traktor played each track, none included, for the smart lists', () => {

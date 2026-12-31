@@ -300,6 +300,7 @@ export function readTraktorCollection(nml: string, bootVolume: string): Collecti
       artist: attr(head, 'ARTIST').trim(),
       ...(durationSec > 0 ? { durationSec } : {}),
       playCount: Number(attr(info, 'PLAYCOUNT')) || 0,
+      ...(track.imported ? { addedAt: track.imported } : {}),
     }
   })
 }

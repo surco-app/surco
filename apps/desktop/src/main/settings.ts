@@ -844,6 +844,22 @@ export function migrateFindReplaceKey(): void {
   })
 }
 
+// Other Metadata shipped right under the form, and settings are saved whole, so that order is
+// written out on every install that pressed Save. Moved once, and only from that place.
+export function migrateOtherTagsLast(): void {
+  const cur = getSettings()
+  if (cur.otherTagsLastMigrated) return
+  const sections = cur.editorSections
+  const at = sections.findIndex((s) => s.id === 'otherTags')
+  saveSettings({
+    editorSections:
+      at > 0 && sections[at - 1].id === 'form'
+        ? [...sections.slice(0, at), ...sections.slice(at + 1), sections[at]]
+        : sections,
+    otherTagsLastMigrated: true,
+  })
+}
+
 export function migrateBackupLimits(): void {
   const cur = getSettings()
   if (cur.backupLimitsMigrated) return
@@ -853,6 +869,21 @@ export function migrateBackupLimits(): void {
     backupMaxGb: cur.backupMaxGb === 10 ? TRASH_MAX_BYTES / 1024 ** 3 : cur.backupMaxGb,
     backupLimitsMigrated: true,
   })
+}
+
+// One that cannot be written, on a full disk or a settings folder mounted read-only, is left for
+// the next launch: thrown, it kept the window from ever opening.
+export function runMigrations(
+  steps: readonly (() => void)[],
+  onFail: (message: string) => void,
+): void {
+  for (const step of steps) {
+    try {
+      step()
+    } catch (err) {
+      onFail(`${step.name} could not be saved: ${String(err)}`)
+    }
+  }
 }
 
 const MENU_SETTINGS = [

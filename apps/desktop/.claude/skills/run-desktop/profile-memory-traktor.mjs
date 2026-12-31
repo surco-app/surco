@@ -1,10 +1,11 @@
-import { createWriteStream, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { createWriteStream, mkdirSync, utimesSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { bigTraktor, repoRoot } from './big-fixtures.mjs'
 import { quietLaunch } from './quiet-launch.mjs'
 import { sourcePositions } from './source-positions.mjs'
+import { testProfile } from './test-profile.mjs'
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -22,18 +23,10 @@ const electronPath = createRequire(join(repoRoot, 'index.js'))('electron')
 const nml = bigTraktor({ entries: ENTRIES })
 const ud = join(tmpdir(), `surco-profile-memory-traktor-${Date.now()}`)
 mkdirSync(ud, { recursive: true })
-writeFileSync(
-  join(ud, 'settings.json'),
-  JSON.stringify({
-    hasSeenOnboarding: true,
-    lastSeenChangelogVersion: '99.0.0',
-    donateNudgeDismissed: true,
-    addToAppleMusic: false,
-    outputDir: join(ud, 'Surco'),
-    rekordboxDbPath: join(ud, 'no-rekordbox', 'master.db'),
-    traktorNmlPath: nml,
-  }),
-)
+testProfile(ud, {
+  outputDir: join(ud, 'Surco'),
+  traktorNmlPath: nml,
+})
 
 const quiet = quietLaunch(join(tree, 'apps/desktop/out/main/index.js'), electronPath)
 const app = await electron.launch({

@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Language } from '../i18n'
 import { guideShot } from '../lib/guideShot'
+import { PAGES } from '../lib/nav'
+import { productPath } from '../lib/productPages'
+import type { Tool } from '../lib/tools'
 import { useCurrentSection } from '../lib/useCurrentSection'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
 import Lightbox from './Lightbox'
+import NextLinks from './NextLinks'
 import ScrollProgress from './ScrollProgress'
+import ToolLink from './ToolLink'
 import { H1, H2, H2_ROOM, Section, TEXT, WRAP } from './Wide'
 
 type Chapter = {
@@ -24,6 +30,13 @@ type Shot = { src: string; caption: string }
 
 // These chapters show a whole window, which a column would shrink past reading.
 const FULL_WIDTH = ['reproductor', 'rejilla', 'rekordbox']
+
+// The chapters whose subject has a page of its own.
+const TOOL: Partial<Record<string, Tool>> = {
+  discogs: 'discogs',
+  calidad: 'spectrum',
+  convertir: 'formats',
+}
 
 function GuideShot({ chapter, onZoom }: { chapter: Chapter; onZoom: (shot: Shot) => void }) {
   const { src, width, height } = guideShot(chapter.shot)
@@ -65,6 +78,7 @@ function ChapterView({
   const { t } = useTranslation()
   const ref = useRef<HTMLElement>(null)
   const full = FULL_WIDTH.includes(chapter.id)
+  const tool = TOOL[chapter.id]
   const titleId = `${chapter.id}-title`
   const bodyId = `${chapter.id}-body`
   const toggle = () => {
@@ -160,6 +174,11 @@ function ChapterView({
               </ul>
             </details>
           )}
+          {tool && (
+            <div className="mt-2">
+              <ToolLink to={tool} />
+            </div>
+          )}
         </div>
         <div className={full ? 'lg:order-first' : undefined}>
           <GuideShot chapter={chapter} onZoom={onZoom} />
@@ -170,7 +189,8 @@ function ChapterView({
 }
 
 export default function Guide() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const lang = i18n.language as Language
   const chapters = t('guide.sections', { returnObjects: true }) as Chapter[]
   const groups = t('guide.groups', { returnObjects: true }) as { id: string; title: string }[]
   const blocks = groups.map((g) => ({
@@ -283,6 +303,13 @@ export default function Guide() {
           <div className="-mt-7">
             <DownloadButton location="guide" />
           </div>
+          <NextLinks
+            links={[
+              { href: PAGES.useCases[lang], label: t('nav.casos') },
+              { href: PAGES.features[lang], label: t('nav.funciones') },
+              { href: productPath('compare', lang), label: t('productPages.compare.crumb') },
+            ]}
+          />
         </Section>
       </main>
 

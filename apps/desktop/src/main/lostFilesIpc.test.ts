@@ -14,18 +14,26 @@ function handler(channel: string): (...args: unknown[]) => unknown {
 }
 
 function register(folder: string | null) {
-  const files = { list: vi.fn(), search: vi.fn(), repair: vi.fn() }
-  registerLostFilesIpc(files as unknown as LostFilesFinder, async () => folder)
-  return files
+  const files = {
+    list: vi.fn(),
+    search: vi.fn(),
+    searchBefore: vi.fn(),
+    folderNear: vi.fn(async () => '/near'),
+    repair: vi.fn(),
+  }
+  const pick = vi.fn(async () => folder)
+  registerLostFilesIpc(files as unknown as LostFilesFinder, pick)
+  return { ...files, pick }
 }
 
 describe('registerLostFilesIpc', () => {
   it('looks in the folder picked, and nowhere when none was', async () => {
     const picked = register('/new')
-    await handler(LOST_FILES_SEARCH)({}, 'engine')
-    expect(picked.search).toHaveBeenCalledWith('engine', '/new')
+    await handler(LOST_FILES_SEARCH)({}, 'engine', ['1', 7])
+    expect(picked.pick).toHaveBeenCalledWith('/near')
+    expect(picked.search).toHaveBeenCalledWith('engine', '/new', ['1'])
     const none = register(null)
-    expect(await handler(LOST_FILES_SEARCH)({}, 'engine')).toBeNull()
+    expect(await handler(LOST_FILES_SEARCH)({}, 'engine', ['1'])).toBeNull()
     expect(none.search).not.toHaveBeenCalled()
   })
 

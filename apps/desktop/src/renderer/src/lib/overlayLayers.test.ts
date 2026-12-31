@@ -37,7 +37,7 @@ describe('overlayOpenOf', () => {
       { pasteTracklist: { node: { id: 'p', name: 'Set', kind: 'playlist' }, create: false } },
       { sessionWizard: { parentId: 'root', adjust: false } },
       { smartList: {} },
-      { lostFiles: 'engine' },
+      { lostFiles: { program: 'engine' } },
       { splitSide: { track: { id: 't', inputPath: '/m/Side A.wav' } as TrackItem, key: 1 } },
       {
         transferModal: {

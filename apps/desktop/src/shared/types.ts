@@ -474,6 +474,7 @@ export interface Settings {
   mixInBarsMigrated?: boolean
   findReplaceKeyMigrated?: boolean
   bitDepthMigrated?: boolean
+  otherTagsLastMigrated?: boolean
   conversionCount: number
   firstConversionAt?: string
   // Lifetime activity tally behind the Stats tab, next to conversionCount. Bumped
@@ -943,6 +944,8 @@ export interface MetaRead {
   // The failed read found nothing at the path: the file was moved or deleted since the row
   // was listed, which the DJ fixes by finding the file, not by retagging a damaged one.
   missing?: true
+  // The failed read was refused by the system: the file is there and may be perfectly sound.
+  denied?: true
 }
 
 export interface ProcessJob extends TrackOrigin {
@@ -1454,6 +1457,8 @@ export interface CollectionTrack {
   // {} for a track never played; left out when the years are not known, which a smart list
   // rule must not take for zero.
   playsByYear?: PlaysByYear
+  // When the program added it, in ms; left out when it does not say.
+  addedAt?: number
   // The stars the program holds, "1" to "5" or "" for none, told only by the one that never
   // writes them to the file nor reads them from it (Engine DJ).
   rating?: string
@@ -1466,8 +1471,14 @@ export type RekordboxPlaylistEdit =
   // repeats: a user gesture may put a track in a playlist again, or twice at once, as
   // rekordbox, Traktor and VirtualDJ themselves allow. Automatic writes leave it off, so
   // running them twice adds nothing. Engine DJ and Serato cannot hold a track twice and
-  // skip the repeat either way.
-  | { kind: 'add'; playlistId: string; tracks: PlaylistTrackRef[]; repeats?: true }
+  // skip the repeat either way. Without beforeLinkId the tracks go at the end.
+  | {
+      kind: 'add'
+      playlistId: string
+      tracks: PlaylistTrackRef[]
+      repeats?: true
+      beforeLinkId?: string
+    }
   // beforeLinkId null moves the rows to the end.
   | { kind: 'move'; playlistId: string; linkIds: string[]; beforeLinkId: string | null }
   // The rows named go first, in this order; every other row of the playlist follows in the order it had.
@@ -1678,7 +1689,8 @@ export type TrashOutcome =
   // musicGone: the Music tab removal already took the entry out of Music before the file
   // stayed or failed, so its row no longer stands for anything in Music.
   | { where: 'kept'; held: Exclude<TrashHold, false>; musicGone?: true }
-  | { where: 'failed'; musicGone?: true }
+  // missing: the file was no longer there to throw away.
+  | { where: 'failed'; musicGone?: true; missing?: true }
 
 export interface ProcessResult {
   outputPath: string

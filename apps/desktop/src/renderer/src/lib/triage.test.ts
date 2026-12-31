@@ -566,11 +566,22 @@ describe('unanalysed in a DJ library filter', () => {
     {
       id: 'rb-analysed',
       programs: ['rekordbox'],
+      previewOf: 'rekordbox',
       sourcePreview: preview({ analysisPath: '/a.DAT' }),
     },
-    { id: 'rb-bare', programs: ['rekordbox'], sourcePreview: preview({}) },
-    { id: 'engine-bare', programs: ['engine'], sourcePreview: preview({ unanalysed: true }) },
-    { id: 'engine-analysed', programs: ['engine'], sourcePreview: preview({}) },
+    { id: 'rb-bare', programs: ['rekordbox'], previewOf: 'rekordbox', sourcePreview: preview({}) },
+    {
+      id: 'engine-bare',
+      programs: ['engine'],
+      previewOf: 'engine',
+      sourcePreview: preview({ unanalysed: true }),
+    },
+    {
+      id: 'engine-analysed',
+      programs: ['engine'],
+      previewOf: 'engine',
+      sourcePreview: preview({}),
+    },
     { id: 'loose-file' },
   ] as TrackItem[]
 

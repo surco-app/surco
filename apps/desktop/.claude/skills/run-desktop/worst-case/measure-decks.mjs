@@ -18,6 +18,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { testProfile } from '../test-profile.mjs'
 
 const desk = resolve(import.meta.dirname, '../../../..')
 const skill = join(desk, '.claude/skills/run-desktop')
@@ -232,14 +233,10 @@ writeFileSync(
 // ---------- launch ----------
 const ud = join(work, 'profile')
 mkdirSync(ud)
-writeFileSync(
-  join(ud, 'settings.json'),
-  JSON.stringify({
-    hasSeenOnboarding: true, lastSeenChangelogVersion: '99.0.0', donateNudgeDismissed: true, addToAppleMusic: false,
-    outputDir: join(ud, 'Surco'), language: 'en', theme: 'dark', autoMatch: false, analyzeInBackground: false, learnCues: false,
-    traktorNmlPath: join(work, 'collection.nml'),
-  }),
-)
+testProfile(ud, {
+  outputDir: join(ud, 'Surco'), language: 'en', theme: 'dark', autoMatch: false, analyzeInBackground: false, learnCues: false,
+  traktorNmlPath: join(work, 'collection.nml'),
+})
 const quiet = quietLaunch(join(desk, 'out/main/index.js'), electronPath)
 const app = await electron.launch({
   executablePath: quiet.executablePath,

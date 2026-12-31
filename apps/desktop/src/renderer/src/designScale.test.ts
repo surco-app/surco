@@ -383,6 +383,7 @@ const NOT_A_MENU = new Set([
   'components/Tooltip.tsx: tooltip',
 ])
 const OPENS_AT_ONCE = new Set([
+  'components/LostFilesList.tsx: lost-menu',
   'components/CueDeck.tsx: cues-pad-colours',
   'components/CuesSection.tsx: cues-menu',
   'components/MetaMoreMenu.tsx: meta-more-submenu',
@@ -503,6 +504,17 @@ describe('the main action of a view is one button, drawn from lib/buttons', () =
   })
 })
 
+describe('a tick', () => {
+  // Drawn by hand in fourteen places, four of them had lost the accent and the size.
+  it('is the common Checkbox everywhere', () => {
+    expect(
+      offenders(/type="checkbox"/g, () => false).filter(
+        (o) => !o.startsWith('components/Checkbox.tsx'),
+      ),
+    ).toEqual([])
+  })
+})
+
 describe('a window opens with one title bar', () => {
   it('draws the line under the title only in ModalHeader', () => {
     expect(
@@ -519,9 +531,11 @@ describe('a window opens with one title bar', () => {
     ['components/QuitConfirm.tsx', 'an alert: a question and its answers'],
     ['components/MusicReview.tsx', 'alerts on the ConfirmDialog panel: a question, or a result'],
     ['components/CommandPalette.tsx', 'the search field is its top edge'],
+    ['components/MoveToModal.tsx', 'a step of the palette, drawn like it'],
     ['components/CoverLightbox.tsx', 'the cover fills the window'],
     ['components/SettingsModal.tsx', 'the tab sidebar runs to the top edge'],
     ['components/DonateNudgeModal.tsx', 'the count is its heading, and no catalog has a title'],
+    ['components/OnboardingWizard.tsx', 'each step brings its heading, and a first run no ✕'],
   ])
 
   it('gives every other window the common title and its close button', () => {

@@ -1,4 +1,4 @@
-import { Loader2, Pause, Play } from 'lucide-react'
+import { Loader2, Pause, Play, Square } from 'lucide-react'
 import type React from 'react'
 import { Tooltip } from './Tooltip'
 
@@ -13,8 +13,9 @@ export function AuditionButton({
   ringed = false,
   blocked,
   labelTellsState = false,
+  progress,
+  stops = false,
   tip = label,
-  ref,
   onClick,
 }: {
   testid: string
@@ -28,14 +29,16 @@ export function AuditionButton({
   blocked?: boolean
   // The label already says play or pause, so a pressed state would say it twice.
   labelTellsState?: boolean
+  // How far what it will play has got, 0 to 1, closing round the ring in place of its line.
+  progress?: number
+  // A press takes back the play that was asked for.
+  stops?: boolean
   // What the tooltip says when it is more than the button's name.
   tip?: string
-  ref?: React.Ref<HTMLButtonElement>
-  onClick: () => void
+  onClick: (e: React.MouseEvent) => void
 }): React.JSX.Element {
   return (
     <button
-      ref={ref}
       type="button"
       data-testid={testid}
       aria-label={label}
@@ -45,10 +48,19 @@ export function AuditionButton({
       onClick={blocked ? undefined : onClick}
       className={`press relative flex shrink-0 items-center justify-center text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
         ringed
-          ? 'h-9 w-9 rounded-full border-[1.5px] border-[var(--color-accent)]'
+          ? `h-9 w-9 rounded-full border-[1.5px] ${progress === undefined ? 'border-[var(--color-accent)]' : 'border-transparent'}`
           : 'h-7 w-7 rounded-md'
       }`}
     >
+      {progress !== undefined && (
+        <span
+          data-testid="audition-progress"
+          aria-hidden="true"
+          className="progress-ring"
+          // Over the button's own line, which is transparent meanwhile.
+          style={{ inset: '-1.5px', '--progress': progress } as React.CSSProperties}
+        />
+      )}
       {playing && waiting ? (
         <Loader2
           data-testid="audition-waiting"
@@ -57,6 +69,14 @@ export function AuditionButton({
         />
       ) : playing ? (
         <Pause className="h-3.5 w-3.5" fill="currentColor" strokeWidth={0} aria-hidden="true" />
+      ) : stops ? (
+        <Square
+          data-testid="audition-stop"
+          className="h-3 w-3"
+          fill="currentColor"
+          strokeWidth={0}
+          aria-hidden="true"
+        />
       ) : (
         <Play
           className="h-3.5 w-3.5 translate-x-px"

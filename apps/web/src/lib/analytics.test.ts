@@ -3,10 +3,10 @@ import {
   contentGroup,
   downloadEvent,
   searchEvent,
-  trackBrewCopy,
   trackDonate,
   trackDownload,
   trackGithubClick,
+  trackInstallCopy,
   trackPageView,
   trackSectionView,
   trackUseCaseSearch,
@@ -100,7 +100,7 @@ describe('trackDownload', () => {
   })
 })
 
-describe('trackBrewCopy', () => {
+describe('trackInstallCopy', () => {
   afterEach(() => {
     delete (globalThis as { gtag?: unknown }).gtag
   })
@@ -112,13 +112,15 @@ describe('trackBrewCopy', () => {
     const gtag = vi.fn()
     ;(globalThis as { gtag?: unknown }).gtag = gtag
 
-    trackBrewCopy('install')
+    trackInstallCopy('install', 'brew install --cask surco')
 
     expect(gtag).toHaveBeenCalledWith('event', 'brew_copy', { surco_location: 'install' })
+    trackInstallCopy('install', 'winget install SurcoApp.Surco')
+    expect(gtag).toHaveBeenCalledWith('event', 'winget_copy', { surco_location: 'install' })
   })
 
   it('does nothing when gtag was never loaded', () => {
-    expect(() => trackBrewCopy('install')).not.toThrow()
+    expect(() => trackInstallCopy('install', 'brew install --cask surco')).not.toThrow()
   })
 })
 

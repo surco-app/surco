@@ -4,14 +4,67 @@ import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n'
 import { isCondensed, showsHeaderDownload } from '../lib/header'
 import { HOME, PAGES, type Page } from '../lib/nav'
 import { offerPlacement, showOffer } from '../lib/offerCard'
+import { productPath } from '../lib/productPages'
 import { toggleTheme } from '../lib/theme'
+import { toolPaths } from '../lib/tools'
 import { btnPrimary, pressFeedback } from '../lib/ui'
 import { rememberLanguage, useAutoLanguage } from '../lib/useAutoLanguage'
+import { useDismiss } from '../lib/useDismiss'
 
 const GLYPH_POP =
-  'transition-[opacity,scale,filter] duration-200 ease-out starting:scale-25 starting:opacity-0 starting:blur-xs motion-reduce:starting:scale-100 motion-reduce:starting:blur-none'
+  'transition-[opacity,scale,filter] duration-200 ease-out starting:scale-90 starting:opacity-0 starting:blur-xs motion-reduce:starting:scale-100 motion-reduce:starting:blur-none'
 
 const FLOATING_SHADOW = 'shadow-[0_16px_40px_color-mix(in_srgb,var(--color-scrim)_60%,transparent)]'
+
+const NAV_LINK = 'transition-colors hover:text-fg aria-[current]:text-fg'
+
+const MENU_ITEM =
+  'block rounded-lg px-3 py-2.5 leading-snug transition-colors hover:bg-surface aria-[current]:bg-surface'
+
+function Chevron({ open }: { open?: boolean }) {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  )
+}
+
+function MobileLink({
+  id,
+  href,
+  label,
+  current,
+  onFollow,
+}: {
+  id: string
+  href: string
+  label: string
+  current: 'page' | 'true' | undefined
+  onFollow: () => void
+}) {
+  return (
+    <a
+      href={href}
+      data-testid={`header-mobile-${id}`}
+      aria-current={current}
+      onClick={onFollow}
+      className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg aria-[current]:text-fg"
+    >
+      {label}
+    </a>
+  )
+}
 
 // `page` marks which standalone page renders the header; section links then
 // point back to the landing instead of to anchors that don't exist here. Pages
@@ -34,6 +87,9 @@ export default function Header({
   const [languageOpen, setLanguageOpen] = useState(false)
   const languageRef = useRef<HTMLDivElement>(null)
   const languageButtonRef = useRef<HTMLButtonElement>(null)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const toolsRef = useRef<HTMLDivElement>(null)
+  const toolsButtonRef = useRef<HTMLButtonElement>(null)
   const [offered, dismissOffer] = useAutoLanguage()
   const [offerBox, setOfferBox] = useState<{ left: number; width: number; arrow: number } | null>(
     null,
@@ -56,11 +112,48 @@ export default function Header({
       window.location.href = languageHref(code) + window.location.hash
     }
   }
-  const featuresHref = PAGES.features[lang]
-  const guideHref = PAGES.guide[lang]
-  const useCasesHref = PAGES.useCases[lang]
-  const markingWaysHref = PAGES.markingWays[lang]
-  const changelogHref = PAGES.changelog[lang]
+  const compareHref = productPath('compare', lang)
+  const tools = toolPaths(lang)
+  const doing = [
+    {
+      id: 'detector',
+      href: tools.spectrum,
+      label: t('productPages.fakeFlacDetector.crumb'),
+      note: t('wayAround.tools.spectrum'),
+    },
+    {
+      id: 'convert',
+      href: tools.formats,
+      label: t('wayAround.tools.convert'),
+      note: t('wayAround.tools.convertNote'),
+    },
+    {
+      id: 'discogs',
+      href: tools.discogs,
+      label: t('productPages.discogsTagger.crumb'),
+      note: t('wayAround.tools.discogs'),
+    },
+  ]
+  const comparing = [
+    { href: productPath('spekAlternative', lang), label: t('wayAround.tools.spek') },
+    { href: productPath('fakinTheFunkAlternative', lang), label: t('wayAround.tools.fakin') },
+    { href: compareHref, label: t('wayAround.tools.all') },
+  ]
+  const features = { id: 'features', href: PAGES.features[lang], label: t('nav.funciones') }
+  const reading = [
+    { id: 'guide', href: PAGES.guide[lang], label: t('nav.guia') },
+    { id: 'use-cases', href: PAGES.useCases[lang], label: t('nav.casos') },
+    { id: 'changelog', href: PAGES.changelog[lang], label: t('nav.cambios') },
+  ]
+  // The page itself, or the one it hangs from: a use case, a conversion.
+  const here = onLanding ? null : languageHref(lang)
+  const currentOf = (href: string) => {
+    const path = href.split('#')[0]
+    if (here === path) return 'page' as const
+    return here?.startsWith(`${path}/`) ? ('true' as const) : undefined
+  }
+  const close = () => setOpen(false)
+  const inTools = [...doing, ...comparing].some(({ href }) => currentOf(href))
 
   useEffect(() => {
     const onScroll = () => setScrolled((current) => isCondensed(window.scrollY, current))
@@ -87,21 +180,8 @@ export default function Header({
     return () => io.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (!languageOpen) return
-    const onPointer = (e: PointerEvent) => {
-      if (!languageRef.current?.contains(e.target as Node)) setLanguageOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLanguageOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [languageOpen])
+  useDismiss(languageOpen, setLanguageOpen, languageRef, languageButtonRef)
+  useDismiss(toolsOpen, setToolsOpen, toolsRef, toolsButtonRef)
 
   useLayoutEffect(() => {
     if (!offered) return
@@ -116,7 +196,7 @@ export default function Header({
     return () => window.removeEventListener('resize', place)
   }, [offered])
 
-  const offerShown = showOffer(offered, open, languageOpen)
+  const offerShown = showOffer(offered, open, languageOpen || toolsOpen)
 
   useEffect(() => {
     if (!offerShown) return
@@ -177,29 +257,79 @@ export default function Header({
             aria-label={t('nav.main')}
             className="hidden items-center gap-7 text-sm text-muted lg:flex"
           >
-            <a href={featuresHref} className="transition-colors hover:text-fg">
-              {t('nav.funciones')}
+            <a href={features.href} aria-current={currentOf(features.href)} className={NAV_LINK}>
+              {features.label}
             </a>
-            <a href={guideHref} className="transition-colors hover:text-fg">
-              {t('nav.guia')}
-            </a>
-            <a
-              href={useCasesHref}
-              data-testid="header-use-cases"
-              className="transition-colors hover:text-fg"
-            >
-              {t('nav.casos')}
-            </a>
-            <a
-              href={markingWaysHref}
-              data-testid="header-marking-ways"
-              className="transition-colors hover:text-fg"
-            >
-              {t('markingWays.title')}
-            </a>
-            <a href={changelogHref} className="transition-colors hover:text-fg">
-              {t('nav.cambios')}
-            </a>
+            <div ref={toolsRef} className="relative">
+              <button
+                ref={toolsButtonRef}
+                type="button"
+                data-testid="header-tools-toggle"
+                data-here={inTools || undefined}
+                aria-expanded={toolsOpen}
+                aria-controls="header-tools"
+                onClick={() => setToolsOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 py-2 ${pressFeedback} hover:text-fg aria-expanded:text-fg data-here:text-fg`}
+              >
+                {t('wayAround.tools.label')}
+                <Chevron open={toolsOpen} />
+              </button>
+              {/* Mounted while closed for the same reason as the languages: its links are how a
+                  search engine learns these pages matter. */}
+              <div
+                id="header-tools"
+                data-testid="header-tools"
+                className={`absolute top-full left-1/2 z-50 mt-2 grid w-[600px] -translate-x-1/2 grid-cols-[1.4fr_1fr] rounded-xl border border-line bg-surface2 p-1.5 ${FLOATING_SHADOW} origin-top transition-[opacity,scale,visibility] duration-150 ease-(--ease-strong) ${
+                  toolsOpen ? 'opacity-100' : 'invisible scale-[0.97] opacity-0'
+                }`}
+              >
+                <ul className="pr-1.5">
+                  {doing.map(({ id, href, label, note }) => (
+                    <li key={id}>
+                      <a
+                        href={href}
+                        aria-current={currentOf(href)}
+                        onClick={() => setToolsOpen(false)}
+                        className={MENU_ITEM}
+                      >
+                        <span className="block font-medium text-fg">{label}</span>
+                        <span className="block text-muted">{note}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-l border-line pl-1.5">
+                  <p id="header-compare" className="px-3 pt-2.5 pb-1 text-[0.8125rem] text-faint">
+                    {t('wayAround.tools.compare')}
+                  </p>
+                  <ul aria-labelledby="header-compare">
+                    {comparing.map(({ href, label }) => (
+                      <li key={href}>
+                        <a
+                          href={href}
+                          aria-current={currentOf(href)}
+                          onClick={() => setToolsOpen(false)}
+                          className={`${MENU_ITEM} font-medium text-fg`}
+                        >
+                          {label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+            {reading.map(({ id, href, label }) => (
+              <a
+                key={id}
+                href={href}
+                data-testid={`header-${id}`}
+                aria-current={currentOf(href)}
+                className={NAV_LINK}
+              >
+                {label}
+              </a>
+            ))}
           </nav>
           {/* Both glyphs ship and CSS picks one from <html>'s theme, so the prerendered
               button is already right before hydration: the sun on dark, the moon on light. */}
@@ -270,20 +400,7 @@ export default function Header({
                 {LANGUAGE_NAMES[lang]}
               </span>
               <span aria-hidden="true">{lang.split('-')[0].toUpperCase()}</span>
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className={`transition-transform duration-200 ${languageOpen ? 'rotate-180' : ''}`}
-              >
-                <path d="M6 9l6 6 6-6" />
-              </svg>
+              <Chevron open={languageOpen} />
             </button>
             {offered && offerBox && offerShown && (
               <div
@@ -429,46 +546,36 @@ export default function Header({
         }`}
       >
         <div className="mx-auto max-w-6xl px-6 sm:px-10 py-2">
-          <a
-            href={featuresHref}
-            data-testid="header-mobile-features"
-            onClick={() => setOpen(false)}
-            className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
-          >
-            {t('nav.funciones')}
-          </a>
-          <a
-            href={guideHref}
-            data-testid="header-mobile-guide"
-            onClick={() => setOpen(false)}
-            className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
-          >
-            {t('nav.guia')}
-          </a>
-          <a
-            href={useCasesHref}
-            data-testid="header-mobile-use-cases"
-            onClick={() => setOpen(false)}
-            className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
-          >
-            {t('nav.casos')}
-          </a>
-          <a
-            href={markingWaysHref}
-            data-testid="header-mobile-marking-ways"
-            onClick={() => setOpen(false)}
-            className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
-          >
-            {t('markingWays.title')}
-          </a>
-          <a
-            href={changelogHref}
-            data-testid="header-mobile-changelog"
-            onClick={() => setOpen(false)}
-            className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
-          >
-            {t('nav.cambios')}
-          </a>
+          <MobileLink {...features} current={currentOf(features.href)} onFollow={close} />
+          <details open className="group/tools">
+            <summary
+              data-testid="header-mobile-tools"
+              className="flex cursor-pointer list-none items-center justify-between py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg [&::-webkit-details-marker]:hidden"
+            >
+              {t('wayAround.tools.label')}
+              <span className="transition-transform duration-200 group-open/tools:rotate-180">
+                <Chevron />
+              </span>
+            </summary>
+            <div className="mb-2 border-l border-line pl-4">
+              {[
+                ...doing,
+                { id: 'compare', href: compareHref, label: t('productPages.compare.crumb') },
+              ].map(({ id, href, label }) => (
+                <MobileLink
+                  key={id}
+                  id={id}
+                  href={href}
+                  label={label}
+                  current={currentOf(href)}
+                  onFollow={close}
+                />
+              ))}
+            </div>
+          </details>
+          {reading.map((link) => (
+            <MobileLink key={link.id} {...link} current={currentOf(link.href)} onFollow={close} />
+          ))}
           <a
             href={onLanding ? '#instalar' : `${home}#instalar`}
             data-testid="header-mobile-download"

@@ -45,6 +45,15 @@ export const USE_CASE_SOURCES_BY_CASE: Record<string, UseCaseSource[]> = {
   'custom-fields': ['folder'],
 }
 
+// Google cuts by width, and Japanese letters take twice that of Latin ones.
+export const snippetWidth = (text: string) =>
+  [...text].reduce((sum, letter) => sum + (/[\u3000-\u9fff\uff00-\uffef]/.test(letter) ? 2 : 1), 0)
+
+// The opening line says more, but a search result only shows what fits: past that, the summary.
+export function recipeDescription({ s, body }: { s: string; body: string[] }): string {
+  return snippetWidth(body[0]) <= 160 ? body[0] : s
+}
+
 export type UseCaseFilters = { query: string; source: UseCaseSource | null }
 
 const isSource = (value: string | null): value is UseCaseSource =>

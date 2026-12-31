@@ -144,3 +144,21 @@ describe('product page addresses', () => {
     expect(new Set(productPaths).size).toBe(productPaths.length)
   })
 })
+
+// The detector said Fakin' The Funk had no Linux build and hid Spectro's free tracks while the
+// comparison said otherwise. A comparison is only worth reading if it never contradicts itself.
+describe.each(LANGUAGES)('what the site says about other products in %s', (lang) => {
+  it('is the same on every page that says it', () => {
+    const said = new Map<string, string>()
+    for (const id of ['compare', 'fakeFlacDetector', 'spekAlternative'] as const)
+      for (const block of COPY[lang][id].blocks) {
+        if (block.kind !== 'compare') continue
+        for (const { label, cells } of block.rows)
+          cells.forEach((cell, i) => {
+            const fact = `${block.products[i]}, ${label}`
+            expect(said.get(fact) ?? cell, `${fact} in ${id}`).toBe(cell)
+            said.set(fact, cell)
+          })
+      }
+  })
+})

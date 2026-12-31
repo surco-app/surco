@@ -434,6 +434,17 @@ describe('Toolbar', () => {
 
   // The button already sits on the bar; a frame around it and around its chord boxed in what
   // the hover already marks, so at rest it is only text.
+  // ⌘K already waits for a review to close; the button beside it opened the palette over it,
+  // and Convert all from there ran on the list behind while the review wrote the same files.
+  it('switches the palette button off while a panel covers the list', () => {
+    const onPalette = vi.fn()
+    renderBar({ onPalette, paletteOff: true })
+    const palette = screen.getByTestId('open-palette')
+    expect(palette).toBeDisabled()
+    fireEvent.click(palette)
+    expect(onPalette).not.toHaveBeenCalled()
+  })
+
   it('draws no frame around the palette button or its chord', () => {
     renderBar({ hintFor: (id) => (id === 'palette' ? '⌘K' : '') })
     const palette = screen.getByTestId('open-palette')

@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.62",
+    "date": "December 30, 2026",
+    "title": "Mova uma faixa para o ponto exato que você quiser",
+    "items": [
+      {
+        "text": "Leve uma faixa a qualquer ponto de uma playlist sem arrastar. Clique com o botão direito, escolha “Mover para…” e digite a posição ou o nome da faixa que vai vir antes. Também move várias de uma vez, ou um bloco inteiro entre separadores.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Moveu uma faixa para o lugar errado? ⌘Z a devolve ao lugar, e no Windows e no Linux, Ctrl+Z. Também funciona se você a arrastou.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Ao adicionar uma faixa a outra playlist, você pode escolher depois de qual ela vai. Clique com o botão direito e procure “Adicionar à playlist depois de…”.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "As listas inteligentes têm três regras novas, “Adicionada”, “Duração” e “Formato”. Por exemplo, o que entrou no seu programa de DJ nos últimos 30 dias e dura mais de 6 minutos.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "No Engine DJ você pode contar as reproduções de vários anos ao mesmo tempo, ao ordenar a lista e nas listas inteligentes.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "O filtro “Sem arquivo” mostra quais faixas de uma playlist perderam o arquivo. Você pode reparar uma, várias ou todas. O Surco olha primeiro nas pastas onde elas estavam.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Com o filtro “Silêncio a cortar”, cada faixa diz quantos segundos sobram no começo e no fim.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Se você ficar sem internet com o Surco aberto, as ondas, os cues e as tags das suas faixas continuam carregando.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "No Engine DJ, uma faixa sai de “Cues errados” assim que você salva os cues corrigidos.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Ao levar cues para outro programa, um loop que a faixa já tinha fica no lugar e os outros cues chegam. Antes não chegava nenhum.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "As playlists do Engine DJ abrem mais rápido, e a janela não pula mais enquanto uma faixa carrega.",
+        "in": "1.62.0"
+      }
+    ]
+  },
+  {
     "version": "1.61",
     "date": "December 30, 2026",
     "title": "Recupere as faixas que perderam o arquivo",

@@ -3,6 +3,7 @@ import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
+import { Checkbox } from './Checkbox'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
@@ -221,13 +222,12 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
       </div>
 
       <div className="flex items-start gap-2.5 rounded-xl bg-[var(--color-ink)] p-3">
-        <input
+        <Checkbox
           id="feedback-attach"
           data-testid="feedback-attach"
-          type="checkbox"
           checked={attachReport}
           onChange={(e) => setAttachReport(e.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+          className="mt-0.5"
         />
         <div className="flex min-w-0 flex-col items-start gap-1">
           <label htmlFor="feedback-attach" className="text-sm">

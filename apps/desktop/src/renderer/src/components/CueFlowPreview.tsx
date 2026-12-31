@@ -18,6 +18,7 @@ import { rejectedCues } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { foldAccents } from '../../../shared/foldAccents'
 import type { TrackCues } from '../../../shared/types'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { readAllTracksOf } from '../hooks/useSourceBrowser'
 import { useTrackCues } from '../hooks/useTrackCues'
 import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
@@ -361,6 +362,7 @@ export function CueFlowPreview({
     setPinned(false)
   }
   const mode: Mode = differs && now ? 'now' : 'flow'
+  const modeKeyed = useKeyedChange(mode)
   const flowing = mode === 'flow' && !waiting
   const goes = (c: { kind: number; ms: number }): boolean =>
     c.kind !== 0 && diff !== null && !hotWanted.some((ms) => samePosition(ms, c.ms))
@@ -625,7 +627,7 @@ export function CueFlowPreview({
               aria-hidden="true"
               data-testid="cue-preview-mode-thumb"
               data-side={mode}
-              className={`pointer-events-none absolute top-0.5 left-0.5 h-5 w-[26px] rounded-full bg-[var(--color-panel-2)] shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-transform duration-200 ease-standard motion-reduce:transition-none ${
+              className={`pointer-events-none absolute top-0.5 left-0.5 h-5 w-[26px] rounded-full bg-[var(--color-panel-2)] shadow-[inset_0_0_0_1px_var(--color-line-strong)] ${modeKeyed ? 'transition-none' : 'transition-transform duration-200 ease-standard motion-reduce:transition-none'} ${
                 mode === 'now' ? 'translate-x-[26px]' : 'translate-x-0'
               }`}
             />

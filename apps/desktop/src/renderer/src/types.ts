@@ -1,3 +1,4 @@
+import type { DjProgram } from '../../shared/djProgram'
 import type { TrackOrigin } from '../../shared/trackOrigin'
 import type {
   AppliedRelease,
@@ -67,7 +68,11 @@ export interface TrackItem extends TrackOrigin {
   metaReadFailed?: boolean
   // The failed read found no file at the path: moved or deleted since the row was listed.
   metaFileMissing?: boolean
+  // The system refused the failed read: the file is there, and nothing says it is damaged.
+  metaDenied?: boolean
   metaPartial?: boolean
+  // The full read that brings a partial row its artwork failed: the editor stops waiting for it.
+  artUnreadable?: boolean
   // Set when the quality sweep could not measure this file (ffmpeg refused it, the
   // mount went away mid-run). The sweep used to report only how many failed, which
   // named none of them: with six hundred rows, "12 could not be analyzed" left the
@@ -82,6 +87,8 @@ export interface TrackItem extends TrackOrigin {
   // compared with nothing and not saved until the file is read.
   lengthUnread?: true
   sourcePreview?: SourcePreview
+  // The program that reading is of: a track several programs list shows the last one opened.
+  previewOf?: DjProgram
   inFiles?: boolean
   coverUrl?: string
   coverPath?: string

@@ -22,6 +22,7 @@ import { formatFileSize } from '../lib/properties'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { holderText } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
+import { Checkbox } from './Checkbox'
 import { CheckTree } from './CheckTree'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -316,7 +317,14 @@ export function UsbExportModal({
               aria-label={tr('usbExport.choose.sticks')}
               className="flex flex-col gap-1.5"
             >
-              {(volumes?.volumes ?? []).length === 0 && (
+              {volumes === null && (
+                <div
+                  data-testid="usb-reading"
+                  aria-hidden="true"
+                  className="skeleton-sweep h-[54px] rounded-md bg-[var(--color-panel-2)]"
+                />
+              )}
+              {volumes?.volumes.length === 0 && (
                 <p
                   data-testid="usb-none"
                   className="rounded-md border border-dashed border-[var(--color-line-strong)] px-3 py-4 text-center text-sm text-fg-muted"
@@ -413,8 +421,7 @@ export function UsbExportModal({
             </div>
             {view.settingsBox && (
               <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
+                <Checkbox
                   data-testid="usb-settings"
                   checked={settings}
                   onChange={(e) => setSettings(e.target.checked)}
@@ -424,8 +431,7 @@ export function UsbExportModal({
             )}
             {!folder && view.pruneBox && (
               <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
+                <Checkbox
                   data-testid="usb-prune"
                   checked={prune}
                   onChange={(e) => setPrune(e.target.checked)}

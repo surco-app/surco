@@ -154,10 +154,12 @@ export function trackDownload(click: DownloadClick): void {
   sendEvent('file_download', downloadEvent(click))
 }
 
-// Copying the Homebrew command installs Surco without ever fetching a release asset,
-// so file_download cannot see it: on macOS it is the other half of the install story.
-export function trackBrewCopy(location: SectionLocation): void {
-  sendEvent('brew_copy', { surco_location: location })
+// Copying a package manager's command installs Surco without ever fetching a release asset
+// here, so file_download cannot see it: it is the other half of the install story.
+export function trackInstallCopy(location: SectionLocation, command: string): void {
+  sendEvent(command.startsWith('winget') ? 'winget_copy' : 'brew_copy', {
+    surco_location: location,
+  })
 }
 
 // The donate links leave for PayPal, so this click is the last thing the site observes.
@@ -173,6 +175,11 @@ export function trackGithubClick(location: GithubLocation): void {
 // visitors who convert actually get.
 export function trackSectionView(location: SectionLocation): void {
   sendEvent('section_view', { surco_location: location })
+}
+
+// How a visitor's own file went on the detector page. Never which file: that stays with them.
+export function trackOwnSpectrum(result: 'drawn' | 'unsupported' | 'failed'): void {
+  sendEvent('own_spectrum', { surco_result: result })
 }
 
 export function searchEvent({ query, source }: UseCaseFilters, results: number) {

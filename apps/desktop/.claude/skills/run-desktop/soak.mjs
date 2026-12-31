@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { quietLaunch } from './quiet-launch.mjs'
+import { testProfile } from './test-profile.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const arg = (name, fallback) => {
@@ -113,17 +114,10 @@ const fixture = join(tmpdir(), 'surco-soak')
 const dbPath = buildFixture(fixture)
 const ud = join(tmpdir(), `surco-soak-profile-${Date.now()}`)
 mkdirSync(ud, { recursive: true })
-writeFileSync(
-  join(ud, 'settings.json'),
-  JSON.stringify({
-    hasSeenOnboarding: true,
-    lastSeenChangelogVersion: '99.0.0',
-    donateNudgeDismissed: true,
-    addToAppleMusic: false,
-    outputDir: join(ud, 'Surco'),
-    rekordboxDbPath: dbPath,
-  }),
-)
+testProfile(ud, {
+  outputDir: join(ud, 'Surco'),
+  rekordboxDbPath: dbPath,
+})
 
 const quiet = quietLaunch(join(tree, 'apps/desktop/out/main/index.js'), electronPath)
 const app = await electron.launch({

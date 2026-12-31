@@ -88,6 +88,18 @@ export function previewTempPath(ext: string): string {
   return trackedTempPath(defaultDeps, ext)
 }
 
+// Deletes one of those before quit, when another has taken its place. A file Windows still
+// holds open stays on the list for the sweep.
+export function discardPreviewTemp(path: string): void {
+  try {
+    rmSync(path, { force: true })
+  } catch {
+    return
+  }
+  tempFiles.delete(path)
+  record?.untrack(path)
+}
+
 // Deletes the session's temp transcodes; wired to app 'will-quit'. Synchronous on
 // purpose: quit won't wait for async unlinks. Crash leftovers stay in the tmp manifest
 // for the next launch to sweep. The cache is cleared too so a sweep mid-session (tests) can't serve

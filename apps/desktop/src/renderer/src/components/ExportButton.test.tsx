@@ -476,6 +476,13 @@ describe('ExportButton', () => {
     expect(screen.getByTestId('process-progress')).toHaveStyle({ transform: 'scaleX(0.85)' })
   })
 
+  it('jumps from phase to phase where less motion is asked for', () => {
+    render(
+      <ExportButton {...baseProps} incomplete={false} status="processing" stage="appleMusic" />,
+    )
+    expect(screen.getByTestId('process-progress')).toHaveClass('motion-reduce:transition-none')
+  })
+
   // Reported 02/11: editing a track already in Music read "Adding to Apple Music…" under
   // an "Update" button. Each step names what the job really does.
   it.each([

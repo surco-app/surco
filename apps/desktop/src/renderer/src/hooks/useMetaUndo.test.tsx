@@ -4,13 +4,15 @@ import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { TrackMetadata } from '../../../shared/types'
-import { clearActionUndo, nextStepAt, queueUndo } from '../lib/actionUndo'
+import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from '../lib/actionUndo'
 import { trackSignature } from '../lib/dirty'
 import type { TrackItem } from '../types'
 import {
   type FileStep,
   type FilesUndone,
   MAX_META_UNDO,
+  type OrderStep,
+  type OrderUndone,
   type TagStep,
   useMetaUndo,
 } from './useMetaUndo'
@@ -45,6 +47,135 @@ function setup(initial: TrackItem[], matchFlips: Parameters<typeof useMetaUndo>[
 }
 
 afterEach(clearActionUndo)
+
+const orderStep = (answer: OrderUndone = 'done', playlistId = 'p') =>
+  ({
+    playlistId,
+    undo: vi.fn(async () => answer),
+    redo: vi.fn(async () => answer),
+  }) satisfies OrderStep
+
+describe('useMetaUndo with playlist orders', () => {
+  const retitled = (result: ReturnType<typeof setup>['result'], title: string) =>
+    act(() => {
+      result.current.record(result.current.tracks)
+      result.current.setTracks((prev) => prev.map((t) => ({ ...t, meta: { ...t.meta, title } })))
+    })
+  const press = (run: () => number | undefined) =>
+    act(async () => {
+      run()
+    })
+
+  // ⌘Z means what the DJ did last, a move or a tag edit, whichever it was.
+  it('takes back moves and tag edits newest first, and redoes them the other way', async () => {
+    const { result } = setup([track('a', { title: 'One' })])
+    retitled(result, 'Two')
+    const move = orderStep()
+    act(() => result.current.recordOrder(move))
+    retitled(result, 'Three')
+    await press(() => result.current.undo())
+    expect(result.current.tracks[0].meta.title).toBe('Two')
+    expect(move.undo).not.toHaveBeenCalled()
+    await press(() => result.current.undo())
+    expect(move.undo).toHaveBeenCalledOnce()
+    await press(() => result.current.undo())
+    expect(result.current.tracks[0].meta.title).toBe('One')
+    await press(() => result.current.redo())
+    await press(() => result.current.redo())
+    expect(move.redo).toHaveBeenCalledOnce()
+    await press(() => result.current.redo())
+    expect(result.current.tracks[0].meta.title).toBe('Three')
+  })
+
+  // The Undo of a tag notice names a tag edit, so it must not move a track instead.
+  it('leaves the moves alone when the step of a tag notice is taken back', async () => {
+    const { result } = setup([track('a', { title: 'One' })])
+    let tag: TagStep | undefined
+    act(() => {
+      tag = result.current.record(result.current.tracks)
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Two' } })),
+      )
+    })
+    const move = orderStep()
+    act(() => result.current.recordOrder(move))
+    await press(() => tag?.undo())
+    expect(result.current.tracks[0].meta.title).toBe('One')
+    expect(move.undo).not.toHaveBeenCalled()
+  })
+
+  it('keeps a move whose write was called off, to be undone later', async () => {
+    const { result } = setup([])
+    const move = orderStep('kept')
+    act(() => result.current.recordOrder(move))
+    await press(() => result.current.undo())
+    await press(() => result.current.undo())
+    expect(move.undo).toHaveBeenCalledTimes(2)
+  })
+
+  // Every older move of that playlist would be refused too, one ⌘Z after another.
+  it('forgets the moves of a playlist changed since, and only those', async () => {
+    const { result } = setup([])
+    const other = orderStep('done', 'other')
+    const old = orderStep()
+    act(() => {
+      result.current.recordOrder(other)
+      result.current.recordOrder(old)
+      result.current.recordOrder(orderStep('gone'))
+    })
+    await press(() => result.current.undo())
+    await press(() => result.current.undo())
+    expect(old.undo).not.toHaveBeenCalled()
+    expect(other.undo).toHaveBeenCalledOnce()
+  })
+
+  // ⌘Z compares it with the removals and the playlists of the other pile.
+  it('has its own time, so it does not go before something done after it', async () => {
+    const { result } = setup([])
+    const move = orderStep()
+    act(() => result.current.recordOrder(move))
+    const removedAt = nextStepAt()
+    await press(() => result.current.undo(removedAt))
+    expect(move.undo).not.toHaveBeenCalled()
+    await press(() => result.current.undo())
+    expect(move.undo).toHaveBeenCalledOnce()
+  })
+
+  // The next ⌘Z waits for this promise: started over it, both would write the playlist at once.
+  it('says it is writing until the order is back, and then can be redone', async () => {
+    const { result } = setup([])
+    let done: (answer: OrderUndone) => void = () => {}
+    const move = {
+      ...orderStep(),
+      undo: vi.fn(() => new Promise<OrderUndone>((resolve) => (done = resolve))),
+    }
+    act(() => result.current.recordOrder(move))
+    await press(() => result.current.undo())
+    expect(result.current.filesMoving()).toBeInstanceOf(Promise)
+    expect(result.current.canRedo()).toBe(false)
+    await act(async () => done('done'))
+    expect(result.current.filesMoving()).toBeUndefined()
+    await press(() => result.current.redo())
+    expect(move.redo).toHaveBeenCalledOnce()
+  })
+
+  // A held ⌥⌘↑ is one step. After a removal it is another, or one ⌘Z would undo across it.
+  it('is no longer the last one once something else was done', () => {
+    const { result } = setup([])
+    const move = orderStep()
+    act(() => result.current.recordOrder(move))
+    expect(result.current.isLastOrder(move)).toBe(true)
+    pushActionUndo({ undo: () => {} })
+    expect(result.current.isLastOrder(move)).toBe(false)
+  })
+
+  it('forgets every move on leaving the program', () => {
+    const { result } = setup([])
+    act(() => result.current.recordOrder(orderStep()))
+    act(() => result.current.dropOrders())
+    expect(result.current.canUndo()).toBe(false)
+  })
+})
 
 describe('useMetaUndo', () => {
   // ⌘Z compares this stack with the one of the other actions by when each step was taken.

@@ -152,6 +152,21 @@ describe('applyTraktorEdits', () => {
     expect(nml).toContain('ENTRIES="5" TYPE="LIST" UUID="fri"')
   })
 
+  it('adds tracks before the row named, and refuses one that is no longer there', () => {
+    const at = (beforeLinkId: string) =>
+      op({
+        kind: 'add',
+        playlistId: 'fri',
+        tracks: [{ paths: ['/m/b.mp3'] }, { paths: ['/m/c.mp3'] }],
+        beforeLinkId,
+      })
+    const { nml } = run(at('fri:1:HD/:m/:sep.mp3'))
+    expect(rows(nml, 'fri')).toEqual(['a.mp3', 'b.mp3', 'c.mp3', '|', 'a.mp3'])
+    const gone = run(at('fri:9:HD/:m/:a.mp3'))
+    expect([...gone.outcomes.values()][0]).toMatchObject({ applied: false, reason: 'stale' })
+    expect(gone.nml).toBe(DOC)
+  })
+
   it('says there is nothing to add when every track is already in the playlist', () => {
     const { nml, outcomes } = run(
       op({ kind: 'add', playlistId: 'fri', tracks: [{ paths: ['/m/a.mp3'] }] }),

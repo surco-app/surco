@@ -56,7 +56,7 @@ export interface OverlayLayers {
   // The recorded side whose window is open.
   splitSide: SplitSideOpening | null
   // The program whose tracks with no file are listed.
-  lostFiles: DjProgram | null
+  lostFiles: { program: DjProgram } | null
 }
 
 export interface OverlayOpen {

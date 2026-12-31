@@ -178,6 +178,12 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
       expect(doc.getElementById(id), id).not.toBeNull()
   })
 
+  // It was the first link of the page and it took six languages to the Spanish notes.
+  it('opens what is new in the language being read', async () => {
+    const link = (await markup(lng, copy)).querySelector('[data-testid="latest-release"]')
+    expect(link?.getAttribute('href')).toBe(PAGES.changelog[lng])
+  })
+
   it('still leads from the cues to the shared ways of marking', async () => {
     const link = (await markup(lng, copy)).querySelector('[data-testid="cues-marking-ways"]')
     expect(link?.getAttribute('href')).toBe(PAGES.markingWays[lng])
@@ -202,6 +208,22 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
     expect(figures[0].closest('[data-part="intro"]')).not.toBeNull()
   })
 
+  // Surco writes in the DJ's own library. What they fear was only answered ten screens down in
+  // another page, after the last button of this one.
+  it('answers what a DJ fears before the last download, and leads to the rest', async () => {
+    const doc = await markup(lng, copy)
+    const questions = doc.querySelector('[data-testid="home-questions"]') as Element
+    expect(questions.querySelectorAll('details')).toHaveLength(4)
+    expect(questions.textContent).toMatch(/Traktor/)
+    expect(questions.textContent).toMatch(/Apple/)
+    const more = questions.querySelector('[data-testid="home-all-questions"]')
+    expect(more?.getAttribute('href')).toBe(`${PAGES.features[lng]}#faq`)
+    const closing = doc.getElementById('instalar') as Element
+    expect(
+      questions.compareDocumentPosition(closing) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('asks for a donation only after the last download', async () => {
     const doc = await markup(lng, copy)
     const [ask, last] = ['support', 'copy-brew'].map(
@@ -210,16 +232,50 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
     expect(last.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  // "In one click" is what the headline promises; said again it reads as a slogan.
-  it('keeps the promise of one click for the headline', async () => {
+  // Tagging a track takes a few clicks and the Discogs page counts three, so no headline promises one.
+  it('never promises to do it all in one click', async () => {
     const promise = /un clic|one click|einem Klick|um clique|ワンクリック/
     const headings = [...(await markup(lng, copy)).querySelectorAll('h1, h2, h3')]
-    const said = headings.filter((h) => promise.test(h.textContent?.replaceAll('\u200b', '') ?? ''))
-    expect(said.map((h) => h.tagName)).toEqual(['H1'])
+    expect(
+      headings
+        .map((h) => h.textContent?.replaceAll('\u200b', ''))
+        .filter((h) => promise.test(h ?? '')),
+    ).toEqual([])
+  })
+
+  it('says on the first screen that it is an app for the computer, free and open source', async () => {
+    const intro = (await markup(lng, copy)).querySelector('[data-part="intro"]')?.textContent
+    expect(intro).toMatch(/escritorio|desktop|bureau|escriptori|デスクトップ/i)
+    expect(intro).toMatch(/código abierto|open source|código aberto|codi obert|オープンソース/i)
   })
 
   it('fills one tag for each field the crate shows', () => {
     for (const { cover, tags } of CRATE) expect(tags, cover).toHaveLength(copy.tags.fields.length)
+  })
+})
+
+// Eleven column gaps of 32px are 352px on their own: a phone of 360 cut the text and the captures
+// at the right edge.
+describe('the windows below the programs, on a phone', () => {
+  it('keeps no gap between columns nobody uses there', () => {
+    const phone = css
+      .split('@media (max-width: 820px) {')
+      .slice(1)
+      .find((block) => block.split('\n}')[0].includes('.portada main .more {'))
+    expect(phone?.split('.portada main .more {')[1].split('}')[0]).toContain('column-gap: 0;')
+  })
+})
+
+describe('the command under the last download', () => {
+  const on = async (userAgent: string) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+    return (await mount(true)).querySelector('.brew')?.textContent
+  }
+
+  it('is winget on Windows, Homebrew on a Mac and nothing on Linux', async () => {
+    expect(await on('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toContain('winget install')
+    expect(await on('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toContain('brew install')
+    expect(await on('Mozilla/5.0 (X11; Linux x86_64)')).toBeUndefined()
   })
 })
 
@@ -564,5 +620,17 @@ describe('the look of the scroll home', () => {
         1,
       )
     expect(homes[0][1].quality.wall).toMatch(/^17/)
+  })
+})
+
+// Copying the link on a phone also speaks through a status inside the same box, and the offer
+// under it came and went, moving what was below twice.
+describe('the offer under the download button', () => {
+  it('gives way only to the steps of a download that has started', () => {
+    const css = readFileSync(join(import.meta.dirname, 'scrollHome.css'), 'utf8')
+    const rule = css.match(/\.get:has\((.+?):not\(:empty\)\) ~ \.free/)?.[1]
+    expect(rule).toBe('[data-steps]')
+    const button = readFileSync(join(import.meta.dirname, 'DownloadButton.tsx'), 'utf8')
+    expect(button).toContain('data-steps')
   })
 })

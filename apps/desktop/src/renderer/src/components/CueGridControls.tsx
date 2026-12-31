@@ -17,6 +17,7 @@ import {
   zoneAt,
 } from '../../../shared/gridEdit'
 import { useHoldRepeat } from '../hooks/useHoldRepeat'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import { nextGridGesture } from '../lib/gridDrag'
 import type { GridResultView } from '../lib/gridResultView'
@@ -133,6 +134,7 @@ export function CueGridControls({
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [menu, setMenu] = useState(false)
+  const menuKeyed = useKeyedChange(menu)
   const [typed, setTyped] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const menuRoot = useRef<HTMLDivElement>(null)
@@ -160,6 +162,7 @@ export function CueGridControls({
     }
   }, [menu])
   const [fineOpen, setFineOpen] = useState(false)
+  const fineKeyed = useKeyedChange(fineOpen)
   const fineButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!fineOpen) return
@@ -243,6 +246,7 @@ export function CueGridControls({
           {menu && (
             <div
               data-testid="cues-grid-bpm-menu"
+              data-bare={menuKeyed}
               className={`${MENU_SURFACE} animate-pop-flat absolute bottom-9 left-0 z-30 flex w-40 origin-bottom-left flex-col gap-0.5`}
             >
               <label className="flex flex-col gap-1 px-1 pb-1 text-xs text-fg-dim">
@@ -342,6 +346,7 @@ export function CueGridControls({
         </button>
         <div
           data-testid="cues-grid-fine-panel"
+          data-bare={fineKeyed}
           data-open={fineOpen ? 'true' : 'false'}
           className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-30 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1362px]:static min-[1362px]:mb-0 min-[1362px]:flex min-[1362px]:translate-x-0 min-[1362px]:bg-transparent min-[1362px]:p-0 min-[1362px]:shadow-none`}
         >

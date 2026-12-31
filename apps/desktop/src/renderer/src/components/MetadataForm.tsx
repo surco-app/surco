@@ -5,6 +5,7 @@ import type { Release } from '../../../shared/types'
 import { commonValue } from '../lib/bulkEdit'
 import { buildFieldSpecs, type FieldSpec } from '../lib/fieldSpecs'
 import type { TrackItem } from '../types'
+import { Checkbox } from './Checkbox'
 import { CoverPicker } from './CoverPicker'
 import { FIELD_GAP_CLASS, FIELD_LABEL_CLASS, FIELD_ROW_CLASS, Field } from './Field'
 import { PlaylistsBulkField, PlaylistsField } from './PlaylistsField'
@@ -28,17 +29,12 @@ function CompilationRow({ f }: { f: FieldSpec }): React.JSX.Element {
         <label htmlFor={id}>{f.label}</label>
       </span>
       <span className="flex shrink-0 beside:self-center">
-        <input
+        <Checkbox
           id={id}
-          type="checkbox"
           data-testid="field-compilation"
-          // indeterminate exists only as a DOM property, so it is set through the ref.
-          ref={(el) => {
-            if (el) el.indeterminate = !!f.mixed
-          }}
+          mixed={!!f.mixed}
           checked={f.value === '1'}
           onChange={(e) => f.onChange(e.target.checked ? '1' : '')}
-          className="h-4 w-4 accent-[var(--color-accent)]"
         />
       </span>
     </div>

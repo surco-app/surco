@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { NormalizeConfig, NormalizeMode } from '../../../shared/types'
 import { scrollBehavior } from '../lib/motion'
 import { LOUDNESS_PRESETS, PEAK_PRESETS } from '../lib/normalizePresets'
+import { Checkbox } from './Checkbox'
 import { NumberField } from './NumberField'
 import { SegmentedControl } from './SegmentedControl'
 
@@ -159,12 +160,11 @@ export function NormalizeControls({
             inputRef={peakRef}
           />
           <label className="flex cursor-pointer items-start gap-3">
-            <input
+            <Checkbox
               data-testid="normalize-peak-per-channel"
-              type="checkbox"
               checked={value.peakPerChannel === true}
               onChange={(e) => onChange({ ...value, peakPerChannel: e.target.checked })}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+              className="mt-0.5"
             />
             <span className="text-sm">{tr('normalize.peakPerChannel')}</span>
           </label>
@@ -179,12 +179,11 @@ export function NormalizeControls({
           promised a correction that never happened. */}
       {value.mode !== 'none' && (
         <label className="mt-3 flex cursor-pointer items-start gap-3 border-t border-[var(--color-line)] pt-3">
-          <input
+          <Checkbox
             data-testid="normalize-remove-dc"
-            type="checkbox"
             checked={value.removeDcOffset === true}
             onChange={(e) => onChange({ ...value, removeDcOffset: e.target.checked })}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+            className="mt-0.5"
           />
           <span className="text-sm">{tr('normalize.removeDcOffset')}</span>
         </label>

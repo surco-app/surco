@@ -205,9 +205,12 @@ function addToPlaylist(
   items: readonly { entry: string; linkId: string | undefined }[],
   separator?: string,
   repeats = false,
+  beforeLinkId?: string,
 ): void {
   if (!isPlain(s, playlistId)) throw new Refused('stale')
   const rows = [...rowsOf(s, playlistId)]
+  const before = rows.findIndex((r) => r.linkId === beforeLinkId)
+  let at = before === -1 ? rows.length : before
   const present = new Set(rows.map((r) => r.entry))
   for (const { entry, linkId } of items) {
     if (linkId !== undefined && rowAlreadyThere(s, playlistId, linkId)) continue
@@ -215,7 +218,8 @@ function addToPlaylist(
     present.add(entry)
     if (linkId === undefined) continue
     const row = { linkId, entry, separator: blank(s, input, entry), live: true }
-    rows.push(row)
+    rows.splice(at, 0, row)
+    at++
     s.homes.set(linkId, playlistId)
     linked(s, row, 1)
   }
@@ -342,7 +346,9 @@ function editProblem(
         ? edit.linkIds
         : edit.kind === 'insertSeparator'
           ? [edit.beforeLinkId]
-          : []
+          : edit.kind === 'add' && edit.beforeLinkId !== undefined
+            ? [edit.beforeLinkId]
+            : []
   if (!knowsLinks(rowsOf(s, edit.playlistId), named)) return 'stale'
   if (edit.kind === 'reorder' && new Set(named).size !== named.length) return 'stale'
   if (edit.kind === 'insertSeparator' && !surcoSeparator && djSeparator(s) === null)
@@ -384,7 +390,15 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     // A gesture that asks for repeats adds what the playlist already holds.
     if (items.every((i) => i.entry !== null && !edit.repeats && present.has(i.entry)))
       return refused('nothing-to-add')
-    addToPlaylist(s, input, edit.playlistId, placed(op, items), undefined, edit.repeats)
+    addToPlaylist(
+      s,
+      input,
+      edit.playlistId,
+      placed(op, items),
+      undefined,
+      edit.repeats,
+      edit.beforeLinkId,
+    )
     return applied()
   }
   if (edit.kind === 'move') {

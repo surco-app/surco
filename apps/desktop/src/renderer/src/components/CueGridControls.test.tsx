@@ -687,3 +687,34 @@ describe('CueGridControls', () => {
     expect(next.zones?.[0].bpm).toBe(300)
   })
 })
+
+// A keystroke gets its menu on the next frame; a click keeps the pop.
+describe('CueGridControls menu entrance', () => {
+  it('opens the BPM menu without the pop when a key opened it', () => {
+    setup()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+    expect(screen.getByTestId('cues-grid-bpm-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop of the BPM menu when a click opened it', () => {
+    setup()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+    expect(screen.getByTestId('cues-grid-bpm-menu')).toHaveAttribute('data-bare', 'false')
+  })
+
+  it('opens the fine panel without the pop when a key opened it', () => {
+    setup()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-grid-fine'))
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop of the fine panel when a click opened it', () => {
+    setup()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('cues-grid-fine'))
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveAttribute('data-bare', 'false')
+  })
+})

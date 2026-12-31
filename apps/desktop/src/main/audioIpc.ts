@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { access, stat } from 'node:fs/promises'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, extname, isAbsolute } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import log from 'electron-log/main'
@@ -36,6 +36,7 @@ import {
 import { analysisCancels, createAnalysisCancelRegistry, isAbortError } from './analysisCancel'
 import { analysisLimiter } from './analysisLimiter'
 import { coverThumbUrlFor } from './coverThumbs'
+import { AUDIO_EXTS } from './expand'
 import {
   analyzeBitsUsage,
   analyzeCutoff,
@@ -70,7 +71,7 @@ import {
 } from './ffmpeg'
 import type { KeepAwake } from './keepAwake'
 import type { MediaAccess } from './mediaAccess'
-import { previewTempPath } from './playback'
+import { discardPreviewTemp, previewTempPath } from './playback'
 import { getSettings, recordStat } from './settings'
 import { sidePeaks } from './sidePeaks'
 import { recutFiles, resplitSide, splitSide, undoResplit } from './splitSide'
@@ -150,20 +151,23 @@ const PEEK_NAMESPACES: Record<keyof PeekableAnalyses, string> = {
 // full-length encode running for tens of seconds, and parking it in a limiter slot would
 // stall the waveform and loudness reads the editor needs *while the user waits*.
 let declickRender: { kill: (signal: string) => void } | null = null
+// The last one finished. Every change of setting renders a whole track again (~50 MB for five
+// minutes), so the one before goes as soon as the next is there.
+let declickPreviewPath: string | null = null
 
 // The typed face of ipcMain.handle for the analysis family: the handler's
 // arguments and return are compiled against the contract table the preload
 // invokes through, so a channel typo, an argument drift or a dropped REQUIRED
 // field dies at tsc. See shared/audioIpcContract.ts for what this cannot catch
 // (optional fields), and the passthrough tests that guard that half.
-function handleAudio<K extends keyof AudioAnalysisIpc>(
-  channel: K,
-  handler: (
-    e: IpcMainInvokeEvent,
-    ...args: AudioAnalysisIpc[K]['args']
-  ) => AudioAnalysisIpc[K]['result'] | Promise<AudioAnalysisIpc[K]['result']>,
-): void {
-  ipcMain.handle(channel, handler as (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown)
+function typedHandle(handle: typeof ipcMain.handle) {
+  return <K extends keyof AudioAnalysisIpc>(
+    channel: K,
+    handler: (
+      e: IpcMainInvokeEvent,
+      ...args: AudioAnalysisIpc[K]['args']
+    ) => AudioAnalysisIpc[K]['result'] | Promise<AudioAnalysisIpc[K]['result']>,
+  ): void => handle(channel, handler as (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown)
 }
 
 // The file's own date is read whole; the Year box shows it whole only for the user who
@@ -180,8 +184,40 @@ function withSettingsDate<T extends { tags: { year?: string } }>(
   return { ...read, tags: withSettingsYear(read.tags), ...(fileDate && { fileDate }) }
 }
 
-export function registerAudioIpc(allowMedia: (path: string) => void): void {
-  ipcMain.handle('audio:tags', async (_e, inputPath: string) => {
+// What a string that is no path can be in these calls.
+const WORDS = new Set<string>([
+  'urgent',
+  'high',
+  'low',
+  'spectrogram',
+  ...Object.keys(PEEK_NAMESPACES),
+])
+
+// The bound surco:// has (see mediaAccess.ts), as a second barrier: a compromised window must
+// not have these handlers read any file on disk, by its path, by one relative to the app or by
+// an address ffmpeg opens. An audio file is always let through, since a library's rows are read
+// before the app plays or edits them. The calls that take a list only look their paths up in
+// Surco's own cache and open none of them.
+function refuseOtherFiles(isAllowed: (path: string) => boolean): typeof ipcMain.handle {
+  const readable = (path: string): boolean =>
+    isAllowed(path) || (isAbsolute(path) && AUDIO_EXTS.has(extname(path).toLowerCase()))
+  return (channel, listener) =>
+    ipcMain.handle(channel, (e, ...args) => {
+      for (const arg of args)
+        if (typeof arg === 'string' && !WORDS.has(arg) && !readable(arg))
+          throw errorWithKey('pathNotAllowed', arg)
+      return listener(e, ...args)
+    })
+}
+
+export function registerAudioIpc(
+  allowMedia: (path: string) => void,
+  isAllowed: (path: string) => boolean,
+): void {
+  const handle = refuseOtherFiles(isAllowed)
+  const handleAudio = typedHandle(handle)
+
+  handle('audio:tags', async (_e, inputPath: string) => {
     try {
       return withSettingsYear(await readTags(inputPath))
     } catch (err) {
@@ -195,14 +231,14 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
     }
   })
 
-  ipcMain.handle('audio:duration', (_e, inputPath: string) => probeDuration(inputPath))
+  handle('audio:duration', (_e, inputPath: string) => probeDuration(inputPath))
 
   // Import reads tags, duration and cover together so a big drop spawns two processes
   // per track (one ffprobe + one ffmpeg) instead of four across three separate calls.
   // readMeta swallows a probe failure into an empty result, so it never rejects.
   // The embedded cover crosses as a short URL to its copy on disk (see coverThumbs.ts),
   // never as the base64 the renderer used to keep in every track's state.
-  ipcMain.handle('audio:meta', async (_e, inputPath: string) => {
+  handle('audio:meta', async (_e, inputPath: string) => {
     const read = await readMeta(inputPath)
     const meta = withSettingsDate(read)
     if (!meta.cover) return meta
@@ -212,7 +248,7 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
     }
   })
 
-  ipcMain.handle('audio:metaLight', async (_e, inputPath: string) => {
+  handle('audio:metaLight', async (_e, inputPath: string) => {
     const read = await readMetaLight(inputPath)
     const meta = withSettingsDate(read)
     if (!meta.cover) return meta
@@ -228,7 +264,7 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   // entries are read at a time: each is a whole file in memory, and thousands at once
   // (8,272 Traktor tracks carrying ~470 KB each) exhausted the main process.
   // The rows on screen go ahead of what is asked of the same disk in the background.
-  ipcMain.handle(
+  handle(
     'audio:metaCached',
     async (_e, rows: { path: string; light: boolean }[], onScreen?: boolean) => {
       const hits = new Map<string, unknown>()
@@ -254,11 +290,11 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
     },
   )
 
-  ipcMain.handle('audio:cover', async (_e, inputPath: string) => {
+  handle('audio:cover', async (_e, inputPath: string) => {
     const cover = await extractCover(inputPath)
     return cover && { ...cover, thumbUrl: await coverThumbUrlFor(cover.thumbUrl) }
   })
-  ipcMain.handle('audio:coverFull', (_e, inputPath: string) => extractCoverDataUrl(inputPath))
+  handle('audio:coverFull', (_e, inputPath: string) => extractCoverDataUrl(inputPath))
 
   handleAudio(
     'audio:spectrogram',
@@ -689,7 +725,7 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   // would remove, served back through surco:// (hence the allowMedia). Not cached —
   // the render is a couple of seconds and the renderer replays the same temp WAV
   // until the track or the mode changes. 'high': the user is actively waiting on it.
-  ipcMain.handle('audio:declickPreview', async (e, inputPath: string, mode: DeclickConfig) => {
+  handle('audio:declickPreview', async (e, inputPath: string, mode: DeclickConfig) => {
     // Only one preview render is ever in flight: a preset change supersedes the render
     // it invalidates rather than racing it, so the audio that lands always matches the
     // dials the user is looking at.
@@ -707,8 +743,13 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
           mine = child
           declickRender = child
         },
+        () => previewTempPath('wav'),
       )
-      if (out) allowMedia(out.path)
+      if (out) {
+        allowMedia(out.path)
+        if (declickPreviewPath) discardPreviewTemp(declickPreviewPath)
+        declickPreviewPath = out.path
+      }
       return out
     } catch (err) {
       log.error('audio:declickPreview failed', err)
@@ -720,7 +761,7 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
     }
   })
 
-  ipcMain.handle('audio:cancelDeclickPreview', () => {
+  handle('audio:cancelDeclickPreview', () => {
     declickRender?.kill('SIGKILL')
     declickRender = null
   })
@@ -730,8 +771,7 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   // ones never take a limiter slot, running ones have their ffmpeg killed — so the slots
   // go to the track the user is looking at now. Background ('low') work never registers
   // and is untouched.
-  ipcMain.handle('audio:cancelAnalysis', (_e, inputPath: string) => {
-    log.debug('audio:cancelAnalysis', inputPath)
+  handle('audio:cancelAnalysis', (_e, inputPath: string) => {
     analysisCancels.cancel(inputPath)
   })
 }
@@ -764,6 +804,7 @@ export function registerSplitSideIpc(host: {
   usedByLibraries: (paths: string[]) => Promise<boolean[]>
   noteWritten: (path: string) => Promise<unknown>
 }): void {
+  const handleAudio = typedHandle(ipcMain.handle)
   const splits = createAnalysisCancelRegistry()
 
   // Every analysis is kept by path and remembered date, and here a path can come to hold other

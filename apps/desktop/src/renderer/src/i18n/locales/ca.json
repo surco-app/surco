@@ -128,6 +128,7 @@
     "folderUnread": "No s’ha pogut llegir {{folder}}, i hi podria haver una altra còpia. Tria una altra carpeta",
     "unreadable": "No s’ha pogut llegir la biblioteca",
     "none": "Totes les pistes tenen el seu fitxer",
+    "unplugged": "Els seus fitxers són en un disc desconnectat",
     "away_one": "{{count}} pista més és en un disc desconnectat",
     "away_other": "{{count}} pistes més són en un disc desconnectat",
     "search": "Buscar en una carpeta…",
@@ -135,6 +136,9 @@
     "searching": "Buscant…",
     "repair_one": "Reparar {{count}} pista",
     "repair_other": "Reparar {{count}} pistes",
+    "repairAll": "Reparar…",
+    "repairPicked_one": "Reparar {{count}} pista…",
+    "repairPicked_other": "Reparar {{count}} pistes…",
     "repairing": "Reparant…",
     "repaired_one": "{{count}} pista reparada",
     "repaired_other": "{{count}} pistes reparades",
@@ -305,6 +309,7 @@
       "unanalysedRekordbox": "Sense analitzar a rekordbox",
       "unanalysedEngine": "Sense analitzar a Engine DJ",
       "awaitingRekordbox": "Esperen rekordbox",
+      "lostFiles": "Sense fitxer",
       "autoMarkProposed": "Amb propostes",
       "autoMarkMarked": "Ja marcada",
       "autoMarkNone": "Sense propostes",
@@ -356,6 +361,7 @@
       "clear": "Esborrar la cerca",
       "empty": "Cap pista no coincideix.",
       "away": "No es troben els seus fitxers.",
+      "awayList": "Veure quins fitxers falten",
       "reset": "Esborrar la cerca i els filtres"
     },
     "sort": {
@@ -398,10 +404,12 @@
     "settingsLoad": "No s'ha pogut carregar la teva configuració. En aquesta sessió es fan servir els valors per defecte.",
     "settingsSave": "No s'ha pogut desar la teva configuració.",
     "trash": "No s'ha pogut enviar {{detail}} a la paperera.",
+    "trashMissing": "{{detail}} ja no és al seu lloc i no s'ha pogut enviar a la paperera.",
     "qualityReport": "No s'ha pogut desar l'informe de qualitat.",
     "statsImage": "No s'ha pogut desar la imatge d'estadístiques.",
     "draggedCover": "Aquesta imatge no s'ha pogut fer servir com a caràtula.",
     "fileMissing": "Aquest fitxer ja no és en aquesta ubicació. Potser s'ha mogut o se n'ha canviat el nom.",
+    "fileDenied": "No tens permís per llegir aquest fitxer. Revisa-ho a la informació del fitxer.",
     "coverUrlBlocked": "Aquesta adreça de caràtula no està permesa, així que no s'ha baixat res.",
     "deezerRateLimit": "Deezer està limitant les cerques. Espera un moment i torna-ho a provar.",
     "itunesRateLimit": "Apple Music està limitant les cerques. Espera un moment i torna-ho a provar.",
@@ -569,6 +577,7 @@
     "undoneMeta_other": "{{count}} pistes restaurades",
     "redoneMeta_one": "{{count}} pista refeta",
     "redoneMeta_other": "{{count}} pistes refetes",
+    "orderBack": "«{{name}}» torna al seu ordre anterior",
     "metaReadFailed_one": "No s'han pogut llegir les metadades de {{count}} fitxer, així que només se'n mostra el nom.",
     "metaReadFailed_other": "No s'han pogut llegir les metadades de {{count}} fitxers, així que només se'n mostren els noms.",
     "appliesLater": "S'aplica en tancar {{program}}",
@@ -688,6 +697,8 @@
     "selectAll": "Seleccionar-ho tot",
     "moveUp": "Puja una posició",
     "moveDown": "Baixa una posició",
+    "moveTo": "Mou a…",
+    "moveToKeywords": "posició número lloc reordenar",
     "trackMenu": "Obrir el menú de la pista",
     "fillAll": "Omplir des del nom del fitxer, tota la llista",
     "deriveTags": "Omplir des del nom del fitxer, pistes seleccionades",
@@ -700,8 +711,8 @@
     "splitSideKeywords": "tallar cara vinil disc enregistrament",
     "trimDetected": "Retallar el silenci detectat a la selecció",
     "clearMeta": "Esborrar les metadades",
-    "undoMeta": "Desfer l'última edició de metadades",
-    "redoMeta": "Refer l'última edició de metadades desfeta",
+    "undoMeta": "Desfer l'últim canvi",
+    "redoMeta": "Refer l'últim canvi desfet",
     "analyzeQuality": "Analitzar la qualitat de totes les pistes",
     "trashSuspects": "Moure els fitxers dubtosos a la paperera",
     "trashSelected": "Moure la selecció a la paperera",
@@ -763,7 +774,14 @@
     "playerBPadB": "Pad B del deck B",
     "playerBPadC": "Pad C del deck B",
     "playerBPadD": "Pad D del deck B",
-    "addToPrepare": "Afegir a Preparació"
+    "addToPrepare": "Afegir a Preparació",
+    "off": {
+      "track": "Tria una pista",
+      "oneTrack": "Només amb una pista",
+      "lossless": "Només sense pèrdua",
+      "noBackup": "Sense còpia",
+      "titleFormat": "Sense format de títol"
+    }
   },
   "trackList": {
     "matchingPartner": "Fa Matching amb la pista triada",
@@ -1895,7 +1913,6 @@
     "loadFailed": "No s'ha pogut carregar l'àudio.",
     "previewFailed": "No s'ha pogut renderitzar la previsualització.",
     "rendering": "{{percent}} %",
-    "cancel": "Cancel·lar el renderitzat",
     "play": "Reproduir",
     "pause": "Posar en pausa",
     "hearingRepaired": "Escoltant la reparada",
@@ -2868,6 +2885,21 @@
       "app": "Aplicació"
     }
   },
+  "moveTo": {
+    "title": "Mou «{{name}}»",
+    "titleMany_one": "Mou {{count}} pista",
+    "titleMany_other": "Mou {{count}} pistes",
+    "scope": "Què vols moure",
+    "track_one": "Pista",
+    "track_other": "Pistes",
+    "block": "Bloc",
+    "placeholder": "Posició o pista…",
+    "after": "darrere de {{name}}",
+    "start": "Inici de la playlist",
+    "addTitle": "Afegeix «{{name}}» a «{{playlist}}»",
+    "addTitleMany_one": "Afegeix {{count}} pista a «{{playlist}}»",
+    "addTitleMany_other": "Afegeix {{count}} pistes a «{{playlist}}»"
+  },
   "onboarding": {
     "welcomeTitle": "Et donem la benvinguda a Surco",
     "welcomeBody": "Configurarem el més important. Trigues menys d'un minut i després ho podràs canviar tot a Configuració.",
@@ -3482,6 +3514,7 @@
     },
     "menu": {
       "addTo": "Afegir a una playlist",
+      "addAt": "Afegir a una playlist darrere de…",
       "takeTo": "Portar a",
       "insertSeparator": "Inserir un separador a sobre",
       "removeFrom": "Treure de «{{name}}»",
@@ -3545,6 +3578,7 @@
       "value": "Valor",
       "valueTo": "Fins a",
       "notNumber": "No és un número",
+      "notTime": "No és una durada",
       "rangeReversed": "Acaba per sota d’on comença",
       "removeRule": "Treure la regla",
       "addRule": "Afegir una regla",
@@ -3563,6 +3597,8 @@
       "lastYear": "L'any passat",
       "years_one": "{{count}} any",
       "years_other": "{{count}} anys",
+      "days_one": "dia",
+      "days_other": "dies",
       "ops": {
         "is": "és",
         "isNot": "no és",
@@ -3576,7 +3612,11 @@
         "lt": "més petit que",
         "between": "entre",
         "keyIs": "és",
-        "keyIn": "és una de"
+        "keyIn": "és una de",
+        "inLast": "en els últims",
+        "notInLast": "fa més de",
+        "since": "des del",
+        "before": "abans del"
       }
     }
   },

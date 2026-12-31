@@ -93,6 +93,12 @@ describe('registerShellIpc — path allowlist', () => {
     expect(result).toMatch(/^SURCO_ERR:pathNotAllowed/)
   })
 
+  it('says when a file that could not be trashed was not there any more', async () => {
+    trashItem.mockRejectedValueOnce(new Error('no such file'))
+    registerShellIpc(fakeMediaAccess(['/music/gone.wav']), unused, free)
+    expect(await trash(['/music/gone.wav'])).toEqual([{ where: 'failed', missing: true }])
+  })
+
   it('refuses to trash a path the app never handed to the renderer', async () => {
     registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused, free)
     expect(await trash(['/Users/me/Desktop/important.docx'])).toEqual([{ where: 'failed' }])

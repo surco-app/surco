@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
+import { Checkbox } from './Checkbox'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -92,12 +93,10 @@ export function ConfirmDialog({
       )}
       {dontAskAgainLabel && (
         <label className="mt-4 flex cursor-pointer items-center gap-2 text-xs text-fg-dim">
-          <input
+          <Checkbox
             data-testid="confirm-dont-ask-again"
-            type="checkbox"
             checked={dontAskAgain}
             onChange={(e) => setDontAskAgain(e.target.checked)}
-            className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
           />
           {dontAskAgainLabel}
         </label>

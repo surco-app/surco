@@ -36,6 +36,17 @@ describe('SweepsPill', () => {
     )
   })
 
+  it('jumps to each amount where less motion is asked for', () => {
+    render(
+      <SweepsPill
+        tasks={[{ kind: 'analyze', done: 1, total: 4 }]}
+        slowed={false}
+        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), trim: vi.fn(), similar: vi.fn() }}
+      />,
+    )
+    expect(screen.getByTestId('sweeps-fill')).toHaveClass('motion-reduce:transition-none')
+  })
+
   it('shows the sound sweep with its own icon, row and Stop so the user can end the background listening', () => {
     const similar = vi.fn()
     render(

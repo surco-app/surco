@@ -10,8 +10,8 @@ import {
   type SmartListRules,
   type SmartRule,
   smartFieldClass,
-  smartNumberProblem,
   smartOpsFor,
+  smartValueProblem,
 } from '../shared/smartList'
 import type { SmartListStore } from './smartListStore'
 import type { SmartSync } from './smartListSync'
@@ -25,7 +25,7 @@ const isRule = (rule: unknown): rule is SmartRule => {
   if (!smartOpsFor(smartFieldClass(field)).some((fits) => fits === op)) return false
   if (op === 'between' && !filled(value2)) return false
   if (field === SMART_PLAYS_FIELD && period !== undefined && !isSmartPeriods(period)) return false
-  return smartNumberProblem(rule as SmartRule) === null
+  return smartValueProblem(rule as SmartRule) === null
 }
 
 function rulesOf(raw: unknown): SmartListRules {
