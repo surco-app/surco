@@ -1204,6 +1204,7 @@ export default function App(): React.JSX.Element {
     try {
       const entries = await window.api.trashList()
       setTrashEntries(entries)
+      dealtWithBackups(new Set(entries.map(({ id }) => id)))
       return entries
     } catch {
       // A missing preload method (an older main during an update) leaves the badge at
@@ -3518,9 +3519,10 @@ export default function App(): React.JSX.Element {
       })
     },
   )
-  const dealtWithBackups = useStableCallback((gone: (backupId: string) => boolean) => {
+  // Told by the list, as a copy also leaves by itself once its days are over.
+  const dealtWithBackups = useStableCallback((listed: Set<string>) => {
     for (const [key, files] of [...notPutBack.current]) {
-      const left = files.filter(({ backupId }) => !gone(backupId))
+      const left = files.filter(({ backupId }) => listed.has(backupId))
       if (left.length < files.length) sayNotPutBack(key, left)
     }
   })
@@ -3554,9 +3556,29 @@ export default function App(): React.JSX.Element {
             (error: unknown) => ({ track, backupId, error }),
           ),
         ),
-      ).then((settled) => {
-        const failed = settled.filter((s) => 'error' in s)
-        const back = settled.filter((s) => !('error' in s)).map(({ track }) => track)
+      ).then(async (settled) => {
+        const refused = settled.filter((s) => 'error' in s)
+        const listed = refused.length > 0 ? await refreshTrash() : null
+        const failed: typeof refused = []
+        const lost: string[] = []
+        const there = new Set<string>()
+        for (const s of refused) {
+          if (!listed || listed.some(({ id }) => id === s.backupId)) failed.push(s)
+          // Its copy left Copies: put back from there, the file only owes its row.
+          else if (await window.api.fileExists(s.track.inputPath).catch(() => false))
+            there.add(s.backupId)
+          else lost.push(s.track.fileName)
+        }
+        const back = settled
+          .filter((s) => !('error' in s) || there.has(s.backupId))
+          .map(({ track }) => track)
+        // Nothing in Copies would ever end a standing failure of these, so they are told once.
+        if (lost.length > 0)
+          lineStore.arrive({
+            text: tr('notices.notUndone', { what: lost.join(', ') }),
+            tone: 'warn',
+            testid: 'app-notice',
+          })
         if (failed.length > 0)
           sayNotPutBack(
             `trash-undo:${failed[0].backupId}`,
@@ -3572,7 +3594,7 @@ export default function App(): React.JSX.Element {
           queryClient,
           back.map((t) => t.inputPath),
         )
-        return failed.length === 0
+        return failed.length + lost.length === 0
       })
     }
     pending.offered = offerStep(tr('notices.movedToBackups', { count: pending.kept.length }), {
@@ -5217,7 +5239,6 @@ export default function App(): React.JSX.Element {
       // one is what tells a trim placed on other audio.
       const row = tracksRef.current.find((tr) => tr.inputPath === entry.originalPath)
       const { restoredTo } = await window.api.trashRestore(entry.id)
-      dealtWithBackups((id) => id === entry.id)
       // A row that still points at the restored path describes the file again.
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)
@@ -5249,7 +5270,6 @@ export default function App(): React.JSX.Element {
     let failed: string | null = null
     try {
       await window.api.trashRemove(entry.id)
-      dealtWithBackups((id) => id === entry.id)
     } catch (e) {
       failed = failureOf(e)
     }
@@ -5263,9 +5283,8 @@ export default function App(): React.JSX.Element {
     } catch (e) {
       failed = failureOf(e)
     }
-    // Told by the list: one that failed half way did delete some.
-    const left = await refreshTrash()
-    if (left) dealtWithBackups((id) => !left.some((entry) => entry.id === id))
+    // Read after a failure too: one that failed half way did delete some.
+    await refreshTrash()
     return failed
   })
   // Applying a release rewrites title/artist/track number across every matched row at

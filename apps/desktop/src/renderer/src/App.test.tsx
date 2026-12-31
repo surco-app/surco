@@ -33282,12 +33282,23 @@ describe('App list header', () => {
     }
   })
 
+  const backupOf = (path: string) => ({
+    id: `backup-${path}`,
+    name: path.slice(path.lastIndexOf('/') + 1),
+    originalPath: path,
+    storedPath: `/ud/trash/items${path}`,
+    bytes: 1024,
+    trashedAt: Date.now(),
+    reason: 'deleted' as const,
+  })
+
   it('says once which files could not be put back from Backups, naming the first and counting the rest', async () => {
     setApi({
       keepsTrash: vi.fn().mockResolvedValue(false),
       trashFiles: oneByOne(
         vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
       ),
+      trashList: vi.fn(async () => [backupOf('/music/a.wav'), backupOf('/music/b.wav')]),
       trashRestore: vi.fn().mockRejectedValue(new Error('gone')),
     })
     await renderApp()
@@ -33315,15 +33326,7 @@ describe('App list header', () => {
   // Each file is still out of its folder until it is dealt with. The second failure took the place of
   // the first, and a later undo that went well took both away, so nobody told of a lost file.
   it('keeps what it says of each file not put back until that file is dealt with', async () => {
-    const entry = (id: string) => ({
-      id: `backup-/music/${id}.wav`,
-      name: `${id}.wav`,
-      originalPath: `/music/${id}.wav`,
-      storedPath: `/ud/trash/items/${id}.wav`,
-      bytes: 1024,
-      trashedAt: Date.now(),
-      reason: 'deleted' as const,
-    })
+    let entries = [backupOf('/music/a.wav'), backupOf('/music/b.wav')]
     const refused = new Set(['backup-/music/a.wav', 'backup-/music/b.wav'])
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
@@ -33331,12 +33334,15 @@ describe('App list header', () => {
       trashFiles: oneByOne(
         vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
       ),
-      trashList: vi.fn().mockResolvedValue([entry('a'), entry('b')]),
+      trashList: vi.fn<Api['trashList']>(async () => entries),
       trashRestore: vi.fn<Api['trashRestore']>(async (id, why) => {
         if (why === 'undo' && refused.has(id)) throw new Error('gone')
+        entries = entries.filter((entry) => entry.id !== id)
         return { restoredTo: id.replace('backup-', '') }
       }),
-      trashRemove: vi.fn().mockResolvedValue(undefined),
+      trashRemove: vi.fn<Api['trashRemove']>(async (id) => {
+        entries = entries.filter((entry) => entry.id !== id)
+      }),
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -33363,32 +33369,88 @@ describe('App list header', () => {
     act(() => menuListener?.('backups'))
     fireEvent.click((await screen.findAllByTestId('trash-restore'))[0])
     await waitFor(() => expect(said()).toEqual(['Could not restore “b”. gone']))
-    fireEvent.click(screen.getAllByTestId('trash-remove')[1])
+    fireEvent.click(screen.getAllByTestId('trash-remove')[0])
     fireEvent.click(screen.getByTestId('trash-remove-confirm'))
     await waitFor(() => expect(said()).toEqual([]))
   })
 
+  // A copy leaves by itself once its days are over or its room is needed. The bar went on telling
+  // of a file with nothing left in Copies to deal with it.
+  it('stops saying a file was not put back once its copy has left Copies by itself', async () => {
+    const id = 'backup-/music/a.wav'
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      keepsTrash: vi.fn().mockResolvedValue(false),
+      trashFiles: oneByOne(vi.fn<TrashOne>(async () => ({ where: 'surco', id }))),
+      trashList: vi.fn().mockResolvedValue([backupOf('/music/a.wav')]),
+      trashRestore: vi.fn().mockRejectedValue(new Error('gone')),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    fireEvent.contextMenu(await screen.findByTestId('track-row'))
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    const said = () => lineStore.last?.getState().failures.map((f) => f.text)
+    await waitFor(() => expect(said()).toEqual(['Could not restore “a”. gone']))
+    vi.mocked(window.api.trashList).mockResolvedValue([])
+    act(() => menuListener?.('backups'))
+    await waitFor(() => expect(said()).toEqual([]))
+  })
+
+  // Restored from Copies, the file is where the undo wanted it, and the step only owes its row.
+  it.each([
+    [true, 1, undefined],
+    [false, 0, 'Not undone · a'],
+  ])(
+    'undoes the delete of a file already restored (%s) and says it only when it is not there',
+    async (there, rows, words) => {
+      const id = 'backup-/music/a.wav'
+      const entries = [backupOf('/music/a.wav')]
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+        keepsTrash: vi.fn().mockResolvedValue(false),
+        trashFiles: oneByOne(vi.fn<TrashOne>(async () => ({ where: 'surco', id }))),
+        trashList: vi.fn<Api['trashList']>(async () => [...entries]),
+        trashRestore: vi.fn<Api['trashRestore']>(async (which) => {
+          if (entries.length === 0) throw new Error(`no such trash entry: ${which}`)
+          entries.pop()
+          return { restoredTo: '/music/a.wav' }
+        }),
+        fileExists: vi.fn<Api['fileExists']>(async () => there),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      fireEvent.contextMenu(await screen.findByTestId('track-row'))
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
+      act(() => menuListener?.('backups'))
+      fireEvent.click(await screen.findByTestId('trash-restore'))
+      await waitFor(() => expect(entries).toEqual([]))
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByTestId('copies-screen')).toBeNull())
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(window.api.trashRestore).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(rows))
+      const line = () => lineStore.last?.getState()
+      if (words) await waitFor(() => expect(line()?.message).toMatchObject({ text: words }))
+      expect(line()?.failures).toEqual([])
+    },
+  )
+
   // One undo of several says them in one line, which goes on being true of those that are left.
   it('counts one less once one of the files of an undo is dealt with', async () => {
-    const id = 'backup-/music/a.wav'
+    let entries = [backupOf('/music/a.wav'), backupOf('/music/b.wav')]
     setApi({
       keepsTrash: vi.fn().mockResolvedValue(false),
       trashFiles: oneByOne(
         vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
       ),
-      trashList: vi.fn().mockResolvedValue([
-        {
-          id,
-          name: 'a.wav',
-          originalPath: '/music/a.wav',
-          storedPath: '/ud/trash/items/a.wav',
-          bytes: 1024,
-          trashedAt: Date.now(),
-          reason: 'deleted',
-        },
-      ]),
+      trashList: vi.fn<Api['trashList']>(async () => entries),
       trashRestore: vi.fn().mockRejectedValue(new Error('gone')),
-      trashRemove: vi.fn().mockResolvedValue(undefined),
+      trashRemove: vi.fn<Api['trashRemove']>(async (id) => {
+        entries = entries.filter((entry) => entry.id !== id)
+      }),
     })
     await renderApp()
     await addTwoTracks()
@@ -33400,7 +33462,7 @@ describe('App list header', () => {
     const said = () => lineStore.last?.getState().failures.map((f) => f.text)
     await waitFor(() => expect(said()).toEqual(['Could not restore “a” and 1 more. gone']))
     act(() => menuListener?.('backups'))
-    fireEvent.click(await screen.findByTestId('trash-remove'))
+    fireEvent.click((await screen.findAllByTestId('trash-remove'))[0])
     fireEvent.click(screen.getByTestId('trash-remove-confirm'))
     await waitFor(() => expect(said()).toEqual(['Could not restore “b”. gone']))
     vi.mocked(window.api.trashList).mockResolvedValue([])
