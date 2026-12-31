@@ -6542,6 +6542,8 @@ describe('removes the loose source once it is in the output folder', () => {
 
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(result.sourceRetired).toBeUndefined()
+    // The check that failed is what the row tells.
+    expect(result.originalKept).toBeUndefined()
     expect(info).toHaveBeenCalledWith(expect.stringMatching(/^retire: kept \/in\/song\.wav: /))
     info.mockRestore()
   })
@@ -6644,6 +6646,8 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(looksLikeSameFile).toHaveBeenCalledWith('/in/song.wav', '/out/Artist - Title.aiff')
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(result.sourceRetired).toBeUndefined()
+    // One file under two paths: saying the original is there as well would promise a second one.
+    expect(result.originalKept).toBeUndefined()
   })
 
   // The output folder reached through another mount of the share: the source already lives in
@@ -6656,6 +6660,7 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(looksLikeSameFile).toHaveBeenCalledWith('/in/song.wav', '/out/song.wav')
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(result.sourceRetired).toBeUndefined()
+    expect(result.originalKept).toBe(true)
   })
 
   it('keeps the source when its namesake in the output folder cannot be read', async () => {
@@ -6670,6 +6675,7 @@ describe('removes the loose source once it is in the output folder', () => {
 
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(result.sourceRetired).toBeUndefined()
+    expect(result.originalKept).toBe(true)
   })
 
   it('keeps the source when the look-alike check is not wired or fails', async () => {
@@ -7080,9 +7086,10 @@ describe('planDestination retiresSource', () => {
         detail: { key: 'fileReencoded' as const },
       })),
     })
-    await runProcessTrack(job({ inputPath: '/in/clip.mp4', format: 'aiff' }), deps)
+    const result = await runProcessTrack(job({ inputPath: '/in/clip.mp4', format: 'aiff' }), deps)
     expect(deps.convertAudio).toHaveBeenCalled()
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
   })
 
   it('never retires a source that Music may point at', () => {

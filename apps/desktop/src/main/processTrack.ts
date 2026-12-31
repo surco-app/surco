@@ -1951,13 +1951,17 @@ export async function runProcessTrack(
     let sourceRetired: true | undefined
     if (retiresSource && !inPlace) {
       const kept = (reason: string) => log.info(`retire: kept ${job.inputPath}: ${reason}`)
-      if (losesVideo) kept('its video is not in the new file')
-      else if (fileCheck.state !== 'ok') kept(`the new file did not check out (${fileCheck.state})`)
+      if (losesVideo) {
+        kept('its video is not in the new file')
+        originalKept = true
+      } else if (fileCheck.state !== 'ok')
+        kept(`the new file did not check out (${fileCheck.state})`)
       else if (
         (await deps.isSameFile(job.inputPath, target).catch(() => true)) ||
         !deps.looksLikeSameFile ||
         (await deps.looksLikeSameFile(job.inputPath, target).catch(() => true))
       )
+        // Not said as an original left there: it may be the only file, under two paths.
         kept('it may be the output file')
       // The output folder reached through another mount of the share escapes the folder check
       // before the write (isSameFile tells the mounts apart), and a format change gives the
@@ -1967,8 +1971,10 @@ export async function runProcessTrack(
         await deps
           .looksLikeSameFile(job.inputPath, join(dirname(target), basename(job.inputPath)))
           .catch(() => true)
-      )
+      ) {
         kept('it may already be in the output folder')
+        originalKept = true
+      }
       // librariesKeepingOriginal skips a closed synced program, so what was read before the
       // write (a doubt, or a program listing a file with no format of its own) is the only sign
       // one may still play the file.

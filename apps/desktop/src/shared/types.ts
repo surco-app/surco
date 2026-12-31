@@ -1753,7 +1753,8 @@ export interface ProcessResult {
   // Set when the converted file landed but its original is still where it was: the original a
   // format change replaced in its folder could not be retired, so both are there, or a loose
   // source Remove the source file would take stayed, on purpose (Apple Music plays it, a library
-  // could not be read) or because it could not be removed.
+  // could not be read, its video is not in the new file, or it may already be in the output
+  // folder) or because it could not be removed.
   originalKept?: true
   // The loose source was removed into Backups, or the system Trash when Backups had no free
   // room, once its copy in the output folder checked out (Remove the source file). The source
