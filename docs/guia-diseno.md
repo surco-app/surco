@@ -142,6 +142,9 @@ Se dice en el sitio de lo que ha fallado, con una marca y pocas palabras, y se l
 
 - **Un deck** que no puede abrir su pista se queda vacío, y donde pone cómo cargar una dice qué pista no se abre y qué mirar, hasta la siguiente carga. El otro deck sigue sonando igual, y si seguía a este pasa a llevar él el tempo.
 - **El reproductor pequeño** lo dice donde va el artista, debajo del título, hasta que se vuelve a dar a Play o se cambia de pista.
+- **Un botón de solo icono** (Guardar informe, en Calidad) cambia su icono por la marca, en su misma caja. Sus palabras salen debajo una vez, con `Tooltip` y `shown`, y luego al pasar por encima.
+
+`useFailureHere` guarda el fallo y lo lee en voz alta. Si esa parte ya no está en pantalla cuando llega, lo dice la línea.
 
 ### Lo que le pasó a una pista
 
