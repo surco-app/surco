@@ -13665,6 +13665,27 @@ describe('App source playlists', () => {
         expect(search).toHaveFocus()
       })
 
+      it('leaves the DJ on the row they went to while the order was being put back from elsewhere', async () => {
+        const { links } = await openLive()
+        await moved(links)
+        let answer: (() => void) | undefined
+        const [alpha, separator, bravo, charlie] = FACTORY_ENTRIES
+        vi.mocked(window.api.dj.playlist).mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              answer = () => resolve([alpha, separator, charlie, bravo])
+            }),
+        )
+        act(() => screen.getByTestId('track-search').focus())
+        runMenu('undo-meta')
+        await waitFor(() => expect(answer).toBeDefined())
+        const row = screen.getAllByTestId('track-row')[0]
+        act(() => row.focus())
+        await act(async () => answer?.())
+        await putBack(links)
+        expect(row).toHaveFocus()
+      })
+
       it('takes back one move at a time when a cue was marked between the two', async () => {
         const { links } = await openLive()
         await moved(links)
