@@ -1971,6 +1971,7 @@
       "removeBoth": "Toglie {{start}} all'inizio e {{end}} alla fine",
       "removeStart": "Toglie {{start}} all'inizio",
       "removeEnd": "Toglie {{end}} alla fine",
+      "removeUnmeasured": "Rimuove la fine",
       "foundBoth": "Ci sono {{start}} di silenzio all'inizio e {{end}} alla fine",
       "foundStart": "Ci sono {{start}} di silenzio all'inizio",
       "foundEnd": "Ci sono {{end}} di silenzio alla fine",

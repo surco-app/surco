@@ -1971,6 +1971,7 @@
       "removeBoth": "Treu {{start}} a l'inici i {{end}} al final",
       "removeStart": "Treu {{start}} a l'inici",
       "removeEnd": "Treu {{end}} al final",
+      "removeUnmeasured": "Treu el final",
       "foundBoth": "Hi ha {{start}} de silenci a l'inici i {{end}} al final",
       "foundStart": "Hi ha {{start}} de silenci a l'inici",
       "foundEnd": "Hi ha {{end}} de silenci al final",

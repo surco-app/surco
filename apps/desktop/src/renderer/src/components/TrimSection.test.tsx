@@ -1252,6 +1252,13 @@ describe('TrimSection', () => {
     expect(window.api.waveform).not.toHaveBeenCalled()
   })
 
+  // The length of the track was not read, so the cut cannot be measured, but it is made.
+  it('still says the end is cut when how much cannot be told', () => {
+    render(section({ value: { endSec: 96.4 }, open: false, durationSec: undefined }))
+    expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent(/^Cuts the end$/)
+    expect(screen.getByTestId('trim-row-sentence')).toHaveAttribute('data-tone', 'change')
+  })
+
   it('says what silence was found once the wave is known, once and not twice when folded', async () => {
     const { rerender } = render(section())
     await screen.findByTestId('trim-apply-start', undefined, { timeout: 3000 })

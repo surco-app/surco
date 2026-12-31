@@ -1971,6 +1971,7 @@
       "removeBoth": "先頭の {{start}} と末尾の {{end}} を削除",
       "removeStart": "先頭の {{start}} を削除",
       "removeEnd": "末尾の {{end}} を削除",
+      "removeUnmeasured": "終了部分を削除",
       "foundBoth": "先頭に {{start}}、末尾に {{end}} の無音",
       "foundStart": "先頭に {{start}} の無音",
       "foundEnd": "末尾に {{end}} の無音",

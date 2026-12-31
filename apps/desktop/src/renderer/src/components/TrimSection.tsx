@@ -1259,14 +1259,18 @@ export function TrimSection({
     side: rowSide,
   } = cutAmounts(value ?? suggestion ?? {}, rowDurationSec)
   const rowKind = value ? 'remove' : 'found'
+  // The length of the track is not known, so neither is how much of its end goes.
+  const cutUnmeasured = !rowSide && !wave && value?.endSec !== undefined
   const rowSentence = rowSide
     ? tr(`trim.row.${rowKind}${rowSide}`, {
         start: cutSeconds(rowStart, i18n.language),
         end: cutSeconds(rowEnd, i18n.language),
       })
-    : wave
-      ? tr('trim.row.nothing')
-      : tr('trim.row.unknown')
+    : cutUnmeasured
+      ? tr('trim.row.removeUnmeasured')
+      : wave
+        ? tr('trim.row.nothing')
+        : tr('trim.row.unknown')
 
   // A cut already set applies whether or not the wave is there to measure, so until then the
   // track's own length speaks. One that falls short of the end cut would hide it: unknown.
@@ -1443,7 +1447,7 @@ export function TrimSection({
         summary={rowSentence}
         summaryTestId="trim-row-sentence"
         // What was found and left in is plain: only a cut is in the accent.
-        summaryTone={!rowSide ? 'muted' : value ? 'change' : undefined}
+        summaryTone={cutUnmeasured || (rowSide && value) ? 'change' : rowSide ? undefined : 'muted'}
       />
       <SectionBody open={open}>
         <div className="mt-4 @container">
