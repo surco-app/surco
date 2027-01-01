@@ -59,6 +59,7 @@ import type {
   WaveformScan,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
+import type { TrackProfile } from '../shared/vinylCompare'
 import type { Api, SmartListDraft } from './api'
 import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
@@ -149,6 +150,8 @@ const api: Api = {
   clearCache: (): Promise<void> => ipcRenderer.invoke('cache:clear'),
   pickConfigDir: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickConfigDir'),
   pickFiles: () => ipcRenderer.invoke('dialog:pickFiles'),
+  vinylProfile: (path: string): Promise<TrackProfile | null> =>
+    ipcRenderer.invoke('vinyl:profile', path),
   pickOutputDir: () => ipcRenderer.invoke('dialog:pickOutputDir'),
   detectTraktorNmlPath: () => ipcRenderer.invoke('traktor:detectNmlPath'),
   traktorCollectionInUse: (path: string): Promise<string | null> =>

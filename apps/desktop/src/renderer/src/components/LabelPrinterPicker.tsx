@@ -1,10 +1,9 @@
 import type React from 'react'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type LabelPrinter,
   type LabelSize,
-  MAX_LABEL_COPIES,
   MAX_LABEL_MM,
   MIN_LABEL_MM,
   SYSTEM_PRINTER_ID,
@@ -14,7 +13,6 @@ import {
 } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import { hasBluetooth } from '../lib/vinylLabelPrint'
-import { CountStepper } from './CountStepper'
 import { Select } from './Select'
 import { VINYL_FIELD } from './vinylLabelStyles'
 
@@ -27,7 +25,6 @@ const sizeName = ({ across, along }: LabelSize): string => `${across} × ${along
 export function LabelPrinterPicker({
   printers,
   printer,
-  copies,
   busy,
   finding,
   onSave,
@@ -35,7 +32,6 @@ export function LabelPrinterPicker({
 }: {
   printers: LabelPrinter[]
   printer: LabelPrinter
-  copies: number
   // A label is on its way, and the printers take one connection at a time.
   busy: boolean
   finding: boolean
@@ -45,6 +41,11 @@ export function LabelPrinterPicker({
   const { t: tr } = useTranslation()
   const sizes = usualSizes(printer)
   const [byHand, setByHand] = useState(false)
+  const fields = useRef<HTMLDivElement>(null)
+  // They open at the foot of the settings, which may be out of sight.
+  useEffect(() => {
+    if (byHand) fields.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [byHand])
   const other = byHand || !sizes.some((s) => sameSize(s, printer.size))
 
   const nameOf = (p: LabelPrinter): string => {
@@ -62,9 +63,8 @@ export function LabelPrinterPicker({
     })
 
   return (
-    <>
-      <p className="mb-1.5 truncate text-xs text-fg-muted">{tr('vinylLabel.printer')}</p>
-      <div className="mb-4">
+    <div className="grid grid-cols-4 gap-3">
+      <div className="col-span-2">
         <Select
           fullWidth
           label={tr('vinylLabel.printer')}
@@ -91,55 +91,45 @@ export function LabelPrinterPicker({
           }}
         />
       </div>
-      <p className="mb-1.5 truncate text-xs text-fg-muted">{tr('vinylLabel.size')}</p>
-      <Select
-        fullWidth
-        label={tr('vinylLabel.size')}
-        testid="vinyl-size"
-        value={other ? OTHER : sizeName(printer.size)}
-        shown={`${sizeName(printer.size)} mm`}
-        options={[
-          ...sizes.map((s) => ({ value: sizeName(s), label: `${sizeName(s)} mm` })),
-          { value: OTHER, label: tr('vinylLabel.otherSize'), divided: true },
-        ]}
-        onChange={(name) => {
-          const size = sizes.find((s) => sizeName(s) === name)
-          setByHand(!size)
-          if (size) resize(size)
-        }}
-      />
-      {other && (
-        <div className="mt-2 flex items-center gap-2 text-sm text-fg-muted">
-          {(['across', 'along'] as const).map((side) => (
-            // Another printer brings its own size.
-            <Fragment key={`${printer.id} ${side}`}>
-              {side === 'along' && '×'}
-              <MillimetreField
-                side={side}
-                value={printer.size[side]}
-                onChange={(mm) => resize({ ...printer.size, [side]: mm })}
-              />
-            </Fragment>
-          ))}
-          mm
-        </div>
-      )}
-      <div className="mt-4 flex items-center justify-between gap-2 text-sm">
-        <span className="truncate text-xs text-fg-muted">{tr('vinylLabel.copies')}</span>
-        <CountStepper
-          value={copies}
-          min={1}
-          max={MAX_LABEL_COPIES}
-          onChange={(labelCopies) => onSave({ labelCopies })}
-          labels={{ fewer: tr('vinylLabel.copyLess'), more: tr('vinylLabel.copyMore') }}
-          testids={{
-            fewer: 'vinyl-copies-less',
-            value: 'vinyl-copies',
-            more: 'vinyl-copies-more',
+      <div className="col-span-2">
+        <Select
+          fullWidth
+          label={tr('vinylLabel.size')}
+          testid="vinyl-size"
+          value={other ? OTHER : sizeName(printer.size)}
+          shown={`${sizeName(printer.size)} mm`}
+          options={[
+            ...sizes.map((s) => ({ value: sizeName(s), label: `${sizeName(s)} mm` })),
+            { value: OTHER, label: tr('vinylLabel.otherSize'), divided: true },
+          ]}
+          onChange={(name) => {
+            const size = sizes.find((s) => sizeName(s) === name)
+            setByHand(!size)
+            if (size) resize(size)
           }}
         />
+        {other && (
+          <div
+            ref={fields}
+            data-testid="vinyl-size-own"
+            className="mt-2 flex scroll-mb-4 items-center gap-2 text-sm text-fg-muted"
+          >
+            {(['across', 'along'] as const).map((side) => (
+              // Another printer brings its own size.
+              <Fragment key={`${printer.id} ${side}`}>
+                {side === 'along' && '×'}
+                <MillimetreField
+                  side={side}
+                  value={printer.size[side]}
+                  onChange={(mm) => resize({ ...printer.size, [side]: mm })}
+                />
+              </Fragment>
+            ))}
+            mm
+          </div>
+        )}
       </div>
-    </>
+    </div>
   )
 }
 

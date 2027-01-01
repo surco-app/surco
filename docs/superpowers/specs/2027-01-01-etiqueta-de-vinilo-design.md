@@ -65,7 +65,7 @@ Imprimir:
 
 ### Forma de contar
 
-- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32 se escribe como ya lo hace `phraseCount`, «3 (-12)». Con 4 no sobra nada.
+- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32, de ⁺¹ a ⁺⁷. Con 4 no sobra nada.
 - Hasta seis partes, cada una con nombre y tecla. Dos partes no comparten tecla. Vale una letra, una cifra o una flecha.
 
 ### Guardar
@@ -88,25 +88,40 @@ Imprimir:
 
 Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artifact/EqKqjqzwYrFh6FD7BuhAna el 01/01/2027.
 
-- La ventana tiene dos pestañas, Contar y Mi formato. En la segunda va lo que se configura una vez: formato, golpes por bloque y partes.
-- Tres formatos hechos, `12. BASE` en líneas (el de Vicent y el de serie), `12B-4S-8R` seguido y `BASE 12`, y «A mi manera», con qué va primero, nombre o tecla, qué hay entre número y parte, y otra línea o seguido con su separador.
+- La ventana tiene dos pestañas, Contar y Ajustes. En la segunda va lo que se configura una vez: formato, golpes por bloque, partes, impresora y medida de la etiqueta. Lo que se cambia mirando la pegatina, que son la letra y las copias, va debajo de ella, solo en Contar. Ajustes son cuatro filas, con su título a la izquierda y una línea entre ellas, como los Ajustes de Surco.
+- Tres formatos hechos, `12. BASE` en líneas (el de Vicent y el de serie), `12B-4S-8R` seguido y `BASE 12`, y «A mi manera», donde se elige viendo el resultado: cómo se escribe cada parte, qué va entre número y parte, y qué va entre partes. Lo que no está entre las opciones se escribe en la última casilla.
 - Lo seguido se parte entre partes, nunca dentro de una. La letra baja solo lo que haga falta.
 - Cambiar el nombre de una parte cambia también sus líneas en la cuenta abierta.
 
 ### Cuando no cabe
 
 - La letra se queda al tamaño elegido, 12 de inicio. Lo que no cabe sigue en otra pegatina, y cada una se llena antes de empezar la siguiente. En la de 50 × 30 caben 11 líneas a 12 y 13 a 10. Bajar la letra para ahorrar una pegatina lo decide el DJ, y entonces se reajusta. Solo encoge un nombre que no cabe a lo ancho.
+- Un botón bajo la etiqueta, en la línea de «‹ 1/2 ›», ajusta la letra a una pegatina: la más grande con la que cabe todo, sea menor o mayor que la elegida. Vale solo para ese disco y se rehace con cada línea. Otra pulsación vuelve al tamaño de siempre, y − o + siguen a mano desde el que se ve. Si no cabe ni a 8 sale en gris y quedan las dos pegatinas. Se descartó guardar ese tamaño para todos los discos, porque habría que acordarse de subirlo, y dejarlo siempre puesto, porque cada vinilo llevaría una letra distinta. Aprobado por Vicent el 01/01.
 - La vista previa enseña una pegatina, a su tamaño de siempre, con las flechas de las carátulas debajo para pasar de una a otra. Va sola a la que cambia, que al contar es la que se está escribiendo.
 - Las copias, de 1 a 10, se recuerdan y salen por juegos completos.
+- Una línea se parte en dos por la mitad y el cursor queda en la primera: al escribir su número, la segunda se queda con el resto. También se añade una línea debajo de otra, de un bloque y con su misma parte.
 - Tras contar, dos líneas se juntan con un botón en la fila, que suma a la de arriba, o escribiendo encima del número.
 
 ### La letra y su sitio
 
-- En «Mi formato» se eligen el tipo de letra, el grosor, el tamaño y el interlineado. De inicio son los de la etiqueta que Vicent dio por buena en papel, con HarmonyOS Sans, normal, 12 y −0,7.
+- Debajo de la pegatina se eligen el tipo de letra, el grosor, el tamaño y el interlineado. De inicio son los de la etiqueta que Vicent dio por buena en papel, con HarmonyOS Sans, normal, 12 y −0,7.
 - El tipo de letra puede ser cualquiera del ordenador. Si no está, como al pasar los ajustes a otro ordenador, se imprime con HarmonyOS Sans.
 - Al pulsar la etiqueta sale un recuadro alrededor del texto, que se arrastra o se mueve con las flechas, medio milímetro cada vez. Doble clic lo devuelve a la esquina.
 - El sitio se guarda en cada impresora y vale para todas las pegatinas de la cuenta. Nunca corta ni encoge el texto, así que una cuenta más larga se acerca sola a la esquina.
 - Las partes se ordenan con el asa de su fila, arrastrando o con las flechas.
+
+### Comparar con una pista
+
+En una barra fija al pie de la hoja, junto a «Contar otro disco», para que una cuenta larga no las esconda. Se elige una pista de la lista, la seleccionada primero, o un archivo. Surco la escucha y dice una de estas cosas:
+
+- **Coincide.**
+- **N líneas distintas**, con «Poner 7» en la fila que no cuadra.
+- **No es la misma versión**, sin proponer cambios.
+- **No lo puedo comprobar**, cuando la música no marca los cambios.
+
+Nunca cambia la cuenta por su cuenta, porque el vinilo puede llevar otra versión. Comprueba los golpes y no los nombres, que son criterio del DJ. La respuesta se rehace con cada cambio de la cuenta.
+
+La regla mira dónde cambia la música y coloca encima las líneas contadas. Está medida con una sola etiqueta real, la de «So Right», y con etiquetas sacadas de los cambios de otras 37 pistas. Si dos líneas seguidas no tienen un cambio claro entre ellas, puede señalar las dos.
 
 ### Otras impresoras
 
@@ -157,3 +172,6 @@ Capturada a 384×240 e impresa con `niimblue-cli print -t ble -a B1-… -p B1 -o
 5<sup>+1</sup>. BAJA
 4. ROLLO</div>
 ```
+- Un compás o más de música antes de la primera línea, que empieza en un cambio, es una línea que la cuenta se saltó y no una primera línea más larga. Surco propone añadirla delante con el nombre de las líneas que suenan como ella, y la onda la pinta aparte. Salió con «Vámonos!» el 01/01: Vicent suele saltarse ese ⁺¹ de baja y la propuesta decía 4⁺¹.
+- A 32 lo que sobra se escribe como a 16, en compases y en superíndice: ⁺¹ son siempre 4 golpes, y «1⁺⁴. BASE» es un bloque y medio. Vicent probó el 01/01 los paréntesis del comentario de una pista, «1 (16)», y los golpes, «1⁺¹⁶», y volvió a los compases para que el ⁺¹ signifique lo mismo cuente como cuente. Las fracciones las descartó: el DJ no tiene que calcular al ver la pegatina. Una línea de menos de un bloque va sin cero delante.
+- La negrita es una B junto al desplegable de la letra, como en un editor de texto, y no dos palabras en una fila. El ajuste a una etiqueta va bajo la pegatina, donde se ve que no cabe: junto a «Tamaño» a Vicent no le gustaba y su icono parecía el de abrir un enlace (01/01).

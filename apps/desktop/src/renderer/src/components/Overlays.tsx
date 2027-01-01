@@ -20,6 +20,7 @@ import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
 import { withCachedQualityTag } from '../lib/qualityTag'
+import { tracksToCompare } from '../lib/tracksToCompare'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -280,7 +281,12 @@ export function Overlays({
       <ModalExit>{activeModal?.type === 'recorder' && <RecorderModal onClose={close} />}</ModalExit>
       <ModalExit>
         {activeModal?.type === 'vinylLabel' && settings && (
-          <VinylLabelModal settings={settings} onSave={saveSettings} onClose={close} />
+          <VinylLabelModal
+            settings={settings}
+            tracks={tracksToCompare(selected, visibleTracks)}
+            onSave={saveSettings}
+            onClose={close}
+          />
         )}
       </ModalExit>
       <ModalExit>

@@ -15,6 +15,7 @@ import type {
   WaveformResult,
   WaveformScan,
 } from '../shared/types'
+import type { TrackProfile } from '../shared/vinylCompare'
 import { isAbortError } from './analysisCancel'
 import { currentAnalysisLane } from './analysisLane'
 import { probeAudio, probeDuration } from './audioProbe'
@@ -1076,6 +1077,21 @@ export async function measureBeatGrid(input: string): Promise<BeatGridFit | null
   )
   if (pcm === null) return null
   return runInWorker<BeatGridFit | null>({ type: 'beatGrid', pcm, sampleRate: TEMPO_SAMPLE_RATE })
+}
+
+export async function measureVinylProfile(input: string): Promise<TrackProfile | null> {
+  const pcm = await decodePcm(input, { sampleRate: TEMPO_SAMPLE_RATE, maxBufferMb: 96 }).catch(
+    (err) => {
+      if (isPcmOverrun(err)) return null
+      throw err
+    },
+  )
+  if (pcm === null) return null
+  return runInWorker<TrackProfile | null>({
+    type: 'vinylProfile',
+    pcm,
+    sampleRate: TEMPO_SAMPLE_RATE,
+  })
 }
 
 let lastAuditPcm: { key: string; pcm: Float32Array } | null = null

@@ -1,8 +1,7 @@
-import { GripVertical, X } from 'lucide-react'
+import { GripVertical, SlidersHorizontal, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LABEL_FONT_SIZE, LABEL_FONT_SPACING, type LabelFont } from '../../../shared/labelFont'
 import type { Settings } from '../../../shared/types'
 import {
   keyNameOf,
@@ -23,13 +22,15 @@ import {
 } from '../../../shared/vinylFormat'
 import { useLatest } from '../hooks/useLatest'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
-import { computerFonts } from '../lib/vinylLabelPrint'
-import { CountStepper } from './CountStepper'
-import { SegmentedControl } from './SegmentedControl'
-import { Select } from './Select'
+import { Tooltip } from './Tooltip'
 import { ICON_BUTTON, ROW_TOOLS, VINYL_FIELD } from './vinylLabelStyles'
 
-const CAPTION = 'mb-1.5 block truncate text-xs text-fg-muted'
+// Two of the four columns the formats stand on, so every control ends where one of them does.
+const HALF = 'w-[calc(50%-6px)]'
+const CAPTION = 'mb-1.5 truncate text-xs text-fg-muted'
+// A way of writing the label, which shows what it writes instead of saying it.
+const CHOICE =
+  'press rounded-lg bg-[var(--color-strip)] text-sm hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)]'
 // Enough of the count to see how it is written, and no more than the card holds.
 const SHOWN = 3
 
@@ -39,14 +40,14 @@ export const sampleRows = (rows: VinylRow[], parts: VinylPart[]): VinylRow[] =>
     ? rows.slice(0, SHOWN)
     : [192, 64, 128].map((beats, i) => ({ part: parts[i % parts.length].name, beats }))
 
-// Everything a DJ sets once: how the count is written and set, what a stroke is worth and their parts.
+// Everything a DJ sets once: how the count is written, what a stroke is worth and their parts.
 export function VinylFormatPane({
   rows,
   parts,
   block,
   format,
   own,
-  font,
+  children,
   onSave,
   onParts,
   onRename,
@@ -57,16 +58,14 @@ export function VinylFormatPane({
   block: VinylBlock
   format: VinylFormatId
   own: VinylFormat
-  font: LabelFont
+  // What prints the label, which is set once as well.
+  children: React.ReactNode
   onSave: (patch: Partial<Settings>) => void
   onParts: (parts: VinylPart[]) => void
   onRename: (at: number, name: string) => void
   onProblem: (text: string | null) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const saveOwn = (patch: Partial<VinylFormat>): void =>
-    onSave({ vinylOwnFormat: { ...own, ...patch } })
-
   const sample = sampleRows(rows, parts)
 
   const lastName = useRef<HTMLInputElement>(null)
@@ -107,99 +106,42 @@ export function VinylFormatPane({
 
   return (
     <>
-      <p className={CAPTION}>{tr('vinylLabel.format')}</p>
-      {/* biome-ignore lint/a11y/useSemanticElements: a set of toggles, not a form fieldset */}
-      <div role="group" aria-label={tr('vinylLabel.format')} className="grid grid-cols-4 gap-3">
-        {VINYL_FORMAT_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            data-testid={`vinyl-format-${id}`}
-            aria-pressed={id === format}
-            onClick={() => onSave({ vinylFormat: id })}
-            className="press flex h-24 flex-col items-start overflow-hidden rounded-lg bg-[var(--color-strip)] px-3 py-2.5 text-left text-sm hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)]"
-          >
-            {id === 'own' && (
-              <span className="mb-1 w-full truncate text-xs text-fg-muted">
-                {tr('vinylLabel.own')}
+      <Setting name={tr('vinylLabel.format')}>
+        {/* biome-ignore lint/a11y/useSemanticElements: a set of toggles, not a form fieldset */}
+        <div role="group" aria-label={tr('vinylLabel.format')} className="grid grid-cols-4 gap-3">
+          {VINYL_FORMAT_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`vinyl-format-${id}`}
+              aria-pressed={id === format}
+              aria-label={id === 'own' ? tr('vinylLabel.own') : undefined}
+              onClick={() => onSave({ vinylFormat: id })}
+              className={`${CHOICE} relative flex h-20 flex-col items-start px-3 py-2.5 text-left`}
+            >
+              <span className="w-full overflow-hidden whitespace-pre text-ellipsis">
+                {plainLabel(
+                  vinylLabelText(sample, parts, block, id === 'own' ? own : VINYL_FORMATS[id]),
+                )}
               </span>
-            )}
-            <span className="w-full overflow-hidden whitespace-pre text-ellipsis">
-              {plainLabel(
-                vinylLabelText(sample, parts, block, id === 'own' ? own : VINYL_FORMATS[id]),
+              {id === 'own' && (
+                <>
+                  <SlidersHorizontal
+                    className="absolute right-2.5 bottom-2.5 h-3.5 w-3.5 text-fg-muted"
+                    aria-hidden="true"
+                  />
+                  <Tooltip label={tr('vinylLabel.own')} />
+                </>
               )}
-            </span>
-          </button>
-        ))}
-      </div>
-      {format === 'own' && (
-        <div data-testid="vinyl-own" className="mt-4 grid grid-cols-3 gap-x-3 gap-y-4">
-          <div>
-            <p className={CAPTION}>{tr('vinylLabel.goesFirst')}</p>
-            <SegmentedControl
-              fill
-              snug
-              options={['number', 'part'] as const}
-              value={own.first}
-              onChange={(first) => saveOwn({ first })}
-              testidPrefix="vinyl-own-first"
-              labelFor={(v) => tr(`vinylLabel.${v}`)}
-              label={tr('vinylLabel.goesFirst')}
-            />
-          </div>
-          <div>
-            <p className={CAPTION}>{tr('vinylLabel.writtenBy')}</p>
-            <SegmentedControl
-              fill
-              snug
-              options={['name', 'key'] as const}
-              value={own.by}
-              onChange={(by) => saveOwn({ by })}
-              testidPrefix="vinyl-own-by"
-              labelFor={(v) => tr(`vinylLabel.${v}`)}
-              label={tr('vinylLabel.writtenBy')}
-            />
-          </div>
-          <label>
-            <span className={CAPTION}>{tr('vinylLabel.between')}</span>
-            <input
-              data-testid="vinyl-own-between"
-              maxLength={MAX_FORMAT_TEXT}
-              value={own.between}
-              onChange={(e) => saveOwn({ between: e.target.value })}
-              className={`${VINYL_FIELD} w-full`}
-            />
-          </label>
-          <div>
-            <p className={CAPTION}>{tr('vinylLabel.nextPart')}</p>
-            <SegmentedControl
-              fill
-              snug
-              options={['newLine', 'inRun'] as const}
-              value={own.lines ? 'newLine' : 'inRun'}
-              onChange={(v) => saveOwn({ lines: v === 'newLine' })}
-              testidPrefix="vinyl-own-next"
-              labelFor={(v) => tr(`vinylLabel.${v}`)}
-              label={tr('vinylLabel.nextPart')}
-            />
-          </div>
-          <label className={own.lines ? 'opacity-40' : ''}>
-            <span className={CAPTION}>{tr('vinylLabel.separator')}</span>
-            <input
-              data-testid="vinyl-own-separator"
-              disabled={own.lines}
-              maxLength={MAX_FORMAT_TEXT}
-              value={own.separator}
-              onChange={(e) => saveOwn({ separator: e.target.value })}
-              className={`${VINYL_FIELD} w-full`}
-            />
-          </label>
+            </button>
+          ))}
         </div>
-      )}
-      <FontControls font={font} onChange={(labelFont) => onSave({ labelFont })} />
-      <div className="mt-6 grid grid-cols-2 gap-x-3">
-        <div>
-          <p className={CAPTION}>{tr('vinylLabel.parts')}</p>
+        {format === 'own' && (
+          <OwnFormat own={own} row={sample[0]} parts={parts} block={block} onSave={onSave} />
+        )}
+      </Setting>
+      <Setting name={tr('vinylLabel.parts')}>
+        <div className={HALF}>
           {parts.map((p, i) => (
             // biome-ignore lint/a11y/noStaticElementInteractions: dragging is for the pointer, the grip moves the part with the arrows
             <div
@@ -300,113 +242,188 @@ export function VinylFormatPane({
             {tr('vinylLabel.addPart')}
           </button>
         </div>
-        <div>
-          <p className={CAPTION}>{tr('vinylLabel.block')}</p>
-          <SegmentedControl
-            fill
-            options={VINYL_BLOCKS.map(String)}
-            value={String(block)}
-            onChange={(v) => onSave({ vinylBlock: VINYL_BLOCKS.find((b) => String(b) === v) })}
-            testidPrefix="vinyl-block"
-            labelFor={(v) => v}
-            label={tr('vinylLabel.block')}
-          />
+      </Setting>
+      <Setting name={tr('vinylLabel.block')}>
+        {/* biome-ignore lint/a11y/useSemanticElements: a set of toggles, not a form fieldset */}
+        <div role="group" aria-label={tr('vinylLabel.block')} className="grid grid-cols-4 gap-3">
+          {VINYL_BLOCKS.map((beats) => (
+            <button
+              key={beats}
+              type="button"
+              data-testid={`vinyl-block-${beats}`}
+              aria-pressed={beats === block}
+              onClick={() => onSave({ vinylBlock: beats })}
+              className={`${CHOICE} h-8`}
+            >
+              {beats}
+            </button>
+          ))}
         </div>
-      </div>
+      </Setting>
+      <Setting name={tr('vinylLabel.printer')}>{children}</Setting>
     </>
   )
 }
 
-// How the label is set. The preview beside it shows each change as it is made.
-function FontControls({
-  font,
+const ORDERS = [
+  { id: 'number-key', first: 'number', by: 'key' },
+  { id: 'part-key', first: 'part', by: 'key' },
+  { id: 'number-name', first: 'number', by: 'name' },
+  { id: 'part-name', first: 'part', by: 'name' },
+] as const
+const BETWEEN = ['', ' ', '. ']
+const SEPARATORS = ['-', ' / ']
+
+// Each piece is picked by how it looks with the DJ's own first line, under the cards and on their
+// columns. What is not offered is typed in the last one.
+function OwnFormat({
+  own,
+  row,
+  parts,
+  block,
+  onSave,
+}: {
+  own: VinylFormat
+  row: VinylRow
+  parts: VinylPart[]
+  block: VinylBlock
+  onSave: (patch: Partial<Settings>) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const save = (patch: Partial<VinylFormat>): void =>
+    onSave({ vinylOwnFormat: { ...own, ...patch } })
+  const written = (patch: Partial<VinylFormat>): string =>
+    plainLabel(vinylLabelText([row], parts, block, { ...own, ...patch }))
+  const choice = (
+    testid: string,
+    shown: string,
+    chosen: boolean,
+    patch: Partial<VinylFormat>,
+  ): React.JSX.Element => (
+    <button
+      key={testid}
+      type="button"
+      data-testid={testid}
+      aria-pressed={chosen}
+      onClick={() => save(patch)}
+      className={`${CHOICE} h-8 truncate whitespace-pre px-2`}
+    >
+      {shown}
+    </button>
+  )
+  return (
+    <div data-testid="vinyl-own" className="mt-4 space-y-3">
+      <Choices name={tr('vinylLabel.eachPart')}>
+        {ORDERS.map(({ id, first, by }) =>
+          choice(
+            `vinyl-own-order-${id}`,
+            written({ first, by }),
+            own.first === first && own.by === by,
+            {
+              first,
+              by,
+            },
+          ),
+        )}
+      </Choices>
+      <Choices name={tr('vinylLabel.between')}>
+        {BETWEEN.map((between, i) =>
+          choice(`vinyl-own-between-${i}`, written({ between }), own.between === between, {
+            between,
+          }),
+        )}
+        <OwnText
+          testid="vinyl-own-between"
+          label={tr('vinylLabel.between')}
+          value={own.between}
+          offered={BETWEEN.includes(own.between)}
+          onChange={(between) => save({ between })}
+        />
+      </Choices>
+      <Choices name={tr('vinylLabel.nextPart')}>
+        {choice('vinyl-own-lines', tr('vinylLabel.newLine'), own.lines, { lines: true })}
+        {SEPARATORS.map((separator, i) =>
+          choice(
+            `vinyl-own-separator-${i}`,
+            separator.trim(),
+            !own.lines && own.separator === separator,
+            { lines: false, separator },
+          ),
+        )}
+        <OwnText
+          testid="vinyl-own-separator"
+          label={tr('vinylLabel.nextPart')}
+          value={own.separator}
+          offered={own.lines || SEPARATORS.includes(own.separator)}
+          onChange={(separator) => save({ lines: false, separator })}
+        />
+      </Choices>
+    </div>
+  )
+}
+
+function Choices({
+  name,
+  children,
+}: {
+  name: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a set of toggles, not a form fieldset
+    <div role="group" aria-label={name}>
+      <p className={CAPTION}>{name}</p>
+      <div className="grid grid-cols-4 gap-3">{children}</div>
+    </div>
+  )
+}
+
+// Empty while one of those beside it is chosen. A text on its way to being another, as the space
+// of « + », stays in the field all the same.
+function OwnText({
+  testid,
+  label,
+  value,
+  offered,
   onChange,
 }: {
-  font: LabelFont
-  onChange: (font: LabelFont) => void
+  testid: string
+  label: string
+  value: string
+  offered: boolean
+  onChange: (text: string) => void
 }): React.JSX.Element {
-  const { t: tr, i18n } = useTranslation()
-  const [families, setFamilies] = useState<string[]>([])
-  useEffect(() => {
-    let here = true
-    computerFonts().then(
-      (found) => here && setFamilies(found),
-      (error) => console.error('[vinylLabel] no fonts read', error),
-    )
-    return () => {
-      here = false
-    }
-  }, [])
-  const offered =
-    font.family && !families.includes(font.family) ? [font.family, ...families] : families
-  const tenths = Math.round(font.spacing * 10)
+  const { t: tr } = useTranslation()
+  const [typed, setTyped] = useState<string | null>(null)
   return (
-    <div data-testid="vinyl-font" className="mt-6 grid grid-cols-4 gap-x-3">
-      <div>
-        <p className={CAPTION}>{tr('vinylLabel.font')}</p>
-        <Select
-          fullWidth
-          label={tr('vinylLabel.font')}
-          testid="vinyl-font-family"
-          value={font.family}
-          options={[
-            { value: '', label: 'HarmonyOS Sans' },
-            ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
-          ]}
-          onChange={(family) => onChange({ ...font, family })}
-        />
-      </div>
-      <div>
-        <p className={CAPTION}>{tr('vinylLabel.weight')}</p>
-        <SegmentedControl
-          fill
-          snug
-          options={['normal', 'bold'] as const}
-          value={font.bold ? 'bold' : 'normal'}
-          onChange={(v) => onChange({ ...font, bold: v === 'bold' })}
-          testidPrefix="vinyl-font-weight"
-          labelFor={(v) => tr(`vinylLabel.${v}`)}
-          label={tr('vinylLabel.weight')}
-        />
-      </div>
-      <div className="text-sm">
-        <p className={CAPTION}>{tr('vinylLabel.fontSize')}</p>
-        <span className="flex h-8 items-center">
-          <CountStepper
-            value={font.size}
-            {...LABEL_FONT_SIZE}
-            onChange={(size) => onChange({ ...font, size })}
-            labels={{ fewer: tr('vinylLabel.fontSmaller'), more: tr('vinylLabel.fontBigger') }}
-            testids={{
-              fewer: 'vinyl-font-smaller',
-              value: 'vinyl-font-size',
-              more: 'vinyl-font-bigger',
-            }}
-          />
-        </span>
-      </div>
-      <div className="text-sm">
-        <p className={CAPTION}>{tr('vinylLabel.spacing')}</p>
-        <span className="flex h-8 items-center">
-          <CountStepper
-            value={tenths}
-            shown={new Intl.NumberFormat(i18n.language, {
-              minimumFractionDigits: 1,
-              signDisplay: 'negative',
-            }).format(tenths / 10)}
-            min={LABEL_FONT_SPACING.min * 10}
-            max={LABEL_FONT_SPACING.max * 10}
-            onChange={(next) => onChange({ ...font, spacing: next / 10 })}
-            labels={{ fewer: tr('vinylLabel.linesCloser'), more: tr('vinylLabel.linesApart') }}
-            testids={{
-              fewer: 'vinyl-spacing-less',
-              value: 'vinyl-spacing',
-              more: 'vinyl-spacing-more',
-            }}
-          />
-        </span>
-      </div>
-    </div>
+    <input
+      data-testid={testid}
+      aria-label={label}
+      placeholder={tr('vinylLabel.otherText')}
+      maxLength={MAX_FORMAT_TEXT}
+      value={typed ?? (offered ? '' : value)}
+      onChange={(e) => {
+        setTyped(e.target.value)
+        onChange(e.target.value)
+      }}
+      onBlur={() => setTyped(null)}
+      className={`${VINYL_FIELD} w-full min-w-0 text-center ${offered ? '' : 'border-[var(--color-accent)]'}`}
+    />
+  )
+}
+
+function Setting({
+  name,
+  children,
+}: {
+  name: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <section className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-4 border-t border-[var(--color-line)] py-5 first:border-t-0 first:pt-0 last:pb-0">
+      <h3 className="pt-1.5 text-section font-semibold text-fg-muted">{name}</h3>
+      <div className="min-w-0">{children}</div>
+    </section>
   )
 }
 

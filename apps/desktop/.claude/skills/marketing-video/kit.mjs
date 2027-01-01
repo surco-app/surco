@@ -256,6 +256,7 @@ export async function session(name, settings = {}, { home, bin } = {}) {
     if (left > 0) await page.waitForTimeout(left * 1000)
   }
   const zoomAt = (cx, cy, scale) => zooms.push({ t: now(), cx, cy, scale })
+  const mark = (id) => marks.push({ id, t: now() })
   const unzoom = () => zoomAt(720, 405, 1)
   const openFiles = async (paths) => {
     await app.evaluate(
@@ -293,6 +294,7 @@ export async function session(name, settings = {}, { home, bin } = {}) {
     step,
     zoomAt,
     unzoom,
+    mark,
     openFiles,
     finish,
     shot,

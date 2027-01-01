@@ -1,6 +1,20 @@
-import { Check, ChevronLeft, ChevronRight, Loader2, Merge, Minus, Plus, X } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Disc3,
+  Fullscreen,
+  ListPlus,
+  Loader2,
+  Merge,
+  Minus,
+  Plus,
+  Settings as SettingsIcon,
+  Split,
+  X,
+} from 'lucide-react'
 import type React from 'react'
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_LABEL_FONT, type LabelFont } from '../../../shared/labelFont'
 import {
@@ -11,6 +25,12 @@ import {
   SYSTEM_PRINTER_ID,
 } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
+import {
+  compareCount,
+  partOfLead,
+  type TrackProfile,
+  type VinylVerdict,
+} from '../../../shared/vinylCompare'
 import {
   blockLabel,
   type CountAction,
@@ -23,6 +43,7 @@ import {
   type VinylPart,
 } from '../../../shared/vinylCount'
 import {
+  changedLabel,
   DEFAULT_OWN_FORMAT,
   plainLabel,
   VINYL_FORMATS,
@@ -37,6 +58,7 @@ import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
 import {
   drawLabel,
   findPrinter,
+  fittingSize,
   hasBluetooth,
   keepInside,
   type LabelBlock,
@@ -54,19 +76,26 @@ import {
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { isCut } from './ActionLine'
 import { FailureNote } from './FailureNote'
+import { LabelLook } from './LabelLook'
 import { LabelPrinterPicker } from './LabelPrinterPicker'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { ScrollFade } from './ScrollFade'
-import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
+import { CompareButton, type ComparedTrack, CompareStrip } from './VinylCompare'
 import { sampleRows, VinylFormatPane } from './VinylFormatPane'
-import { ICON_BUTTON, ROW_TOOLS } from './vinylLabelStyles'
+import { BAR_BUTTON, ICON_BUTTON, ROW_TOOLS } from './vinylLabelStyles'
 
 const KEY_BUTTON =
   'press flex h-8 items-center gap-2 rounded-lg bg-[var(--color-strip)] px-3 text-sm whitespace-nowrap hover:bg-[var(--color-hover)]'
-const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
+// As tall as the keys, so the line under them does not move on going into the settings and back.
+const BACK_BUTTON =
+  'press flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
+// Closer together than other bare words, so that four parts, these three and the settings fit in
+// one row in every language.
+const ACTION_BUTTON =
+  'press inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent'
 const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
 // The room for a label, border included and whatever its shape, so what is under it stays where it is.
@@ -127,26 +156,41 @@ function Strokes({
   )
 }
 
+interface FreshRow {
+  index: number
+  split: boolean
+}
+
 // How many blocks a line has, to type over: two lines are often joined once the record is counted.
 function RowCount({
   testid,
   label,
   beats,
   block,
+  take,
   onCount,
   onDone,
+  onLeave,
 }: {
   testid: string
   label: string
   beats: number
   block: VinylBlock
+  // Set when the line has just been made, and its number is what comes next.
+  take: FreshRow | null
   onCount: (beats: number) => void
   onDone: () => void
+  onLeave: () => void
 }): React.JSX.Element {
+  const field = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (take) field.current?.focus()
+  }, [take])
   const [draft, setDraft] = useState<string | null>(null)
   const dropped = useRef(false)
   return (
     <input
+      ref={field}
       data-testid={testid}
       aria-label={label}
       value={draft ?? blockLabel(beats, block)}
@@ -168,6 +212,7 @@ function RowCount({
         const next = dropped.current || draft === null ? null : parseBlocks(draft, block)
         if (next && next !== beats) onCount(next)
         setDraft(null)
+        onLeave()
       }}
       className="-ml-2 h-7 w-[72px] shrink-0 rounded-md border border-transparent bg-transparent pb-px pl-[7px] font-semibold tabular-nums group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:bg-[var(--color-field-rest)]"
     />
@@ -202,22 +247,7 @@ function PartButton({
 const PAGER =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
 
-// Drawn with the same hand as the printed ones, so what is seen is what comes out.
-function LabelPreview({
-  label,
-  printer,
-  font,
-  onMove,
-}: {
-  label: VinylLabelText
-  printer: LabelPrinter
-  font: LabelFont
-  // Without a place, the text goes back to the corner.
-  onMove: (spot?: LabelSpot) => void
-}): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  const text = plainLabel(label)
-  const latest = useLatest(label)
+function useLabelFontReady(): boolean {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     let here = true
@@ -229,30 +259,45 @@ function LabelPreview({
       here = false
     }
   }, [])
+  return ready
+}
+
+// Drawn with the same hand as the printed ones, so what is seen is what comes out.
+function LabelPreview({
+  label,
+  printer,
+  font,
+  ready,
+  fit,
+  onFit,
+  onMove,
+}: {
+  label: VinylLabelText
+  printer: LabelPrinter
+  font: LabelFont
+  // Whether the font is there to draw with.
+  ready: boolean
+  // Whether the type is set to fit in one label, and null when this count fits at no size.
+  fit: boolean | null
+  onFit: () => void
+  // Without a place, the text goes back to the corner.
+  onMove: (spot?: LabelSpot) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const text = plainLabel(label)
+  const latest = useLatest(label)
   const blank = (): LabelSheets => ({ page: labelPages(printer)[0], labels: [label] })
   const [{ page, labels }, setSheets] = useState<LabelSheets>(blank)
   const [at, setAt] = useState(0)
-  const drawn = useRef<{ text: string; labels: string[] }>({ text: '', labels: [] })
+  const drawn = useRef<VinylLabelText[]>([])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
   useLayoutEffect(() => {
     const ctx = ready ? document.createElement('canvas').getContext('2d') : null
     const next = ctx ? labelSheets(ctx, latest.current, printer, font) : blank()
     setSheets(next)
-    // To the label that changes, which while counting is the one being written. One already full
-    // only gets the separator of the part that starts the next, or hands it its last parts when
-    // the separator does not fit.
-    const texts = next.labels.map(plainLabel)
-    const changed = texts.findIndex((one, i) => {
-      const was = drawn.current.labels[i]
-      if (i === texts.length - 1) return one !== was
-      const handed =
-        was?.startsWith(one) &&
-        text !== drawn.current.text &&
-        texts[i + 1] !== drawn.current.labels[i + 1]
-      return was === undefined || !(one.startsWith(was) || handed)
-    })
-    drawn.current = { text, labels: texts }
-    setAt((now) => (changed < 0 ? Math.min(now, texts.length - 1) : changed))
+    const changed = changedLabel(drawn.current, next.labels)
+    drawn.current = next.labels
+    setAt((now) => changed ?? Math.min(now, next.labels.length - 1))
   }, [text, ready, printer, font])
   // While it is dragged, in every label of the record at once.
   const [held, setHeld] = useState<LabelSpot | null>(null)
@@ -277,7 +322,22 @@ function LabelPreview({
         />
       </div>
       {/* Its room is kept with a single label too, so the printer under it does not move. */}
-      <div className="flex h-9 items-center justify-center gap-0.5">
+      <div className="relative flex h-9 items-center justify-center gap-0.5">
+        {/* At the edge of the label, so the count of labels stays in its middle. */}
+        <span className="absolute right-0">
+          <button
+            type="button"
+            data-testid="vinyl-fit"
+            aria-label={tr('vinylLabel.fit')}
+            aria-pressed={fit === true}
+            aria-disabled={fit === null || undefined}
+            onClick={() => fit !== null && onFit()}
+            className={`${ICON_BUTTON} aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
+          >
+            <Fullscreen className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('vinylLabel.fit')} />
+          </button>
+        </span>
         {total > 1 && (
           <>
             <button
@@ -469,10 +529,13 @@ let follower = 0
 // stroke each time a block of beats goes by.
 export function VinylLabelModal({
   settings,
+  tracks = [],
   onSave,
   onClose,
 }: {
   settings: Settings
+  // Those a count may be compared with, the selected one first.
+  tracks?: ComparedTrack[]
   onSave: (patch: Partial<Settings>) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -503,6 +566,28 @@ export function VinylLabelModal({
   })
   const { rows, newLine, past } = state
   const [copied, setCopied] = useState(false)
+  const [compared, setCompared] = useState<ComparedTrack | null>(null)
+  // Undefined while the track is being heard, and null when it has no beat to go by.
+  const [profile, setProfile] = useState<TrackProfile | null | undefined>()
+  const [lit, setLit] = useState<number | null>(null)
+  const verdict = useMemo<VinylVerdict | null>(() => {
+    if (!compared || profile === undefined) return null
+    if (profile === null) return { kind: 'unknown' }
+    return compareCount(
+      rows.map((r) => r.beats),
+      profile,
+    )
+  }, [compared, profile, rows])
+  const inTrack = verdict && 'beats' in verdict ? verdict.beats : null
+  const lead = verdict && 'beats' in verdict ? verdict.lead : 0
+  const leadPart =
+    lead && verdict && profile
+      ? partOfLead(
+          rows.map((r) => r.part),
+          verdict,
+          profile,
+        )
+      : ''
 
   const saveParts = (next: VinylPart[]): void => {
     setParts(next)
@@ -596,6 +681,10 @@ export function VinylLabelModal({
   const write = (action: CountAction): void => {
     writing.current = true
     clear()
+    // The size that fits is of one record. It goes with the first stroke of the next and not when
+    // the sheet is cleared, which can be undone.
+    if (settings.vinylFit && rows.length === 0 && action.type === 'stroke')
+      onSave({ vinylFit: false })
     dispatch(action)
   }
   const correct = (action: CountAction): void => {
@@ -603,7 +692,27 @@ export function VinylLabelModal({
     dispatch(action)
   }
 
+  const [fresh, setFresh] = useState<FreshRow | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const asked = useRef<ComparedTrack | null>(null)
+  const compare = async (track: ComparedTrack | null): Promise<void> => {
+    clear()
+    asked.current = track
+    setCompared(track)
+    setProfile(undefined)
+    setLit(null)
+    contentRef.current?.focus()
+    if (!track) return
+    try {
+      const heard = await window.api.vinylProfile(track.path)
+      if (asked.current === track) setProfile(heard)
+    } catch (error) {
+      console.error('[vinylLabel] track not heard', error)
+      if (asked.current !== track) return
+      setCompared(null)
+      say(tr('vinylLabel.compare.failed'))
+    }
+  }
   // The focus would start on the close button, and the Return of a new line would press it.
   useLayoutEffect(() => contentRef.current?.focus(), [])
   const onKey = useLatest((e: KeyboardEvent): void => {
@@ -641,11 +750,12 @@ export function VinylLabelModal({
     return () => window.removeEventListener('click', clicked)
   }, [])
 
-  const { ref: sideRef, moreBelow } = useScrollAffordance([printer])
+  const { ref: sideRef, moreBelow } = useScrollAffordance([printer, tab])
   const { ref: formatRef, moreBelow: formatBelow } = useScrollAffordance([
     parts.length,
     tab,
     format,
+    printer,
   ])
 
   const listRef = useRef<HTMLDivElement>(null)
@@ -666,6 +776,21 @@ export function VinylLabelModal({
     tab === 'format' && rows.length === 0
       ? vinylLabelText(sampleRows(rows, parts), parts, block, written)
       : label
+  const ready = useLabelFontReady()
+  const text = plainLabel(label)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
+  const fitting = useMemo(() => {
+    const ctx = ready && text ? document.createElement('canvas').getContext('2d') : null
+    return ctx ? fittingSize(ctx, label, printer, font) : null
+  }, [text, ready, printer, font])
+  const fitted = settings.vinylFit ? fitting : null
+  const worn = useMemo(() => (fitted === null ? font : { ...font, size: fitted }), [font, fitted])
+  const show = (next: typeof tab): void => {
+    clear()
+    opening.current = true
+    setTab(next)
+    contentRef.current?.focus()
+  }
   const moveText = (spot?: LabelSpot): void =>
     onSave({
       labelPrinters: printers.map((p) => (p.id === printer.id ? { ...p, spot } : p)),
@@ -677,7 +802,7 @@ export function VinylLabelModal({
     setPrinting('busy')
     onItsWay = {
       printer,
-      label: printLabel(label, printer, copies, font).finally(() => {
+      label: printLabel(label, printer, copies, worn).finally(() => {
         onItsWay = null
       }),
     }
@@ -698,23 +823,7 @@ export function VinylLabelModal({
       className="flex h-[736px] w-[920px] max-w-[94vw] flex-col rounded-2xl bg-[var(--color-panel)] p-6"
     >
       <ModalHeader id="vinyl-title" title={tr('vinylLabel.title')}>
-        <div className="flex items-center gap-4">
-          <SegmentedControl
-            compact
-            options={['count', 'format'] as const}
-            value={tab}
-            onChange={(next) => {
-              clear()
-              opening.current = true
-              setTab(next)
-              contentRef.current?.focus()
-            }}
-            testidPrefix="vinyl-tab"
-            labelFor={(v) => tr(`vinylLabel.tab.${v}`)}
-            label={tr('vinylLabel.title')}
-          />
-          <ModalCloseButton testid="vinyl-close" onClose={onClose} />
-        </div>
+        <ModalCloseButton testid="vinyl-close" onClose={onClose} />
       </ModalHeader>
       <div
         ref={contentRef}
@@ -723,66 +832,99 @@ export function VinylLabelModal({
       >
         {tab === 'format' ? (
           <div className="flex min-h-0 flex-col">
-            <div ref={formatRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
+            <div className="flex shrink-0 pb-4">
+              <button
+                type="button"
+                data-testid="vinyl-tab-count"
+                onClick={() => show('count')}
+                className={`${BACK_BUTTON} -ml-2`}
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                {tr('vinylLabel.tab.count')}
+              </button>
+            </div>
+            <div className="shrink-0 border-t border-[var(--color-line)]" />
+            <div ref={formatRef} className={`${WINDOW_SCROLL} flex-1 pt-4 pb-1`}>
               <VinylFormatPane
                 rows={rows}
                 parts={parts}
                 block={block}
                 format={format}
                 own={own}
-                font={font}
                 onSave={onSave}
                 onParts={saveParts}
                 onRename={rename}
                 onProblem={(text) => (text ? say(text) : clear())}
-              />
+              >
+                <LabelPrinterPicker
+                  printers={printers}
+                  printer={printer}
+                  busy={printing === 'busy'}
+                  finding={finding}
+                  onSave={onSave}
+                  onFind={look}
+                />
+              </VinylFormatPane>
             </div>
             <ScrollFade testid="vinyl-format-more" show={formatBelow} />
           </div>
         ) : (
           <div className="flex min-h-0 flex-col">
-            <div className="flex shrink-0 flex-wrap items-center gap-2 pb-4">
-              <div className="flex min-w-0 max-w-full gap-2">
-                {parts.map((p) => (
-                  <PartButton
-                    key={p.key}
-                    part={p}
-                    onPress={() => write({ type: 'stroke', part: p.name, block })}
-                  />
-                ))}
+            <div className="flex shrink-0 items-start gap-2 pb-4">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <div className="flex min-w-0 max-w-full gap-2">
+                  {parts.map((p) => (
+                    <PartButton
+                      key={p.key}
+                      part={p}
+                      onPress={() => write({ type: 'stroke', part: p.name, block })}
+                    />
+                  ))}
+                </div>
+                <div className="flex shrink-0 gap-0.5">
+                  <button
+                    type="button"
+                    data-testid="vinyl-key-bar"
+                    disabled={rows.length === 0 || newLine}
+                    onClick={() => write({ type: 'bar' })}
+                    className={ACTION_BUTTON}
+                  >
+                    <kbd className={ACTION_KEY}>+</kbd>
+                    {tr('vinylLabel.bar')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="vinyl-key-line"
+                    disabled={rows.length === 0 || newLine}
+                    onClick={() => write({ type: 'line' })}
+                    className={ACTION_BUTTON}
+                  >
+                    <kbd className={ACTION_KEY}>↵</kbd>
+                    {tr('vinylLabel.line')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="vinyl-key-undo"
+                    disabled={past.length === 0}
+                    onClick={() => write({ type: 'undo' })}
+                    className={ACTION_BUTTON}
+                  >
+                    <kbd className={ACTION_KEY}>⌫</kbd>
+                    {tr('vinylLabel.undo')}
+                  </button>
+                </div>
               </div>
-              <div className="flex shrink-0 gap-2">
-                <button
-                  type="button"
-                  data-testid="vinyl-key-bar"
-                  disabled={rows.length === 0 || newLine}
-                  onClick={() => write({ type: 'bar' })}
-                  className={ACTION_BUTTON}
-                >
-                  <kbd className={ACTION_KEY}>+</kbd>
-                  {tr('vinylLabel.bar')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="vinyl-key-line"
-                  disabled={rows.length === 0 || newLine}
-                  onClick={() => write({ type: 'line' })}
-                  className={ACTION_BUTTON}
-                >
-                  <kbd className={ACTION_KEY}>{tr('vinylLabel.enter')}</kbd>
-                  {tr('vinylLabel.line')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="vinyl-key-undo"
-                  disabled={past.length === 0}
-                  onClick={() => write({ type: 'undo' })}
-                  className={ACTION_BUTTON}
-                >
-                  <kbd className={ACTION_KEY}>⌫</kbd>
-                  {tr('vinylLabel.undo')}
-                </button>
-              </div>
+              {/* Over the view it changes, and beside the keys it sets. */}
+              <button
+                type="button"
+                data-testid="vinyl-tab-format"
+                aria-label={tr('vinylLabel.tab.format')}
+                onClick={() => show('format')}
+                className={`${ICON_BUTTON} my-0.5`}
+              >
+                <SettingsIcon className="h-4 w-4" aria-hidden="true" />
+                <Tooltip label={tr('vinylLabel.tab.format')} />
+              </button>
             </div>
             <div className="shrink-0 border-t border-[var(--color-line)]" />
             <div
@@ -798,21 +940,33 @@ export function VinylLabelModal({
                 </p>
               )}
               {rows.map((r, i) => {
+                const differs = inTrack !== null && inTrack[i] !== r.beats
                 const names = [...new Set([...parts.map((p) => p.name), r.part])]
                 return (
                   <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: a row has no name of its own, its place is what it is
                     key={i}
                     data-testid="vinyl-row"
-                    className="group flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
+                    data-lit={lit === i || undefined}
+                    onPointerEnter={() => inTrack && setLit(i)}
+                    onPointerLeave={() => setLit(null)}
+                    className="group relative flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm data-lit:bg-[var(--color-strip)]"
                   >
                     <RowCount
                       testid={`vinyl-count-${i}`}
                       label={tr('vinylLabel.rowCount', { n: i + 1 })}
                       beats={r.beats}
                       block={block}
-                      onCount={(beats) => correct({ type: 'set', index: i, beats })}
+                      take={fresh?.index === i ? fresh : null}
+                      onCount={(beats) =>
+                        correct({
+                          type: fresh?.split && fresh.index === i ? 'cut' : 'set',
+                          index: i,
+                          beats,
+                        })
+                      }
                       onDone={() => contentRef.current?.focus()}
+                      onLeave={() => setFresh(null)}
                     />
                     <span className="w-38 shrink-0">
                       <Select
@@ -827,48 +981,114 @@ export function VinylLabelModal({
                       />
                     </span>
                     <Strokes beats={r.beats} block={block} dense={dense} />
-                    <span className={ROW_TOOLS}>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-less-${i}`}
-                        disabled={r.beats <= 4}
-                        onClick={() => correct({ type: 'step', index: i, bars: -1 })}
-                        aria-label={tr('vinylLabel.barLess')}
-                        className={ICON_BUTTON}
+                    {/* Over the end of a long line, which would lose strokes if this took room from them. */}
+                    <span className="absolute inset-y-0 right-0 flex">
+                      <span
+                        className={`${ROW_TOOLS} bg-[var(--color-panel)] pl-2 group-data-lit:bg-[var(--color-strip)]`}
                       >
-                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.barLess')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-more-${i}`}
-                        onClick={() => correct({ type: 'step', index: i, bars: 1 })}
-                        aria-label={tr('vinylLabel.barMore')}
-                        className={ICON_BUTTON}
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.barMore')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-join-${i}`}
-                        disabled={i === 0}
-                        onClick={() => correct({ type: 'join', index: i })}
-                        aria-label={tr('vinylLabel.joinRow')}
-                        className={ICON_BUTTON}
-                      >
-                        <Merge className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.joinRow')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-remove-${i}`}
-                        onClick={() => correct({ type: 'remove', index: i })}
-                        aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
-                        className={ICON_BUTTON}
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-less-${i}`}
+                          disabled={r.beats <= 4}
+                          onClick={() => correct({ type: 'step', index: i, bars: -1 })}
+                          aria-label={tr('vinylLabel.barLess')}
+                          className={ICON_BUTTON}
+                        >
+                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.barLess')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-more-${i}`}
+                          onClick={() => correct({ type: 'step', index: i, bars: 1 })}
+                          aria-label={tr('vinylLabel.barMore')}
+                          className={ICON_BUTTON}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.barMore')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-join-${i}`}
+                          disabled={i === 0}
+                          onClick={() => correct({ type: 'join', index: i })}
+                          aria-label={tr('vinylLabel.joinRow')}
+                          className={ICON_BUTTON}
+                        >
+                          <Merge className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.joinRow')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-split-${i}`}
+                          disabled={r.beats <= 4}
+                          onClick={() => {
+                            correct({ type: 'split', index: i, block })
+                            setFresh({ index: i, split: true })
+                          }}
+                          aria-label={tr('vinylLabel.splitRow')}
+                          className={ICON_BUTTON}
+                        >
+                          <Split className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.splitRow')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-insert-${i}`}
+                          onClick={() => {
+                            correct({ type: 'insert', index: i, block })
+                            setFresh({ index: i + 1, split: false })
+                          }}
+                          aria-label={tr('vinylLabel.insertRow')}
+                          className={ICON_BUTTON}
+                        >
+                          <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.insertRow')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-remove-${i}`}
+                          onClick={() => correct({ type: 'remove', index: i })}
+                          aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
+                          className={ICON_BUTTON}
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </span>
+                      {(differs || (i === 0 && lead > 0)) && (
+                        <span className="flex min-w-24 items-center justify-end bg-[var(--color-panel)] pl-3 group-data-lit:bg-[var(--color-strip)]">
+                          {i === 0 && lead > 0 ? (
+                            <button
+                              type="button"
+                              data-testid="vinyl-put-lead"
+                              onClick={() => {
+                                correct({ type: 'lead', part: leadPart, beats: lead })
+                                contentRef.current?.focus()
+                              }}
+                              className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                            >
+                              {tr('vinylLabel.compare.before', {
+                                n: blockLabel(lead, block),
+                                part: leadPart,
+                              })}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`vinyl-put-${i}`}
+                              onClick={() => {
+                                correct({ type: 'set', index: i, beats: (inTrack ?? [])[i] })
+                                contentRef.current?.focus()
+                              }}
+                              className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                            >
+                              {tr('vinylLabel.compare.put', {
+                                n: blockLabel((inTrack ?? [])[i], block),
+                              })}
+                            </button>
+                          )}
+                        </span>
+                      )}
                     </span>
                   </div>
                 )
@@ -879,34 +1099,57 @@ export function VinylLabelModal({
                   className="h-10 border-b border-[var(--color-line)]"
                 />
               )}
-              {rows.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="vinyl-restart"
-                  onClick={() => {
-                    write({ type: 'restart' })
-                    contentRef.current?.focus()
-                  }}
-                  className={`${SECONDARY_BUTTON_SMALL} my-2 -ml-3 whitespace-nowrap`}
-                >
-                  {tr('vinylLabel.restart')}
-                </button>
-              )}
+            </div>
+            {compared && rows.length > 0 && (
+              <CompareStrip
+                track={compared}
+                profile={profile ?? null}
+                verdict={verdict}
+                rows={rows.map((r) => r.beats)}
+                block={block}
+                lit={lit}
+                onLit={setLit}
+                onClose={() => void compare(null)}
+              />
+            )}
+            {/* Out of the sheet, so a long count does not take them out of sight. Its line falls on the
+                one of the last row, or the two read as a thicker one. */}
+            <div className="relative -mt-px -mb-2 bg-[var(--color-panel)] flex shrink-0 gap-2 border-t border-[var(--color-line)] pt-2">
+              <button
+                type="button"
+                data-testid="vinyl-restart"
+                disabled={rows.length === 0}
+                onClick={() => {
+                  write({ type: 'restart' })
+                  void compare(null)
+                }}
+                className={`${BAR_BUTTON} -ml-3`}
+              >
+                <Disc3 className="h-4 w-4" aria-hidden="true" />
+                {tr('vinylLabel.restart')}
+              </button>
+              <CompareButton
+                tracks={tracks}
+                disabled={rows.length === 0}
+                onPick={(track) => void compare(track)}
+              />
             </div>
           </div>
         )}
         <div className="flex min-h-0 flex-col">
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
-            <LabelPreview label={preview} printer={printer} font={font} onMove={moveText} />
-            <LabelPrinterPicker
-              printers={printers}
+            <LabelPreview
+              label={preview}
               printer={printer}
-              copies={copies}
-              busy={printing === 'busy'}
-              finding={finding}
-              onSave={onSave}
-              onFind={look}
+              font={worn}
+              ready={ready}
+              fit={fitting === null ? null : fitted !== null}
+              onFit={() => onSave({ vinylFit: !settings.vinylFit })}
+              onMove={moveText}
             />
+            {tab === 'count' && (
+              <LabelLook font={font} fitted={fitted} copies={copies} onSave={onSave} />
+            )}
           </div>
           <ScrollFade testid="vinyl-side-more" show={moreBelow} />
         </div>

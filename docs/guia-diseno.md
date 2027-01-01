@@ -118,7 +118,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir en una línea lo que ha fallado, donde ha fallado. Va en un hueco que guarda su alto, y si no cabe se lee entero al pasar por encima. Con `mild` lleva el triángulo de aviso, para lo que se ha hecho de otra manera, como grabar en la carpeta de siempre | `FailureNote`, con `useFailureHere` | `components/FailureNote.tsx`, `hooks/useFailureHere.ts` |
 | Ofrecer la sesión de la última vez en la lista vacía de Pistas, bajo sus dos líneas. Es hermana del botón que ocupa toda la pantalla y cae en el aire que ya tiene debajo, así que nada se mueve al llegar ni al irse | `ReopenSession` | `components/ReopenSession.tsx` |
 | Elegir la impresora de etiquetas y la medida de su rollo. Buscar una es la última opción del menú, no un botón aparte | `LabelPrinterPicker` | `components/LabelPrinterPicker.tsx` |
-| Elegir entre pocas formas de escribir algo, cada una enseñada con un ejemplo de verdad. Fondo `strip`, la elegida en `accent-soft`, sin borde ni marca | Las tarjetas de formato | `components/VinylFormatPane.tsx` |
+| Elegir entre pocas formas de escribir algo, cada una enseñada con un ejemplo de verdad. Fondo `strip`, la elegida en `accent-soft`, sin borde ni marca. Las opciones de detalle van debajo, en las mismas columnas y a 32 px de alto | Las tarjetas de formato y sus `Choices` | `components/VinylFormatPane.tsx` |
 | Contar con el teclado, una tecla por cada cosa. Lo que se cuenta va con fondo `strip` y su tecla delante, y lo que corrige o deshace es una palabra sin caja. Lo contado se dibuja en `fg` | Las teclas de la ventana | `components/VinylLabelModal.tsx` |
 | Elegir la entrada de la que se graba, cada par con su nivel en vivo | `RecorderInputMenu` | `components/RecorderInputMenu.tsx` |
 | El nivel en vivo de un canal, en decibelios y en acento. Se pinta con `useLevels`, sin volver a dibujar la ventana | `RecorderMeter` | `components/RecorderMeter.tsx` |
@@ -235,6 +235,7 @@ Una selección de varias pistas no tiene onda y conserva la composición de la c
 ## Una ventana
 
 - Una ventana de tarea abre con `ModalHeader`, su título sin icono delante y la línea de lado a lado.
+- La cabecera no lleva pestañas ni acciones. Lo que cambia la vista va encima de ella, nunca en el pie. Lo que se configura una vez se abre con un engranaje arriba a la derecha del contenido, y dentro se vuelve con «‹» y el nombre de la vista, arriba a la izquierda.
 - A la derecha lleva `ModalCloseButton`, que cierra igual que Cancelar, Esc o un clic fuera. Si algo en curso no deja cerrar, el ✕ tampoco cierra.
 - Lo que la ventana pide o explica va en `below`, bajo el título.
 - Una alerta no lleva cabecera ni ✕. Es una pregunta y sus respuestas, como en macOS, o un resultado con su botón. Lo son `ConfirmDialog`, la de salir, las de Revisar y la de comentarios enviados.

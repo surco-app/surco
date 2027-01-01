@@ -1,5 +1,8 @@
+import { basename } from 'node:path'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { activity } from './activity'
+import { analysisLimiter } from './analysisLimiter'
+import { measureVinylProfile } from './audioAnalysis'
 import { expandPaths } from './expand'
 import type { FileSignatures } from './fileSignatures'
 import type { MenuT } from './i18n'
@@ -82,6 +85,16 @@ export function registerFilesIpc(deps: FilesDeps): void {
   ipcMain.handle('files:sourceChanged', (_e, path: string) =>
     deps.mediaAccess.isAllowed(path) ? deps.fileSignatures.changed(path) : false,
   )
+  // A track to compare the count of a vinyl label with.
+  ipcMain.handle('vinyl:profile', async (_e, path: string) => {
+    if (!deps.mediaAccess.isAllowed(path)) throw new Error(`not allowed: ${path}`)
+    return activity.track(
+      'analyze',
+      'activity.probeGrid',
+      () => analysisLimiter.run(() => measureVinylProfile(path), 'high'),
+      { group: path, groupLabel: basename(path) },
+    )
+  })
   ipcMain.handle('files:expand', async (e, paths: string[], reportNotAudio = false) => {
     // One feed row per drop/pick: the folder walk is the import's visible unit of work
     // (per-file tag reads flow through the analyze rows already).

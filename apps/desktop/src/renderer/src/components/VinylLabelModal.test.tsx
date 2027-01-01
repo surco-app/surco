@@ -9,6 +9,7 @@ import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
 import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { findPrinter, hasBluetooth, printLabel } from '../lib/vinylLabelPrint'
+import { installApi } from '../test/api'
 import { VinylLabelModal } from './VinylLabelModal'
 
 vi.mock('../lib/vinylLabelPrint', async (original) => ({
@@ -28,11 +29,18 @@ const PARTS = [
 
 let saved: Partial<Settings>
 
-function Harness({ initial }: { initial: Partial<Settings> }): React.JSX.Element {
+function Harness({
+  initial,
+  tracks,
+}: {
+  initial: Partial<Settings>
+  tracks?: { path: string; name: string }[]
+}): React.JSX.Element {
   const [settings, setSettings] = useState(initial)
   return (
     <VinylLabelModal
       settings={settings as Settings}
+      tracks={tracks}
       onSave={(patch) => {
         saved = { ...saved, ...patch }
         setSettings((s) => ({ ...s, ...patch }))
@@ -142,12 +150,30 @@ describe('VinylLabelModal', () => {
   })
 
   // In the footer, beside Print, nobody found it.
-  it('offers another record under the last line, once there is one', () => {
+  // What changes the view is over it: at the foot of the window it made no sense.
+  it('opens its settings from over the sheet, and comes back from over them', () => {
     open()
-    expect(screen.queryByTestId('vinyl-restart')).toBeNull()
-    press('b r')
-    const last = screen.getAllByTestId('vinyl-row')[1]
-    expect(last.nextElementSibling).toBe(screen.getByTestId('vinyl-restart'))
+    const over = (button: string, below: string) =>
+      screen.getByTestId(button).compareDocumentPosition(screen.getByTestId(below)) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    expect(over('vinyl-tab-format', 'vinyl-sheet')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+    expect(over('vinyl-tab-count', 'vinyl-part-name-0')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
+    press('b')
+    expect(label()).toBe('1. BASE')
+  })
+
+  // At the end of the sheet they went out of sight with a long count.
+  it('keeps another record and the comparison in view, for when there is a count', () => {
+    open()
+    const actions = ['vinyl-restart', 'vinyl-compare'].map((id) => screen.getByTestId(id))
+    for (const action of actions) {
+      expect(screen.getByTestId('vinyl-sheet')).not.toContainElement(action)
+      expect(action).toBeDisabled()
+    }
+    press('b')
+    for (const action of actions) expect(action).toBeEnabled()
   })
 
   it('leaves the keys to the field being written', () => {
@@ -242,6 +268,51 @@ describe('the number of a line', () => {
     type(0, '14+16')
     fireEvent.blur(number(0))
     expect(number(0)).toHaveValue('14')
+  })
+})
+
+describe('a line that was missed', () => {
+  const sheet = () =>
+    screen
+      .getAllByTestId('vinyl-row')
+      .map((_, i) => (screen.getByTestId(`vinyl-count-${i}`) as HTMLInputElement).value)
+  const type = (value: string) => {
+    const field = document.activeElement as HTMLInputElement
+    fireEvent.change(field, { target: { value } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+  }
+
+  // The DJ knows where the change was, so only that number is typed.
+  it('splits in two, and typing the first leaves the rest to the second', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 96 }] })
+    fireEvent.click(screen.getByTestId('vinyl-split-0'))
+    expect(sheet()).toEqual(['3', '3'])
+    expect(screen.getByTestId('vinyl-count-0')).toHaveFocus()
+    type('4')
+    expect(sheet()).toEqual(['4', '2'])
+    // Once the cut is made, each number is its own again.
+    act(() => screen.getByTestId('vinyl-count-0').focus())
+    type('5')
+    expect(sheet()).toEqual(['5', '2'])
+  })
+
+  it('goes in under another, with its number ready to type', () => {
+    open({
+      vinylParts: PARTS,
+      vinylLastCount: [
+        { part: 'Base', beats: 64 },
+        { part: 'Baja', beats: 32 },
+      ],
+    })
+    fireEvent.click(screen.getByTestId('vinyl-insert-0'))
+    expect(screen.getByTestId('vinyl-count-1')).toHaveFocus()
+    type('6')
+    expect(sheet()).toEqual(['4', '6', '2'])
+  })
+
+  it('has nothing to split in a single bar', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 4 }] })
+    expect(screen.getByTestId('vinyl-split-0')).toBeDisabled()
   })
 })
 
@@ -423,13 +494,27 @@ describe('the format of the label', () => {
   it('leaves each piece to a DJ who writes it some other way', () => {
     openFormat(counted)
     fireEvent.click(screen.getByTestId('vinyl-format-own'))
-    fireEvent.click(screen.getByTestId('vinyl-own-first-part'))
-    fireEvent.click(screen.getByTestId('vinyl-own-by-name'))
+    fireEvent.click(screen.getByTestId('vinyl-own-order-part-name'))
     fireEvent.change(screen.getByTestId('vinyl-own-between'), { target: { value: ':' } })
     fireEvent.change(screen.getByTestId('vinyl-own-separator'), { target: { value: ' + ' } })
     expect(label()).toBe('BASE:12 + BAJA:5⁺¹')
-    fireEvent.click(screen.getByTestId('vinyl-own-next-newLine'))
+    fireEvent.click(screen.getByTestId('vinyl-own-lines'))
     expect(label()).toBe('BASE:12\nBAJA:5⁺¹')
+  })
+
+  it('shows each choice written with the count, and keeps a text that starts like one', () => {
+    openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-format-own'))
+    fireEvent.click(screen.getByTestId('vinyl-own-between-2'))
+    expect(screen.getByTestId('vinyl-own-order-part-name')).toHaveTextContent('BASE. 12')
+    const separator = screen.getByTestId('vinyl-own-separator')
+    fireEvent.change(separator, { target: { value: '-' } })
+    expect(separator).toHaveValue('-')
+    expect(screen.getByTestId('vinyl-own-separator-0')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(separator, { target: { value: '->' } })
+    fireEvent.blur(separator)
+    expect(separator).toHaveValue('->')
+    expect(label()).toBe('12. B->5⁺¹. ↓')
   })
 
   // A stroke put there without seeing the sheet would be on the printed label.
@@ -610,6 +695,8 @@ describe('the printers of a DJ', () => {
     size: { across: 12, along: 40 },
   }
   const pick = async (menu: string, name: RegExp) => {
+    const settings = screen.queryByTestId('vinyl-tab-format')
+    if (settings) fireEvent.click(settings)
     fireEvent.click(screen.getByTestId(menu))
     await act(async () => fireEvent.click(screen.getByRole('option', { name })))
   }
@@ -681,7 +768,7 @@ describe('the printers of a DJ', () => {
 
   it('does not offer a Bluetooth printer where there is no Bluetooth', () => {
     vi.mocked(hasBluetooth).mockReturnValue(false)
-    open({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
+    openFormat({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
     expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Otra impresora')
     vi.mocked(hasBluetooth).mockReturnValue(true)
   })
@@ -701,6 +788,17 @@ describe('the printers of a DJ', () => {
     expect(saved.labelPrinters).toBeUndefined()
     fireEvent.change(screen.getByTestId('vinyl-size-across'), { target: { value: '45' } })
     expect(saved.labelPrinters?.[0].size).toEqual({ across: 45, along: 30 })
+  })
+
+  // They open at the foot of the settings, which may be out of sight.
+  it('brings the fields of another size into view', async () => {
+    const seen = vi.fn()
+    Element.prototype.scrollIntoView = seen
+    open()
+    await pick('vinyl-size', /40 × 30/)
+    seen.mockClear()
+    await pick('vinyl-size', /Otra medida/)
+    expect(seen.mock.contexts).toContain(screen.getByTestId('vinyl-size-own'))
   })
 
   it('says there is no other printer around, and keeps the one in use', async () => {
@@ -725,12 +823,13 @@ describe('the printers of a DJ', () => {
 })
 
 describe('how the label is set', () => {
-  it('keeps the font, size, weight and spacing, and prints with them', async () => {
-    openFormat({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+  // Beside the sheet: it is on seeing a second label that a DJ makes the text smaller.
+  it('keeps the font, size, weight and spacing set while counting, and prints with them', async () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
     await act(async () => {})
     fireEvent.click(screen.getByTestId('vinyl-font-family'))
     fireEvent.click(screen.getByRole('option', { name: 'Futura' }))
-    fireEvent.click(screen.getByTestId('vinyl-font-weight-bold'))
+    fireEvent.click(screen.getByTestId('vinyl-font-bold'))
     fireEvent.click(screen.getByTestId('vinyl-font-bigger'))
     fireEvent.click(screen.getByTestId('vinyl-spacing-more'))
     const font = { family: 'Futura', size: 13, bold: true, spacing: -0.6 }
@@ -740,14 +839,35 @@ describe('how the label is set', () => {
     expect(vi.mocked(printLabel).mock.calls[0][3]).toEqual(font)
   })
 
+  // A letter typed to find a font is not a part going by.
+  it('counts nothing while a font is being looked for', async () => {
+    open()
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('vinyl-font-family'))
+    press('b', document.activeElement ?? document.body)
+    expect(screen.queryAllByTestId('vinyl-row')).toHaveLength(0)
+  })
+
   // Settings that come from another computer, or a font since removed.
   it('still names a font this computer does not have', async () => {
-    openFormat({
+    open({
       vinylParts: PARTS,
       labelFont: { family: 'Gotham', size: 12, bold: false, spacing: -0.7 },
     })
     await act(async () => {})
     expect(screen.getByTestId('vinyl-font-family')).toHaveTextContent('Gotham')
+  })
+
+  // One letter, as in a text editor: two words took a row of their own.
+  it('sets the bold with one button, which says whether it is on', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    const bold = screen.getByTestId('vinyl-font-bold')
+    expect(bold).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(bold)
+    expect(saved.labelFont?.bold).toBe(true)
+    expect(bold).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(bold)
+    expect(saved.labelFont?.bold).toBe(false)
   })
 
   it('shows a made-up record while nothing is counted, and only there', () => {
@@ -868,6 +988,89 @@ describe('where the text goes', () => {
       expect(which()).toBe('2/2')
     })
 
+    describe('and the DJ wants it in one', () => {
+      const size = () => Number(screen.getByTestId('vinyl-font-size').textContent)
+      const fitButton = () => screen.getByTestId('vinyl-fit')
+      const openWith = async (n: number, more: Partial<Settings> = {}) => {
+        const view = open({ vinylParts: PARTS, vinylLastCount: rows(n), ...more })
+        await act(async () => {})
+        return view
+      }
+
+      it('sets the biggest type that fits, prints with it, and gives the usual one back', async () => {
+        await openWith(12)
+        // Under the label, where it is seen not to fit, and not among the sizes.
+        expect(screen.getByTestId('vinyl-label-count').parentElement).toContainElement(fitButton())
+        expect(screen.getByTestId('vinyl-look')).not.toContainElement(fitButton())
+        fireEvent.click(fitButton())
+        expect(size()).toBe(11)
+        expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
+        await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+        expect(vi.mocked(printLabel).mock.lastCall?.[3]).toMatchObject({ size: 11 })
+        expect(saved.labelFont).toBeUndefined()
+        fireEvent.click(fitButton())
+        expect(size()).toBe(12)
+        expect(which()).toBe('1/2')
+      })
+
+      it('makes a short count bigger, and smaller again as it grows', async () => {
+        await openWith(4)
+        fireEvent.click(fitButton())
+        const four = size()
+        expect(four).toBeGreaterThan(12)
+        for (let i = 0; i < 9; i++) press(i % 2 ? 'ArrowDown' : 'b')
+        press('Enter')
+        expect(size()).toBeLessThan(four)
+        expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
+      })
+
+      it('goes on by hand from the size that is seen', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        fireEvent.click(screen.getByTestId('vinyl-font-smaller'))
+        expect(size()).toBe(10)
+        expect(saved.labelFont?.size).toBe(10)
+        expect(fitButton()).toHaveAttribute('aria-pressed', 'false')
+      })
+
+      it('keeps the usual size when only the weight changes', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        fireEvent.click(screen.getByTestId('vinyl-font-bold'))
+        expect(saved.labelFont).toMatchObject({ size: 12, bold: true })
+        expect(size()).toBe(11)
+      })
+
+      it('is off with the next record, and still on when this one is opened again', async () => {
+        const view = await openWith(12)
+        fireEvent.click(fitButton())
+        view.unmount()
+        await openWith(12, saved)
+        expect(size()).toBe(11)
+        fireEvent.click(screen.getByTestId('vinyl-restart'))
+        press('b')
+        expect(size()).toBe(12)
+        expect(fitButton()).toHaveAttribute('aria-pressed', 'false')
+      })
+
+      it('comes back with the count when starting another was a slip', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        fireEvent.click(screen.getByTestId('vinyl-restart'))
+        press('Backspace')
+        expect(screen.getAllByTestId('vinyl-row')).toHaveLength(12)
+        expect(size()).toBe(11)
+      })
+
+      it('cannot be asked of a count that fits at no size', async () => {
+        await openWith(40)
+        expect(fitButton()).toHaveAttribute('aria-disabled', 'true')
+        fireEvent.click(fitButton())
+        expect(size()).toBe(12)
+        expect(saved.vinylFit).toBeUndefined()
+      })
+    })
+
     // Counting by ear, nobody has a hand free to turn to the label being written.
     it('goes to the label that changes', async () => {
       open({ vinylParts: PARTS, vinylLastCount: rows(11) })
@@ -884,15 +1087,14 @@ describe('where the text goes', () => {
       expect(screen.getByTestId('vinyl-frame')).toBeInTheDocument()
     })
 
-    // A part adds its separator to the one before, which changes the label already full, and at
-    // this size does not fit in it.
+    // A part adds its separator to the one before, which changes the label already full, and the
+    // third label turns them all and shares the parts out again.
     it('stays on the label being written when the parts go in a run', async () => {
-      // Each key draws the whole sheet again, so small type took seconds to fill two labels.
       const labelFont = { ...DEFAULT_LABEL_FONT, size: 20 }
-      open({ vinylParts: PARTS, vinylFormat: 'run', labelFont })
+      open({ vinylParts: PARTS, vinylFormat: 'run', labelFont, vinylLastCount: rows(24) })
       await act(async () => {})
       let most = 1
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 16; i++) {
         press(i % 2 ? 'ArrowDown' : 'b')
         const [at, total] = (screen.queryByTestId('vinyl-label-count')?.textContent ?? '1/1').split(
           '/',
@@ -919,12 +1121,123 @@ describe('where the text goes', () => {
     })
 
     // The same words on more labels are not something written.
-    it('goes back to the first label when larger type takes more of them', async () => {
-      openFormat({ vinylParts: PARTS, vinylLastCount: rows(8) })
+    it('stays on the first label when larger type takes more of them', async () => {
+      open({ vinylParts: PARTS, vinylLastCount: rows(8) })
       await act(async () => {})
       expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
       for (let i = 0; i < 8; i++) fireEvent.click(screen.getByTestId('vinyl-font-bigger'))
       expect(which()).toBe('1/2')
     })
+  })
+})
+
+describe('the count against the track', () => {
+  // Lows that come and go every line, as in a record with breakdowns.
+  const LINES = [64, 32, 96, 32, 128, 52, 96, 64]
+  const profile = {
+    bands: [1, 0, 0].map((low) =>
+      LINES.flatMap((beats, i) => Array<number>(beats).fill(low && i % 2 ? 0.0001 : 1)),
+    ),
+  }
+  const track = { path: '/m/so-right.aiff', name: '2 Black 4 U - So Right' }
+  const sheet = (wrong?: number) =>
+    LINES.map((beats, i) => ({
+      part: i % 2 ? 'Baja' : 'Base',
+      beats: i === wrong ? beats - 16 : beats,
+    }))
+  const compare = async (rows: { part: string; beats: number }[], answer: unknown = profile) => {
+    installApi({ vinylProfile: vi.fn(async () => answer as never) })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: rows }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare-track')))
+  }
+  const verdict = () => screen.getByTestId('vinyl-verdict')
+
+  it('says the line that differs, and it matches once put right', async () => {
+    await compare(sheet(4))
+    expect(window.api.vinylProfile).toHaveBeenCalledWith(track.path)
+    expect(verdict()).toHaveTextContent('1 línea distinta')
+    fireEvent.click(screen.getByTestId('vinyl-put-4'))
+    expect(screen.getByTestId('vinyl-count-4')).toHaveValue('8')
+    expect(verdict()).toHaveTextContent('Coincide')
+    expect(screen.queryByTestId('vinyl-put-4')).toBeNull()
+  })
+
+  it('offers the line the count skipped before its first, and not a longer first line', async () => {
+    installApi({
+      vinylProfile: vi.fn(async () => ({
+        bands: profile.bands.map((band, i) => [...Array<number>(4).fill(i ? 1 : 0.0001), ...band]),
+      })),
+    })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare-track')))
+    expect(verdict()).toHaveTextContent('Falta una línea')
+    expect(screen.queryByTestId('vinyl-put-0')).toBeNull()
+    expect(screen.getByTestId('vinyl-segment-lead')).toHaveTextContent('⁺¹')
+    // Side by side, or the offer would cover what corrects the row.
+    expect(screen.getByTestId('vinyl-put-lead').parentElement?.parentElement).toContainElement(
+      screen.getByTestId('vinyl-less-0'),
+    )
+    fireEvent.click(screen.getByTestId('vinyl-put-lead'))
+    expect(saved.vinylLastCount?.slice(0, 2)).toEqual([
+      { part: 'Baja', beats: 4 },
+      { part: 'Base', beats: 64 },
+    ])
+    expect(verdict()).toHaveTextContent('Coincide')
+  })
+
+  it('does not correct a count against another song', async () => {
+    await compare([...sheet().reverse(), ...sheet()])
+    expect(verdict()).toHaveTextContent('No es la misma versión')
+    expect(screen.queryByTestId('vinyl-put-0')).toBeNull()
+  })
+
+  it('says so when the track has no beat to go by', async () => {
+    await compare(sheet(), null)
+    expect(verdict()).toHaveTextContent('No lo puedo comprobar')
+  })
+
+  it('counts nothing while a track is being looked for', async () => {
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    press('b r', screen.getByTestId('vinyl-compare-file'))
+    expect(screen.getAllByTestId('vinyl-row')).toHaveLength(LINES.length)
+    fireEvent.change(screen.getByTestId('vinyl-compare-search'), {
+      target: { value: 'right black' },
+    })
+    expect(screen.getByTestId('vinyl-compare-track')).toHaveTextContent(track.name)
+    fireEvent.change(screen.getByTestId('vinyl-compare-search'), { target: { value: 'otra' } })
+    expect(screen.queryByTestId('vinyl-compare-track')).toBeNull()
+  })
+
+  it('keeps the keys in the menu after a click between its items', () => {
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    expect(screen.getByTestId('vinyl-compare-menu')).toHaveAttribute('tabindex', '-1')
+  })
+
+  // In Japanese, Enter confirms the word being written.
+  it('picks nothing with the Enter that ends a composition', () => {
+    const vinylProfile = vi.fn(async () => null)
+    installApi({ vinylProfile })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    fireEvent.keyDown(screen.getByTestId('vinyl-compare-search'), {
+      key: 'Enter',
+      isComposing: true,
+    })
+    expect(vinylProfile).not.toHaveBeenCalled()
+    expect(screen.getByTestId('vinyl-compare-menu')).toBeInTheDocument()
+  })
+
+  it('says it could not read the track, and leaves the count alone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    installApi({ vinylProfile: vi.fn().mockRejectedValue(new Error('gone')) })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare-track')))
+    expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('No se ha podido leer la pista')
+    expect(screen.queryByTestId('vinyl-compared')).toBeNull()
   })
 })
