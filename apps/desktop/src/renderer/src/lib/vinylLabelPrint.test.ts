@@ -29,8 +29,8 @@ describe('labelPieces', () => {
     ])
   })
 
-  it('leaves the other ways of counting as they are written', () => {
-    expect(labelPieces('3 (-12). BREAK')).toEqual([{ text: '3 (-12). BREAK', raised: false }])
+  it('raises as many bars as a block of 32 can leave', () => {
+    expect(labelPieces('2⁺⁷↓').map((piece) => piece.text)).toEqual(['2', '+7', '↓'])
   })
 })
 

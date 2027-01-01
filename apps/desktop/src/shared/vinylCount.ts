@@ -1,5 +1,3 @@
-import { phraseLabel } from './phraseCount'
-
 // Counting a record by ear the way a DJ does on paper: a stroke each time a block of beats goes
 // by, on the line of the part that plays. Surco hears nothing and measures no time.
 
@@ -50,17 +48,17 @@ export const EMPTY_COUNT: CountState = { rows: [], newLine: false, past: [] }
 
 const BAR = 4
 
-const RAISED = ['', '⁺¹', '⁺²', '⁺³']
+// As many as a block of 32 can leave.
+const RAISED = ['', '⁺¹', '⁺²', '⁺³', '⁺⁴', '⁺⁵', '⁺⁶', '⁺⁷']
 
 export function blockLabel(beats: number, block: VinylBlock): string {
-  if (block === 32) return phraseLabel(beats)
   const blocks = Math.floor(beats / block)
   const raised = RAISED[(beats % block) / BAR]
   // A line of a bar or two is ⁺¹, as it is said, and not 0⁺¹.
   return `${blocks || !raised ? blocks : ''}${raised}`
 }
 
-// The same count as it is typed, which has no raised figures nor phrases short of some beats.
+// The same count as it is typed, which has no raised figures.
 export function typedBlocks(beats: number, block: VinylBlock): string {
   const bars = (beats % block) / BAR
   return `${Math.floor(beats / block)}${bars ? `+${bars}` : ''}`

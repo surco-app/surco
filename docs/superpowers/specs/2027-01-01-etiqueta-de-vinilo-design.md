@@ -65,7 +65,7 @@ Imprimir:
 
 ### Forma de contar
 
-- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32 se escribe como ya lo hace `phraseCount`, «3 (-12)». Con 4 no sobra nada.
+- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32, de ⁺¹ a ⁺⁷.
 - Hasta seis partes, cada una con nombre y tecla. Dos partes no comparten tecla. Vale una letra, una cifra o una flecha.
 
 ### Guardar
@@ -173,3 +173,4 @@ Capturada a 384×240 e impresa con `niimblue-cli print -t ble -a B1-… -p B1 -o
 4. ROLLO</div>
 ```
 - Un compás o más de música antes de la primera línea, que empieza en un cambio, es una línea que la cuenta se saltó y no una primera línea más larga. Surco propone añadirla delante con el nombre de las líneas que suenan como ella, y la onda la pinta aparte. Salió con «Vámonos!» el 01/01: Vicent suele saltarse ese ⁺¹ de baja y la propuesta decía 4⁺¹.
+- A 32 los compases que sobran se escriben como a 16, en superíndice: 1⁺⁴ es un bloque y cuatro compases. Los paréntesis del comentario de una pista, «1 (16)», confundían a Vicent (01/01). Una línea de menos de un bloque es ⁺¹, sin cero delante.

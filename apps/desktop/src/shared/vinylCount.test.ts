@@ -24,8 +24,9 @@ describe('blockLabel', () => {
     ])
   })
 
-  it('writes phrases of 32 as the comment already does', () => {
-    expect([192, 84, 40].map((b) => blockLabel(b, 32))).toEqual(['6', '3 (-12)', '1 (8)'])
+  // In brackets, as the comment of a track writes its phrases, Vicent could not read them.
+  it('writes the bars left over a block of 32 as it does over one of 16', () => {
+    expect([192, 84, 40, 16].map((b) => blockLabel(b, 32))).toEqual(['6', '2⁺⁵', '1⁺²', '⁺⁴'])
   })
 
   it('counts bars when a block is one bar', () => {
