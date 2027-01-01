@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => tmpdir() } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
-import { probeHeaderDuration } from './ffmpeg'
+import { heldAudio, probeHeaderDuration } from './ffmpeg'
 
 const FF = ffmpegStatic as unknown as string
 const dir = mkdtempSync(join(tmpdir(), 'surco-header-duration-'))
@@ -52,5 +52,22 @@ describe('probeHeaderDuration', () => {
   // file that is percents off, enough to call the right audio another.
   it('knows no length for an MP3 whose length ffprobe could only estimate from its bitrate', async () => {
     expect(await probeHeaderDuration(guessed)).toBeNull()
+  })
+})
+
+// Held against the length Engine DJ analysed, to the millisecond: a guess there left the row of
+// a VBR MP3 on its old size for good, and the DJ with a warning on every save.
+describe('heldAudio', () => {
+  it('measures an MP3 whose length ffprobe could only estimate from its bitrate', async () => {
+    const audio = await heldAudio(guessed)
+    const pcm = execFileSync(FF, ['-v', 'error', '-i', guessed, '-f', 's16le', '-ac', '1', '-'], {
+      maxBuffer: 1 << 26,
+    })
+    expect(audio?.sampleRate).toBe(44100)
+    expect(Math.abs((audio?.seconds ?? 0) - pcm.length / 2 / 44100)).toBeLessThan(0.001)
+  })
+
+  it('measures a file whose header gives no length', async () => {
+    expect(Math.abs(((await heldAudio(streamed))?.seconds ?? 0) - 8)).toBeLessThan(0.001)
   })
 })
