@@ -9,10 +9,8 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useKeyedChange } from '../hooks/useKeyedChange'
-import { useMenuEscape } from '../hooks/useMenuEscape'
+import { usePillMenu } from '../hooks/usePillMenu'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
@@ -73,24 +71,7 @@ export function SweepsPill({
   onStop: Record<SweepTask['kind'], () => void>
 }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const keyed = useKeyedChange(open)
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useMenuEscape(open, () => setOpen(false))
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (e: PointerEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [open])
-  // Out of sight with its last job, it would answer Escape and open by itself with the next one.
-  const idle = tasks.length === 0
-  useEffect(() => {
-    if (idle) setOpen(false)
-  }, [idle])
+  const { open, setOpen, keyed, rootRef } = usePillMenu(tasks.length === 0)
 
   const lead = tasks[0]
   if (!lead) return null

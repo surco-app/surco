@@ -1,10 +1,9 @@
 import { Clock, Loader2 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
-import { useKeyedChange } from '../hooks/useKeyedChange'
-import { useMenuEscape } from '../hooks/useMenuEscape'
+import { usePillMenu } from '../hooks/usePillMenu'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { partText, pillCount, pillText, type QueueWords } from '../lib/rekordboxQueueText'
 import { GRADE_MARK } from './LoudnessReadout'
@@ -35,9 +34,12 @@ export function QueuePill({
   home?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const keyed = useKeyedChange(open)
-  const rootRef = useRef<HTMLDivElement>(null)
+  const waiting = queues.flatMap((queue) => {
+    const text = pillText(tr, queue.state, queue.words)
+    return text ? [{ queue, text }] : []
+  })
+  const hidden = waiting.length === 0
+  const { open, setOpen, keyed, rootRef } = usePillMenu(hidden)
   const pillRef = useRef<HTMLButtonElement>(null)
   const { onFocus, onBlur, handBack } = useFocusHandBack(pillRef)
   // After every render: the menu may have closed, or a program in it run out of changes.
@@ -45,26 +47,8 @@ export function QueuePill({
   useLayoutEffect(() => {
     if (!open && home && rootRef.current?.contains(document.activeElement))
       returnFocusTo(home.current)
-  }, [open, home])
+  }, [open, home, rootRef])
 
-  useMenuEscape(open, () => setOpen(false))
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (e: PointerEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [open])
-
-  const waiting = queues.flatMap((queue) => {
-    const text = pillText(tr, queue.state, queue.words)
-    return text ? [{ queue, text }] : []
-  })
-  const hidden = waiting.length === 0
-  useEffect(() => {
-    if (hidden) setOpen(false)
-  }, [hidden])
   if (hidden) return null
   const said = waiting.map(({ text }) => text).join(' · ')
   const count = waiting.reduce((sum, { queue }) => sum + pillCount(queue.state), 0)
