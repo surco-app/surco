@@ -1,7 +1,9 @@
 import { BrowserWindow, type IpcMainInvokeEvent, ipcMain } from 'electron'
 import log from 'electron-log/main'
+import { DJ_SYNC_ISSUE } from '../shared/djApi'
 import { LIBRARY_PROGRAMS, type LibraryProgram } from '../shared/djProgram'
-import type { LibraryCopy, ProgramCopies, RestoreResult } from '../shared/types'
+import type { BrokenStore, Hold } from '../shared/recovery'
+import type { LibraryCopy, ProgramCopies, RekordboxSyncIssue, RestoreResult } from '../shared/types'
 import { listCopies, recoverRestoreSlot, restoreSlot } from './libraryHistory'
 import { type RestoreDeps, restoreCopy } from './libraryRestore'
 import { serialLibraryFlush } from './libraryTagSync'
@@ -12,7 +14,7 @@ export interface CopiesProgram {
   untouched: () => boolean
   session: SessionBackup
   queue: {
-    state: () => { tracks: number; changes: number; halted?: true }
+    state: () => { tracks: number; changes: number; halted?: true; broke?: BrokenStore[] }
     discardCurrent: () => void
   }
   ensureClosed: (win: BrowserWindow | null) => Promise<boolean>
@@ -105,16 +107,18 @@ export function registerCopiesIpc(
 // steps name others. Asked once it is its turn: the write it waited for may be the one that broke.
 export function transferRestore(
   programs: Record<LibraryProgram, CopiesProgram>,
-  turnsDown: (program: LibraryProgram) => boolean,
   converting: () => boolean,
   broadcast: (channel: string, payload: unknown) => void,
 ) {
   return (program: LibraryProgram, copyId: string, win: BrowserWindow | null) =>
-    serialLibraryFlush(async () =>
-      turnsDown(program)
-        ? ({ ok: false, reason: 'write-unknown' } as const)
-        : restoreProgramCopy(programs[program], copyId, win, converting, broadcast),
-    )
+    serialLibraryFlush(async () => {
+      const { broke, tracks, changes } = programs[program].queue.state()
+      if (!broke) return restoreProgramCopy(programs[program], copyId, win, converting, broadcast)
+      const hold: Hold = { broke, waits: tracks + changes > 0 }
+      const value: RekordboxSyncIssue = { blocked: 'write-unknown', ambiguous: [], hold }
+      broadcast(DJ_SYNC_ISSUE, { program, value })
+      return { ok: false, reason: 'write-unknown' } as const
+    })
 }
 
 async function restoreProgramCopy(

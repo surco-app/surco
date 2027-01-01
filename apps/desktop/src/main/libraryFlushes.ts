@@ -161,7 +161,7 @@ export interface LibraryHost {
 type Holds = Pick<LibraryHost, 'held' | 'reportIssue'>
 
 // For a writer that cannot wait in the queue: nothing is written, and the DJ is told why.
-export function turnsDown(host: Holds, program: DjProgram): boolean {
+function turnsDown(host: Holds, program: DjProgram): boolean {
   const hold = host.held(program)
   if (!hold) return false
   host.reportIssue(program, { blocked: 'write-unknown', ambiguous: [], hold })

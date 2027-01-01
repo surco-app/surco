@@ -22,7 +22,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
+import { DJ_SYNC_ISSUE } from '../shared/djApi'
 import type { LibraryProgram } from '../shared/djProgram'
+import type { BrokenStore } from '../shared/recovery'
 import type { ProgramCopies } from '../shared/types'
 import { type CopiesProgram, registerCopiesIpc, transferRestore } from './copiesIpc'
 import { withEngineDatabase } from './engineLibrary'
@@ -632,15 +634,15 @@ describe("the transfer's Undo", () => {
     const nml = collection('collection.nml')
     await takeCopy(nml, [], 'transfer', 1000)
     writeFileSync(nml, 'after the transfer')
+    const broke: BrokenStore[] = [{ store: 'library', files: [] }]
     let held = false
-    const restore = transferRestore(
-      programs({ traktor: { collectionPath: () => nml } }),
-      () => held,
-      () => false,
-      broadcast,
-    )
+    const waiting = programs({ traktor: { collectionPath: () => nml } })
+    const { state } = waiting.traktor.queue
+    waiting.traktor.queue.state = () => (held ? { ...state(), halted: true, broke } : state())
+    const restore = transferRestore(waiting, () => false, broadcast)
     return {
       nml,
+      broke,
       undo: () => restore('traktor', '1000', null),
       breaks: () => {
         held = true
@@ -651,7 +653,7 @@ describe("the transfer's Undo", () => {
   // It waits for the write before it, and that one is what breaks: asked on the way in, the copy
   // would go over a library that only its steps put back.
   it('is turned down when the library goes on hold while it waits for its turn', async () => {
-    const { nml, undo, breaks } = await start()
+    const { nml, undo, breaks, broke } = await start()
     let end = (): void => {}
     const writing = new Promise<void>((resolve) => {
       end = resolve
@@ -665,18 +667,16 @@ describe("the transfer's Undo", () => {
     await before
     expect(await undone).toEqual({ ok: false, reason: 'write-unknown' })
     expect(readFileSync(nml, 'utf8')).toBe('after the transfer')
+    // The window opens the steps with what it is on hold for.
+    expect(broadcast).toHaveBeenCalledWith(DJ_SYNC_ISSUE, {
+      program: 'traktor',
+      value: { blocked: 'write-unknown', ambiguous: [], hold: { broke, waits: false } },
+    })
   })
 
   it('puts the copy back when nothing is on hold', async () => {
     const { nml, undo } = await start()
     expect(await undo()).toMatchObject({ ok: true })
     expect(readFileSync(nml, 'utf8')).toBe('collection.nml')
-  })
-
-  it('is the one the app gives to the transfer, with what each library is on hold for', () => {
-    const main = readFileSync(join(__dirname, 'index.ts'), 'utf8')
-    expect(main).toMatch(
-      /restore: transferRestore\(\s*copiesPrograms,\s*\(program\) =>\s*turnsDown\(\s*\{\s*held: heldBy,/,
-    )
   })
 })

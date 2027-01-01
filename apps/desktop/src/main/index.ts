@@ -239,7 +239,6 @@ import {
   tagSyncPrograms,
   traktorFlushDeps,
   traktorWrite,
-  turnsDown,
   usedByAnyLibrary,
 } from './libraryFlushes'
 import { listCopies, takeCopy } from './libraryHistory'
@@ -3340,19 +3339,7 @@ function registerIpc(): void {
       },
       store: fileStore(join(app.getPath('userData'), 'transfer-pending.json')),
     },
-    restore: transferRestore(
-      copiesPrograms,
-      (program) =>
-        turnsDown(
-          {
-            held: heldBy,
-            reportIssue: (of, issue) => broadcast(DJ_SYNC_ISSUE, { program: of, value: issue }),
-          },
-          program,
-        ),
-      rekordboxBatchOpen,
-      broadcast,
-    ),
+    restore: transferRestore(copiesPrograms, rekordboxBatchOpen, broadcast),
     broadcast,
   })
   transferRunner = transfer.runner
