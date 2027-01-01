@@ -16,6 +16,7 @@ import {
   type LineAction,
   type LineCount,
   type LineFailure,
+  type LineMessage,
   type LineText,
   lineDuration,
   wholeText,
@@ -296,15 +297,10 @@ function Line({
           up={up}
           testid={message.testid}
         >
-          {/* Beside three counts and an action it goes whole where it would cut its figure. */}
           <span
-            className={`flex min-w-0 items-center gap-1.5 pl-2.5 ${message.counts ? 'pr-1.5' : ''} ${
-              message.action && message.counts?.length === 3
-                ? newest
-                  ? '@max-[23rem]/line:hidden'
-                  : '@max-[17rem]/line:hidden'
-                : ''
-            }`}
+            className={`flex min-w-0 items-center gap-1.5 pl-2.5 ${
+              message.counts ? 'pr-1.5' : ''
+            } ${dropsBelow(message, !!newest)}`}
           >
             {message.tone !== 'plain' && <Mark tone={message.tone} />}
             <span ref={textRef} className="truncate">
@@ -361,6 +357,16 @@ function ActionButton({
       {text(action.label)}
     </button>
   )
+}
+
+// Where the text of a run goes whole, as what is left of its room would cut its figure: «1…» for
+// 128. By what stands beside it, in the longest of the eight languages.
+function dropsBelow({ counts = [], action }: LineMessage, failed: boolean): string {
+  if (counts.length === 3 && action)
+    return failed ? '@max-[23rem]/line:hidden' : '@max-[20.5rem]/line:hidden'
+  if (counts.length === 2 && action)
+    return failed ? '@max-[19.5rem]/line:hidden' : '@max-[17rem]/line:hidden'
+  return counts.length === 3 && failed ? '@max-[15.5rem]/line:hidden' : ''
 }
 
 // Where the counts are left with their mark and figure: below the room the longest of the eight
