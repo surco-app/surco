@@ -109,7 +109,7 @@ export function VinylFormatPane({
     <>
       <p className={CAPTION}>{tr('vinylLabel.format')}</p>
       {/* biome-ignore lint/a11y/useSemanticElements: a set of toggles, not a form fieldset */}
-      <div role="group" aria-label={tr('vinylLabel.format')} className="grid grid-cols-4 gap-2">
+      <div role="group" aria-label={tr('vinylLabel.format')} className="grid grid-cols-4 gap-3">
         {VINYL_FORMAT_IDS.map((id) => (
           <button
             key={id}
@@ -133,7 +133,7 @@ export function VinylFormatPane({
         ))}
       </div>
       {format === 'own' && (
-        <div data-testid="vinyl-own" className="mt-4 grid grid-cols-3 gap-x-6 gap-y-4">
+        <div data-testid="vinyl-own" className="mt-4 grid grid-cols-3 gap-x-3 gap-y-4">
           <div>
             <p className={CAPTION}>{tr('vinylLabel.goesFirst')}</p>
             <SegmentedControl
@@ -197,118 +197,121 @@ export function VinylFormatPane({
         </div>
       )}
       <FontControls font={font} onChange={(labelFont) => onSave({ labelFont })} />
-      <div className="mt-6 w-78">
-        <p className={CAPTION}>{tr('vinylLabel.block')}</p>
-        <SegmentedControl
-          fill
-          options={VINYL_BLOCKS.map(String)}
-          value={String(block)}
-          onChange={(v) => onSave({ vinylBlock: VINYL_BLOCKS.find((b) => String(b) === v) })}
-          testidPrefix="vinyl-block"
-          labelFor={(v) => v}
-          label={tr('vinylLabel.block')}
-          className="mb-6"
-        />
-        <p className={CAPTION}>{tr('vinylLabel.parts')}</p>
-        {parts.map((p, i) => (
-          // biome-ignore lint/a11y/noStaticElementInteractions: dragging is for the pointer, the grip moves the part with the arrows
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: its key and its name are what is edited here
-            key={i}
-            data-testid={`vinyl-part-${i}`}
-            draggable={dragged === i}
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'move'
-              e.dataTransfer.setData('text/plain', p.name)
-            }}
-            onDragOver={(e) => {
-              if (dragged === null) return
-              e.preventDefault()
-              setOver(i)
-            }}
-            onDragLeave={() => setOver((at) => (at === i ? null : at))}
-            onDrop={(e) => {
-              e.preventDefault()
-              if (dragged !== null) move(dragged, i)
-              dropped()
-            }}
-            onDragEnd={dropped}
-            onMouseUp={dropped}
-            className={`group mb-2 flex items-center gap-2 rounded-lg ${dragged === i ? 'opacity-40' : ''} ${over === i && dragged !== i ? '[&_input]:border-[var(--color-accent)]' : ''}`}
-          >
-            <button
-              type="button"
-              ref={(el) => {
-                grips.current[i] = el
+      <div className="mt-6 grid grid-cols-2 gap-x-3">
+        <div>
+          <p className={CAPTION}>{tr('vinylLabel.parts')}</p>
+          {parts.map((p, i) => (
+            // biome-ignore lint/a11y/noStaticElementInteractions: dragging is for the pointer, the grip moves the part with the arrows
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: its key and its name are what is edited here
+              key={i}
+              data-testid={`vinyl-part-${i}`}
+              draggable={dragged === i}
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', p.name)
               }}
-              data-testid={`vinyl-part-grip-${i}`}
-              aria-label={tr('vinylLabel.movePart', { name: p.name })}
-              onMouseDown={() => setDragged(i)}
-              onKeyDown={(e) => {
-                const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : i
-                if (to === i) return
+              onDragOver={(e) => {
+                if (dragged === null) return
                 e.preventDefault()
-                move(i, to)
-                grips.current[to]?.focus()
+                setOver(i)
               }}
-              className="press -mr-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center rounded-md text-fg-dim hover:text-fg-muted"
+              onDragLeave={() => setOver((at) => (at === i ? null : at))}
+              onDrop={(e) => {
+                e.preventDefault()
+                if (dragged !== null) move(dragged, i)
+                dropped()
+              }}
+              onDragEnd={dropped}
+              onMouseUp={dropped}
+              className={`group mb-2 flex items-center gap-2 rounded-lg ${dragged === i ? 'opacity-40' : ''} ${over === i && dragged !== i ? '[&_input]:border-[var(--color-accent)]' : ''}`}
             >
-              <GripVertical className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <input
-              data-testid={`vinyl-part-key-${i}`}
-              readOnly
-              value={p.key}
-              aria-label={tr('vinylLabel.partKey', { name: p.name })}
-              onKeyDown={(e) => {
-                const key = keyNameOf(e.key)
-                if (!key || e.metaKey || e.ctrlKey || e.altKey) return
-                e.preventDefault()
-                const owner = parts.find((other) => other.key === key)
-                onProblem(
-                  owner && owner !== p
-                    ? tr('vinylLabel.keyTaken', { key, name: owner.name })
-                    : null,
-                )
-                if (!owner) change(i, { key })
-              }}
-              className={`${VINYL_FIELD} w-9 shrink-0 px-0 text-center font-semibold`}
-            />
-            <span className="relative min-w-0 flex-1">
-              <PartName
-                ref={i === parts.length - 1 ? lastName : undefined}
-                testid={`vinyl-part-name-${i}`}
-                name={p.name}
-                others={parts.filter((_, at) => at !== i).map((other) => other.name)}
-                onRename={(name) => onRename(i, name)}
+              <button
+                type="button"
+                ref={(el) => {
+                  grips.current[i] = el
+                }}
+                data-testid={`vinyl-part-grip-${i}`}
+                aria-label={tr('vinylLabel.movePart', { name: p.name })}
+                onMouseDown={() => setDragged(i)}
+                onKeyDown={(e) => {
+                  const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : i
+                  if (to === i) return
+                  e.preventDefault()
+                  move(i, to)
+                  grips.current[to]?.focus()
+                }}
+                className="press -mr-1 -ml-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center rounded-md text-fg-dim hover:text-fg-muted"
+              >
+                <GripVertical className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <input
+                data-testid={`vinyl-part-key-${i}`}
+                readOnly
+                value={p.key}
+                aria-label={tr('vinylLabel.partKey', { name: p.name })}
+                onKeyDown={(e) => {
+                  const key = keyNameOf(e.key)
+                  if (!key || e.metaKey || e.ctrlKey || e.altKey) return
+                  e.preventDefault()
+                  const owner = parts.find((other) => other.key === key)
+                  onProblem(
+                    owner && owner !== p
+                      ? tr('vinylLabel.keyTaken', { key, name: owner.name })
+                      : null,
+                  )
+                  if (!owner) change(i, { key })
+                }}
+                className={`${VINYL_FIELD} w-9 shrink-0 px-0 text-center font-semibold`}
               />
-              <span className={`${ROW_TOOLS} absolute inset-y-0 right-0.5`}>
-                <button
-                  type="button"
-                  data-testid={`vinyl-part-remove-${i}`}
-                  disabled={parts.length === 1}
-                  onClick={() => onParts(parts.filter((_, at) => at !== i))}
-                  aria-label={tr('vinylLabel.removePart', { name: p.name })}
-                  className={ICON_BUTTON}
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+              <span className="relative min-w-0 flex-1">
+                <PartName
+                  ref={i === parts.length - 1 ? lastName : undefined}
+                  testid={`vinyl-part-name-${i}`}
+                  name={p.name}
+                  others={parts.filter((_, at) => at !== i).map((other) => other.name)}
+                  onRename={(name) => onRename(i, name)}
+                />
+                <span className={`${ROW_TOOLS} absolute inset-y-0 right-0.5`}>
+                  <button
+                    type="button"
+                    data-testid={`vinyl-part-remove-${i}`}
+                    disabled={parts.length === 1}
+                    onClick={() => onParts(parts.filter((_, at) => at !== i))}
+                    aria-label={tr('vinylLabel.removePart', { name: p.name })}
+                    className={ICON_BUTTON}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </span>
               </span>
-            </span>
-          </div>
-        ))}
-        <button
-          type="button"
-          data-testid="vinyl-part-add"
-          disabled={parts.length >= MAX_VINYL_PARTS}
-          onClick={() => {
-            added.current = true
-            onParts([...parts, { key: freeKey, name: freeName() }])
-          }}
-          className={`${SECONDARY_BUTTON_SMALL} -ml-3`}
-        >
-          {tr('vinylLabel.addPart')}
-        </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            data-testid="vinyl-part-add"
+            disabled={parts.length >= MAX_VINYL_PARTS}
+            onClick={() => {
+              added.current = true
+              onParts([...parts, { key: freeKey, name: freeName() }])
+            }}
+            className={`${SECONDARY_BUTTON_SMALL} -ml-3`}
+          >
+            {tr('vinylLabel.addPart')}
+          </button>
+        </div>
+        <div>
+          <p className={CAPTION}>{tr('vinylLabel.block')}</p>
+          <SegmentedControl
+            fill
+            options={VINYL_BLOCKS.map(String)}
+            value={String(block)}
+            onChange={(v) => onSave({ vinylBlock: VINYL_BLOCKS.find((b) => String(b) === v) })}
+            testidPrefix="vinyl-block"
+            labelFor={(v) => v}
+            label={tr('vinylLabel.block')}
+          />
+        </div>
       </div>
     </>
   )
@@ -338,10 +341,7 @@ function FontControls({
     font.family && !families.includes(font.family) ? [font.family, ...families] : families
   const tenths = Math.round(font.spacing * 10)
   return (
-    <div
-      data-testid="vinyl-font"
-      className="mt-6 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-x-6"
-    >
+    <div data-testid="vinyl-font" className="mt-6 grid grid-cols-4 gap-x-3">
       <div>
         <p className={CAPTION}>{tr('vinylLabel.font')}</p>
         <Select

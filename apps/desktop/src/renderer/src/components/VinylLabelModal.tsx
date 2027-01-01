@@ -238,9 +238,13 @@ function LabelPreview({
     const ctx = ready ? document.createElement('canvas').getContext('2d') : null
     const next = ctx ? labelSheets(ctx, latest.current, printer, font) : blank()
     setSheets(next)
-    // To the label that changes, which while counting is the one being written.
+    // To the label that changes, which while counting is the one being written. One already full
+    // only gets the separator of the part that starts the next.
     const texts = next.labels.map(plainLabel)
-    const changed = texts.findIndex((one, i) => one !== drawn.current[i])
+    const changed = texts.findIndex((one, i) => {
+      const was = drawn.current[i]
+      return i === texts.length - 1 ? one !== was : was === undefined || !one.startsWith(was)
+    })
     drawn.current = texts
     setAt((now) => (changed < 0 ? Math.min(now, texts.length - 1) : changed))
   }, [text, ready, printer, font])

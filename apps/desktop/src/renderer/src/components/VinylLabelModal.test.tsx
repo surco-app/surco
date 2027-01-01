@@ -883,5 +883,21 @@ describe('where the text goes', () => {
       expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
       expect(screen.getByTestId('vinyl-frame')).toBeInTheDocument()
     })
+
+    // A part adds its separator to the one before, which changes the label already full.
+    it('stays on the label being written when the parts go in a run', async () => {
+      open({ vinylParts: PARTS, vinylFormat: 'run' })
+      await act(async () => {})
+      let most = 1
+      for (let i = 0; i < 130; i++) {
+        press(i % 2 ? 'ArrowDown' : 'b')
+        const [at, total] = (screen.queryByTestId('vinyl-label-count')?.textContent ?? '1/1').split(
+          '/',
+        )
+        expect(at).toBe(total)
+        most = Math.max(most, Number(total))
+      }
+      expect(most).toBeGreaterThan(1)
+    })
   })
 })
