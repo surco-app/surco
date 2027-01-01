@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/types'
 import '../i18n'
 import { createActionLineStore } from '../lib/actionLine'
+import { onAppliesLater } from '../lib/appliesLater'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import { keepQueueRefused, resetCueSession, useQueueRefused } from '../lib/cueSession'
 import { djReads, installApi, type ProgramReads } from '../test/api'
@@ -453,6 +454,17 @@ describe('useRekordboxQueue', () => {
     await act(() => end(t))
     act(() => t.changed(WAITING))
     expect(t.hook.result.current.stillOpen).toBe(false)
+  })
+
+  it('says that the program is open once, though the press is also a save that waits', async () => {
+    const later = vi.fn()
+    const off = onAppliesLater(later)
+    const { hook, api, line } = setup()
+    vi.mocked(api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
+    await act(async () => void (await hook.result.current.applyNow()))
+    off()
+    expect(later).not.toHaveBeenCalled()
+    expect(line.announce).toHaveBeenCalledExactlyOnceWith('rekordbox is still open')
   })
 
   it('offers to close only the programs Surco can close', () => {

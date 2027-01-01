@@ -11,7 +11,7 @@ import type {
   RekordboxSyncIssue,
 } from '../../../shared/types'
 import type { ActionLineStore } from '../lib/actionLine'
-import { askToApply, CLOSE_NOW } from '../lib/appliesLater'
+import { askPrograms, CLOSE_NOW } from '../lib/appliesLater'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { keepQueueWritten } from '../lib/cueSession'
 import {
@@ -57,9 +57,10 @@ function queueSource(p: CueProgram, name: string, words: QueueWords): QueueSourc
     onChanged: (cb) => window.api.dj.onCueQueueChanged(p, cb),
     onApplied: (cb) => window.api.dj.onCueQueueApplied(p, cb),
     ready: () => window.api.dj.cueQueueReady(p),
-    // An open program would only refuse the write.
+    // An open program would only refuse the write. Nothing new waits, so it is not announced as a
+    // save: the menu says that the program is still open.
     applyNow: async () => {
-      const answers = await askToApply([p])
+      const answers = await askPrograms([p])
       if (answers[p] === 'later') return false
       return window.api.dj.applyCueQueue(p)
     },

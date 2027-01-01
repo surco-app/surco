@@ -24,12 +24,16 @@ export function announceAppliesLater(program: CueProgram): void {
 
 type Answers = Partial<Record<CueProgram, ApplyAnswer>>
 
+// Whether each program can be written now. An answer that does not come counts as not known: main
+// looks again before it writes, and an undo waiting here would hold the ones after it.
+export function askPrograms(programs: CueProgram[]): Promise<Answers> {
+  return withinAnswerLimit<Answers>(window.api.dj.askToApply(programs), () => ({}))
+}
+
 // Every save to a DJ program goes through here, so an open program always tells the DJ that
-// the change waits for it to close, whichever part of the app saved. An answer that does not come
-// counts as not known: main looks again before it writes, and an undo waiting here would hold the
-// ones after it.
+// the change waits for it to close, whichever part of the app saved.
 export async function askToApply(programs: CueProgram[]): Promise<Answers> {
-  const answers = await withinAnswerLimit<Answers>(window.api.dj.askToApply(programs), () => ({}))
+  const answers = await askPrograms(programs)
   for (const program of programs) if (answers[program] === 'later') announceAppliesLater(program)
   return answers
 }

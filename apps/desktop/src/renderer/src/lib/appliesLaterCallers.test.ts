@@ -28,8 +28,6 @@ const PROOF: Record<string, [file: string, test: string][]> = {
   'hooks/useRekordboxEdits.ts': [
     ['src/main/rekordboxPlaylistsIpc.test.ts', 'keeps the edit queued while rekordbox is open'],
   ],
-  // Apply now, over what already waits.
-  'hooks/useRekordboxQueue.ts': [],
   'hooks/useSessionWrite.ts': [
     ['src/main/seratoPlaylistEditIpc.test.ts', 'says it waits while Serato is open'],
     ['src/main/virtualdjPlaylistEditIpc.test.ts', 'queues the edit while VirtualDJ is open'],
