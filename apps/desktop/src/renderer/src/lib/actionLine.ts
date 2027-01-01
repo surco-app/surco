@@ -4,6 +4,8 @@ export type LineText = string | { key: string; values?: Record<string, unknown> 
 
 export interface LineAction {
   label: LineText
+  // Drawn in place of its word where the counts of a run leave no room for it.
+  icon?: 'undo'
   run: () => void
 }
 

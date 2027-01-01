@@ -28,11 +28,12 @@ import type { DjMainTable } from '../../shared/djApi'
 import type { DjProgram } from '../../shared/djProgram'
 import { type Queues, seratoRoots, virtualdjRoots } from '../harness'
 
-const closed = async () => true
-const notRunning = async () => false
 const none = async () => null
 
-export function registerDoor(current: () => Queues): { settled: () => Promise<void> } {
+export function registerDoor(
+  current: () => Queues,
+  isRunning: (program: DjProgram) => Promise<boolean> = async () => false,
+): { settled: () => Promise<void> } {
   const lazy = <P extends keyof Queues>(program: P): Queues[P] =>
     new Proxy({} as Queues[P], {
       get: (_target, key) => (current()[program] as unknown as Record<PropertyKey, unknown>)[key],
@@ -45,8 +46,9 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
     virtualdj: lazy('virtualdj'),
   }
   const inFlight = new Set<Promise<unknown>>()
-  const applying = (queue: Pick<RekordboxQueue, 'apply'>) => () => {
-    const work = serialLibraryFlush(() => queue.apply(closed))
+  const applying = (program: DjProgram) => () => {
+    const queue: Pick<RekordboxQueue, 'apply'> = queues[program]
+    const work = serialLibraryFlush(() => queue.apply(async () => !(await isRunning(program))))
     inFlight.add(work)
     work.then(
       () => inFlight.delete(work),
@@ -58,43 +60,48 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
   }
   const engineDir = () => getSettings().engineLibraryDir
   const traktorNml = () => getSettings().traktorNmlPath
-  const section = { isClosed: closed, onWaiting: () => {}, onReady: () => {} }
+  const running = (program: DjProgram) => () => isRunning(program)
+  const section = (program: DjProgram) => ({
+    isClosed: async () => !(await isRunning(program)),
+    onWaiting: () => {},
+    onReady: () => {},
+  })
   const table: DjMainTable = {
     rekordbox: {
       read: rekordboxRead(rekordboxCollectionPath, rekordboxCollectionPath, {}),
       edit: rekordboxEdit(rekordboxCollectionPath, {
-        isRunning: notRunning,
+        isRunning: running('rekordbox'),
         queue: queues.rekordbox,
       }),
-      running: notRunning,
-      cueQueue: rekordboxQueueSection(queues.rekordbox, section),
+      running: running('rekordbox'),
+      cueQueue: rekordboxQueueSection(queues.rekordbox, section('rekordbox')),
     },
     engine: {
       read: engineRead(engineDir, { artDir: () => app.getPath('userData') }),
       edit: engineEdit({
         libraryDir: engineDir,
         queue: queues.engine,
-        isRunning: notRunning,
+        isRunning: running('engine'),
       }),
-      running: notRunning,
-      cueQueue: rekordboxQueueSection(queues.engine, section),
+      running: running('engine'),
+      cueQueue: rekordboxQueueSection(queues.engine, section('engine')),
     },
     traktor: {
       read: traktorRead(traktorNml, { bootVolume: bootVolumeName }),
       edit: traktorEdit({
         collection: traktorNml,
         queue: queues.traktor,
-        isRunning: notRunning,
+        isRunning: running('traktor'),
       }),
-      running: notRunning,
-      cueQueue: rekordboxQueueSection(queues.traktor, section),
+      running: running('traktor'),
+      cueQueue: rekordboxQueueSection(queues.traktor, section('traktor')),
     },
     serato: {
       read: seratoRead({ roots: seratoRoots }),
-      edit: seratoEdit({ roots: seratoRoots, queue: queues.serato, isRunning: notRunning }),
-      running: notRunning,
+      edit: seratoEdit({ roots: seratoRoots, queue: queues.serato, isRunning: running('serato') }),
+      running: running('serato'),
       cueQueue: waitingCueQueueSection(queues.serato, {
-        isRunning: notRunning,
+        isRunning: running('serato'),
         onWaiting: () => {},
         onReady: () => {},
       }),
@@ -104,11 +111,11 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
       edit: virtualdjEdit({
         roots: virtualdjRoots,
         queue: queues.virtualdj,
-        isRunning: notRunning,
+        isRunning: running('virtualdj'),
       }),
-      running: notRunning,
+      running: running('virtualdj'),
       cueQueue: waitingCueQueueSection(queues.virtualdj, {
-        isRunning: notRunning,
+        isRunning: running('virtualdj'),
         onWaiting: () => {},
         onReady: () => {},
       }),
@@ -118,7 +125,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
     rekordbox: rekordboxCueSource({
       collection: rekordboxCollectionPath,
       queue: queues.rekordbox,
-      applyQuietly: applying(queues.rekordbox),
+      applyQuietly: applying('rekordbox'),
       beatGrid: none,
       gridAudit: none,
       words: none,
@@ -128,7 +135,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
       {
         libraryDir: engineDir,
         queue: queues.engine,
-        applyQuietly: applying(queues.engine),
+        applyQuietly: applying('engine'),
         words: none,
       },
       rekordboxCollectionPath,
@@ -140,7 +147,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
         nml: traktorNml,
         bootVolume: bootVolumeName,
         queue: queues.traktor,
-        applyQuietly: applying(queues.traktor),
+        applyQuietly: applying('traktor'),
         words: none,
       },
       rekordboxCollectionPath,
@@ -148,7 +155,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
       none,
     ),
     serato: seratoCueSource(
-      { words: none, queue: queues.serato, applyQuietly: applying(queues.serato) },
+      { words: none, queue: queues.serato, applyQuietly: applying('serato') },
       rekordboxCollectionPath,
     ),
     virtualdj: virtualdjCueSource(
@@ -157,7 +164,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
         words: none,
         beatGrid: none,
         queue: queues.virtualdj,
-        applyQuietly: applying(queues.virtualdj),
+        applyQuietly: applying('virtualdj'),
       },
       rekordboxCollectionPath,
     ),

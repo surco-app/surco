@@ -161,6 +161,18 @@ describe('UsbExportProgress', () => {
     )
   })
 
+  // The music is on the stick and plays: red would say that the export failed, and the pill of
+  // the bar tells the same in amber.
+  it('warns in amber, not in red, that rekordbox may not recognise the playlists', () => {
+    show([
+      STARTED,
+      { type: 'finished', outcome: 'done', tracks: 3, failed: 0, ms: 64000, syncFiles: false },
+    ])
+    const said = screen.getByTestId('usb-sync-files')
+    expect(said).toHaveAttribute('data-tone', 'warn')
+    expect(said.querySelector('[data-shape=triangle]')).not.toBeNull()
+  })
+
   it('says why it stopped', () => {
     show([STARTED, { type: 'finished', outcome: 'error', reason: 'volume-gone' }])
     expect(screen.getByTestId('usb-error')).toHaveTextContent('El USB se desconectó')
@@ -172,22 +184,60 @@ describe('UsbExportPill and UsbTopProgress', () => {
   it('shows the running export as a pill that reopens the modal', () => {
     const store = storeWith(STARTED, { type: 'track', index: 0, state: 'done' })
     const onOpen = vi.fn()
-    render(<UsbExportPill store={store} hidden={false} onOpen={onOpen} />)
-    expect(screen.getByTestId('usb-export-progress')).toHaveTextContent('USB 1/3')
-    fireEvent.click(screen.getByTestId('usb-export-progress'))
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffer={vi.fn()}
+        store={store}
+        hidden={false}
+        onOpen={onOpen}
+      />,
+    )
+    // A count grows with its digits and would push the pills at its left.
+    expect(screen.getByTestId('usb-export-percent')).toHaveTextContent('33 %')
+    expect(screen.getByTestId('usb-export-progress-face')).toHaveAccessibleName('USB 1/3')
+    fireEvent.click(screen.getByTestId('usb-export-progress-face'))
     expect(onOpen).toHaveBeenCalled()
   })
 
   // A screen reader read the pill's name twice: the button's text and a status copy
   // inside it.
   it('names the pill once', () => {
-    render(<UsbExportPill store={storeWith(STARTED)} hidden={false} onOpen={() => {}} />)
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffer={vi.fn()}
+        store={storeWith(STARTED)}
+        hidden={false}
+        onOpen={() => {}}
+      />,
+    )
     expect(screen.getByRole('button', { name: 'USB 0/3' })).toBeInTheDocument()
   })
 
   it('has no pill while the modal is open or nothing runs', () => {
-    render(<UsbExportPill store={storeWith(STARTED)} hidden onOpen={() => {}} />)
-    render(<UsbExportPill store={storeWith()} hidden={false} onOpen={() => {}} />)
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffer={vi.fn()}
+        store={storeWith(STARTED)}
+        hidden
+        onOpen={() => {}}
+      />,
+    )
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffer={vi.fn()}
+        store={storeWith()}
+        hidden={false}
+        onOpen={() => {}}
+      />,
+    )
     expect(screen.queryByTestId('usb-export-progress')).toBeNull()
   })
 

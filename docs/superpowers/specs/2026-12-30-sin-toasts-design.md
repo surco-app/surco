@@ -160,12 +160,12 @@ Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los
 | Mensaje | Pastilla |
 |---|---|
 | `update.ready` | Nueva, `UpdatePill`. «1.62.0» y Reiniciar |
-| `update.failed`, `update.checkFailed` | La misma, con marca de aviso y Reintentar en su menú |
-| `appliesLater` y «Cerrar ahora» | `RekordboxQueuePill`, que ya existe para los cinco programas. «Cerrar ahora» entra en su menú, solo en los de `CLOSE_NOW` |
-| Lo que la cola no pudo guardar (`queueNotice.*`) | La misma pastilla, en ámbar, con las filas y «Ir al cue» en su menú. Se queda hasta cerrarla |
-| `rekordboxIssue.*`, `engineIssue.*`, y la cola entera rechazada o a medias (`backupFailed`, `writeFailed`, `unreadable`, `appliedPartly`) | La misma pastilla del programa, como fallo. Sale aunque la cola esté vacía |
-| `newTracks.prompt` | Nueva, «12 nuevas» con Cargar. Su ✕ las descarta y no caduca |
-| `usbExport.connected`, `progress.done`, `errors.*` | `UsbExportPill`, que gana esos tres estados |
+| `update.failed`, `update.checkFailed` | La misma, con marca de aviso y Reintentar en su menú. No quita la versión ya descargada |
+| `appliesLater` y «Cerrar ahora» | `QueuePill`, una para los cinco programas. `appliesLater` solo se lee en voz alta. «Cerrar ahora» ocupa en su menú el sitio de «Aplicar ahora» mientras el programa está abierto, solo en los de `CLOSE_NOW`. Si no se cierra, el menú lo dice |
+| Lo que la cola no pudo guardar (`queueNotice.*`) | La misma pastilla, en ámbar, con las filas y «Ir al cue» en su menú. Se queda hasta cerrarla, y sus botones y sus avisos no salen nunca de la vista. Si falta altura ceden las filas. Los cues que se han movido solos a la rejilla no son un fallo y se dicen en la línea |
+| `rekordboxIssue.*`, `engineIssue.*`, y la cola entera rechazada o a medias (`backupFailed`, `writeFailed`, `unreadable`, `appliedPartly`) | La misma pastilla del programa, como fallo. Sale aunque la cola esté vacía. Si rekordbox no sabe si llegó a escribir, su cola queda en pausa y lo dice ella |
+| `newTracks.prompt` | Nueva, `NewTracksPill`. «12 nuevas» con Cargar. Su ✕ las descarta y no caduca |
+| `usbExport.connected`, `progress.done`, `errors.*` | `UsbExportPill`, que gana esos tres estados. El de conectado se va al desconectarlo, y el de acabado sin fallos también. Uno en ámbar o en rojo se queda hasta abrirlo o cerrarlo, y el siguiente USB se ofrece en su menú. Ahí espera también el que se conectó durante la exportación, aunque acabara bien. Sin rekordbox no se ofrece ninguno |
 
 Un cambio que espera siempre tiene que dejar una entrada en la cola. Si algún camino anuncia `appliesLater` sin dejarla, se corrige ese camino antes de quitar el aviso.
 
@@ -185,8 +185,9 @@ Todo fallo y todo aviso dejan su fila, con el mensaje y el detalle técnico que 
 
 ## Límites conocidos
 
-- **Ventana mínima, 1080 × 620.** Por debajo de 1120 px los tres botones de la izquierda ya se quedan en icono. La línea cede primero su texto y después las pastillas el suyo. Nunca ceden las acciones.
+- **Ventana mínima, 1080 × 620.** Por debajo de 1340 px los tres botones de la izquierda se quedan en icono, también «Añadir token», que lleva su punto ámbar encima. La línea cede primero su texto y después las pastillas el suyo. Nunca ceden las acciones.
 - **La cola, en corto.** Medido el 30/12, con un trabajo y la frase de la cola a la vez no queda sitio para la línea a 1080 ni a 1280. Aprobado por Vicent, la cola enseña siempre solo el reloj y el número, a cualquier ancho. La frase va en su `Tooltip`, en su nombre accesible y en su menú. Hay una sola pastilla para todos los programas, con la suma, y su menú separa los cambios de cada uno con sus propios botones.
+- **Todas las pastillas a la vez.** Son seis, y con sus palabras no caben en ningún portátil. Comandos es un icono por debajo de 1548 px de ventana, una pastilla deja sus palabras en cuanto hay otra a su derecha, y todas por debajo de 1340 px. Donde la línea queda estrecha, el Deshacer de un lote es su icono. Nada de esto depende del mensaje.
 - **Idiomas.** Se mide en alemán e italiano, con una pastilla de cola, un trabajo en marcha y un Deshacer a la vez. Si no cabe, se corrige el diseño antes de seguir y Vicent ve la captura.
 - **18 de noviembre.** Los avisos arriba no convencieron. Aquellos flotaban sobre la barra. Vicent sabe que esto vuelve arriba y lo ha elegido.
 

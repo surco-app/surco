@@ -8,7 +8,6 @@ import type { SessionData } from '../../../shared/types'
 import { createAppStore } from '../lib/appStore'
 import { sessionViewOf } from '../lib/sessionView'
 import { savedSides } from '../lib/sideSession'
-import { dismissToastByExpiry, dismissToastByUser } from '../lib/toastQueue'
 import { EMPTY_FILTER } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { useSessionPersistence } from './useSessionPersistence'
@@ -22,21 +21,22 @@ async function offer(session: SessionData) {
     saveLastSession,
     loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
     expandPaths: vi.fn(async (paths: string[]) => paths),
-    clearPreviousSession: vi.fn<Api['clearPreviousSession']>().mockResolvedValue(undefined),
   }
   const store = createAppStore()
   const showTracks = vi.fn()
   const seedRestoredEdits = vi.fn()
   const seedRestoredBaked = vi.fn()
-  renderHook(() =>
+  const reportNothingReopened = vi.fn()
+  const tracksRef: { current: TrackItem[] } = { current: [] }
+  const { result } = renderHook(() =>
     useSessionPersistence({
       tracks: [],
-      tracksRef: { current: [] },
+      tracksRef,
       addPaths: vi.fn().mockResolvedValue(undefined),
+      reportNothingReopened,
       seedRestoredEdits,
       seedRestoredBaked,
       store,
-      withdrawOffer: false,
       selectedPath: null,
       selectedPaths: [],
       selectRestored: vi.fn(),
@@ -48,10 +48,12 @@ async function offer(session: SessionData) {
       restoreSides: vi.fn(),
     }),
   )
-  await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+  await waitFor(() => expect(result.current.offered).toBe(session.paths.length))
   return {
     store,
-    toast: store.getState().toasts[0],
+    result,
+    tracksRef,
+    reportNothingReopened,
     saveLastSession,
     showTracks,
     seedRestoredEdits,
@@ -69,19 +71,19 @@ describe('useSessionPersistence', () => {
   // them, and a session with nothing else to say is offered and dropped as before.
   it('hands what the files carry to the rows it reopens', async () => {
     const baked = { '/music/a.wav': { dials: { noise: { value: 'medium', at: 1 } }, duration: 9 } }
-    const { toast, seedRestoredBaked, seedRestoredEdits } = await offer({
+    const { result, seedRestoredBaked, seedRestoredEdits } = await offer({
       paths: ['/music/a.wav'],
       edits: {},
       baked: baked as never,
     })
-    toast.action?.onAction()
+    await act(async () => result.current.reopen())
     await waitFor(() => expect(seedRestoredBaked).toHaveBeenCalledExactlyOnceWith(baked))
     expect(seedRestoredEdits).toHaveBeenCalledWith({})
   })
 
   it('shows the picked cover on every track that shares it, sent once beside the edits', async () => {
     const meta = emptyMetadata()
-    const { toast, seedRestoredEdits } = await offer({
+    const { result, seedRestoredEdits } = await offer({
       paths: ['/m/a.wav', '/m/b.wav', '/m/c.wav'],
       edits: {
         '/m/a.wav': { meta, coverPath: '/art/x.png' },
@@ -90,7 +92,7 @@ describe('useSessionPersistence', () => {
       },
       coverPreviews: { '/art/x.png': 'data:image/png;base64,X' },
     })
-    toast.action?.onAction()
+    await act(async () => result.current.reopen())
     await waitFor(() => expect(seedRestoredEdits).toHaveBeenCalled())
     const edits = seedRestoredEdits.mock.lastCall?.[0]
     expect(edits['/m/a.wav'].coverUrl).toBe('data:image/png;base64,X')
@@ -114,10 +116,10 @@ describe('useSessionPersistence', () => {
         tracks,
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store: createAppStore(),
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -139,32 +141,136 @@ describe('useSessionPersistence', () => {
     })
   })
 
-  it('keeps a paths-only session when the offer ages out unseen, since the window can paint late', async () => {
-    const { store, toast, saveLastSession } = await offer({ paths: ['/music/a.wav'], edits: {} })
-    expect(toast.duration).toBeGreaterThan(0)
-    dismissToastByExpiry(store, toast.id)
-    expect(store.getState().toasts).toHaveLength(0)
-    expect(saveLastSession).not.toHaveBeenCalled()
+  // The window can paint late and the DJ may look away: an offer nobody answered is still there,
+  // and nothing of the saved session is touched meanwhile.
+  it('keeps offering the last session for as long as Tracks is empty', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { result, saveLastSession } = await offer(withEdits)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600_000)
+      })
+      expect(result.current.offered).toBe(1)
+      expect(saveLastSession).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it('lets an offer with staged edits age out without dropping the saved session', async () => {
-    const { store, toast, saveLastSession } = await offer(withEdits)
-    expect(toast.duration).toBeGreaterThan(0)
-    dismissToastByExpiry(store, toast.id)
-    expect(store.getState().toasts).toHaveLength(0)
-    expect(saveLastSession).not.toHaveBeenCalled()
+  // Everything deleted between the launch and the click: with the offer gone for good and no
+  // word, the click looked like it had thrown the session away.
+  it('offers the session again and says so when none of its files could be opened', async () => {
+    const { result, reportNothingReopened } = await offer(withEdits)
+    window.api.expandPaths = vi.fn<Api['expandPaths']>().mockResolvedValue([])
+    await act(async () => result.current.reopen())
+    expect(reportNothingReopened).toHaveBeenCalledTimes(1)
+    expect(result.current.offered).toBe(1)
+    expect(result.current.canReopen()).toBe(true)
   })
 
-  it('drops a paths-only session when the offer is closed by hand', async () => {
-    const { store, toast, saveLastSession } = await offer({ paths: ['/music/a.wav'], edits: {} })
-    dismissToastByUser(store, toast.id)
-    expect(saveLastSession).toHaveBeenCalledWith([], {})
+  // The list is still empty, and what the DJ drops next is theirs: under last night's filter and
+  // search it would come in hidden or sorted for no reason they can see. What they typed while
+  // the disk was answering is not the old session's, and stays.
+  it('leaves no view of the old session behind when none of its files could be opened', async () => {
+    const { store, result } = await offer({ ...withEdits, view: savedView })
+    let expand: (paths: string[]) => void = () => {}
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(
+      () =>
+        new Promise<string[]>((resolve) => {
+          expand = resolve
+        }),
+    )
+    store.setState({ sortBy: 'artist' })
+    await act(async () => void result.current.reopen())
+    expect(store.getState().libraryFilter).toBe('notInLibrary')
+    act(() => store.setState({ search: 'typed meanwhile' }))
+    await act(async () => expand([]))
+    expect(sessionViewOf(store.getState(), null, null, [])).toEqual({
+      ...sessionViewOf(createAppStore().getState(), null, null, []),
+      sortBy: 'artist',
+      search: 'typed meanwhile',
+    })
   })
 
-  it('still drops the saved session when the offer with edits is closed by hand', async () => {
-    const { store, toast, saveLastSession } = await offer(withEdits)
-    dismissToastByUser(store, toast.id)
-    expect(saveLastSession).toHaveBeenCalledWith([], {})
+  // On a slow disk the DJ gives up and drops something else: «those files are no longer there»
+  // over files that have just come in would be said of them.
+  it('says nothing of the old session once other files are in Tracks', async () => {
+    const { result, reportNothingReopened, tracksRef } = await offer(withEdits)
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(async () => {
+      tracksRef.current = [{ id: 'n', inputPath: '/music/n.wav', inFiles: true } as TrackItem]
+      return []
+    })
+    await act(async () => result.current.reopen())
+    expect(reportNothingReopened).not.toHaveBeenCalled()
+  })
+
+  it('says so and offers the session again when the files cannot even be asked for', async () => {
+    const { result, reportNothingReopened } = await offer(withEdits)
+    window.api.expandPaths = vi.fn<Api['expandPaths']>().mockRejectedValue(new Error('EIO'))
+    await act(async () => result.current.reopen())
+    expect(reportNothingReopened).toHaveBeenCalledTimes(1)
+    expect(result.current.offered).toBe(1)
+  })
+
+  it('takes the offer away while it is being reopened, so it cannot be pressed twice', async () => {
+    const { result, reportNothingReopened } = await offer(withEdits)
+    let expand: (paths: string[]) => void = () => {}
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(
+      () =>
+        new Promise<string[]>((resolve) => {
+          expand = resolve
+        }),
+    )
+    await act(async () => void result.current.reopen())
+    expect(result.current.offered).toBe(0)
+    await act(async () => expand(withEdits.paths))
+    expect(result.current.offered).toBe(0)
+    expect(reportNothingReopened).not.toHaveBeenCalled()
+  })
+
+  // A session on a slow share takes seconds to read: its answer may come after the DJ loaded
+  // something and took it out again, and by then it is no longer where they left off.
+  it('offers nothing once a track has been loaded, not even when the list is empty again', async () => {
+    let answer: (session: SessionData) => void = () => {}
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      getLastSession: vi.fn<Api['getLastSession']>(
+        () =>
+          new Promise<SessionData>((resolve) => {
+            answer = resolve
+          }),
+      ),
+      saveLastSession: vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined),
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+    }
+    const row = { id: 'n', inputPath: '/music/n.wav', inFiles: true, meta: emptyMetadata() }
+    const tracksRef = { current: [] as TrackItem[] }
+    const store = createAppStore()
+    const { result, rerender } = renderHook(
+      ({ tracks }) =>
+        useSessionPersistence({
+          tracks,
+          tracksRef,
+          addPaths: vi.fn(),
+          reportNothingReopened: vi.fn(),
+          seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
+          store,
+          selectedPath: null,
+          selectedPaths: [],
+          selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
+          playbackPosition: () => null,
+          resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
+        }),
+      { initialProps: { tracks: [] as TrackItem[] } },
+    )
+    rerender({ tracks: [row as TrackItem] })
+    rerender({ tracks: [] })
+    await act(async () => answer(withEdits))
+    expect(result.current.offered).toBe(0)
   })
 
   it('saves only the Files rows, so a playlist-only row is gone after quitting', async () => {
@@ -183,10 +289,10 @@ describe('useSessionPersistence', () => {
         tracks,
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store: createAppStore(),
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -232,10 +338,10 @@ describe('useSessionPersistence', () => {
         tracks,
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store: createAppStore(),
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -279,16 +385,16 @@ describe('useSessionPersistence', () => {
     } as TrackItem
     const store = createAppStore()
     const tracksRef = { current: [playlistRow] }
-    const { rerender } = renderHook(
+    const { result, rerender } = renderHook(
       ({ tracks }) =>
         useSessionPersistence({
           tracks,
           tracksRef,
           addPaths: vi.fn(),
+          reportNothingReopened: vi.fn(),
           seedRestoredEdits: vi.fn(),
           seedRestoredBaked: vi.fn(),
           store,
-          withdrawOffer: false,
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
@@ -301,9 +407,9 @@ describe('useSessionPersistence', () => {
         }),
       { initialProps: { tracks: [playlistRow] } },
     )
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    await waitFor(() => expect(result.current.offered).toBe(1))
     rerender({ tracks: [{ ...playlistRow }] })
-    expect(store.getState().toasts).toHaveLength(1)
+    expect(result.current.offered).toBe(1)
   })
 
   const savedView = {
@@ -317,9 +423,9 @@ describe('useSessionPersistence', () => {
   // Working through 700 tracks over two evenings: the reopen brings back the list the way it
   // was being read, not unfiltered and in the drop order.
   it('applies the saved list view when the reopen is accepted', async () => {
-    const { store, toast } = await offer({ ...withEdits, view: savedView })
+    const { store, result } = await offer({ ...withEdits, view: savedView })
     window.api.expandPaths = vi.fn<Api['expandPaths']>().mockResolvedValue(withEdits.paths)
-    await act(async () => toast.action?.onAction())
+    await act(async () => result.current.reopen())
     expect(store.getState()).toMatchObject({
       search: 'dub',
       sortBy: 'bpm',
@@ -332,10 +438,10 @@ describe('useSessionPersistence', () => {
   // The files and their view go to Tracks. Reopened with a program on screen, the view was
   // laid over that program's list and Tracks stayed behind it.
   it('brings Tracks forward before laying the saved view over the list', async () => {
-    const { store, toast, showTracks } = await offer({ ...withEdits, view: savedView })
+    const { store, result, showTracks } = await offer({ ...withEdits, view: savedView })
     window.api.expandPaths = vi.fn<Api['expandPaths']>().mockResolvedValue(withEdits.paths)
     showTracks.mockImplementation(() => store.setState({ search: 'kept for Tracks' }))
-    await act(async () => toast.action?.onAction())
+    await act(async () => result.current.reopen())
     expect(showTracks).toHaveBeenCalledTimes(1)
     expect(store.getState().search).toBe('dub')
   })
@@ -343,8 +449,7 @@ describe('useSessionPersistence', () => {
   // The view belongs to the list it was saved with. Without the reopen the user is starting
   // something else, and a filter left over from yesterday would hide part of today's drop.
   it('leaves the list view untouched when the reopen is not taken', async () => {
-    const { store, toast } = await offer({ ...withEdits, view: savedView })
-    dismissToastByExpiry(store, toast.id)
+    const { store } = await offer({ ...withEdits, view: savedView })
     expect(sessionViewOf(store.getState(), null, null, [])).toEqual(
       sessionViewOf(createAppStore().getState(), null, null, []),
     )
@@ -367,10 +472,10 @@ describe('useSessionPersistence', () => {
         tracks,
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store,
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -419,10 +524,10 @@ describe('useSessionPersistence', () => {
         tracks,
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store,
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -478,10 +583,10 @@ describe('useSessionPersistence', () => {
         tracks,
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store,
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -519,10 +624,10 @@ describe('useSessionPersistence', () => {
           tracks,
           tracksRef: { current: tracks },
           addPaths: vi.fn(),
+          reportNothingReopened: vi.fn(),
           seedRestoredEdits: vi.fn(),
           seedRestoredBaked: vi.fn(),
           store,
-          withdrawOffer: false,
           selectedPath,
           selectedPaths,
           selectRestored: vi.fn(),
@@ -573,10 +678,10 @@ describe('useSessionPersistence', () => {
           tracks,
           tracksRef: { current: tracks },
           addPaths: vi.fn(),
+          reportNothingReopened: vi.fn(),
           seedRestoredEdits: vi.fn(),
           seedRestoredBaked: vi.fn(),
           store,
-          withdrawOffer: false,
           selectedPath,
           selectedPaths,
           selectRestored: vi.fn(),
@@ -628,10 +733,10 @@ describe('useSessionPersistence', () => {
         tracks,
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store: createAppStore(),
-        withdrawOffer: false,
         selectedPath: '/music/a.wav',
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -669,10 +774,10 @@ describe('useSessionPersistence', () => {
         tracks: [],
         tracksRef: { current: [] },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store: createAppStore(),
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -700,15 +805,15 @@ describe('useSessionPersistence', () => {
       expandPaths: vi.fn<Api['expandPaths']>().mockResolvedValue(withEdits.paths),
     }
     const store = createAppStore()
-    renderHook(() =>
+    const { result } = renderHook(() =>
       useSessionPersistence({
         tracks: [],
         tracksRef: { current: [] },
         addPaths: vi.fn(),
+        reportNothingReopened: vi.fn(),
         seedRestoredEdits: vi.fn(),
         seedRestoredBaked: vi.fn(),
         store,
-        withdrawOffer: false,
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
@@ -720,8 +825,8 @@ describe('useSessionPersistence', () => {
         restoreSides: vi.fn(),
       }),
     )
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
-    await act(async () => store.getState().toasts[0].action?.onAction())
+    await waitFor(() => expect(result.current.offered).toBe(1))
+    await act(async () => result.current.reopen())
     expect(resumePlayback).toHaveBeenCalledWith('/music/a.wav', 199)
   })
 
@@ -761,16 +866,16 @@ describe('useSessionPersistence', () => {
     const store = createAppStore()
     const tracksRef: { current: TrackItem[] } = { current: [] }
     let sides: Side[] = []
-    const { rerender } = renderHook(
+    const { result, rerender } = renderHook(
       ({ tracks }) =>
         useSessionPersistence({
           tracks,
           tracksRef,
           addPaths,
+          reportNothingReopened: vi.fn(),
           seedRestoredEdits: vi.fn(),
           seedRestoredBaked: vi.fn(),
           store,
-          withdrawOffer: false,
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
@@ -785,9 +890,9 @@ describe('useSessionPersistence', () => {
         }),
       { initialProps: { tracks: [] as TrackItem[] } },
     )
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    await waitFor(() => expect(result.current.offered).toBe(2))
     vi.useFakeTimers()
-    await act(async () => store.getState().toasts[0].action?.onAction())
+    await act(async () => void result.current.reopen())
     tracksRef.current = rows
     rerender({ tracks: rows })
     await act(async () => {
@@ -824,16 +929,16 @@ describe('useSessionPersistence', () => {
     }
     const store = createAppStore()
     const tracksRef: { current: TrackItem[] } = { current: [] }
-    const { rerender } = renderHook(
+    const { result, rerender } = renderHook(
       ({ tracks }) =>
         useSessionPersistence({
           tracks,
           tracksRef,
           addPaths: vi.fn(),
+          reportNothingReopened: vi.fn(),
           seedRestoredEdits: vi.fn(),
           seedRestoredBaked: vi.fn(),
           store,
-          withdrawOffer: false,
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
@@ -846,9 +951,9 @@ describe('useSessionPersistence', () => {
         }),
       { initialProps: { tracks: [] as TrackItem[] } },
     )
-    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    await waitFor(() => expect(result.current.offered).toBe(1))
     vi.useFakeTimers()
-    await act(async () => store.getState().toasts[0].action?.onAction())
+    await act(async () => void result.current.reopen())
     tracksRef.current = [row('/music/a.wav')]
     rerender({ tracks: tracksRef.current })
     await act(async () => {
@@ -873,11 +978,11 @@ describe('useSessionPersistence', () => {
       tracks: TrackItem[] = [],
     ) {
       const addPaths = vi.fn<(paths: string[]) => Promise<void>>().mockResolvedValue(undefined)
+      const reportNothingReopened = vi.fn()
       ;(window as unknown as { api: Partial<Api> }).api = {
         getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue(session),
         saveLastSession: vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined),
         loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(previous),
-        clearPreviousSession: vi.fn<Api['clearPreviousSession']>().mockResolvedValue(undefined),
         expandPaths: vi.fn<Api['expandPaths']>((paths) => Promise.resolve(paths)),
       }
       const store = createAppStore()
@@ -886,10 +991,10 @@ describe('useSessionPersistence', () => {
           tracks,
           tracksRef: { current: tracks },
           addPaths,
+          reportNothingReopened,
           seedRestoredEdits: vi.fn(),
           seedRestoredBaked: vi.fn(),
           store,
-          withdrawOffer: false,
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
@@ -903,12 +1008,11 @@ describe('useSessionPersistence', () => {
       )
       await waitFor(() => expect(window.api.loadPreviousSession).toHaveBeenCalled())
       await act(async () => {})
-      return { store, result, addPaths }
+      return { result, addPaths, reportNothingReopened }
     }
 
-    it('reopens the offered session after the offer aged out unseen, while Files is empty', async () => {
-      const { store, result, addPaths } = await mount(withEdits, null)
-      dismissToastByExpiry(store, store.getState().toasts[0].id)
+    it('reopens the session the launch offers, while Files is empty', async () => {
+      const { result, addPaths } = await mount(withEdits, null)
       expect(result.current.canReopen()).toBe(true)
       await act(async () => result.current.reopen())
       expect(addPaths).toHaveBeenCalledWith(withEdits.paths, withEdits.edits)
@@ -930,8 +1034,7 @@ describe('useSessionPersistence', () => {
 
     it('loads once when run twice in a row, so a double press never imports every track twice', async () => {
       const previous: SessionData = { paths: ['/music/old.wav'], edits: {} }
-      const { store, result, addPaths } = await mount(withEdits, previous)
-      dismissToastByExpiry(store, store.getState().toasts[0].id)
+      const { result, addPaths } = await mount(withEdits, previous)
       await act(async () => {
         result.current.reopen()
         result.current.reopen()
@@ -941,7 +1044,7 @@ describe('useSessionPersistence', () => {
 
     it('loads once when the offer is accepted and the command runs before the import lands', async () => {
       const previous: SessionData = { paths: ['/music/old.wav'], edits: {} }
-      const { store, result, addPaths } = await mount(withEdits, previous)
+      const { result, addPaths } = await mount(withEdits, previous)
       let expand: (paths: string[]) => void = () => {}
       window.api.expandPaths = vi.fn<Api['expandPaths']>(
         () =>
@@ -950,7 +1053,7 @@ describe('useSessionPersistence', () => {
           }),
       )
       await act(async () => {
-        void store.getState().toasts[0].action?.onAction()
+        void result.current.reopen()
         await result.current.reopen()
       })
       await act(async () => expand(withEdits.paths))
@@ -965,6 +1068,20 @@ describe('useSessionPersistence', () => {
       vi.mocked(window.api.loadPreviousSession).mockResolvedValue(now)
       await act(async () => result.current.reopen())
       expect(addPaths).toHaveBeenCalledWith(now.paths, now.edits)
+    })
+
+    // The command is on with what the disk held at launch: run after the files went, it did
+    // nothing at all.
+    it('says so when the previous session has no files left by the time it is run', async () => {
+      const previous: SessionData = { paths: ['/music/old.wav'], edits: {} }
+      const { result, addPaths, reportNothingReopened } = await mount(
+        { paths: [], edits: {} },
+        previous,
+      )
+      vi.mocked(window.api.loadPreviousSession).mockResolvedValue(null)
+      await act(async () => result.current.reopen())
+      expect(reportNothingReopened).toHaveBeenCalledTimes(1)
+      expect(addPaths).not.toHaveBeenCalled()
     })
 
     it('offers the list just cleared once its empty save lands, not what the slot held at launch', async () => {
@@ -988,10 +1105,10 @@ describe('useSessionPersistence', () => {
             tracks,
             tracksRef,
             addPaths,
+            reportNothingReopened: vi.fn(),
             seedRestoredEdits: vi.fn(),
             seedRestoredBaked: vi.fn(),
             store: createAppStore(),
-            withdrawOffer: false,
             selectedPath: null,
             selectedPaths: [],
             selectRestored: vi.fn(),
@@ -1023,14 +1140,6 @@ describe('useSessionPersistence', () => {
       expect(result.current.canReopen()).toBe(true)
       await act(async () => result.current.reopen())
       expect(addPaths).toHaveBeenCalledWith(cleared.paths, cleared.edits)
-    })
-
-    it('offers nothing after the offer is closed by hand, since the ✕ said no to that list', async () => {
-      const previous: SessionData = { paths: ['/music/old.wav'], edits: {} }
-      const { store, result } = await mount(withEdits, previous)
-      dismissToastByUser(store, store.getState().toasts[0].id)
-      expect(window.api.clearPreviousSession).toHaveBeenCalled()
-      expect(result.current.canReopen()).toBe(false)
     })
   })
 })

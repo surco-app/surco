@@ -9,10 +9,8 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useKeyedChange } from '../hooks/useKeyedChange'
-import { useMenuEscape } from '../hooks/useMenuEscape'
+import { usePillMenu } from '../hooks/usePillMenu'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
@@ -73,37 +71,21 @@ export function SweepsPill({
   onStop: Record<SweepTask['kind'], () => void>
 }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const keyed = useKeyedChange(open)
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useMenuEscape(open, () => setOpen(false))
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (e: PointerEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [open])
-  // Out of sight with its last job, it would answer Escape and open by itself with the next one.
-  const idle = tasks.length === 0
-  useEffect(() => {
-    if (idle) setOpen(false)
-  }, [idle])
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(tasks.length === 0)
 
   const lead = tasks[0]
   if (!lead) return null
   const fraction = lead.done / lead.total
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} {...focus} className="relative">
       <button
+        ref={faceRef}
         type="button"
         data-testid="sweeps-pill"
         aria-expanded={open}
         aria-label={tr('header.sweeps')}
         onClick={() => setOpen((v) => !v)}
-        className={`press flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] ${
+        className={`press flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs @max-[90rem]:px-2 font-medium hover:bg-[var(--color-hover)] ${
           open ? 'bg-[var(--color-hover)]' : ''
         }`}
       >
@@ -115,12 +97,12 @@ export function SweepsPill({
                 key={task.kind}
                 data-testid={`sweep-icon-${task.kind}`}
                 aria-hidden="true"
-                className={`h-4 w-4 ${i === 0 ? 'text-[var(--color-accent)]' : 'text-fg-faint @max-[90rem]:hidden'}`}
+                className={`h-4 w-4 ${i === 0 ? 'text-[var(--color-accent)]' : 'text-fg-faint @max-[95rem]:hidden'}`}
               />
             )
           })}
         </span>
-        <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--color-line-strong)] @max-[85rem]:hidden">
+        <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--color-line-strong)] @max-[90rem]:hidden">
           <span
             data-testid="sweeps-fill"
             className="block h-full origin-left bg-[var(--color-accent)] transition-transform duration-200 ease-standard motion-reduce:transition-none"

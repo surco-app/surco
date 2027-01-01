@@ -476,14 +476,6 @@
     "discogsUnavailable": "Discogs didn't answer properly. Try again in a moment.",
     "pathNotAllowed": "Surco didn't open that file. It isn't one of the tracks it loaded."
   },
-  "rekordboxIssue": {
-    "read-only": "rekordbox's collection wasn't updated. The file is read-only.",
-    "unreadable": "rekordbox's collection wasn't updated. Surco couldn't read it.",
-    "write-failed": "rekordbox's collection wasn't updated. Writing it failed, so it was left as it was.",
-    "backup-failed": "rekordbox's collection wasn't updated. Surco couldn't back it up first.",
-    "ambiguous_one": "rekordbox still points at the old file for {{name}}. More than one entry in its collection matches it.",
-    "ambiguous_other": "rekordbox still points at the old files for {{count}} tracks, among them {{name}}. More than one entry in its collection matches each."
-  },
   "trash": {
     "title": "Backups › Music files",
     "reason": {
@@ -605,20 +597,23 @@
   "newTracks": {
     "prompt_one": "{{count}} new track in “{{folder}}”",
     "prompt_other": "{{count}} new tracks in “{{folder}}”",
-    "load": "Load"
+    "load": "Load",
+    "pill_one": "{{count}} new",
+    "pill_other": "{{count}} new",
+    "decline": "Ignore"
   },
   "lastSession": {
-    "prompt_one": "Reopen your last session? ({{count}} track)",
-    "prompt_other": "Reopen your last session? ({{count}} tracks)",
-    "load": "Reopen"
+    "reopen_one": "Reopen your last session, {{count}} track",
+    "reopen_other": "Reopen your last session, {{count}} tracks",
+    "missing": "Those files are no longer there"
   },
   "update": {
     "ready": "Version {{version}} is ready",
     "restart": "Restart",
-    "failed": "Update failed: {{error}}",
+    "failed": "Could not update",
     "checkFailed": "Could not check for updates",
-    "checkFailedStatus": "Could not check for updates (GitHub responded {{status}})",
-    "retry": "Retry"
+    "retry": "Retry",
+    "checkStatus": "GitHub responded {{status}}"
   },
   "player": {
     "play": "Play",
@@ -3682,15 +3677,6 @@
       }
     }
   },
-  "engineIssue": {
-    "unreadable": "Engine DJ's library wasn't updated. Surco couldn't read it.",
-    "write-failed": "Engine DJ's library wasn't updated. Writing it failed, so it was left as it was.",
-    "backup-failed": "Engine DJ's library wasn't updated. Surco couldn't back it up first.",
-    "ambiguous_one": "Engine DJ still points at the old file for {{name}}. More than one entry in its library matches it.",
-    "ambiguous_other": "Engine DJ still points at the old files for {{count}} tracks, among them {{name}}. More than one entry in its library matches each.",
-    "turnedDown_one": "Engine DJ didn't accept the change to {{name}}. It stays as it was in its library.",
-    "turnedDown_other": "Engine DJ didn't accept the change to {{count}} tracks, among them {{name}}. They stay as they were in its library."
-  },
   "musicReview": {
     "title": "Review metadata",
     "filter": {
@@ -4131,7 +4117,9 @@
       "missing-file": "file not found",
       "streaming": "streaming track",
       "skipped": "baken does not take it"
-    }
+    },
+    "canEject": "You can eject {{name}}",
+    "seeResult": "See export"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} track waits for you to close rekordbox",
@@ -4146,11 +4134,6 @@
     "applied_other": "Done in rekordbox · {{count}} tracks",
     "appliedChanges_one": "Done in rekordbox · {{count}} change",
     "appliedChanges_other": "Done in rekordbox · {{count}} changes",
-    "appliedPartly_one": "{{count}} track in rekordbox. The rest could not be saved",
-    "appliedPartly_other": "{{count}} tracks in rekordbox. The rest could not be saved",
-    "appliedChangesPartly_one": "{{count}} change in rekordbox. The rest could not be saved",
-    "appliedChangesPartly_other": "{{count}} changes in rekordbox. The rest could not be saved",
-    "backupFailed": "Could not back up rekordbox. Surco will try again when you close it",
     "part": {
       "repoint": "new path",
       "collection": "added to the collection",
@@ -4198,9 +4181,6 @@
     "applied_other": "Done in Engine DJ · {{count}} tracks",
     "appliedChanges_one": "Done in Engine DJ · {{count}} change",
     "appliedChanges_other": "Done in Engine DJ · {{count}} changes",
-    "backupFailed": "Could not back up Engine DJ. Surco will try again when you close it",
-    "unreadable": "Surco can't read the Engine DJ library right now, so nothing changed",
-    "writeFailed": "Couldn't save the changes to Engine DJ. The library is as it was",
     "discardConfirm": "Discard what is waiting? Your Engine DJ playlists and cues stay as Engine DJ has them",
     "pillHalted": "Engine DJ changes on hold",
     "halted": "The last change could not be saved or undone. Surco will not touch the library until you choose Apply now or Discard. Apply now replaces the backup copy m.db.surco-backup, so if anything looks wrong, restore from it first. You will find it in Settings → Advanced → Collection backups",
@@ -4222,9 +4202,6 @@
     "applied_other": "Done in Traktor · {{count}} tracks",
     "appliedChanges_one": "Done in Traktor · {{count}} change",
     "appliedChanges_other": "Done in Traktor · {{count}} changes",
-    "backupFailed": "Could not back up Traktor. Surco will try again when you close it",
-    "unreadable": "Surco can't read the Traktor collection right now, so nothing changed",
-    "writeFailed": "Couldn't save the changes to Traktor. The collection is as it was",
     "discardConfirm": "Discard what is waiting? Your Traktor playlists and cues stay as Traktor has them",
     "pillHalted": "Traktor changes on hold",
     "halted": "The last change could not be saved or undone. Surco will not touch the collection until you choose Apply now or Discard. Apply now replaces the backup copy collection.nml.surco-backup, so if anything looks wrong, restore from it first. You will find it in Settings → Advanced → Collection backups",
@@ -4243,7 +4220,6 @@
     "applied_other": "Done in Serato · {{count}} tracks",
     "appliedChanges_one": "Done in Serato · {{count}} change",
     "appliedChanges_other": "Done in Serato · {{count}} changes",
-    "writeFailed": "Couldn't save the changes to Serato. The files are as they were",
     "writeUnknown": "Couldn't save the changes or undo them, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data",
     "discardConfirm": "Discard what is waiting? Serato stays as it is",
     "part": {
@@ -4261,7 +4237,6 @@
     "applied_other": "Done in VirtualDJ · {{count}} tracks",
     "appliedChanges_one": "Done in VirtualDJ · {{count}} change",
     "appliedChanges_other": "Done in VirtualDJ · {{count}} changes",
-    "writeFailed": "Couldn't save the changes to VirtualDJ. The files are as they were",
     "writeUnknown": "Couldn't save the changes or undo them, so the library may have changed. Before opening VirtualDJ, restore database.xml from the most recent copy in the virtualdj-backups folder in Surco's data",
     "discardConfirm": "Discard what is waiting? VirtualDJ stays as it is",
     "part": {
@@ -4615,7 +4590,9 @@
     "writingTracks_one": "Writing {{count}} track to {{program}}",
     "writingTracks_other": "Writing {{count}} tracks to {{program}}",
     "writingChanges_one": "Writing {{count}} change to {{program}}",
-    "writingChanges_other": "Writing {{count}} changes to {{program}}"
+    "writingChanges_other": "Writing {{count}} changes to {{program}}",
+    "stillOpen": "{{program}} is still open",
+    "stillWaits": "Not saved yet, still waiting"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} track not added to {{program}}",
@@ -4676,16 +4653,24 @@
       "songTaken": "{{program}} already has a song for it",
       "lengthUnfit": "{{program}} cannot take its length",
       "songTakenGone": "{{program}} already had a song for it",
-      "fileTaken": "Another track in {{program}} has that file"
-    }
+      "fileTaken": "Another track in {{program}} has that file",
+      "backupRetry": "No backup. Surco retries when it closes",
+      "noBackup": "Surco couldn't back it up first",
+      "readOnly": "Its library is read-only",
+      "cannotRead": "Surco can't read its library right now",
+      "asItWas": "Its library is as it was"
+    },
+    "notSaved": "Changes not saved to {{program}}",
+    "notUpdated": "{{program}} was not updated",
+    "restNotSaved": "Not all saved to {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} track is waiting for rekordbox to analyze it",
     "pill_other": "{{count}} tracks are waiting for rekordbox to analyze them",
     "title_one": "{{count}} track not analyzed in rekordbox",
     "title_other": "{{count}} tracks not analyzed in rekordbox",
-    "withCues_one": "{{count}} has cues set on Surco's grid. They will adjust on their own once rekordbox analyzes it.",
-    "withCues_other": "{{count}} have cues set on Surco's grid. They will adjust on their own once rekordbox analyzes them.",
+    "withCues_one": "{{count}} with cues. They adjust once analyzed",
+    "withCues_other": "{{count}} with cues. They adjust once analyzed",
     "show": "Show tracks",
     "open": "Open rekordbox"
   },

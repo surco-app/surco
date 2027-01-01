@@ -254,7 +254,6 @@ export interface Api {
     sides?: SessionData['sides'],
   ) => void
   loadPreviousSession: () => Promise<SessionData | null>
-  clearPreviousSession: () => Promise<void>
   getSettings: () => Promise<Settings>
   saveSettings: (patch: Partial<Settings>) => Promise<Settings>
   beatportConnect: (username: string, password: string) => Promise<Settings>

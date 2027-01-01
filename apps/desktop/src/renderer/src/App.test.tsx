@@ -62,6 +62,7 @@ import type {
   Release,
   RestoreResult,
   SavedSide,
+  SessionData,
   SessionEdit,
   Settings,
   SourceNode,
@@ -77,7 +78,6 @@ import { useFitScores } from './hooks/useFitScores'
 import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
-import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
 import type { ActionLineStore } from './lib/actionLine'
 import {
@@ -553,6 +553,13 @@ const saidNothing = (): void => {
   const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
   expect(toasts.map((toast) => toast.textContent)).toEqual([])
 }
+// What a program did not take is told in the menu of the queue's pill, and in no toast.
+const queueNotices = async (program: string): Promise<HTMLElement[]> => {
+  const pill = await screen.findByTestId('queue-pill')
+  if (pill.getAttribute('aria-expanded') !== 'true') fireEvent.click(pill)
+  expect(document.querySelectorAll('[data-testid="toast-slot"]')).toHaveLength(0)
+  return screen.getAllByTestId(`${program}-queue-notice`)
+}
 // What the bar's line says, apart from the toasts that share its testid.
 const lineMessage = (testid = 'app-notice'): HTMLElement =>
   within(screen.getByTestId('action-line')).getByTestId(testid)
@@ -637,7 +644,6 @@ function setApi(over: Record<string, unknown> = {}): void {
     getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({ paths: [], edits: {} }),
     saveLastSession: vi.fn().mockResolvedValue(undefined),
     loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
-    clearPreviousSession: vi.fn<Api['clearPreviousSession']>().mockResolvedValue(undefined),
     expandPaths: vi.fn((paths: string[]) => Promise.resolve(paths)),
     pathAliases: vi.fn((paths: string[]) => Promise.resolve(paths)),
     onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>(() => () => {}),
@@ -5744,16 +5750,17 @@ describe('App USB export', () => {
         lastKey: null,
       }),
     )
-    expect(screen.getAllByTestId('usb-connected')).toHaveLength(1)
-    expect(screen.getByTestId('usb-connected')).toHaveTextContent('Stick B')
-    fireEvent.click(screen.getByTestId('usb-connected-action'))
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
+    expect(screen.getByTestId('usb-connected-face')).toHaveAccessibleName('USB Stick B connected')
+    saidNothing()
+    fireEvent.click(screen.getByTestId('usb-connected-export'))
     expect(await screen.findByTestId('usb-export-modal')).toBeInTheDocument()
     expect(screen.getByTestId('usb-volume-pick-B')).toBeChecked()
   })
 
-  // Closed, the modal is not there to say how the export ended, so a notice does; a stick
+  // Closed, the modal is not there to say how the export ended, so the pill does; a stick
   // whose sync files failed must say rekordbox may not see its playlists.
-  it('says how a background export ended', async () => {
+  it('says how a background export ended, and opens its result', async () => {
     const feed = usbApi()
     await renderApp()
     await waitFor(() => expect(feed.event).toBeDefined())
@@ -5768,10 +5775,18 @@ describe('App USB export', () => {
         syncFiles: false,
       })
     })
-    expect(screen.getByTestId('usb-done-notice')).toHaveTextContent('12 tracks')
-    expect(screen.getByTestId('usb-sync-files-notice')).toHaveTextContent(
+    const face = screen.getByTestId('usb-ended-face')
+    expect(face).toHaveAccessibleName(expect.stringContaining('12 tracks'))
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
       'rekordbox may not recognise its playlists',
     )
+    saidNothing()
+    fireEvent.click(face)
+    expect(await screen.findByTestId('usb-done')).toHaveTextContent('12 tracks')
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+    fireEvent.click(screen.getByTestId('usb-close'))
+    await waitFor(() => expect(screen.queryByTestId('usb-export-modal')).toBeNull())
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
   })
 
   // The toolbar is memoized so App's renders do not reach it; a pill slot built fresh on
@@ -5873,6 +5888,157 @@ describe('App USB export', () => {
         }),
       ),
     )
+  })
+
+  const SAVED: UsbExportEvent = {
+    type: 'finished',
+    outcome: 'done',
+    tracks: 1,
+    failed: 0,
+    ms: 1000,
+    syncFiles: true,
+  }
+  const LOST: UsbExportEvent = { type: 'finished', outcome: 'error', reason: 'no-space' }
+
+  // An export to the stick A in course, with its window open, on a machine with that program only.
+  async function exporting(program: 'rekordbox' | 'engine') {
+    const feed: {
+      volumes?: (l: UsbVolumeList) => void
+      event?: (e: UsbExportEvent) => void
+    } = {}
+    setApi({
+      dj: djReads({
+        [program]: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+        },
+      }),
+      usbVolumes: async () => ({ volumes: [stick('A', 'empty')], lastKey: null }),
+      onUsbVolumesChanged: (cb: (l: UsbVolumeList) => void) => {
+        feed.volumes = cb
+        return () => {
+          feed.volumes = undefined
+        }
+      },
+      onUsbEvent: (cb: (e: UsbExportEvent) => void) => {
+        feed.event = cb
+        return () => {}
+      },
+      usbPlan: async () => ({
+        ok: true,
+        plan: {
+          tracks: [],
+          trackCount: 1,
+          newCount: 1,
+          newBytes: 1,
+          keptCount: 0,
+          removedSinceLast: 0,
+          warnings: [],
+        },
+      }),
+      usbExport: async () => ({ ok: true }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
+    fireEvent.click(await screen.findByTestId('source-tree-export-usb'))
+    fireEvent.click(await screen.findByTestId('check-node-7'))
+    await waitFor(() => expect(screen.getByTestId('usb-export')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('usb-export'))
+    await act(async () =>
+      feed.event?.({ type: 'started', tracks: [], targetName: 'Stick A', startedAt: 0 }),
+    )
+    const closed = () => waitFor(() => expect(screen.queryByTestId('usb-export-modal')).toBeNull())
+    return {
+      event: (e: UsbExportEvent) => act(() => feed.event?.(e)),
+      plugged: (...volumes: UsbVolume[]) => act(() => feed.volumes?.({ volumes, lastKey: null })),
+      toBackground: async () => {
+        fireEvent.click(await screen.findByTestId('usb-background'))
+        await closed()
+      },
+      closed,
+    }
+  }
+
+  // The sticks are only watched with rekordbox or the window there, and this DJ has neither once
+  // it is closed.
+  it('forgets that the stick can be ejected once it is out, with no rekordbox', async () => {
+    const { event, plugged, toBackground } = await exporting('engine')
+    await toBackground()
+    event(SAVED)
+    expect(screen.getByTestId('usb-ended')).toBeInTheDocument()
+    plugged()
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+  })
+
+  // The window tells the DJ to eject. Forgotten as he does, it turned into a chooser with Export
+  // off for good.
+  it('keeps the result on screen when the stick comes out with its window open', async () => {
+    const { event, plugged, closed } = await exporting('engine')
+    event(SAVED)
+    expect(await screen.findByTestId('usb-done')).toBeInTheDocument()
+    plugged()
+    expect(screen.getByTestId('usb-done')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('usb-close'))
+    await closed()
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+  })
+
+  // Export in the pill is for rekordbox, which this DJ does not have.
+  it('offers no stick to a DJ with no rekordbox, though the sticks are watched for a result', async () => {
+    const { event, plugged, toBackground } = await exporting('engine')
+    await toBackground()
+    event(SAVED)
+    plugged(stick('A', 'other'), stick('B', 'surco'))
+    expect(screen.queryByTestId('usb-connected')).toBeNull()
+    expect(screen.getByTestId('usb-ended')).toBeInTheDocument()
+  })
+
+  it('offers again the stick beside a failed export once its result is seen', async () => {
+    const { event, plugged, toBackground, closed } = await exporting('rekordbox')
+    await toBackground()
+    event(LOST)
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    fireEvent.click(screen.getByTestId('usb-menu-result'))
+    fireEvent.click(await screen.findByTestId('usb-close'))
+    await closed()
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
+  })
+
+  it('keeps the result on screen when another stick is plugged in with its window open', async () => {
+    const { event, plugged } = await exporting('rekordbox')
+    event(SAVED)
+    expect(await screen.findByTestId('usb-done')).toBeInTheDocument()
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    expect(screen.getByTestId('usb-done')).toBeInTheDocument()
+  })
+
+  // The DJ leaves the next stick in while the first one fills. That the first can be ejected is
+  // still to be told, so the offer waits beside it.
+  it('offers a stick plugged in during an export once it ends, beside its result', async () => {
+    const { event, plugged, toBackground } = await exporting('rekordbox')
+    await toBackground()
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    expect(screen.getByTestId('usb-export-progress')).toBeInTheDocument()
+    event(SAVED)
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    expect(screen.getByTestId('usb-ended-menu')).toHaveTextContent('USB Stick B connected')
+    plugged(stick('B', 'surco'))
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
+  })
+
+  it('offers a stick plugged in with the window of the export open once it is closed', async () => {
+    const { event, plugged, closed } = await exporting('rekordbox')
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    event(SAVED)
+    expect(await screen.findByTestId('usb-done')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('usb-close'))
+    await closed()
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
   })
 })
 
@@ -7668,15 +7834,15 @@ describe('App source playlists', () => {
         .mockResolvedValue({ paths: ['/m/b.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
     fireEvent.click(await screen.findByTestId('source-node-f'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     await act(async () => {})
-    expect(screen.getByTestId('last-session')).not.toHaveAttribute('aria-hidden')
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
 
-    fireEvent.click(screen.getByTestId('last-session-action'))
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() =>
       expect(screen.getAllByTestId('track-row').map((r) => r.textContent)).toEqual([
         expect.stringContaining('Bravo'),
@@ -10785,8 +10951,8 @@ describe('App source playlists', () => {
         )
       })
 
-      // The Undo notice already says the partner went; a second card saying rekordbox is open
-      // would cover it and the DJ would read two messages for one click.
+      // The Undo notice already says the partner went, and a second voice saying rekordbox is
+      // open would be two messages for one click.
       it('tells an unpairing left waiting with its Undo notice alone', async () => {
         const queue = waitingQueue()
         await openFactory({ dj: playedReads(queue.reads) })
@@ -10796,7 +10962,9 @@ describe('App source playlists', () => {
         await screen.findByTestId('action-line-action')
         await act(async () => {})
         expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('applies-later-rekordbox')).not.toBeInTheDocument()
+        expect(screen.getByTestId('action-line-live')).not.toHaveTextContent(
+          'Applies when rekordbox closes',
+        )
       })
 
       it('stops suggesting the waiting pair in the Matching playlist too', async () => {
@@ -12907,7 +13075,7 @@ describe('App source playlists', () => {
             }),
           )
         const goToCue = async () => {
-          const notice = await screen.findByTestId('rekordbox-edit-notice')
+          const [notice] = await queueNotices('rekordbox')
           fireEvent.click(within(notice).getByRole('button', { name: 'Go to cue' }))
         }
         return { notify, goToCue }
@@ -15604,8 +15772,10 @@ describe('App source playlists', () => {
         fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
         fireEvent.click(await screen.findByTestId('track-menu-reverse-match'))
         await waitFor(() => expect(match).toHaveBeenCalledTimes(2))
-        expect(await screen.findByTestId('applies-later-rekordbox-message')).toHaveTextContent(
-          'Applies when rekordbox closes',
+        await waitFor(() =>
+          expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+            'Applies when rekordbox closes',
+          ),
         )
       })
 
@@ -18376,7 +18546,7 @@ describe('App import skeleton', () => {
     setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/no-audio']), expandPaths })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
-    const said = await screen.findByTestId('empty-no-audio')
+    const said = await screen.findByTestId('empty-failure')
     expect(said).toHaveTextContent(i18n.t('notices.noAudioFound'))
     expect(screen.getByTestId('add-files')).toContainElement(said)
     expect(screen.queryByTestId('import-notice')).toBeNull()
@@ -18387,7 +18557,7 @@ describe('App import skeleton', () => {
     fireEvent.contextMenu(row)
     fireEvent.click(screen.getByTestId('track-menu-remove'))
     expect(await screen.findByTestId('empty-pick-hint')).toBeInTheDocument()
-    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
+    expect(screen.queryByTestId('empty-failure')).toBeNull()
   })
 
   it('says in the line that a folder holds no audio when there are tracks on the list', async () => {
@@ -18401,7 +18571,7 @@ describe('App import skeleton', () => {
     // The DJ asked for those files and got none: it waits to be closed.
     expect(lineMessage('import-notice')).toHaveAttribute('data-tone', 'warn')
     expect(screen.getByTestId('action-line-close')).toBeInTheDocument()
-    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
+    expect(screen.queryByTestId('empty-failure')).toBeNull()
   })
 
   // A Tracks row reopened from last session whose file was deleted or moved since was
@@ -18542,10 +18712,7 @@ describe('App loudness help overlay', () => {
 })
 
 describe('App new-tracks offer', () => {
-  // The toast holds its countdown while the pointer rests on it, so the user can still
-  // reach Load. Expiring declines the files for good, so the offer must not age out
-  // underneath the cursor on a clock of its own.
-  it('keeps the offer up while the pointer rests on it', async () => {
+  async function offer(files: string[]) {
     let fire: (root: string, files: string[]) => void = () => {}
     setApi({
       onFoldersChanged: vi.fn<Api['onFoldersChanged']>((cb) => {
@@ -18556,42 +18723,31 @@ describe('App new-tracks offer', () => {
     await renderApp()
     await addTwoTracks()
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      act(() => fire('/music', ['/music/a.wav', '/music/b.wav', '/music/c.wav']))
-      fireEvent.pointerEnter(await screen.findByTestId('new-tracks'))
-      act(() => vi.advanceTimersByTime(NEW_TRACKS_PROMPT_TIMEOUT_MS * 2))
-      expect(screen.getByTestId('new-tracks')).not.toHaveAttribute('aria-hidden')
-      fireEvent.click(screen.getByTestId('new-tracks-action'))
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    } finally {
-      vi.useRealTimers()
-    }
+    act(() => fire('/music', files))
+    return (next: string[]) => act(() => fire('/music', next))
+  }
+  afterEach(() => vi.useRealTimers())
+  const FILES = ['/music/a.wav', '/music/b.wav', '/music/c.wav']
+
+  // It went after six seconds and that counted as declining: a DJ copying a folder in while he
+  // looked elsewhere never heard of those tracks again.
+  it('waits until it is answered, and brings the tracks in when it is', async () => {
+    await offer(FILES)
+    act(() => vi.advanceTimersByTime(10 * 60_000))
+    expect(screen.getByTestId('new-tracks-face')).toHaveTextContent('1 new')
+    saidNothing()
+    fireEvent.click(screen.getByTestId('new-tracks-load'))
+    expect(screen.queryByTestId('new-tracks')).toBeNull()
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
-  // The prompt must not demand an answer: left alone it times out, and timing out counts
-  // as declining, otherwise the next poll would raise it again a minute later.
-  it('expires the offer on its own and does not re-offer the files', async () => {
-    let fire: (root: string, files: string[]) => void = () => {}
-    setApi({
-      onFoldersChanged: vi.fn<Api['onFoldersChanged']>((cb) => {
-        fire = cb
-        return () => {}
-      }),
-    })
-    await renderApp()
-    await addTwoTracks()
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      const files = ['/music/a.wav', '/music/b.wav', '/music/c.wav']
-      act(() => fire('/music', files))
-      await screen.findByTestId('new-tracks')
-      act(() => vi.advanceTimersByTime(NEW_TRACKS_PROMPT_TIMEOUT_MS + 1000))
-      await waitFor(() => expect(screen.queryByTestId('new-tracks')).toBeNull())
-      act(() => fire('/music', [...files, '/music/d.wav']))
-      expect(await screen.findByTestId('new-tracks')).toHaveTextContent('1 new track in')
-    } finally {
-      vi.useRealTimers()
-    }
+  it('declines with its cross and then offers only what comes after', async () => {
+    const report = await offer(FILES)
+    fireEvent.click(screen.getByTestId('new-tracks-decline'))
+    report(FILES)
+    expect(screen.queryByTestId('new-tracks')).toBeNull()
+    report([...FILES, '/music/d.wav'])
+    expect(screen.getByTestId('new-tracks-face')).toHaveAccessibleName('1 new track in “music”')
   })
 })
 
@@ -19974,7 +20130,7 @@ describe('App non-audio notice', () => {
       dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
     })
 
-    expect(await screen.findByTestId('empty-no-audio')).toHaveTextContent(
+    expect(await screen.findByTestId('empty-failure')).toHaveTextContent(
       i18n.t('notices.noAudioFound'),
     )
     // Counting it in the bar as well would say the same twice.
@@ -20040,7 +20196,7 @@ describe('App non-audio notice', () => {
       act(() => fire('/m', [...inList, '/m/c.wav']))
       // By then the walk of the disk finds the ones the list already holds.
       vi.mocked(window.api.expandPaths).mockResolvedValue([...inList, '/m/c.wav'])
-      fireEvent.click(await screen.findByTestId('new-tracks-action'))
+      fireEvent.click(await screen.findByTestId('new-tracks-load'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
       await saysOnly(i18n.t('notices.duplicatesSkipped', { count: 2 }))
     })
@@ -20134,7 +20290,7 @@ describe('App multi-select convert', () => {
       processTrack,
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
@@ -28092,23 +28248,23 @@ describe('App rekordbox sync notice', () => {
     })
     await renderApp()
     act(() => send?.(issue))
-    return screen.findByTestId('rekordbox-sync-issue')
+    return (await queueNotices('rekordbox'))[0]
   }
 
   it('says the collection was left alone because it is read-only', async () => {
-    const toast = await raise({ blocked: 'read-only', ambiguous: [] })
-    expect(toast.textContent).toContain('read-only')
+    const notice = await raise({ blocked: 'read-only', ambiguous: [] })
+    expect(notice.textContent).toContain('read-only')
   })
 
   it('names the track the collection holds under more than one entry', async () => {
-    const toast = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
-    expect(toast.textContent).toContain('Artist - Title.wav')
+    const notice = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
+    expect(notice.textContent).toContain('Artist - Title.wav')
   })
 })
 
 // The same for the Engine DJ library: a row left on the old file loads nothing at the gig.
 describe('App Engine DJ sync notice', () => {
-  async function raise(issue: RekordboxSyncIssue): Promise<HTMLElement> {
+  async function raise(issue: RekordboxSyncIssue): Promise<HTMLElement[]> {
     let send: ((issue: RekordboxSyncIssue) => void) | undefined
     setApi({
       dj: djReads({
@@ -28122,127 +28278,47 @@ describe('App Engine DJ sync notice', () => {
     })
     await renderApp()
     act(() => send?.(issue))
-    return screen.findByTestId('engine-sync-issue')
+    return queueNotices('engine')
   }
 
   // A run can leave both kinds behind, and one must not hide the other.
   it('names the track Engine DJ turned down beside the one it holds twice', async () => {
-    const toast = await raise({ ambiguous: ['/music/Twice.wav'], turnedDown: ['/music/Down.wav'] })
-    expect(toast.textContent).toContain('Twice.wav')
-    expect(screen.getByTestId('engine-turned-down').textContent).toContain('Down.wav')
+    const notices = await raise({
+      ambiguous: ['/music/Twice.wav'],
+      turnedDown: ['/music/Down.wav'],
+    })
+    expect(notices.map((n) => n.textContent)).toEqual([
+      expect.stringContaining('Down.wav'),
+      expect.stringContaining('Twice.wav'),
+    ])
   })
 
   it('says the library was left alone because it could not be backed up', async () => {
-    const toast = await raise({ blocked: 'backup-failed', ambiguous: [] })
-    expect(toast.textContent).toContain('Engine DJ')
-    expect(toast.textContent).toContain('back it up')
+    const [notice] = await raise({ blocked: 'backup-failed', ambiguous: [] })
+    expect(notice.textContent).toContain('Engine DJ')
+    expect(notice.textContent).toContain('back it up')
   })
 
   it('names the track the library holds under more than one entry', async () => {
-    const toast = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
-    expect(toast.textContent).toContain('Artist - Title.wav')
+    const [notice] = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
+    expect(notice.textContent).toContain('Artist - Title.wav')
   })
 })
 
-describe('App update check failure', () => {
-  // A launch check that downloaded an update and a later manual check that failed used to
-  // share one toast slot, so the failure replaced "restart to update" and the downloaded
-  // version had no way left to install until the next launch.
-  it('keeps the ready-to-install toast when a later check fails', async () => {
+describe('App update', () => {
+  it('shows a downloaded version in the bar and covers nothing with it', async () => {
     let ready: ((version: string) => void) | undefined
-    let fail: ((status: number | null) => void) | undefined
     setApi({
       onUpdateDownloaded: (cb: (version: string) => void) => {
         ready = cb
-        return () => {}
-      },
-      onUpdateCheckFailed: (cb: (status: number | null) => void) => {
-        fail = cb
         return () => {}
       },
     })
     await renderApp()
     act(() => ready?.('9.9.9'))
-    await screen.findByTestId('update')
-    act(() => fail?.(504))
-    await screen.findByTestId('update-check-failed')
-    expect(screen.getByTestId('update')).toBeInTheDocument()
-  })
-
-  // The 504 screenshot that motivated this: a failed check used to dump the raw
-  // HTTP error (HTML body, headers) into a toast. The user must instead get a short
-  // localized line and a Retry button that actually re-runs the check.
-  it('shows a clean retry toast when the update check fails', async () => {
-    let fail: ((status: number | null) => void) | undefined
-    const checkForUpdates = vi.fn().mockResolvedValue(undefined)
-    setApi({
-      onUpdateCheckFailed: (cb: (status: number | null) => void) => {
-        fail = cb
-        return () => {}
-      },
-      checkForUpdates,
-    })
-    await renderApp()
-    act(() => fail?.(504))
-    const toast = await screen.findByTestId('update-check-failed')
-    expect(toast.textContent).toContain('Could not check for updates')
-    expect(toast.textContent).toContain('504')
-    expect(toast.textContent).not.toContain('<html>')
-    fireEvent.click(screen.getByTestId('update-check-failed-action'))
-    expect(checkForUpdates).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(screen.queryByTestId('update-check-failed')).not.toBeInTheDocument())
-  })
-
-  // The launch check can fail before the settings apply the user's language, so the
-  // card must read in whatever language is current when it is on screen.
-  it('follows a language change made while the failure card is up', async () => {
-    let fail: ((status: number | null) => void) | undefined
-    setApi({
-      onUpdateCheckFailed: (cb: (status: number | null) => void) => {
-        fail = cb
-        return () => {}
-      },
-    })
-    try {
-      await renderApp()
-      act(() => fail?.(null))
-      await screen.findByTestId('update-check-failed')
-      await act(async () => {
-        await i18n.changeLanguage('es')
-      })
-      expect(screen.getByTestId('update-check-failed-message')).toHaveTextContent(
-        'No se pudo comprobar si hay actualizaciones',
-      )
-      expect(screen.getByTestId('update-check-failed-action')).toHaveTextContent('Reintentar')
-    } finally {
-      await act(async () => {
-        await i18n.changeLanguage('en')
-      })
-    }
-  })
-
-  it('follows a language change made while the update-ready card is up', async () => {
-    let ready: ((version: string) => void) | undefined
-    setApi({
-      onUpdateDownloaded: (cb: (version: string) => void) => {
-        ready = cb
-        return () => {}
-      },
-    })
-    try {
-      await renderApp()
-      act(() => ready?.('9.9.9'))
-      await screen.findByTestId('update')
-      await act(async () => {
-        await i18n.changeLanguage('es')
-      })
-      expect(screen.getByTestId('update-message')).toHaveTextContent('La versión 9.9.9 está lista')
-      expect(screen.getByTestId('update-action')).toHaveTextContent('Reiniciar')
-    } finally {
-      await act(async () => {
-        await i18n.changeLanguage('en')
-      })
-    }
+    expect(screen.getByTestId('update-face')).toHaveTextContent('9.9.9')
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent('Version 9.9.9 is ready')
+    saidNothing()
   })
 })
 
@@ -30317,6 +30393,9 @@ describe('App metadata undo', () => {
 })
 
 describe('App reopen last session', () => {
+  const lastSessionOf = (...paths: string[]) =>
+    vi.fn<Api['getLastSession']>().mockResolvedValue({ paths, edits: {} })
+
   // ⌘Q right after typing: the field holds the last keystrokes for a short pause before they
   // reach the track, and the session written as the window goes away lost them.
   it('saves the text still in a field’s typing pause when the window goes away', async () => {
@@ -30347,8 +30426,7 @@ describe('App reopen last session', () => {
         .mockResolvedValue({ paths: ['/music/a.wav', '/music/b.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   })
 
@@ -30363,8 +30441,7 @@ describe('App reopen last session', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     await waitFor(() =>
       expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true'),
@@ -30383,8 +30460,7 @@ describe('App reopen last session', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     await waitFor(() =>
       expect(
@@ -30404,9 +30480,8 @@ describe('App reopen last session', () => {
         .mockResolvedValue({ paths: ['/music/a.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
-    await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
+    fireEvent.click(await screen.findByTestId('reopen-session'))
+    await waitFor(() => expect(screen.queryByTestId('reopen-session')).toBeNull())
   })
 
   // The offer is raised the moment the saved list comes back, which at launch is before
@@ -30425,14 +30500,13 @@ describe('App reopen last session', () => {
     })
     try {
       await renderApp()
-      await screen.findByTestId('last-session')
+      await screen.findByTestId('reopen-session')
       await act(async () => loadSettings(settings({ language: 'es' })))
       await waitFor(() =>
-        expect(screen.getByTestId('last-session-message')).toHaveTextContent(
-          '¿Reabrir la última sesión? (1 pista)',
+        expect(screen.getByTestId('reopen-session')).toHaveTextContent(
+          'Reabrir la última sesión, 1 pista',
         ),
       )
-      expect(screen.getByTestId('last-session-action')).toHaveTextContent('Reabrir')
     } finally {
       await act(async () => {
         await i18n.changeLanguage('en')
@@ -30443,24 +30517,130 @@ describe('App reopen last session', () => {
   it('stays quiet when there is no previous session', async () => {
     await renderApp()
     await screen.findByTestId('add-files')
-    expect(screen.queryByTestId('last-session')).toBeNull()
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
   })
 
-  // Dismissing the offer is an answer, not a snooze: the ✕ must clear the stored
-  // session so the next launch doesn't ask about the same list all over again.
-  it('clears the stored session when the offer is dismissed with the ✕', async () => {
-    const saveLastSession = vi.fn().mockResolvedValue(undefined)
+  // The window can paint late and the DJ may be looking elsewhere: an offer that went on its own
+  // took the way back to the list with it.
+  it('keeps offering the last session on the empty list, without losing it', async () => {
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    setApi({ getLastSession: lastSessionOf('/music/a.wav', '/music/b.wav'), saveLastSession })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await renderApp()
+      const offer = await screen.findByTestId('reopen-session')
+      expect(offer).toHaveAccessibleName('Reopen your last session, 2 tracks')
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(screen.getByTestId('reopen-session')).toBe(offer)
+      expect(saveLastSession).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The whole panel opens the file dialog, and the offer lies over it: one press doing both put
+  // a dialog in front of the session it was bringing back.
+  it('reopens the session without opening the file dialog, which the rest of the panel still does', async () => {
+    const pickFiles = vi.fn<Api['pickFiles']>().mockResolvedValue([])
+    setApi({ getLastSession: lastSessionOf('/music/a.wav'), pickFiles })
+    await renderApp()
+    const offer = await screen.findByTestId('reopen-session')
+    const panel = screen.getByTestId('add-files')
+    expect(panel).not.toContainElement(offer)
+    expect(panel.compareDocumentPosition(offer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    fireEvent.click(panel)
+    expect(pickFiles).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(offer)
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(pickFiles).toHaveBeenCalledTimes(1)
+  })
+
+  // The saved list can take seconds to read from a share: what the DJ is already looking at must
+  // not move under the pointer when the answer comes.
+  it('leaves the panel as it was when the offer arrives', async () => {
+    let answer: (session: SessionData) => void = () => {}
     setApi({
-      getLastSession: vi
-        .fn<Api['getLastSession']>()
-        .mockResolvedValue({ paths: ['/music/a.wav'], edits: {} }),
-      saveLastSession,
+      getLastSession: vi.fn<Api['getLastSession']>(
+        () =>
+          new Promise<SessionData>((resolve) => {
+            answer = resolve
+          }),
+      ),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-dismiss'))
-    await waitFor(() => expect(saveLastSession).toHaveBeenCalledWith([], {}))
-    await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
+    const before = (await screen.findByTestId('add-files')).outerHTML
+    await act(async () => answer({ paths: ['/music/a.wav'], edits: {} }))
+    expect(await screen.findByTestId('reopen-session')).toBeInTheDocument()
+    expect(screen.getByTestId('add-files').outerHTML).toBe(before)
+  })
+
+  // Pressed from the keyboard, the offer goes with the focus on it and comes back without: the DJ
+  // who wants to try again had to walk the window from the top.
+  it('gives the focus back to the offer that failed, unless the DJ took it elsewhere', async () => {
+    let expand: (paths: string[]) => void = () => {}
+    setApi({
+      getLastSession: lastSessionOf('/music/a.wav'),
+      expandPaths: vi.fn<Api['expandPaths']>(
+        () =>
+          new Promise<string[]>((resolve) => {
+            expand = resolve
+          }),
+      ),
+    })
+    await renderApp()
+    const press = async (): Promise<void> => {
+      const offer = await screen.findByTestId('reopen-session')
+      offer.focus()
+      fireEvent.click(offer)
+      await waitFor(() => expect(screen.queryByTestId('reopen-session')).toBeNull())
+    }
+    await press()
+    await act(async () => expand([]))
+    expect(await screen.findByTestId('reopen-session')).toHaveFocus()
+
+    await press()
+    screen.getByTestId('open-palette').focus()
+    await act(async () => expand([]))
+    await screen.findByTestId('reopen-session')
+    expect(screen.getByTestId('open-palette')).toHaveFocus()
+  })
+
+  it('takes files dropped over the offer as anywhere else on the panel', async () => {
+    setApi({
+      getLastSession: lastSessionOf('/music/old.wav'),
+      getPathForFile: vi.fn(() => '/music/new.wav'),
+    })
+    await renderApp()
+    const offer = await screen.findByTestId('reopen-session')
+
+    fireEvent.dragEnter(offer)
+    expect(screen.getByTestId('empty-dropzone')).toHaveAttribute('data-drop-over', 'true')
+
+    fireEvent.drop(offer, { dataTransfer: fakeDataTransfer([new File([''], 'new.wav')]) })
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row').map((r) => r.textContent)).toEqual([
+        expect.stringContaining('new'),
+      ]),
+    )
+  })
+
+  // The files were there at launch and are gone by the time the DJ presses, or their folder was
+  // moved: without a word and without the offer, the session seemed thrown away by the click.
+  it('says the files are gone and offers the session again when none could be loaded', async () => {
+    const expandPaths = vi.fn<Api['expandPaths']>().mockResolvedValueOnce([])
+    setApi({ getLastSession: lastSessionOf('/music/a.wav'), expandPaths })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('reopen-session'))
+    const said = await screen.findByTestId('empty-failure')
+    expect(said).toHaveTextContent(i18n.t('lastSession.missing'))
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(i18n.t('lastSession.missing'))
+
+    expandPaths.mockResolvedValue(['/music/a.wav'])
+    fireEvent.click(screen.getByTestId('reopen-session'))
+    expect(screen.queryByTestId('empty-failure')).toBeNull()
+    expect(await screen.findByTestId('track-row')).toBeInTheDocument()
   })
 
   // The save's expensive half (serializing every path and every staged edit) runs on the
@@ -30521,43 +30701,9 @@ describe('App reopen last session', () => {
     )
   })
 
-  // An unanswered launch offer for a paths-only session must not park in the corner
-  // forever: like the new-tracks prompt it carries a duration, so the shared toast
-  // retires the card on its own. Expiring only hides the offer; only the ✕ clears the
-  // saved session, which is why this notice keeps its ✕ while it counts down.
-  const offerLeavesOnItsOwn = async (session: Awaited<ReturnType<Api['getLastSession']>>) => {
-    const saveLastSession = vi.fn().mockResolvedValue(undefined)
-    setApi({
-      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue(session),
-      saveLastSession,
-    })
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      await renderApp()
-      await screen.findByTestId('last-session')
-      expect(screen.getByTestId('last-session-dismiss')).toBeInTheDocument()
-      act(() => vi.advanceTimersByTime(7000))
-      await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
-      expect(saveLastSession).not.toHaveBeenCalledWith([], {})
-    } finally {
-      vi.useRealTimers()
-    }
-  }
-
-  it('auto-dismisses the offer while still offering the ✕ that declines it', async () => {
-    await offerLeavesOnItsOwn({ paths: ['/music/a.wav'], edits: {} })
-  })
-
-  // A session with staged edits counts down the same way as a paths-only one.
-  it('counts down the offer even when the session carries staged edits', async () => {
-    await offerLeavesOnItsOwn({
-      paths: ['/music/a.wav'],
-      edits: { '/music/a.wav': { meta: { ...emptyMetadata(), title: 'Staged' } } },
-    })
-  })
-
   // If the user has already started importing, restoring the old list on top would mix
-  // two sessions — the offer withdraws itself the moment rows exist.
+  // two sessions — the offer goes the moment rows exist, and a list emptied later is not the
+  // last session: its way back is its own Undo.
   it('withdraws the offer once tracks arrive another way', async () => {
     setApi({
       getLastSession: vi
@@ -30565,9 +30711,12 @@ describe('App reopen last session', () => {
         .mockResolvedValue({ paths: ['/music/old.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     await addTwoTracks()
-    await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('reopen-session')).toBeNull())
+    runMenu('remove-all')
+    await screen.findByTestId('add-files')
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
   })
 
   it('remembers the loaded list for the next launch', async () => {
@@ -30612,9 +30761,8 @@ describe('App reopen last session', () => {
     expect(saveLastSession.mock.calls.at(-1)?.[1]['/music/b.wav']).toBeUndefined()
   })
 
-  // A session that was only loaded (nothing retagged) must save an empty edits map:
-  // that emptiness is the signal that lets the next launch's reopen offer keep its
-  // self-expiring countdown instead of demanding an answer.
+  // A session that was only loaded (nothing retagged) must save an empty edits map: its files
+  // already carry everything, and an edit restored over them would read as unsaved work.
   it('saves no edits when nothing was retagged', async () => {
     const saveLastSession = vi.fn().mockResolvedValue(undefined)
     setApi({ saveLastSession })
@@ -30658,8 +30806,7 @@ describe('App reopen last session', () => {
       readTags: vi.fn().mockResolvedValue({ title: 'Disk Title', artist: 'Disk Artist' }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     await waitFor(() =>
       expect((screen.getByTestId('field-title') as HTMLInputElement).value).toBe('Staged Title'),
@@ -30678,7 +30825,7 @@ describe('App reopen last session', () => {
       saveLastSession,
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     expect(saveLastSession).not.toHaveBeenCalled()
   })
 })
@@ -31445,9 +31592,9 @@ describe('App Music review', () => {
     expect(cancelJob).toHaveBeenCalled()
   })
 
-  // The offer reopens tracks into a list the review hides; it steps aside without
-  // answering for the user, so the next launch still offers the session and its edits.
-  it('withdraws the reopen offer when the review opens and keeps the saved session', async () => {
+  // The offer belongs to the empty list, which the review covers: it is not answered by that, and
+  // is there again when the review closes, with the saved session and its edits untouched.
+  it('keeps the reopen offer on the empty list while the review covers it', async () => {
     const saveLastSession = vi.fn()
     reviewApi({
       saveLastSession,
@@ -31457,12 +31604,12 @@ describe('App Music review', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     runMenu('music-review')
     await screen.findByTestId('music-review')
-    await waitFor(() => expect(screen.queryByTestId('last-session')).not.toBeInTheDocument(), {
-      timeout: 3000,
-    })
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
+    fireEvent.click(await screen.findByTestId('music-review-close'))
+    expect(await screen.findByTestId('reopen-session')).toBeInTheDocument()
     expect(saveLastSession).not.toHaveBeenCalled()
   })
 
@@ -33105,7 +33252,7 @@ describe('App Copias music files', () => {
       trashRestore: vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' }),
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await screen.findAllByTestId('track-row')
     readMeta.mockResolvedValue({ ...read, duration: 204 })
     runMenu('backups')
@@ -33141,7 +33288,7 @@ describe('App Copias music files', () => {
       processTrack,
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     fireEvent.click((await screen.findAllByTestId('track-row'))[0])
     // Nothing left to write until a tag changes.
     await screen.findByTestId('field-title')
@@ -34000,6 +34147,7 @@ describe('paste tracklist from the tree', () => {
   function openRekordboxTree(
     editOverride?: Mock<ProgramReads['editPlaylist']>,
     program: DjProgram = 'rekordbox',
+    over: Partial<ProgramReads> = {},
   ) {
     const editPlaylist =
       editOverride ??
@@ -34021,6 +34169,7 @@ describe('paste tracklist from the tree', () => {
               artist: 'Jessy',
             },
           ]),
+          ...over,
         },
       }),
     })
@@ -34234,24 +34383,44 @@ describe('paste tracklist from the tree', () => {
     )
   })
 
-  // Saving with rekordbox open no longer stops on a dialog: the playlist waits in the queue,
-  // and one notice says so with the way to close rekordbox, not a second line repeating it.
-  it('lets a playlist wait for an open rekordbox without asking, with one notice that can close it', async () => {
+  // Saving with rekordbox open does not stop on a dialog nor cover anything: the playlist waits
+  // in the pill, which has the way to close rekordbox, and who cannot see it hears it.
+  it('lets a playlist wait for an open rekordbox in the pill, which can close it', async () => {
+    let tell: (s: RekordboxQueueState) => void = () => {}
     const edit = openRekordboxTree(
       vi
         .fn<ProgramReads['editPlaylist']>()
         .mockResolvedValue({ applied: false, queued: true, opId: 'op1' }),
+      'rekordbox',
+      {
+        running: async () => true,
+        onCueQueueChanged: (cb) => {
+          tell = cb
+          return () => {}
+        },
+      },
     )
     vi.mocked(window.api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
     await pasteAndAdd('sets', 'Mi set')
     await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
-    await act(async () => {})
-    expect(screen.getByTestId('applies-later-rekordbox-message')).toHaveTextContent(
+    act(() =>
+      tell({
+        tracks: 0,
+        changes: 1,
+        items: [{ key: 'edit:e1', label: 'Mi set', parts: [{ kind: 'tree', edit: 'create' }] }],
+      }),
+    )
+    saidNothing()
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
       'Applies when rekordbox closes',
     )
-    expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('applies-later-rekordbox-action'))
-    expect(window.api.dj.quitProgram).toHaveBeenCalledExactlyOnceWith('rekordbox')
+    vi.mocked(window.api.dj.quitProgram).mockResolvedValue(false)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    fireEvent.click(screen.getByTestId('rekordbox-queue-close-program'))
+    await waitFor(() =>
+      expect(window.api.dj.quitProgram).toHaveBeenCalledExactlyOnceWith('rekordbox'),
+    )
+    expect(await screen.findByTestId('rekordbox-queue-still-open')).toBeInTheDocument()
   })
 
   it('tells the user why a playlist with its tracks could not be created, and says nothing went in', async () => {
@@ -34872,10 +35041,9 @@ describe('App editor crash', () => {
 })
 
 describe('the notice of what a DJ program queue applied', () => {
-  // A batch with reasons used to stay until closed: a DJ who meant to read it later had it
-  // parked over the player for good. It leaves on its own like any notice, a little later
-  // since it has more to read, and the pointer resting on it still holds it.
-  it('gathers the reasons under what landed and leaves on its own, so ignoring it never parks it over the player', async () => {
+  // It left on its own, and with it the only word about the cues and the playlists left out. In
+  // the pill it covers nothing, so it waits there to be closed.
+  it('gathers the reasons under what landed and waits in the pill until it is closed', async () => {
     let applied: (a: RekordboxQueueApplied) => void = () => {}
     setApi({
       dj: djReads({
@@ -34902,11 +35070,13 @@ describe('the notice of what a DJ program queue applied', () => {
           ],
         }),
       )
-      const notice = await screen.findByTestId('rekordbox-edit-notice')
-      expect(screen.getAllByTestId('rekordbox-edit-notice-row')).toHaveLength(2)
+      act(() => vi.advanceTimersByTime(60_000))
+      const [notice] = await queueNotices('rekordbox')
+      expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'warn')
+      expect(within(notice).getAllByTestId('rekordbox-queue-notice-row')).toHaveLength(2)
       expect(within(notice).getByRole('button', { name: 'Go to cue' })).toBeInTheDocument()
-      act(() => vi.advanceTimersByTime(10_000))
-      await waitFor(() => expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull())
+      fireEvent.click(within(notice).getByTestId('rekordbox-queue-notice-close'))
+      expect(screen.queryByTestId('queue-pill')).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -39445,7 +39615,7 @@ describe('splitting a recorded side', () => {
       }),
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(saveLastSession.mock.lastCall?.[4]).toEqual([side]), {
       timeout: 4_000,
     })
@@ -39489,7 +39659,7 @@ describe('splitting a recorded side', () => {
       }),
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     await screen.findByTestId('side-editor')
@@ -39636,7 +39806,7 @@ describe('splitting a recorded side', () => {
         ...over,
       })
       await renderApp()
-      fireEvent.click(await screen.findByTestId('last-session-action'))
+      fireEvent.click(await screen.findByTestId('reopen-session'))
       await waitFor(() =>
         expect(rowKinds()).toEqual(
           [saved, ...others].flatMap(() => [null, 'song', 'song', 'song']),

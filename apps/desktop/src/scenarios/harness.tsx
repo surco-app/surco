@@ -195,6 +195,8 @@ export interface ScenarioOptions {
   sabotage?: Sabotage
   realMusic?: boolean
   djAsk?: DjAsk
+  // The files whose date the app remembers, which it takes as there without asking the disk.
+  remembers?: (path: string) => boolean
 }
 
 export interface DjAsk {
@@ -244,6 +246,10 @@ const RUNNING: Record<DjProgram, () => Promise<boolean>> = {
 
 // Main's pendingLibraryTargets (index.ts), over the queues of the boot running now.
 let bootQueues: Queues | undefined
+const queuesNow = (): Queues => {
+  if (!bootQueues) throw new Error('scenario: main has no queues yet')
+  return bootQueues
+}
 const pendingLibraryTargets = (): string[] =>
   bootQueues
     ? [
@@ -1224,6 +1230,7 @@ function scenarioApi(
           for (const listener of expandedListeners) listener(batch)
         },
         () => notAudio++,
+        options.remembers,
       )
       mediaAccess.allowAll(expanded)
       if (reportNotAudio && notAudio > 0)
@@ -1650,6 +1657,16 @@ export function bootMain(options: ScenarioOptions): MainBoot {
         beginMoment: () => {},
         backups: () => trash.list(),
         followEngineSize,
+        // Registered once, and each scenario brings its own queues.
+        traktorQueue: {
+          enqueue: (...args) => queuesNow().traktor.enqueue(...args),
+          state: () => queuesNow().traktor.state(),
+          applyQuietly: () => void applyQueue(queuesNow(), 'traktor'),
+        },
+        engineQueue: {
+          enqueue: (...args) => queuesNow().engine.enqueue(...args),
+          applyQuietly: () => void applyQueue(queuesNow(), 'engine'),
+        },
       }),
     )
   }
@@ -1968,10 +1985,10 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
       return { replaces, target: offered }
     },
     waitForNewTracks: async () => {
-      await waitFor(() => expect(result.current.library.pendingNew).not.toBeNull(), {
+      await waitFor(() => expect(result.current.library.pendingNew).not.toEqual([]), {
         timeout: 5_000,
       })
-      return result.current.library.pendingNew?.paths ?? []
+      return result.current.library.pendingNew.flatMap(({ paths }) => paths)
     },
     loadNewTracks: async () => {
       act(() =>

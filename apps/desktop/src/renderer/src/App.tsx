@@ -78,7 +78,6 @@ import type {
   QueuedCreate,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
-  RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
   ReleaseTrack,
@@ -120,12 +119,14 @@ import {
   MusicReviewToolbarAction,
   MusicReviewTopProgress,
 } from './components/MusicReviewColumn'
+import { NewTracksPill } from './components/NewTracksPill'
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
 import { type ProgramQueue, QueuePill } from './components/QueuePill'
 import { QuitConfirm } from './components/QuitConfirm'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
+import { ReopenSession } from './components/ReopenSession'
 import { ResizeHandle } from './components/ResizeHandle'
 import { ReviewRunStart } from './components/ReviewRun'
 import { SessionBand } from './components/SessionBand'
@@ -142,12 +143,11 @@ import { TrackContextMenu, type TrackPlaylistMenu } from './components/TrackCont
 import { TEXT_OF, TrackList, type MenuState as TrackMenuState } from './components/TrackList'
 import { TrackListHeader } from './components/TrackListHeader'
 import { TrackListSkeleton } from './components/TrackListSkeleton'
+import { UpdatePill } from './components/UpdatePill'
 import { UsbExportPill } from './components/UsbExportPill'
 import { UsbTopProgress } from './components/UsbTopProgress'
 import { useActivityLog, useRunningOutsidePill } from './hooks/useActivityLog'
 import { useAppleMusicArtwork } from './hooks/useAppleMusicArtwork'
-import { useAppliesLaterToasts } from './hooks/useAppliesLaterToasts'
-import { useAppNotifications } from './hooks/useAppNotifications'
 import { useAutoMatch } from './hooks/useAutoMatch'
 import { useBakedReport } from './hooks/useBakedReport'
 import { useCheckedPlaylist } from './hooks/useCheckedPlaylist'
@@ -164,6 +164,7 @@ import {
   useMaximizedOpen,
   useMaximizedSection,
 } from './hooks/useEditorSections'
+import { useEjectedExport } from './hooks/useEjectedExport'
 import { useExitPresence } from './hooks/useExitPresence'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
@@ -215,7 +216,12 @@ import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { rereadPlaylists, useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
-import { PROGRAM_QUEUES, useRekordboxQueue } from './hooks/useRekordboxQueue'
+import {
+  PROGRAM_QUEUES,
+  type QueueHandle,
+  type QueueLine,
+  useRekordboxQueue,
+} from './hooks/useRekordboxQueue'
 import { useReplacedTracks } from './hooks/useReplacedTracks'
 import { useRetireSuperseded } from './hooks/useRetireSuperseded'
 import { useTrackAudioPairs } from './hooks/useSameAudioPairs'
@@ -239,7 +245,7 @@ import { type LeftRow, useTrackLibrary } from './hooks/useTrackLibrary'
 import { useTrackProcessing } from './hooks/useTrackProcessing'
 import { useTracksView, type ViewCacheEntry } from './hooks/useTracksView'
 import { useTriageFilters } from './hooks/useTriageFilters'
-import { useUsbExportToasts } from './hooks/useUsbExportToasts'
+import { useUsbOffers } from './hooks/useUsbOffers'
 import { useUsbVolumes } from './hooks/useUsbVolumes'
 import { useVerificationUpdates } from './hooks/useVerificationUpdates'
 import { waveformOptions } from './hooks/useWaveform'
@@ -267,7 +273,7 @@ import {
 import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/analysisQueries'
 import { withinAnswerLimit } from './lib/answerLimit'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
-import { askToApply } from './lib/appliesLater'
+import { askToApply, onAppliesLater } from './lib/appliesLater'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { askTraktorCanSave } from './lib/askTraktorCanSave'
 import { routeAudio, setAudioOutput } from './lib/audioOutput'
@@ -451,7 +457,7 @@ import {
   restagePlaylists,
   withoutPlaylists,
 } from './lib/rekordboxPlaylists'
-import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
+import type { CueSpot } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
 import { releasePatches } from './lib/releasePatches'
@@ -592,6 +598,8 @@ const NO_SELECTED_PATHS: ReadonlySet<string> = new Set()
 const PREFETCH_HOVER_MS = 150
 const PLAYER_LEAVE_MS = 200
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
+// It follows the updater by itself, so App does not draw it anew.
+const UPDATE_PILL = <UpdatePill />
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
 const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE_FLOW_EXT)
 // Settings replaces whatever modal is open, and these would lose the DJ's work or choice with
@@ -1071,7 +1079,7 @@ export default function App(): React.JSX.Element {
         tone: 'done',
         ...over,
         testid,
-        action: { label: UNDO_LABEL, run: onUndo },
+        action: { label: UNDO_LABEL, icon: 'undo', run: onUndo },
       }),
     [lineStore],
   )
@@ -1656,16 +1664,18 @@ export default function App(): React.JSX.Element {
 
   // With no tracks the DJ is looking at the screen that asks for them, so it is said there, until
   // the next try or until that screen goes.
-  const [noAudioHere, setNoAudioHere] = useState(false)
+  const [emptyFailure, setEmptyFailure] = useState<
+    'notices.noAudioFound' | 'lastSession.missing' | null
+  >(null)
   const emptyScreenRef = useRef<HTMLButtonElement | null>(null)
   const onEmptyScreen = useCallback((screen: HTMLButtonElement | null) => {
     emptyScreenRef.current = screen
-    if (!screen) setNoAudioHere(false)
+    if (!screen) setEmptyFailure(null)
   }, [])
-  const reportNoAudioFound = (): void => {
-    const text = tr('notices.noAudioFound')
+  const reportNothingLoaded = (why: NonNullable<typeof emptyFailure>): void => {
+    const text = tr(why)
     if (emptyScreenRef.current) {
-      setNoAudioHere(true)
+      setEmptyFailure(why)
       importLine.noAudio()
       lineStore.announce(text)
     } else importLine.noAudio(text)
@@ -1824,7 +1834,7 @@ export default function App(): React.JSX.Element {
     },
     onDuplicatesSkipped: (count) =>
       importLine.say('duplicates-skipped', tr('notices.duplicatesSkipped', { count })),
-    onNoAudioFound: reportNoAudioFound,
+    onNoAudioFound: () => reportNothingLoaded('notices.noAudioFound'),
     // Each row carries its own mark, so the line stays free and only a screen reader is told.
     onMetaReadFailed: (rows) => {
       const tell = (names: string[], replaces?: string): string => {
@@ -1932,55 +1942,47 @@ export default function App(): React.JSX.Element {
 
   const [revealing, setRevealing] = useState<CueSpot | null>(null)
   // What an edit to rekordbox did, or why it did nothing: one keyed line, so a burst of
-  // edits leaves the latest answer, not a stack. Reasons go in rows under it, and it leaves
-  // on its own like any notice, later when there are rows to read. What went well is the bar's.
+  // edits leaves the latest answer, not a stack, and it leaves on its own like any notice. What
+  // went well is the bar's.
   const takeEditBack = useRef<(() => void) | undefined>(undefined)
   const dropEditCard = useCallback(() => {
     for (const toast of store.getState().toasts)
       if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
   }, [store])
   const notifyEdit = useCallback(
-    (text: string, tone: EditTone, rows?: QueueRow[], tell = lineStore.say) => {
+    (text: string, tone: EditTone) => {
       if (tone === 'done' || tone === 'warn') {
         // A card still saying that the change waits would deny it.
         dropEditCard()
-        takeEditBack.current = tell({ text, tone, testid: 'rekordbox-edit-notice' })
+        takeEditBack.current = lineStore.say({ text, tone, testid: 'rekordbox-edit-notice' })
         return
       }
-      const id = pushToast(store, {
+      pushToast(store, {
         key: 'rekordbox-edit',
         tone,
         message: text,
-        ...(rows
-          ? {
-              rows: rows.map(({ goTo, ...row }) =>
-                goTo
-                  ? {
-                      ...row,
-                      action: {
-                        label: { key: 'queueNotice.goToCue' },
-                        onAction: () => {
-                          dismissToast(store, id)
-                          focusCue(goTo)
-                          setRevealing(goTo)
-                        },
-                      },
-                    }
-                  : row,
-              ),
-              duration: 8000,
-            }
-          : { duration: 5000 }),
+        duration: 5000,
         testid: 'rekordbox-edit-notice',
       })
     },
     [store, lineStore, dropEditCard],
   )
-  const notifyArrived = useCallback(
-    (text: string, tone: EditTone, rows?: QueueRow[]) =>
-      notifyEdit(text, tone, rows, lineStore.arrive),
-    [notifyEdit, lineStore],
-  )
+  const queueLine = useMemo((): QueueLine => {
+    const told =
+      (tell: QueueLine['say']): QueueLine['say'] =>
+      (message) => {
+        dropEditCard()
+        const back = tell(message)
+        takeEditBack.current = back
+        return back
+      }
+    return {
+      say: told(lineStore.say),
+      arrive: told(lineStore.arrive),
+      announce: lineStore.announce,
+      getState: lineStore.getState,
+    }
+  }, [lineStore, dropEditCard])
   const {
     sourceProgram,
     resultsTab,
@@ -2048,15 +2050,13 @@ export default function App(): React.JSX.Element {
     sessionRun.noteCreated(created),
   )
   const rekordboxQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedPlaylists,
     dropWrittenPlaylists,
     PROGRAM_QUEUES.rekordbox.source,
     noteSessionCreated,
     restageUnfiled,
-    notifyArrived,
   )
-  const { applyNow: applyQueueNow, discard: discardQueue } = rekordboxQueue
   const rekordboxFiled = rekordboxQueue.state.filed
   const filedActed = useRef(new Map<string, string>())
   // A filed pick is in the queue's replay, which the field reads through the membership. The
@@ -2077,15 +2077,12 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'engine')),
   )
   const engineCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedEngine,
     dropWrittenEngine,
     PROGRAM_QUEUES.engine.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applyEngineQueueNow, discard: discardEngineQueue } = engineCueQueue
   const dropDiscardedTraktor = useStableCallback((paths: string[]) =>
     setTracks((prev) => discardPlaylistEdits(prev, paths, 'traktor')),
   )
@@ -2093,15 +2090,12 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'traktor')),
   )
   const traktorCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedTraktor,
     dropWrittenTraktor,
     PROGRAM_QUEUES.traktor.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applyTraktorQueueNow, discard: discardTraktorQueue } = traktorCueQueue
   const dropDiscardedSerato = useStableCallback((paths: string[]) =>
     setTracks((prev) => discardPlaylistEdits(prev, paths, 'serato')),
   )
@@ -2109,15 +2103,12 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'serato')),
   )
   const seratoCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedSerato,
     dropWrittenSerato,
     PROGRAM_QUEUES.serato.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applySeratoQueueNow, discard: discardSeratoQueue } = seratoCueQueue
   const dropDiscardedVirtualdj = useStableCallback((paths: string[]) =>
     setTracks((prev) => discardPlaylistEdits(prev, paths, 'virtualdj')),
   )
@@ -2125,56 +2116,41 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'virtualdj')),
   )
   const virtualdjCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedVirtualdj,
     dropWrittenVirtualdj,
     PROGRAM_QUEUES.virtualdj.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applyVirtualdjQueueNow, discard: discardVirtualdjQueue } = virtualdjCueQueue
   const maximizedBar = useMemo((): MaximizedBar => {
-    const queues: Record<
-      CueProgram,
-      {
-        state: RekordboxQueueState
-        applyNow: () => Promise<void>
-        discard: () => Promise<void>
-      } | null
-    > = {
-      rekordbox: { state: rekordboxQueue.state, applyNow: applyQueueNow, discard: discardQueue },
-      engine: {
-        state: engineCueQueue.state,
-        applyNow: applyEngineQueueNow,
-        discard: discardEngineQueue,
-      },
-      traktor: {
-        state: traktorCueQueue.state,
-        applyNow: applyTraktorQueueNow,
-        discard: discardTraktorQueue,
-      },
-      serato: {
-        state: seratoCueQueue.state,
-        applyNow: applySeratoQueueNow,
-        discard: discardSeratoQueue,
-      },
-      virtualdj: {
-        state: virtualdjCueQueue.state,
-        applyNow: applyVirtualdjQueueNow,
-        discard: discardVirtualdjQueue,
-      },
+    const queues: Record<CueProgram, QueueHandle> = {
+      rekordbox: rekordboxQueue,
+      engine: engineCueQueue,
+      traktor: traktorCueQueue,
+      serato: seratoCueQueue,
+      virtualdj: virtualdjCueQueue,
     }
     const queueOf = (program: CueProgram): ProgramQueue[] => {
       const queue = queues[program]
       const pill = PROGRAM_QUEUES[program]
-      if (!queue || !pill) return []
+      if (!pill) return []
       return [
         {
           testid: pill.testid,
           words: pill.source.words,
           state: queue.state,
-          onApplyNow: () => void queue.applyNow(),
+          notices: queue.notices,
+          onCloseNotice: queue.closeNotice,
+          onGoToCue: (spot) => {
+            focusCue(spot)
+            setRevealing(spot)
+          },
+          busy: queue.busy,
+          stillOpen: queue.stillOpen,
+          stillWaits: queue.stillWaits,
+          isOpen: queue.isOpen,
+          onApplyNow: queue.applyNow,
+          onCloseProgram: queue.closeProgram,
           onDiscard: () => void queue.discard(),
         },
       ]
@@ -2184,26 +2160,10 @@ export default function App(): React.JSX.Element {
         <QueuePill queues={(program ? [program] : QUEUE_PILL_ORDER).flatMap(queueOf)} {...place} />
       ),
     }
-  }, [
-    rekordboxQueue.state,
-    applyQueueNow,
-    discardQueue,
-    engineCueQueue.state,
-    applyEngineQueueNow,
-    discardEngineQueue,
-    traktorCueQueue.state,
-    applyTraktorQueueNow,
-    discardTraktorQueue,
-    seratoCueQueue.state,
-    applySeratoQueueNow,
-    discardSeratoQueue,
-    virtualdjCueQueue.state,
-    applyVirtualdjQueueNow,
-    discardVirtualdjQueue,
-  ])
+  }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue])
   const queuePill = useMemo(() => maximizedBar.queuePill(), [maximizedBar])
-  // Its state lives in usbExportStore, outside React; App reads only the phase (for
-  // the notices), so a byte tick never re-renders the app.
+  // Its state lives in usbExportStore, outside React; App reads only whether there is one, so a
+  // byte tick never re-renders the app.
   useEffect(() => connectUsbExportFeed(), [])
   // Kept outside React like the USB export's, so En segundo plano can close the modal while
   // main goes on reporting.
@@ -2214,14 +2174,20 @@ export default function App(): React.JSX.Element {
   const openSplitSide = (track: TrackItem | null, side?: Side): void => {
     if (track) setSplitSide({ track, side, key: ++splitSideOpenings.current })
   }
-  const usbPhase = useUsbExportState((s) => s.phase)
-  const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
+  // Also until the result of an export is seen, which goes with its stick.
+  const usbTold = useUsbExportState((s) => s.phase !== 'idle')
   const { list: usbVolumes } = useUsbVolumes(
-    usbAvailable || (usbModal !== null && usbModal.source !== 'rekordbox'),
+    usbAvailable || usbTold || (usbModal !== null && usbModal.source !== 'rekordbox'),
   )
-  // Opening after a finished background export starts again at the chooser: its result was
-  // already announced.
+  // The export it offers is for rekordbox, so without it there is nothing to offer.
+  const { offers: usbOffers, dismiss: dismissUsbOffer } = useUsbOffers(
+    usbAvailable ? usbVolumes : null,
+    usbModal !== null && !usbTold,
+  )
+  const usbTargetRef = useRef<string | null>(null)
+  useEjectedExport(usbVolumes, usbTargetRef, usbModal !== null)
+  // Asked for a new export after one that ended unseen, it starts again at the chooser.
   const openUsbExport = useCallback(
     (preselect: string | null = null, source: UsbProgram = 'rekordbox') => {
       if (!isRunning(usbExportStore.getState()) && usbExportStore.getState().phase !== 'idle')
@@ -2234,12 +2200,25 @@ export default function App(): React.JSX.Element {
     setUsbModal(null)
     if (!isRunning(usbExportStore.getState())) usbExportStore.dispatch({ type: 'reset' })
   }, [])
-  // Built once per open/close, so the memoized toolbar it goes into is not re-rendered by
-  // every App render. The arrow keeps the click event from reaching openUsbExport as a
-  // preselected stick.
+  // The window of the export that runs or has just ended, with the program it came from.
+  const usbSourceRef = useRef<UsbProgram>('rekordbox')
+  const openUsbResult = useCallback(
+    () => setUsbModal({ preselect: null, source: usbSourceRef.current }),
+    [],
+  )
+  // Built only when what it is given changes, so the memoized toolbar it goes into is not
+  // re-rendered by every App render.
   const usbPill = useMemo(
-    () => <UsbExportPill hidden={usbModal !== null} onOpen={() => openUsbExport()} />,
-    [usbModal, openUsbExport],
+    () => (
+      <UsbExportPill
+        hidden={usbModal !== null}
+        offers={usbOffers}
+        onOpen={openUsbResult}
+        onExport={openUsbExport}
+        onDismissOffer={dismissUsbOffer}
+      />
+    ),
+    [usbModal, usbOffers, openUsbExport, openUsbResult, dismissUsbOffer],
   )
   // The same query key the source browser uses for rekordbox's tree, so an open tree is
   // reused and a tree read here is there when the user opens rekordbox in the rail.
@@ -2250,16 +2229,17 @@ export default function App(): React.JSX.Element {
     enabled: usbModal !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  useAppliesLaterToasts(store)
-  useUsbExportToasts({
-    store,
-    usbVolumes,
-    usbModal,
-    usbRunning,
-    usbPhase,
-    openUsbExport,
-    tr,
-  })
+  // The queue's pill shows it waiting. Whoever does not see the pill hears it.
+  useEffect(
+    () =>
+      onAppliesLater((program) =>
+        lineStore.announce({
+          key: 'notices.appliesLater',
+          values: { program: LIBRARY_NAME[program] },
+        }),
+      ),
+    [lineStore],
+  )
   // Each source is its own list with its own selection: the row picked in Tracks is not in
   // Music, and leaving it selected there kept its editor open beside a list without it.
   // What is kept was picked before leaving, so rows removed meanwhile are left out.
@@ -2493,7 +2473,7 @@ export default function App(): React.JSX.Element {
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[], cutFrom?: string) => {
-    if (paths.length > 0) setNoAudioHere(false)
+    if (paths.length > 0) setEmptyFailure(null)
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -2504,7 +2484,7 @@ export default function App(): React.JSX.Element {
     const inTracks = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
     const before = new Set(inTracks().map((t) => t.id))
     const expanded = await window.api.expandPaths(paths, true)
-    if (paths.length > 0 && expanded.length === 0) reportNoAudioFound()
+    if (paths.length > 0 && expanded.length === 0) reportNothingLoaded('notices.noAudioFound')
     await addPaths(expanded)
     const added = inTracks()
       .filter((t) => !before.has(t.id))
@@ -2717,20 +2697,24 @@ export default function App(): React.JSX.Element {
   // The recordings that songs stand for in the list: no sweep takes them in.
   const recordingsRef = useRef<ReadonlySet<string>>(new Set())
   // The last session: offered back at launch, written out as it changes. Self-contained —
-  // it hands back only the reopen command.
+  // it hands back only what the empty list offers and the reopen it shares with the command.
   const lastSession = useSessionPersistence({
     tracks,
     tracksRef,
     addPaths,
+    reportNothingReopened: () => reportNothingLoaded('lastSession.missing'),
     seedRestoredEdits,
     seedRestoredBaked,
     store,
-    withdrawOffer: review !== null,
     selectedPath: selectedSourcePath,
     selectedPaths: selectedSourcePaths,
     selectRestored,
     tracksListView,
-    showTracks: () => selectSource(null),
+    showTracks: () => {
+      startImport()
+      setEmptyFailure(null)
+      selectSource(null)
+    },
     playbackPosition: () => playbackPositionRef.current(),
     resumePlayback: (path, time) => resumeAtRef.current(path, time),
     sides,
@@ -2743,7 +2727,16 @@ export default function App(): React.JSX.Element {
       ),
   })
 
-  useAppNotifications({ store, pendingNew, loadPending: loadPendingIntoTracks, dismissPending })
+  const newTracksPill = useMemo(
+    () => (
+      <NewTracksPill
+        offers={pendingNew}
+        onLoad={loadPendingIntoTracks}
+        onDecline={dismissPending}
+      />
+    ),
+    [pendingNew, loadPendingIntoTracks, dismissPending],
+  )
 
   const onSelectTrack = useCallback(
     (id: string, mods: ClickMods): void => {
@@ -10093,6 +10086,8 @@ export default function App(): React.JSX.Element {
                   line={line}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
+                  updatePill={UPDATE_PILL}
+                  newTracksPill={newTracksPill}
                   queuePill={queuePill}
                   player={inPlayer}
                   onPlayer={onPlayer}
@@ -10958,45 +10953,48 @@ export default function App(): React.JSX.Element {
                         // The whole panel is one native button, so a click anywhere on it and
                         // Enter or Space from the keyboard all open the same dialog as ⌘O. Its
                         // name is the action because the visible line only says where to drop.
-                        <button
-                          ref={onEmptyScreen}
-                          type="button"
-                          data-testid="add-files"
-                          aria-label={tr('empty.addTracks')}
-                          onClick={onAdd}
-                          className="flex h-full w-full items-center justify-center p-8 text-center"
-                        >
-                          <span
-                            data-testid="empty-dropzone"
-                            data-drop-over={dragging || undefined}
-                            className="empty-dropzone block w-full max-w-[460px] rounded-2xl px-4 py-8"
+                        <div className="relative h-full">
+                          <button
+                            ref={onEmptyScreen}
+                            type="button"
+                            data-testid="add-files"
+                            aria-label={tr('empty.addTracks')}
+                            onClick={onAdd}
+                            className="flex h-full w-full items-center justify-center p-8 text-center"
                           >
-                            <span className="mb-4 flex justify-center">
-                              <EmptyDisc />
-                            </span>
                             <span
-                              className="empty-copy-in block text-base font-semibold tracking-[-0.01em] text-balance text-fg"
-                              style={{ animationDelay: '0.10s' }}
+                              data-testid="empty-dropzone"
+                              data-drop-over={dragging || undefined}
+                              className="empty-dropzone block w-full max-w-[460px] rounded-2xl px-4 py-12 [anchor-name:--empty-dropzone]"
                             >
-                              {tr('empty.title')}
+                              <span className="mb-4 flex justify-center">
+                                <EmptyDisc />
+                              </span>
+                              <span
+                                className="empty-copy-in block text-base font-semibold tracking-[-0.01em] text-balance text-fg"
+                                style={{ animationDelay: '0.10s' }}
+                              >
+                                {tr('empty.title')}
+                              </span>
+                              <span
+                                className="empty-copy-in mt-1 flex justify-center text-xs text-fg-dim"
+                                style={{ animationDelay: '0.16s' }}
+                              >
+                                {emptyFailure ? (
+                                  <FailureNote testid="empty-failure" text={tr(emptyFailure)} />
+                                ) : (
+                                  <span data-testid="empty-pick-hint">
+                                    {tr('empty.pickHint', { shortcut: hintFor('add') })}
+                                  </span>
+                                )}
+                              </span>
                             </span>
-                            <span
-                              className="empty-copy-in mt-1 flex justify-center text-xs text-fg-dim"
-                              style={{ animationDelay: '0.16s' }}
-                            >
-                              {noAudioHere ? (
-                                <FailureNote
-                                  testid="empty-no-audio"
-                                  text={tr('notices.noAudioFound')}
-                                />
-                              ) : (
-                                <span data-testid="empty-pick-hint">
-                                  {tr('empty.pickHint', { shortcut: hintFor('add') })}
-                                </span>
-                              )}
-                            </span>
-                          </span>
-                        </button>
+                          </button>
+                          <ReopenSession
+                            count={lastSession.offered}
+                            onReopen={lastSession.reopen}
+                          />
+                        </div>
                       )}
                     </div>
                     {batching && (review !== null || !selected) && batchStrip}
@@ -11074,7 +11072,11 @@ export default function App(): React.JSX.Element {
                     volumes={usbVolumes}
                     preselect={usbModal.preselect}
                     program={usbModal.source}
-                    onStart={(req) => window.api.usbExport(req)}
+                    onStart={(req) => {
+                      usbSourceRef.current = usbModal.source
+                      usbTargetRef.current = req.target.kind === 'volume' ? req.target.uuid : null
+                      return window.api.usbExport(req)
+                    }}
                     onCancelExport={() => void window.api.usbCancel()}
                     onClose={closeUsbExport}
                   />

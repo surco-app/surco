@@ -476,14 +476,6 @@
     "discogsUnavailable": "Discogsが正しく応答しませんでした。しばらく待って再度お試しください。",
     "pathNotAllowed": "Surcoはそのファイルを開けませんでした。読み込んだトラックの一つではありません。"
   },
-  "rekordboxIssue": {
-    "read-only": "rekordboxのコレクションが更新されませんでした。ファイルは読み取り専用です。",
-    "unreadable": "rekordboxのコレクションが更新されませんでした。Surcoが読めませんでした。",
-    "write-failed": "rekordboxのコレクションが更新されませんでした。書き込みに失敗したため、そのまま残っています。",
-    "backup-failed": "rekordboxのコレクションが更新されませんでした。Surcoが先にバックアップできませんでした。",
-    "ambiguous_one": "rekordboxは {{name}} の古いファイルを指しています。コレクション内の複数のエントリが一致しています。",
-    "ambiguous_other": "rekordbox は {{count}} トラック（{{name}} を含む）で古いファイルを指したままです。それぞれコレクション内の複数のエントリが一致しています。"
-  },
   "trash": {
     "title": "バックアップ › 音楽ファイル",
     "reason": {
@@ -605,20 +597,23 @@
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",
     "prompt_other": "「{{folder}}」に新しいトラックが {{count}} 件あります",
-    "load": "読み込み"
+    "load": "読み込み",
+    "pill_one": "新規 {{count}}",
+    "pill_other": "新規 {{count}}",
+    "decline": "無視"
   },
   "lastSession": {
-    "prompt_one": "最後のセッションを再開しますか？ ({{count}} トラック)",
-    "prompt_other": "最後のセッションを再開しますか？ ({{count}} トラック)",
-    "load": "再開"
+    "reopen_one": "最後のセッションを再開、{{count}} トラック",
+    "reopen_other": "最後のセッションを再開、{{count}} トラック",
+    "missing": "ファイルはもうありません"
   },
   "update": {
     "ready": "バージョン {{version}} の準備ができました",
     "restart": "再起動",
-    "failed": "更新に失敗しました：{{error}}",
+    "failed": "更新に失敗しました",
     "checkFailed": "更新をチェックできませんでした",
-    "checkFailedStatus": "更新をチェックできませんでした (GitHub が {{status}} と応答)",
-    "retry": "再試行"
+    "retry": "再試行",
+    "checkStatus": "GitHub の応答は {{status}}"
   },
   "player": {
     "play": "再生",
@@ -3682,15 +3677,6 @@
       }
     }
   },
-  "engineIssue": {
-    "unreadable": "Engine DJのライブラリが更新されませんでした。Surcoが読み取れませんでした。",
-    "write-failed": "Engine DJのライブラリが更新されませんでした。書き込みに失敗したため、そのまま残されました。",
-    "backup-failed": "Engine DJのライブラリが更新されませんでした。Surcoがバックアップを先に取れませんでした。",
-    "ambiguous_one": "Engine DJ は {{name}} の古いファイルを指したままです。ライブラリ内に複数の該当エントリがあります。",
-    "ambiguous_other": "Engine DJ は {{count}} トラック（{{name}} を含む）で古いファイルを指したままです。それぞれライブラリ内に複数の該当エントリがあります。",
-    "turnedDown_one": "Engine DJ は {{name}} の変更を受け付けませんでした。ライブラリでは元のままです。",
-    "turnedDown_other": "Engine DJ は {{count}} トラック（{{name}} を含む）の変更を受け付けませんでした。ライブラリでは元のままです。"
-  },
   "musicReview": {
     "title": "メタデータを確認",
     "filter": {
@@ -4131,7 +4117,9 @@
       "missing-file": "ファイルが見つかりません",
       "streaming": "ストリーミングのトラック",
       "skipped": "baken が対応していません"
-    }
+    },
+    "canEject": "{{name}} を取り出せます",
+    "seeResult": "結果を見る"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} トラックが rekordbox の終了を待っています",
@@ -4146,11 +4134,6 @@
     "applied_other": "rekordbox に反映しました · {{count}} トラック",
     "appliedChanges_one": "rekordbox に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "rekordbox に反映しました · {{count}} 件の変更",
-    "appliedPartly_one": "rekordbox に {{count}} トラックを反映しました。残りは保存できませんでした",
-    "appliedPartly_other": "rekordbox に {{count}} トラックを反映しました。残りは保存できませんでした",
-    "appliedChangesPartly_one": "rekordbox に {{count}} 件の変更を反映しました。残りは保存できませんでした",
-    "appliedChangesPartly_other": "rekordbox に {{count}} 件の変更を反映しました。残りは保存できませんでした",
-    "backupFailed": "rekordbox をバックアップできませんでした。終了時に Surco が再試行します",
     "part": {
       "repoint": "新しいパス",
       "collection": "コレクションに追加",
@@ -4198,9 +4181,6 @@
     "applied_other": "Engine DJ に反映しました · {{count}} トラック",
     "appliedChanges_one": "Engine DJ に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "Engine DJ に反映しました · {{count}} 件の変更",
-    "backupFailed": "Engine DJ をバックアップできませんでした。終了時に Surco が再試行します",
-    "unreadable": "Surco は現在 Engine DJ のライブラリを読み取れないため、何も変更していません",
-    "writeFailed": "Engine DJ に変更を保存できませんでした。ライブラリは元のままです",
     "discardConfirm": "待機中の内容を破棄しますか？Engine DJ のプレイリストとキューは Engine DJ の状態のままです",
     "pillHalted": "Engine DJ の変更を保留中",
     "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はライブラリに触れません。「今すぐ適用」はバックアップコピー m.db.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
@@ -4222,9 +4202,6 @@
     "applied_other": "Traktor に反映しました · {{count}} トラック",
     "appliedChanges_one": "Traktor に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "Traktor に反映しました · {{count}} 件の変更",
-    "backupFailed": "Traktor をバックアップできませんでした。終了時に Surco が再試行します",
-    "unreadable": "Surco は現在 Traktor のコレクションを読み取れないため、何も変更していません",
-    "writeFailed": "Traktor に変更を保存できませんでした。コレクションは元のままです",
     "discardConfirm": "待機中の内容を破棄しますか？Traktor のプレイリストとキューは Traktor の状態のままです",
     "pillHalted": "Traktor の変更を保留中",
     "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はコレクションに触れません。「今すぐ適用」はバックアップコピー collection.nml.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
@@ -4243,7 +4220,6 @@
     "applied_other": "Serato に反映しました · {{count}} トラック",
     "appliedChanges_one": "Serato に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "Serato に反映しました · {{count}} 件の変更",
-    "writeFailed": "Serato に変更を保存できませんでした。ファイルは元のままです",
     "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください",
     "discardConfirm": "待機中の内容を破棄しますか？Serato は今の状態のままです",
     "part": {
@@ -4261,7 +4237,6 @@
     "applied_other": "VirtualDJ に反映しました · {{count}} トラック",
     "appliedChanges_one": "VirtualDJ に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "VirtualDJ に反映しました · {{count}} 件の変更",
-    "writeFailed": "VirtualDJ に変更を保存できませんでした。ファイルは元のままです",
     "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。VirtualDJ を開く前に、Surco のデータ内の virtualdj-backups フォルダーにある最新のコピーから database.xml を復元してください",
     "discardConfirm": "待機中の内容を破棄しますか？VirtualDJ は今の状態のままです",
     "part": {
@@ -4615,34 +4590,36 @@
     "writingTracks_one": "{{program}} に {{count}} トラックを書き込み中",
     "writingTracks_other": "{{program}} に {{count}} トラックを書き込み中",
     "writingChanges_one": "{{program}} に {{count}} 件の変更を書き込み中",
-    "writingChanges_other": "{{program}} に {{count}} 件の変更を書き込み中"
+    "writingChanges_other": "{{program}} に {{count}} 件の変更を書き込み中",
+    "stillOpen": "{{program}} がまだ開いています",
+    "stillWaits": "まだ保存されていません。待機中です"
   },
   "queueNotice": {
-    "notAdded_one": "{{count}} トラックを {{program}} に追加できませんでした",
-    "notAdded_other": "{{count}} トラックを {{program}} に追加できませんでした",
+    "notAdded_one": "{{count}} トラックを {{program}} に追加できず",
+    "notAdded_other": "{{count}} トラックを {{program}} に追加できず",
     "notChangedIn_one": "{{playlist}} の {{count}} トラックは変更されませんでした",
     "notChangedIn_other": "{{playlist}} の {{count}} トラックは変更されませんでした",
     "notAddedToList_one": "{{count}} トラックを {{playlist}} に追加できませんでした",
     "notAddedToList_other": "{{count}} トラックを {{playlist}} に追加できませんでした",
     "listNotChanged": "{{playlist}} は変更されませんでした",
-    "cuesNotSaved_one": "{{count}} トラックのキューを保存できませんでした",
-    "cuesNotSaved_other": "{{count}} トラックのキューを保存できませんでした",
-    "cueHNotSaved_one": "{{count}} トラックのキュー H を保存できませんでした",
-    "cueHNotSaved_other": "{{count}} トラックのキュー H を保存できませんでした",
+    "cuesNotSaved_one": "{{count}} トラックのキューが未保存",
+    "cuesNotSaved_other": "{{count}} トラックのキューが未保存",
+    "cueHNotSaved_one": "{{count}} トラックのキュー H が未保存",
+    "cueHNotSaved_other": "{{count}} トラックのキュー H が未保存",
     "callsNotSaved_one": "CALL {{count}} 個を保存できませんでした",
     "callsNotSaved_other": "CALL {{count}} 個を保存できませんでした",
-    "cuesMoved_one": "{{count}} 個のキューを {{program}} のグリッドに合わせました",
-    "cuesMoved_other": "{{count}} 個のキューを {{program}} のグリッドに合わせました",
-    "cuesOffBeats_one": "{{count}} 個のキューが {{program}} のビートから離れています",
-    "cuesOffBeats_other": "{{count}} 個のキューが {{program}} のビートから離れています",
-    "notInLibrary_one": "{{count}} トラックはもう {{program}} にありません",
-    "notInLibrary_other": "{{count}} トラックはもう {{program}} にありません",
+    "cuesMoved_one": "キュー {{count}} 個を {{program}} の拍に調整",
+    "cuesMoved_other": "キュー {{count}} 個を {{program}} の拍に調整",
+    "cuesOffBeats_one": "キュー {{count}} 個が {{program}} の拍とずれ",
+    "cuesOffBeats_other": "キュー {{count}} 個が {{program}} の拍とずれ",
+    "notInLibrary_one": "{{count}} トラックはもう {{program}} にない",
+    "notInLibrary_other": "{{count}} トラックはもう {{program}} にない",
     "tagsNotChanged_one": "{{count}} トラックのタグは変更されませんでした",
     "tagsNotChanged_other": "{{count}} トラックのタグは変更されませんでした",
     "keptOriginal_one": "{{count}} トラックは元のファイルのままです",
     "keptOriginal_other": "{{count}} トラックは元のファイルのままです",
-    "oldSongMissing_one": "古い曲 {{count}} 個が存在しないファイルを指しています",
-    "oldSongMissing_other": "古い曲 {{count}} 個が存在しないファイルを指しています",
+    "oldSongMissing_one": "古い曲 {{count}} 個のファイルがありません",
+    "oldSongMissing_other": "古い曲 {{count}} 個のファイルがありません",
     "goToCue": "キューへ移動",
     "why": {
       "twice": "{{program}} に 2 つあります",
@@ -4676,16 +4653,24 @@
       "songTaken": "{{program}} にはすでにこの曲があります",
       "lengthUnfit": "{{program}} はこの長さを扱えません",
       "songTakenGone": "{{program}} にはすでにこの曲がありました",
-      "fileTaken": "{{program}} の別のトラックがこのファイルを使っています"
-    }
+      "fileTaken": "{{program}} の別のトラックがこのファイルを使っています",
+      "backupRetry": "バックアップ失敗。終了時に再試行します",
+      "noBackup": "事前のバックアップができませんでした",
+      "readOnly": "ライブラリは読み取り専用です",
+      "cannotRead": "現在ライブラリを読み取れません",
+      "asItWas": "ライブラリは元のままです"
+    },
+    "notSaved": "{{program}} に未保存の変更があります",
+    "notUpdated": "{{program}} は更新されませんでした",
+    "restNotSaved": "一部が {{program}} に未保存"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} トラックが rekordbox の分析を待っています",
     "pill_other": "{{count}} トラックが rekordbox の分析を待っています",
     "title_one": "{{count}} トラックが rekordbox で未分析です",
     "title_other": "{{count}} トラックが rekordbox で未分析です",
-    "withCues_one": "{{count}} トラックに Surco のグリッドでキューが設定されています。rekordbox が分析すると自動で調整されます。",
-    "withCues_other": "{{count}} トラックに Surco のグリッドでキューが設定されています。rekordbox が分析すると自動で調整されます。",
+    "withCues_one": "{{count}} 曲にキューあり。分析後に調整されます",
+    "withCues_other": "{{count}} 曲にキューあり。分析後に調整されます",
     "show": "トラックを表示",
     "open": "rekordbox を開く"
   },

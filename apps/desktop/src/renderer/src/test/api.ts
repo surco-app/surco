@@ -399,7 +399,6 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     saveLastSession: async () => {},
     saveLastSessionSync: () => {},
     loadPreviousSession: async () => null,
-    clearPreviousSession: async () => {},
     getSettings: async () => testSettings,
     saveSettings: async () => testSettings,
     beatportConnect: async () => testSettings,

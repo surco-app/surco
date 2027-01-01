@@ -177,6 +177,7 @@ export function UsbExportModal({
   const [settings, setSettings] = useState(view.remembered(first)?.settings ?? false)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
+  if (starting && phase !== 'idle') setStarting(false)
   // Each stick keeps its own boxes: one Surco never wrote starts with both off, whatever
   // the previous stick had. The ticked playlists stay when the new one has none to offer.
   const seed = (ticked: string[] | null, r: UsbRemembered | null): void => {
@@ -223,18 +224,24 @@ export function UsbExportModal({
     setStartError(null)
     // Accepted, the chooser stays until main's first event swaps in the progress view;
     // Exportar stays off meanwhile, or a second press is refused as busy.
-    void onStart(req).then((r) => {
-      if (r.ok) return
-      setStarting(false)
-      setStartError(
-        r.reason === 'no-space' && r.neededBytes !== undefined && r.freeBytes !== undefined
-          ? tr('usbExport.warnings.noSpace', {
-              needed: size(r.neededBytes),
-              free: size(r.freeBytes),
-            })
-          : tr(view.failureKey(r.reason)),
-      )
-    })
+    const failed = (error: unknown): UsbStartResult => {
+      window.api.logError(String(error))
+      return { ok: false, reason: 'baken-failed' }
+    }
+    void onStart(req)
+      .catch(failed)
+      .then((r) => {
+        if (r.ok) return
+        setStarting(false)
+        setStartError(
+          r.reason === 'no-space' && r.neededBytes !== undefined && r.freeBytes !== undefined
+            ? tr('usbExport.warnings.noSpace', {
+                needed: size(r.neededBytes),
+                free: size(r.freeBytes),
+              })
+            : tr(view.failureKey(r.reason)),
+        )
+      })
   }
 
   const warning = (w: UsbWarning): React.ReactNode => {

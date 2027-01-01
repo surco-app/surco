@@ -1,9 +1,7 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AwaitingState } from '../../../shared/types'
-import { useKeyedChange } from '../hooks/useKeyedChange'
-import { useMenuEscape } from '../hooks/useMenuEscape'
+import { usePillMenu } from '../hooks/usePillMenu'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { UnanalyzedRing } from './UnanalyzedRing'
 
@@ -25,29 +23,14 @@ export function RekordboxAwaitingPill({
   onMenuOpen?: () => void
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const keyed = useKeyedChange(open)
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useMenuEscape(open, () => setOpen(false))
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (e: PointerEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [open])
-
   const hidden = state.tracks === 0
-  useEffect(() => {
-    if (hidden) setOpen(false)
-  }, [hidden])
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(hidden)
   if (hidden) return null
   const openBlocked = running || !canOpen
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} data-pill="" {...focus} className="relative">
       <button
+        ref={faceRef}
         type="button"
         data-testid="rekordbox-awaiting-pill"
         aria-expanded={open}
@@ -56,7 +39,7 @@ export function RekordboxAwaitingPill({
           if (!open) onMenuOpen?.()
           setOpen(!open)
         }}
-        className="press flex min-w-12 items-center justify-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+        className="press flex min-w-12 items-center justify-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted @max-[90rem]:px-2 hover:bg-[var(--color-hover)] hover:text-fg"
       >
         <UnanalyzedRing className="size-3" aria-hidden="true" />
         <span className="tabular-nums">{state.tracks}</span>

@@ -1,27 +1,46 @@
 import { Clock, Loader2 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
-import { useKeyedChange } from '../hooks/useKeyedChange'
-import { useMenuEscape } from '../hooks/useMenuEscape'
+import { usePillMenu } from '../hooks/usePillMenu'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
-import { partText, pillCount, pillText, type QueueWords } from '../lib/rekordboxQueueText'
-import { GRADE_MARK } from './LoudnessReadout'
+import {
+  type CueSpot,
+  partText,
+  pillCount,
+  pillText,
+  type QueueNotice,
+  type QueueWords,
+} from '../lib/rekordboxQueueText'
+import { CloseButton, isCut, Mark } from './ActionLine'
 import { Tooltip } from './Tooltip'
-import { returnFocusTo, useFocusHandBack } from './useFocusTrap'
+import { returnFocusTo } from './useFocusTrap'
 
 export interface ProgramQueue {
   testid: string
   words: QueueWords
   state: RekordboxQueueState
-  onApplyNow: () => void
+  notices: QueueNotice[]
+  onCloseNotice: (key: string) => void
+  onGoToCue: (spot: CueSpot) => void
+  busy: boolean
+  stillOpen: boolean
+  stillWaits: boolean
+  isOpen: () => Promise<boolean>
+  // Both answer whether the menu has nothing else to say.
+  onApplyNow: () => Promise<boolean>
+  onCloseProgram?: () => Promise<boolean>
   onDiscard: () => void
 }
 
-// What waits for the DJ programs to close, all of them in one pill. It shows how many and
-// nothing else: a sentence there took the room of the last thing done (ActionLine). Which
-// program and what for is in its tooltip and its menu.
+const worst = (notices: QueueNotice[]): QueueNotice | undefined =>
+  notices.findLast((n) => n.tone === 'bad') ?? notices.at(-1)
+
+// What waits for the DJ programs to close and what they did not take, all of them in one pill.
+// It shows how many wait and nothing else: a sentence there took the room of the last thing done
+// (ActionLine). Which program and what for is in its tooltip and its menu.
 export function QueuePill({
   queues,
   up = false,
@@ -35,60 +54,47 @@ export function QueuePill({
   home?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const keyed = useKeyedChange(open)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const pillRef = useRef<HTMLButtonElement>(null)
-  const { onFocus, onBlur, handBack } = useFocusHandBack(pillRef)
-  // After every render: the menu may have closed, or a program in it run out of changes.
-  useLayoutEffect(() => handBack(pillRef.current ?? home?.current))
+  const waiting = queues.flatMap((queue) => {
+    const text = pillText(tr, queue.state, queue.words)
+    const notice = worst(queue.notices)
+    if (!text && !notice) return []
+    return [{ queue, text, said: [text, notice && (notice.text || notice.rows[0]?.title)] }]
+  })
+  const hidden = waiting.length === 0
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(hidden, home)
   useLayoutEffect(() => {
     if (!open && home && rootRef.current?.contains(document.activeElement))
       returnFocusTo(home.current)
-  }, [open, home])
+  }, [open, home, rootRef])
 
-  useMenuEscape(open, () => setOpen(false))
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (e: PointerEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [open])
-
-  const waiting = queues.flatMap((queue) => {
-    const text = pillText(tr, queue.state, queue.words)
-    return text ? [{ queue, text }] : []
-  })
-  const hidden = waiting.length === 0
-  useEffect(() => {
-    if (hidden) setOpen(false)
-  }, [hidden])
   if (hidden) return null
-  const said = waiting.map(({ text }) => text).join(' · ')
+  const said = waiting
+    .flatMap(({ said }) => said)
+    .filter(Boolean)
+    .join(' · ')
   const count = waiting.reduce((sum, { queue }) => sum + pillCount(queue.state), 0)
-  const halted = waiting.some(({ queue }) => queue.state.halted)
+  const notice = worst(waiting.flatMap(({ queue }) => queue.notices))
+  const tone = waiting.some(({ queue }) => queue.state.halted) ? 'bad' : notice?.tone
   const writing = waiting.some(({ queue }) => queue.state.writing)
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: it only remembers which of its buttons has the focus.
-    <div ref={rootRef} onFocus={onFocus} onBlur={onBlur} className="relative">
+    <div ref={rootRef} data-pill="" {...focus} className="relative">
       <button
-        ref={pillRef}
+        ref={faceRef}
         type="button"
         data-testid="queue-pill"
         aria-expanded={open}
         aria-label={said}
+        data-tone={tone}
         onClick={() => setOpen((v) => !v)}
-        className="press flex items-center justify-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+        className={`press flex items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 text-xs @max-[90rem]:px-2 ${
+          tone
+            ? 'line-surface border-transparent text-fg'
+            : 'border-[var(--color-line-strong)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg'
+        }`}
       >
         <span className="flex h-3 w-3 items-center justify-center" aria-hidden="true">
-          {halted ? (
-            <span
-              data-testid="queue-pill-halted"
-              data-shape={GRADE_MARK.bad.shape}
-              className={GRADE_MARK.bad.className}
-            />
+          {tone ? (
+            <Mark tone={tone} />
           ) : writing ? (
             <Loader2
               data-testid="queue-pill-writing"
@@ -99,22 +105,28 @@ export function QueuePill({
           )}
         </span>
         {/* Room for two digits from the first, so the bar to its left stays put as they add up. */}
-        <span className="min-w-[2ch] text-center tabular-nums">{count > 0 && count}</span>
+        {waiting.some(({ text }) => text) && (
+          <span className="min-w-[2ch] text-center tabular-nums">{count > 0 && count}</span>
+        )}
         <Tooltip label={open ? '' : said} />
       </button>
       {open && (
         <div
           data-testid="queue-menu"
           data-bare={keyed}
-          className={`${FLOAT_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 max-h-[60vh] origin-bottom-left' : 'top-full right-0 mt-1.5 max-h-[calc(100vh-4rem)] origin-top-right'} z-30 w-80 divide-y divide-[var(--color-line)] overflow-auto p-2`}
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 max-h-[calc(100vh-6rem)] origin-bottom-left' : 'top-full right-0 mt-1.5 max-h-[calc(100vh-4rem)] origin-top-right'} z-30 flex w-80 flex-col overflow-auto p-2`}
         >
-          {waiting.map(({ queue, text }) => (
-            <QueuePart
-              key={queue.testid}
-              queue={queue}
-              title={text}
-              onDone={() => setOpen(false)}
-            />
+          {waiting.map(({ queue, text }, i) => (
+            <Fragment key={queue.testid}>
+              {i > 0 && <div className="my-2 h-px shrink-0 bg-[var(--color-line)]" />}
+              <QueuePart
+                queue={queue}
+                // With it closed, a title that asks to close it would be false.
+                title={text === null || queue.stillWaits ? queue.words.program : text}
+                waits={text !== null}
+                onDone={() => setOpen(false)}
+              />
+            </Fragment>
           ))}
         </div>
       )}
@@ -122,18 +134,60 @@ export function QueuePill({
   )
 }
 
+// Its pieces are laid out by the menu itself, so what is short of height is taken from the rows of
+// every program, then from a long run of notices, and never from the titles and the buttons. In a
+// menu that scrolled whole, the buttons of the second program were out of sight.
 function QueuePart({
-  queue: { testid, words, state, onApplyNow, onDiscard },
+  queue: {
+    testid,
+    words,
+    state,
+    notices,
+    onCloseNotice,
+    onGoToCue,
+    busy,
+    stillOpen,
+    stillWaits,
+    isOpen,
+    onApplyNow,
+    onCloseProgram,
+    onDiscard,
+  },
   title,
+  waits,
   onDone,
 }: {
   queue: ProgramQueue
   title: string
+  waits: boolean
   onDone: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [confirming, setConfirming] = useState(false)
   const titleId = useId()
+  // What waits for an open program goes in by closing it. Closed, as after a write that failed
+  // or on hold, it is written from here. Open is what it almost always is, so until the answer
+  // comes that is the button shown.
+  const [closed, setClosed] = useState(false)
+  const closable = onCloseProgram !== undefined
+  // Asked again with every change of what waits or was refused: the DJ may have closed it by hand.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+  useEffect(() => {
+    if (!closable) return
+    let live = true
+    void isOpen().then(
+      (isIt) => {
+        if (live) setClosed(!isIt)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [closable, isOpen, state, notices])
+  const closes =
+    closable && !state.halted && !state.unplugged && (stillOpen || !closed) ? onCloseProgram : null
+  const go = closes ?? onApplyNow
   // Discard and its question take each other's place, so the focus goes to what replaced the
   // button pressed: first the answer that keeps everything.
   const swapped = useRef(false)
@@ -147,26 +201,44 @@ function QueuePart({
     if (swapped.current) returnFocusTo(swapRef.current)
     swapped.current = false
   }, [confirming])
+  const tall = notices.length > 1 || notices.some(({ rows }) => rows.length > 1)
   return (
-    <section
-      data-testid={`${testid}-part`}
-      aria-labelledby={titleId}
-      className="py-2 first:pt-0 last:pb-0"
-    >
-      <h2 id={titleId} className="mb-1 px-1.5 text-xs font-semibold text-fg">
-        {title}
+    <section data-testid={`${testid}-part`} aria-labelledby={titleId} className="contents">
+      <h2 id={titleId} className="mb-1 shrink-0 px-1.5 text-xs font-semibold text-fg">
+        <Cut>{title}</Cut>
       </h2>
+      {notices.length > 0 && (
+        <div className={tall ? 'min-h-[4.5rem] overflow-auto' : 'shrink-0'}>
+          {notices.map((notice) => (
+            <Notice
+              key={notice.key}
+              notice={notice}
+              testid={`${testid}-notice`}
+              onClose={() => onCloseNotice(notice.key)}
+              onGoToCue={(spot) => {
+                onGoToCue(spot)
+                onDone()
+              }}
+            />
+          ))}
+        </div>
+      )}
       {state.halted && (
-        <p data-testid={`${testid}-halted`} className="mb-2 px-1.5 text-xs text-danger">
+        <p data-testid={`${testid}-halted`} className="mb-2 shrink-0 px-1.5 text-xs text-danger">
           {tr(words.halted)}
         </p>
       )}
       {state.elsewhere !== undefined && (
-        <p data-testid={`${testid}-elsewhere`} className="mb-2 px-1.5 text-xs text-fg-muted">
+        <p
+          data-testid={`${testid}-elsewhere`}
+          className="mb-2 shrink-0 px-1.5 text-xs text-fg-muted"
+        >
           {tr(words.elsewhere, { count: state.elsewhere })}
         </p>
       )}
-      <ul className="max-h-64 space-y-1 overflow-auto">
+      <ul
+        className={`max-h-64 space-y-1 overflow-auto ${state.items.length > 1 ? 'min-h-16 shrink-[99999]' : 'shrink-0'}`}
+      >
         {state.items.map((item) => (
           <li
             key={item.key}
@@ -180,8 +252,24 @@ function QueuePart({
           </li>
         ))}
       </ul>
-      {confirming ? (
-        <div className="mt-2 text-xs">
+      {waits && stillOpen && (
+        <p
+          data-testid={`${testid}-still-open`}
+          className="mt-2 shrink-0 truncate px-1.5 text-xs text-fg"
+        >
+          {tr('queuePill.stillOpen', { program: words.program })}
+        </p>
+      )}
+      {waits && stillWaits && (
+        <p
+          data-testid={`${testid}-still-waits`}
+          className="mt-2 shrink-0 truncate px-1.5 text-xs text-fg"
+        >
+          {tr('queuePill.stillWaits')}
+        </p>
+      )}
+      {!waits ? null : confirming ? (
+        <div className="mt-2 shrink-0 text-xs">
           <p className="mb-2 px-1.5 text-fg-muted">{tr(words.discardConfirm)}</p>
           <div className="flex justify-end gap-2">
             <button
@@ -207,7 +295,7 @@ function QueuePart({
           </div>
         </div>
       ) : (
-        <div className="mt-2 flex justify-end gap-2 text-xs">
+        <div className="mt-2 flex shrink-0 justify-end gap-2 text-xs">
           <button
             ref={swapRef}
             type="button"
@@ -220,18 +308,101 @@ function QueuePart({
           {state.items.length > 0 && (
             <button
               type="button"
-              data-testid={`${testid}-apply`}
+              data-testid={`${testid}-${closes ? 'close-program' : 'apply'}`}
+              aria-disabled={busy}
               onClick={() => {
-                onApplyNow()
-                onDone()
+                if (busy) return
+                void go().then((over) => {
+                  if (over) onDone()
+                })
               }}
-              className="press rounded bg-[var(--color-accent-soft)] px-2 py-1 text-fg hover:bg-[var(--color-hover)]"
+              className="press rounded bg-[var(--color-accent-soft)] px-2 py-1 text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent-soft)]"
             >
-              {tr('rekordboxQueue.applyNow')}
+              <span className="grid justify-items-center">
+                {/* Which of the two it is comes once it is drawn, and must not move Discard. */}
+                {closable &&
+                  (['notices.closeNow', 'rekordboxQueue.applyNow'] as const).map((key) => (
+                    <span
+                      key={key}
+                      data-testid={`${testid}-go-sizer`}
+                      aria-hidden="true"
+                      className="invisible [grid-area:1/1]"
+                    >
+                      {tr(key)}
+                    </span>
+                  ))}
+                <span className="[grid-area:1/1]">
+                  {tr(closes ? 'notices.closeNow' : 'rekordboxQueue.applyNow')}
+                </span>
+              </span>
             </button>
           )}
         </div>
       )}
     </section>
+  )
+}
+
+// What the program did not take, with its reasons. Each text is one line, whole in its tooltip.
+function Notice({
+  notice: { tone, text, why, detail, rows },
+  testid,
+  onClose,
+  onGoToCue,
+}: {
+  notice: QueueNotice
+  testid: string
+  onClose: () => void
+  onGoToCue: (spot: CueSpot) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <div
+      data-testid={testid}
+      data-tone={tone}
+      className="line-surface mb-2 flex items-start gap-1.5 rounded-lg pl-2 text-xs text-fg"
+    >
+      <span className="flex h-7 items-center">
+        <Mark tone={tone} />
+      </span>
+      <div className="min-w-0 flex-1 space-y-1 py-1.5">
+        {text && <Cut className="font-medium">{text}</Cut>}
+        {why && <Cut className="text-fg-muted">{why}</Cut>}
+        {detail && <p className="text-fg-muted">{detail}</p>}
+        {rows.map(({ title, sub, goTo }) => (
+          <div key={`${title} ${sub}`} data-testid={`${testid}-row`}>
+            <Cut>{title}</Cut>
+            <Cut className="text-fg-muted">{sub}</Cut>
+            {goTo && (
+              <button
+                type="button"
+                data-testid={`${testid}-go`}
+                onClick={() => onGoToCue(goTo)}
+                className={`${SECONDARY_BUTTON_SMALL} line-action -ml-3`}
+              >
+                {tr('queueNotice.goToCue')}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <CloseButton onClose={onClose} testid={`${testid}-close`} />
+    </div>
+  )
+}
+
+function Cut({
+  className = '',
+  children,
+}: {
+  className?: string
+  children: string
+}): React.JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null)
+  return (
+    <span ref={ref} className={`block truncate ${className}`}>
+      {children}
+      <Tooltip label={children} showIf={() => isCut(ref.current)} />
+    </span>
   )
 }

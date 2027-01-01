@@ -3066,6 +3066,10 @@ function registerIpc(): void {
             runOsascript(script, { ...options, timeout: MUSIC_ANSWER_MS }),
           ),
         musicPathKey,
+        undefined,
+        fileLikeForMusic,
+        // Before the trash stops waiting, or what Music did answer would be lost with it.
+        MUSIC_ANSWER_MS - 500,
       )
     },
     process.platform === 'darwin'

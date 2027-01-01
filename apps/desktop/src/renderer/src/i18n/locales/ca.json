@@ -476,14 +476,6 @@
     "discogsUnavailable": "Discogs no ha respost bé. Torna-ho a provar d'aquí a un moment.",
     "pathNotAllowed": "Surco no ha obert aquest fitxer perquè no és cap de les pistes que ha carregat."
   },
-  "rekordboxIssue": {
-    "read-only": "La col·lecció de rekordbox no s'ha actualitzat perquè el fitxer és de només lectura.",
-    "unreadable": "La col·lecció de rekordbox no s'ha actualitzat perquè Surco no l'ha pogut llegir.",
-    "write-failed": "La col·lecció de rekordbox no s'ha actualitzat. No s'hi ha pogut escriure i s'ha deixat com estava.",
-    "backup-failed": "La col·lecció de rekordbox no s'ha actualitzat perquè Surco no n'ha pogut fer abans una còpia de seguretat.",
-    "ambiguous_one": "rekordbox encara apunta al fitxer antic de {{name}}, perquè la seva col·lecció té més d'una entrada que hi coincideix.",
-    "ambiguous_other": "rekordbox encara apunta als fitxers antics de {{count}} pistes, entre les quals {{name}}, perquè la seva col·lecció té més d'una entrada que coincideix amb cadascuna."
-  },
   "trash": {
     "title": "Còpies › Fitxers de música",
     "reason": {
@@ -605,20 +597,23 @@
   "newTracks": {
     "prompt_one": "{{count}} pista nova a «{{folder}}»",
     "prompt_other": "{{count}} pistes noves a «{{folder}}»",
-    "load": "Carregar"
+    "load": "Carregar",
+    "pill_one": "{{count}} nova",
+    "pill_other": "{{count}} noves",
+    "decline": "Ignorar"
   },
   "lastSession": {
-    "prompt_one": "Vols tornar a obrir l'última sessió? ({{count}} pista)",
-    "prompt_other": "Vols tornar a obrir l'última sessió? ({{count}} pistes)",
-    "load": "Tornar a obrir"
+    "reopen_one": "Tornar a obrir l'última sessió, {{count}} pista",
+    "reopen_other": "Tornar a obrir l'última sessió, {{count}} pistes",
+    "missing": "Aquests fitxers ja no hi són"
   },
   "update": {
     "ready": "La versió {{version}} està a punt",
     "restart": "Reiniciar",
-    "failed": "Error en actualitzar: {{error}}",
-    "checkFailed": "No s'ha pogut comprovar si hi ha actualitzacions",
-    "checkFailedStatus": "No s'ha pogut comprovar si hi ha actualitzacions (GitHub ha respost {{status}})",
-    "retry": "Tornar-ho a provar"
+    "failed": "No s'ha pogut actualitzar",
+    "checkFailed": "No s'han pogut buscar actualitzacions",
+    "retry": "Tornar-ho a provar",
+    "checkStatus": "GitHub ha respost {{status}}"
   },
   "player": {
     "play": "Reproduir",
@@ -3682,15 +3677,6 @@
       }
     }
   },
-  "engineIssue": {
-    "unreadable": "La biblioteca d'Engine DJ no s'ha actualitzat perquè Surco no l'ha pogut llegir.",
-    "write-failed": "La biblioteca d'Engine DJ no s'ha actualitzat. No s'hi ha pogut escriure i s'ha deixat com estava.",
-    "backup-failed": "La biblioteca d'Engine DJ no s'ha actualitzat perquè Surco no n'ha pogut fer abans una còpia de seguretat.",
-    "ambiguous_one": "Engine DJ continua apuntant al fitxer antic de {{name}} perquè la seva biblioteca té més d'una entrada que hi coincideix.",
-    "ambiguous_other": "Engine DJ continua apuntant als fitxers antics de {{count}} pistes, entre les quals {{name}}, perquè la seva biblioteca té més d'una entrada que coincideix amb cadascuna.",
-    "turnedDown_one": "Engine DJ no ha acceptat el canvi de {{name}}. A la seva biblioteca continua com estava.",
-    "turnedDown_other": "Engine DJ no ha acceptat el canvi de {{count}} pistes, entre les quals {{name}}. A la seva biblioteca continuen com estaven."
-  },
   "musicReview": {
     "title": "Revisar les metadades",
     "filter": {
@@ -4131,7 +4117,9 @@
       "missing-file": "no es troba el fitxer",
       "streaming": "és de streaming",
       "skipped": "baken no l'accepta"
-    }
+    },
+    "canEject": "Ja pots expulsar {{name}}",
+    "seeResult": "Veure exportació"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} pista espera que tanquis rekordbox",
@@ -4146,11 +4134,6 @@
     "applied_other": "Fet a rekordbox · {{count}} pistes",
     "appliedChanges_one": "Fet a rekordbox · {{count}} canvi",
     "appliedChanges_other": "Fet a rekordbox · {{count}} canvis",
-    "appliedPartly_one": "{{count}} pista a rekordbox. La resta no s'ha pogut desar",
-    "appliedPartly_other": "{{count}} pistes a rekordbox. La resta no s'ha pogut desar",
-    "appliedChangesPartly_one": "{{count}} canvi a rekordbox. La resta no s'ha pogut desar",
-    "appliedChangesPartly_other": "{{count}} canvis a rekordbox. La resta no s'ha pogut desar",
-    "backupFailed": "No s'ha pogut fer la còpia de rekordbox. Es tornarà a provar quan el tanquis",
     "part": {
       "repoint": "ruta nova",
       "collection": "alta a la col·lecció",
@@ -4198,9 +4181,6 @@
     "applied_other": "Fet a Engine DJ · {{count}} pistes",
     "appliedChanges_one": "Fet a Engine DJ · {{count}} canvi",
     "appliedChanges_other": "Fet a Engine DJ · {{count}} canvis",
-    "backupFailed": "No s'ha pogut fer la còpia d'Engine DJ. Es tornarà a provar quan el tanquis",
-    "unreadable": "Ara Surco no pot llegir la biblioteca d'Engine DJ i no ha canviat res",
-    "writeFailed": "No s'han pogut desar els canvis a Engine DJ. La biblioteca continua com estava",
     "discardConfirm": "Vols descartar el que espera? Les teves playlists i cues d'Engine DJ es queden com els té Engine DJ",
     "pillHalted": "Canvis d'Engine DJ en pausa",
     "halted": "L'últim canvi no s'ha pogut desar ni desfer. Surco no tocarà la biblioteca fins que triïs Aplicar ara o Descartar. Aplicar ara substitueix la còpia m.db.surco-backup, així que si alguna cosa no quadra, restaura-la abans des d'aquesta còpia. La trobaràs a Configuració → Avançat → Còpies de les col·leccions",
@@ -4222,9 +4202,6 @@
     "applied_other": "Fet a Traktor · {{count}} pistes",
     "appliedChanges_one": "Fet a Traktor · {{count}} canvi",
     "appliedChanges_other": "Fet a Traktor · {{count}} canvis",
-    "backupFailed": "No s'ha pogut fer la còpia de Traktor. Es tornarà a provar quan el tanquis",
-    "unreadable": "Ara mateix Surco no pot llegir la col·lecció de Traktor i no ha canviat res",
-    "writeFailed": "No s'han pogut desar els canvis a Traktor. La col·lecció continua com estava",
     "discardConfirm": "Vols descartar el que està en espera? Les teves playlists i cues de Traktor es queden com els té Traktor",
     "pillHalted": "Canvis de Traktor en pausa",
     "halted": "L'últim canvi no s'ha pogut desar ni desfer. Surco no tocarà la col·lecció fins que triïs Aplicar ara o Descartar. Aplicar ara substitueix la còpia collection.nml.surco-backup, així que si alguna cosa no quadra, restaura-la abans des d'aquesta còpia. La trobaràs a Configuració → Avançat → Còpies de les col·leccions",
@@ -4243,7 +4220,6 @@
     "applied_other": "Fet a Serato · {{count}} pistes",
     "appliedChanges_one": "Fet a Serato · {{count}} canvi",
     "appliedChanges_other": "Fet a Serato · {{count}} canvis",
-    "writeFailed": "No s'han pogut desar els canvis a Serato. Els fitxers continuen com estaven",
     "writeUnknown": "No s'han pogut desar els canvis ni desfer-los, així que la biblioteca pot haver canviat. Abans d'obrir Serato, recupera els crates de la còpia més recent a la carpeta serato-backups de les dades de Surco",
     "discardConfirm": "Vols descartar el que està en espera? Serato es queda com està",
     "part": {
@@ -4261,7 +4237,6 @@
     "applied_other": "Fet a VirtualDJ · {{count}} pistes",
     "appliedChanges_one": "Fet a VirtualDJ · {{count}} canvi",
     "appliedChanges_other": "Fet a VirtualDJ · {{count}} canvis",
-    "writeFailed": "No s'han pogut desar els canvis a VirtualDJ. Els fitxers continuen com estaven",
     "writeUnknown": "No s'han pogut desar els canvis ni desfer-los, així que la biblioteca pot haver canviat. Abans d'obrir VirtualDJ, recupera database.xml de la còpia més recent a la carpeta virtualdj-backups de les dades de Surco",
     "discardConfirm": "Vols descartar el que està en espera? VirtualDJ es queda com està",
     "part": {
@@ -4615,7 +4590,9 @@
     "writingTracks_one": "Escrivint {{count}} pista a {{program}}",
     "writingTracks_other": "Escrivint {{count}} pistes a {{program}}",
     "writingChanges_one": "Escrivint {{count}} canvi a {{program}}",
-    "writingChanges_other": "Escrivint {{count}} canvis a {{program}}"
+    "writingChanges_other": "Escrivint {{count}} canvis a {{program}}",
+    "stillOpen": "{{program}} continua obert",
+    "stillWaits": "Encara sense desar, continua esperant"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} pista no s'ha afegit a {{program}}",
@@ -4641,8 +4618,8 @@
     "tagsNotChanged_other": "Etiquetes de {{count}} pistes sense canviar",
     "keptOriginal_one": "{{count}} pista continua amb el fitxer original",
     "keptOriginal_other": "{{count}} pistes continuen amb el fitxer original",
-    "oldSongMissing_one": "{{count}} cançó antiga apunta a un fitxer que ja no hi és",
-    "oldSongMissing_other": "{{count}} cançons antigues apunten a un fitxer que ja no hi és",
+    "oldSongMissing_one": "{{count}} cançó antiga sense fitxer",
+    "oldSongMissing_other": "{{count}} cançons antigues sense fitxer",
     "goToCue": "Anar al cue",
     "why": {
       "twice": "És dues vegades a {{program}}",
@@ -4676,16 +4653,24 @@
       "songTaken": "{{program}} ja té una cançó per a aquesta pista",
       "lengthUnfit": "{{program}} no admet la seva durada",
       "songTakenGone": "{{program}} ja tenia una cançó per a aquesta pista",
-      "fileTaken": "Una altra pista de {{program}} ja té aquest fitxer"
-    }
+      "fileTaken": "Una altra pista de {{program}} ja té aquest fitxer",
+      "backupRetry": "Sense còpia. Es reintenta en tancar-lo",
+      "noBackup": "Surco no n'ha pogut fer abans la còpia",
+      "readOnly": "La seva biblioteca és de només lectura",
+      "cannotRead": "Ara Surco no pot llegir la seva biblioteca",
+      "asItWas": "La seva biblioteca continua com estava"
+    },
+    "notSaved": "Canvis sense desar a {{program}}",
+    "notUpdated": "{{program}} no s'ha actualitzat",
+    "restNotSaved": "Part sense desar a {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} pista espera que rekordbox l'analitzi",
     "pill_other": "{{count}} pistes esperen que rekordbox les analitzi",
     "title_one": "{{count}} pista sense analitzar a rekordbox",
     "title_other": "{{count}} pistes sense analitzar a rekordbox",
-    "withCues_one": "{{count}} té cues posats amb la reixeta de Surco. S'ajustaran sols quan rekordbox l'analitzi.",
-    "withCues_other": "{{count}} tenen cues posats amb la reixeta de Surco. S'ajustaran sols quan rekordbox les analitzi.",
+    "withCues_one": "{{count}} amb cues. S'ajusten en analitzar-la",
+    "withCues_other": "{{count}} amb cues. S'ajusten en analitzar-les",
     "show": "Veure pistes",
     "open": "Obrir rekordbox"
   },

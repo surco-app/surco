@@ -1824,13 +1824,13 @@ describe('Files and the source playlists keep their own tracks', () => {
       await result.current.addPaths(['/m/a.aiff', '/m/b.aiff'])
     })
     act(() => folderChanged('/m', ['/m/a.aiff', '/m/b.aiff', '/m/c.aiff']))
-    expect(result.current.pendingNew).not.toBeNull()
+    expect(result.current.pendingNew).not.toEqual([])
     expect(result.current.importProgress).not.toBeNull()
 
     act(() => result.current.clearTracks())
 
     expect(result.current.importProgress).toBeNull()
-    expect(result.current.pendingNew).toBeNull()
+    expect(result.current.pendingNew).toEqual([])
     expect(unwatchFolders).toHaveBeenCalled()
   })
 

@@ -2043,6 +2043,96 @@ describe('musicListsFiles', () => {
     expect(asked(buildMusicRunningScript())).toBe(1)
     expect(asked(whileMusicOpen(buildFileNamesScript()))).toBe(1)
   })
+
+  // Every location in Music was read for a file with no title: on a library on a NAS that
+  // takes over a minute and the trash waits five seconds, twice. Nothing happened for ten,
+  // the file went as one Music does not play, and Music stayed busy with the read.
+  it('looks for an untitled file by its file name instead of reading every location', async () => {
+    const run = vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      if (script === buildFileLocationsAllScript()) throw new Error('every location was read')
+      if (script === whileMusicOpen(buildFileNamesScript())) return [PID, 'A', 'b', ''].join(FS)
+      return [PID, '/m/b.wav'].join(FS)
+    })
+    expect(await musicListsFiles(['/m/a.wav', '/m/b.wav'], async () => [], run)).toEqual([
+      false,
+      true,
+    ])
+    expect(run.mock.calls.map(([script]) => script)).not.toContain(buildFileLocationsAllScript())
+  })
+
+  // Its entry may have been renamed in Music, and the file would leave it pointing at nothing.
+  const renamedLibrary = (facts: () => Promise<string>) =>
+    vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      if (script === whileMusicOpen(buildFileNamesScript()))
+        return [
+          [PID, 'A', 'Renamed in Music', ''].join(FS),
+          ['5FA52DD35E307CBB', 'A', 'a', ''].join(FS),
+        ].join('\u001e')
+      if (script === whileMusicOpen(buildFileFactsScript())) return facts()
+      return script.includes('5FA52DD35E307CBB')
+        ? ['5FA52DD35E307CBB', '/m/a.wav'].join(FS)
+        : [PID, '/m/b.wav'].join(FS)
+    })
+  const likeOf = async () => ({ durationSec: 200.4, size: 1000 })
+
+  it('keeps an untitled file whose entry Music calls by another name', async () => {
+    const run = renamedLibrary(async () => [PID, '200', '999'].join(FS))
+    const files = ['/m/a.wav', '/m/b.wav', '/m/c.wav']
+    expect(
+      await musicListsFiles(files, async () => [], run, undefined, undefined, likeOf, 1000),
+    ).toEqual([true, true, false])
+    // Open, names, the locations by name, lengths, the locations by length: a question per
+    // file ran past the trash's wait with a dozen of them.
+    expect(run).toHaveBeenCalledTimes(5)
+  })
+
+  // The trash takes no answer as not played: one slow or failed read of the lengths sent away
+  // the files Music had already been seen playing.
+  it.each([
+    ['fails', () => Promise.reject(new Error('timed out'))],
+    ['does not end in time', () => new Promise<string>(() => {})],
+  ])('keeps what the names found when the read of the lengths %s', async (_, facts) => {
+    expect(
+      await musicListsFiles(
+        ['/m/a.wav', '/m/b.wav'],
+        async () => [],
+        renamedLibrary(facts),
+        undefined,
+        undefined,
+        likeOf,
+        20,
+      ),
+    ).toEqual([true, false])
+  })
+
+  // A file name like "01" matches half the library: that read failing must not undo what the
+  // title of another file of the selection had answered.
+  it('keeps what a title found when the look by file name fails', async () => {
+    const run = vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      if (script === whileMusicOpen(buildFileNamesScript()))
+        return [[PID, 'A', 'T', ''].join(FS), ['5FA52DD35E307CBB', 'A', '01', ''].join(FS)].join(
+          '\u001e',
+        )
+      if (script.includes('5FA52DD35E307CBB')) throw new Error('timed out')
+      return [PID, '/m/t.wav'].join(FS)
+    })
+    const titlesOf = async (path: string) => (path === '/m/t.wav' ? ['T'] : [])
+    expect(await musicListsFiles(['/m/01.wav', '/m/t.wav'], titlesOf, run)).toEqual([false, true])
+  })
+
+  it('asks Music nothing more once the time is up', async () => {
+    let signal: AbortSignal | undefined
+    const run = vi.fn(async (script: string, options?: { signal?: AbortSignal }) => {
+      if (script === buildMusicRunningScript()) return 'true'
+      signal = options?.signal
+      return new Promise<string>(() => {})
+    })
+    await musicListsFiles(['/m/b.wav'], async () => [], run, undefined, undefined, likeOf, 20)
+    expect(signal?.aborted).toBe(true)
+  })
 })
 
 // Before a loose source is removed for good after output: an entry Music names after the file,

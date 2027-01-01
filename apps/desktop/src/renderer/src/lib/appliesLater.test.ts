@@ -37,6 +37,22 @@ describe('asking whether the programs are open before a save', () => {
     stop()
   })
 
+  // An open program never stops a save: the change waits, and the caller goes on with the answer.
+  it('tells of each program found open and of no other, and hands back every answer', async () => {
+    const answers = {
+      rekordbox: 'later',
+      engine: 'later',
+      traktor: 'now',
+      serato: 'unknown',
+    } as const
+    asking(async () => answers)
+    const told = vi.fn()
+    const stop = onAppliesLater(told)
+    expect(await askToApply(['rekordbox', 'engine', 'traktor', 'serato'])).toEqual(answers)
+    expect(told.mock.calls).toEqual([['rekordbox'], ['engine']])
+    stop()
+  })
+
   it('still fails when the asking itself fails, so nothing is written over it', async () => {
     asking(() => Promise.reject(new Error('gone')))
     await expect(askToApply(['rekordbox'])).rejects.toThrow('gone')

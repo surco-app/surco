@@ -64,7 +64,7 @@ describe('RekordboxAwaitingPill', () => {
     setup()
     fireEvent.click(screen.getByTestId('rekordbox-awaiting-pill'))
     expect(screen.getByTestId('rekordbox-awaiting-with-cues')).toHaveTextContent(
-      "3 have cues set on Surco's grid. They will adjust on their own once rekordbox analyzes them.",
+      '3 with cues. They adjust once analyzed',
     )
     cleanup()
     setup({ tracks: 2, withCues: 0, paths: [] })

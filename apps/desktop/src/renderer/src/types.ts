@@ -231,8 +231,7 @@ export interface TrackItem extends TrackOrigin {
   // Snapshot (via trackSignature) of the state some file already carries: stamped
   // from the pure file read when the import lands and re-stamped when a conversion
   // writes the tags out. The live state diverging from it means the user has staged
-  // work that exists nowhere on disk — exactly what the session store must persist
-  // and what makes the reopen offer refuse to expire on its own.
+  // work that exists nowhere on disk — exactly what the session store must persist.
   diskSignature?: string
   // The whole release date the file carries (MetaRead.fileDate), re-stamped when a conversion
   // writes the year out, so the Year box follows the full release date setting when it changes.

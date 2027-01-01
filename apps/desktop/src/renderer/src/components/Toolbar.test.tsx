@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
+import { REKORDBOX_QUEUE_WORDS } from '../lib/rekordboxQueueText'
 import { formatCount } from '../lib/stats'
+import { NewTracksPill } from './NewTracksPill'
+import { QueuePill } from './QueuePill'
 import { Toolbar } from './Toolbar'
 
 afterEach(cleanup)
@@ -22,8 +26,8 @@ function said(labelKey: string, done: number, total: number): string {
 
 type Props = React.ComponentProps<typeof Toolbar>
 
-function renderBar(over: Partial<Props> = {}): Props {
-  const props: Props = {
+function barProps(over: Partial<Props> = {}): Props {
+  return {
     hintFor: () => '',
     trackCount: 3,
     importing: null,
@@ -61,6 +65,10 @@ function renderBar(over: Partial<Props> = {}): Props {
     onPlayer: vi.fn(),
     ...over,
   }
+}
+
+function renderBar(over: Partial<Props> = {}): Props {
+  const props = barProps(over)
   render(<Toolbar {...props} />)
   return props
 }
@@ -70,8 +78,84 @@ function sizing(el: HTMLElement): string[] {
   return el.className.split(/\s+/).filter((c) => /^(min-w|max-w|w|px|pl|pr|gap)-/.test(c))
 }
 
+// Left on the page, the keyboard would start again from the top of the window.
+describe('the focus of a pill that goes away', () => {
+  function Offering({ menu }: { menu: boolean }): React.JSX.Element {
+    const [offers, setOffers] = useState([{ root: '/m', paths: ['/m/a.wav'] }])
+    const answer = (): void => setOffers([])
+    return (
+      <Toolbar
+        {...barProps()}
+        newTracksPill={<NewTracksPill offers={offers} onLoad={answer} onDecline={answer} />}
+        key={String(menu)}
+      />
+    )
+  }
+
+  it.each(['load', 'decline', 'menu-load', 'menu-decline'])(
+    'goes to the bar when new tracks are answered from %s',
+    (from) => {
+      render(<Offering menu={from.startsWith('menu')} />)
+      if (from.startsWith('menu')) fireEvent.click(screen.getByTestId('new-tracks-face'))
+      const button = screen.getByTestId(`new-tracks-${from}`)
+      act(() => button.focus())
+      fireEvent.click(button)
+      expect(screen.queryByTestId('new-tracks')).toBeNull()
+      expect(screen.getByTestId('open-activity')).toHaveFocus()
+    },
+  )
+
+  it('goes to the bar when the last of its jobs or what waits ends', async () => {
+    const queue = (tracks: number) => (
+      <QueuePill
+        queues={[
+          {
+            testid: 'rekordbox-queue',
+            words: REKORDBOX_QUEUE_WORDS,
+            state: { tracks, changes: 0, items: [] },
+            notices: [],
+            onCloseNotice: vi.fn(),
+            onGoToCue: vi.fn(),
+            busy: false,
+            stillOpen: false,
+            stillWaits: false,
+            isOpen: async () => true,
+            onApplyNow: vi.fn(),
+            onDiscard: vi.fn(),
+          },
+        ]}
+      />
+    )
+    const props = barProps()
+    const { rerender } = render(<Toolbar {...props} queuePill={queue(1)} />)
+    act(() => screen.getByTestId('queue-pill').focus())
+    rerender(<Toolbar {...props} queuePill={queue(0)} />)
+    expect(screen.getByTestId('open-activity')).toHaveFocus()
+    rerender(<Toolbar {...props} analysis={{ done: 1, total: 2 }} />)
+    act(() => screen.getByTestId('sweeps-pill').focus())
+    rerender(<Toolbar {...props} />)
+    expect(screen.getByTestId('open-activity')).toHaveFocus()
+  })
+
+  // A whole pill taken out by what draws it, as the update's with its failure closed.
+  it('goes to the bar when nothing draws the pill any more', async () => {
+    const props = barProps()
+    const pill = (
+      <NewTracksPill
+        offers={[{ root: '/m', paths: ['/a'] }]}
+        onLoad={vi.fn()}
+        onDecline={vi.fn()}
+      />
+    )
+    const { rerender } = render(<Toolbar {...props} newTracksPill={pill} />)
+    act(() => screen.getByTestId('new-tracks-face').focus())
+    await act(async () => rerender(<Toolbar {...props} />))
+    expect(screen.getByTestId('open-activity')).toHaveFocus()
+  })
+})
+
 describe('Toolbar', () => {
-  // Below 74rem the sweeps show only their icons: a running sweep that grew its button pushed
+  // Below 77rem the sweeps show only their icons: a running sweep that grew its button pushed
   // the next one and the review button along the title bar the moment it started and back
   // when it ended. Running only recolours the button.
   it.each([
@@ -462,10 +546,13 @@ describe('Toolbar', () => {
     expect(chord).toHaveClass('text-fg-faint')
   })
 
-  // The chord already shows ⌘; a ⌘ glyph before the word said it twice in one button.
-  it('says ⌘ once on the palette button, in its chord', () => {
+  // The chord already shows ⌘, and a magnifier reads as the list search: the icon the word
+  // leaves behind in a narrow bar is a prompt.
+  it('has a prompt for the palette where its word does not fit', () => {
     renderBar({ hintFor: (id) => (id === 'palette' ? '⌘K' : '') })
-    expect(screen.getByTestId('open-palette').querySelector('svg')).toBeNull()
+    const palette = screen.getByTestId('open-palette')
+    expect(within(palette).getByTestId('palette-icon')).toBeInTheDocument()
+    expect(palette.textContent?.match(/⌘/g)).toHaveLength(1)
   })
 
   it('opens the palette and the activity log from the bar', () => {

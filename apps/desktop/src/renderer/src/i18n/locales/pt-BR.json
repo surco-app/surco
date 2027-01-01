@@ -476,14 +476,6 @@
     "discogsUnavailable": "O Discogs não respondeu direito. Tente de novo daqui a pouco.",
     "pathNotAllowed": "O Surco não abriu esse arquivo. Ele não é uma das faixas carregadas."
   },
-  "rekordboxIssue": {
-    "read-only": "A coleção do rekordbox não foi atualizada. O arquivo é somente leitura.",
-    "unreadable": "A coleção do rekordbox não foi atualizada. O Surco não conseguiu lê-la.",
-    "write-failed": "A coleção do rekordbox não foi atualizada. A gravação falhou e ela ficou como estava.",
-    "backup-failed": "A coleção do rekordbox não foi atualizada. O Surco não conseguiu fazer um backup antes.",
-    "ambiguous_one": "O rekordbox continua apontando para o arquivo antigo de {{name}}. Mais de uma entrada da coleção corresponde a ele.",
-    "ambiguous_other": "O rekordbox continua apontando para os arquivos antigos de {{count}} faixas, entre elas {{name}}. Mais de uma entrada da coleção corresponde a cada uma."
-  },
   "trash": {
     "title": "Cópias › Arquivos de música",
     "reason": {
@@ -605,20 +597,23 @@
   "newTracks": {
     "prompt_one": "{{count}} faixa nova em “{{folder}}”",
     "prompt_other": "{{count}} faixas novas em “{{folder}}”",
-    "load": "Carregar"
+    "load": "Carregar",
+    "pill_one": "{{count}} nova",
+    "pill_other": "{{count}} novas",
+    "decline": "Ignorar"
   },
   "lastSession": {
-    "prompt_one": "Reabrir a última sessão? ({{count}} faixa)",
-    "prompt_other": "Reabrir a última sessão? ({{count}} faixas)",
-    "load": "Reabrir"
+    "reopen_one": "Reabrir a última sessão, {{count}} faixa",
+    "reopen_other": "Reabrir a última sessão, {{count}} faixas",
+    "missing": "Esses arquivos não estão mais lá"
   },
   "update": {
     "ready": "A versão {{version}} está pronta",
     "restart": "Reiniciar",
-    "failed": "Falha ao atualizar: {{error}}",
-    "checkFailed": "Não foi possível verificar se há atualizações",
-    "checkFailedStatus": "Não foi possível verificar se há atualizações (GitHub respondeu {{status}})",
-    "retry": "Tentar novamente"
+    "failed": "Falha ao atualizar",
+    "checkFailed": "Não foi possível buscar atualizações",
+    "retry": "Tentar novamente",
+    "checkStatus": "O GitHub respondeu {{status}}"
   },
   "player": {
     "play": "Reproduzir",
@@ -3682,15 +3677,6 @@
       }
     }
   },
-  "engineIssue": {
-    "unreadable": "A biblioteca do Engine DJ não foi atualizada. O Surco não conseguiu lê-la.",
-    "write-failed": "A biblioteca do Engine DJ não foi atualizada. A gravação falhou e ela ficou como estava.",
-    "backup-failed": "A biblioteca do Engine DJ não foi atualizada. O Surco não conseguiu fazer um backup antes.",
-    "ambiguous_one": "O Engine DJ continua apontando para o arquivo antigo de {{name}}. Mais de uma entrada da biblioteca corresponde a ele.",
-    "ambiguous_other": "O Engine DJ continua apontando para os arquivos antigos de {{count}} faixas, entre elas {{name}}. Mais de uma entrada da biblioteca corresponde a cada uma.",
-    "turnedDown_one": "O Engine DJ não aceitou a mudança de {{name}}. Na biblioteca dele, a faixa continua como estava.",
-    "turnedDown_other": "O Engine DJ não aceitou a mudança de {{count}} faixas, entre elas {{name}}. Na biblioteca dele, elas continuam como estavam."
-  },
   "musicReview": {
     "title": "Revisar metadados",
     "filter": {
@@ -4131,7 +4117,9 @@
       "missing-file": "arquivo não encontrado",
       "streaming": "faixa de streaming",
       "skipped": "o baken não a aceita"
-    }
+    },
+    "canEject": "Já pode ejetar {{name}}",
+    "seeResult": "Ver exportação"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} faixa espera você fechar o rekordbox",
@@ -4146,11 +4134,6 @@
     "applied_other": "Pronto no rekordbox · {{count}} faixas",
     "appliedChanges_one": "Pronto no rekordbox · {{count}} mudança",
     "appliedChanges_other": "Pronto no rekordbox · {{count}} mudanças",
-    "appliedPartly_one": "{{count}} faixa no rekordbox. O resto não pôde ser salvo",
-    "appliedPartly_other": "{{count}} faixas no rekordbox. O resto não pôde ser salvo",
-    "appliedChangesPartly_one": "{{count}} mudança no rekordbox. O resto não pôde ser salvo",
-    "appliedChangesPartly_other": "{{count}} mudanças no rekordbox. O resto não pôde ser salvo",
-    "backupFailed": "Não foi possível fazer o backup do rekordbox. O Surco tentará de novo ao fechá-lo",
     "part": {
       "repoint": "novo caminho",
       "collection": "adicionada à coleção",
@@ -4198,9 +4181,6 @@
     "applied_other": "Pronto no Engine DJ · {{count}} faixas",
     "appliedChanges_one": "Pronto no Engine DJ · {{count}} mudança",
     "appliedChanges_other": "Pronto no Engine DJ · {{count}} mudanças",
-    "backupFailed": "Não foi possível fazer o backup do Engine DJ. O Surco tentará de novo ao fechá-lo",
-    "unreadable": "O Surco não consegue ler a biblioteca do Engine DJ agora e nada mudou",
-    "writeFailed": "Não foi possível salvar as alterações no Engine DJ. A biblioteca continua como estava",
     "discardConfirm": "Descartar o que está esperando? Suas playlists e cues do Engine DJ ficam como o Engine DJ as tem",
     "pillHalted": "Mudanças do Engine DJ em pausa",
     "halted": "A última mudança não pôde ser salva nem desfeita. O Surco não vai mexer na biblioteca até você escolher Aplicar agora ou Descartar. Aplicar agora substitui o backup m.db.surco-backup, então se algo parecer errado, restaure a partir dela antes. Você a encontra em Ajustes → Avançado → Cópias das coleções",
@@ -4222,9 +4202,6 @@
     "applied_other": "Pronto no Traktor · {{count}} faixas",
     "appliedChanges_one": "Pronto no Traktor · {{count}} mudança",
     "appliedChanges_other": "Pronto no Traktor · {{count}} mudanças",
-    "backupFailed": "Não foi possível fazer o backup do Traktor. O Surco tentará de novo ao fechá-lo",
-    "unreadable": "O Surco não consegue ler a coleção do Traktor agora e nada mudou",
-    "writeFailed": "Não foi possível salvar as alterações no Traktor. A coleção continua como estava",
     "discardConfirm": "Descartar o que está esperando? Suas playlists e cues do Traktor ficam como o Traktor as tem",
     "pillHalted": "Mudanças do Traktor em pausa",
     "halted": "A última mudança não pôde ser salva nem desfeita. O Surco não vai mexer na coleção até você escolher Aplicar agora ou Descartar. Aplicar agora substitui o backup collection.nml.surco-backup, então se algo parecer errado, restaure a partir dela antes. Você a encontra em Ajustes → Avançado → Cópias das coleções",
@@ -4243,7 +4220,6 @@
     "applied_other": "Pronto no Serato · {{count}} faixas",
     "appliedChanges_one": "Pronto no Serato · {{count}} mudança",
     "appliedChanges_other": "Pronto no Serato · {{count}} mudanças",
-    "writeFailed": "Não foi possível salvar as mudanças no Serato. Os arquivos continuam como estavam",
     "writeUnknown": "Não foi possível salvar nem desfazer as mudanças, então a biblioteca pode ter mudado. Antes de abrir o Serato, recupere os crates da cópia mais recente na pasta serato-backups dos dados do Surco",
     "discardConfirm": "Descartar o que está esperando? O Serato fica como está",
     "part": {
@@ -4261,7 +4237,6 @@
     "applied_other": "Pronto no VirtualDJ · {{count}} faixas",
     "appliedChanges_one": "Pronto no VirtualDJ · {{count}} mudança",
     "appliedChanges_other": "Pronto no VirtualDJ · {{count}} mudanças",
-    "writeFailed": "Não foi possível salvar as mudanças no VirtualDJ. Os arquivos continuam como estavam",
     "writeUnknown": "Não foi possível salvar nem desfazer as mudanças, então a biblioteca pode ter mudado. Antes de abrir o VirtualDJ, recupere o database.xml da cópia mais recente na pasta virtualdj-backups dos dados do Surco",
     "discardConfirm": "Descartar o que está esperando? O VirtualDJ fica como está",
     "part": {
@@ -4615,11 +4590,13 @@
     "writingTracks_one": "Escrevendo {{count}} faixa em {{program}}",
     "writingTracks_other": "Escrevendo {{count}} faixas em {{program}}",
     "writingChanges_one": "Escrevendo {{count}} mudança em {{program}}",
-    "writingChanges_other": "Escrevendo {{count}} mudanças em {{program}}"
+    "writingChanges_other": "Escrevendo {{count}} mudanças em {{program}}",
+    "stillOpen": "O {{program}} continua aberto",
+    "stillWaits": "Ainda não foi salvo, continua em espera"
   },
   "queueNotice": {
-    "notAdded_one": "{{count}} faixa não adicionada ao {{program}}",
-    "notAdded_other": "{{count}} faixas não adicionadas ao {{program}}",
+    "notAdded_one": "{{count}} faixa não incluída no {{program}}",
+    "notAdded_other": "{{count}} faixas não incluídas no {{program}}",
     "notChangedIn_one": "{{count}} faixa não mudou em {{playlist}}",
     "notChangedIn_other": "{{count}} faixas não mudaram em {{playlist}}",
     "notAddedToList_one": "{{count}} faixa não adicionada a {{playlist}}",
@@ -4641,8 +4618,8 @@
     "tagsNotChanged_other": "Tags de {{count}} faixas não alteradas",
     "keptOriginal_one": "{{count}} faixa continua com o arquivo original",
     "keptOriginal_other": "{{count}} faixas continuam com o arquivo original",
-    "oldSongMissing_one": "{{count}} música antiga aponta para um arquivo ausente",
-    "oldSongMissing_other": "{{count}} músicas antigas apontam para um arquivo ausente",
+    "oldSongMissing_one": "{{count}} música antiga sem arquivo",
+    "oldSongMissing_other": "{{count}} músicas antigas sem arquivo",
     "goToCue": "Ir ao cue",
     "why": {
       "twice": "Duas vezes no {{program}}",
@@ -4676,16 +4653,24 @@
       "songTaken": "O {{program}} já tem uma música para ela",
       "lengthUnfit": "O {{program}} não aceita a duração dela",
       "songTakenGone": "O {{program}} já tinha uma música para ela",
-      "fileTaken": "Outra faixa do {{program}} já tem esse arquivo"
-    }
+      "fileTaken": "Outra faixa do {{program}} já tem esse arquivo",
+      "backupRetry": "Sem backup. Nova tentativa ao fechar",
+      "noBackup": "Não deu para fazer o backup antes",
+      "readOnly": "A biblioteca é somente leitura",
+      "cannotRead": "O Surco não lê a biblioteca agora",
+      "asItWas": "A biblioteca continua como estava"
+    },
+    "notSaved": "Alterações não salvas no {{program}}",
+    "notUpdated": "O {{program}} não foi atualizado",
+    "restNotSaved": "Parte não salva no {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} faixa espera o rekordbox analisá-la",
     "pill_other": "{{count}} faixas esperam o rekordbox analisá-las",
     "title_one": "{{count}} faixa sem análise no rekordbox",
     "title_other": "{{count}} faixas sem análise no rekordbox",
-    "withCues_one": "{{count}} tem cues colocados com a grade do Surco. Eles se ajustam sozinhos quando o rekordbox a analisar.",
-    "withCues_other": "{{count}} têm cues colocados com a grade do Surco. Eles se ajustam sozinhos quando o rekordbox as analisar.",
+    "withCues_one": "{{count}} com cues. Ajustados após a análise",
+    "withCues_other": "{{count}} com cues. Ajustados após a análise",
     "show": "Ver faixas",
     "open": "Abrir o rekordbox"
   },

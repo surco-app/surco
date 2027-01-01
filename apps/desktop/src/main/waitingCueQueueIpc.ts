@@ -2,7 +2,7 @@ import type { DjCueQueueMain } from '../shared/djApi'
 import { serialLibraryFlush } from './libraryTagSync'
 import { type WithdrawQueue, withdrawFrom } from './queueWithdraw'
 import type { QueueApply, RekordboxQueue } from './rekordboxQueue'
-import { appliedNotice, type QueueIpcHost } from './rekordboxQueueIpc'
+import { pressedNotice, type QueueIpcHost } from './rekordboxQueueIpc'
 import { stillWaiting } from './rekordboxQueueWatch'
 
 export function waitingCueQueueSection(
@@ -26,7 +26,7 @@ export function waitingCueQueueSection(
         }
         host.onSettled?.(result)
         if (stillWaiting(result)) host.onWaiting?.()
-        return appliedNotice(result)
+        return pressedNotice(result)
       }),
     discard: async () => {
       queue.discard()

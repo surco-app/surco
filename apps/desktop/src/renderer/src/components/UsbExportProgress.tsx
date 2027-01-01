@@ -6,6 +6,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { formatFileSize } from '../lib/properties'
 import { bytesDone, bytesToCopy, exportCounts, formatSpan, speed, timeLeft } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
+import { Mark } from './ActionLine'
 import { ExportTrackRow } from './ExportTrackRow'
 
 // The modal while exporting and when done: one column, the export's tracks in order, a thin
@@ -87,7 +88,15 @@ export function UsbExportProgress({
         </p>
       )}
       {state.phase === 'done' && state.result?.syncFiles === false && (
-        <p data-testid="usb-sync-files" role="alert" className="px-6 pt-1 text-sm text-danger">
+        <p
+          data-testid="usb-sync-files"
+          data-tone="warn"
+          role="alert"
+          className="flex gap-2 px-6 pt-1 text-sm"
+        >
+          <span className="flex h-5 items-center">
+            <Mark tone="warn" />
+          </span>
           {tr('usbExport.errors.sync-files')}
         </p>
       )}

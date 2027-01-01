@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Copy, type LucideIcon, TriangleAlert, X } from 'lucide-react'
+import { Check, CircleAlert, Copy, type LucideIcon, TriangleAlert, Undo2, X } from 'lucide-react'
 import type React from 'react'
 import {
   useCallback,
@@ -38,7 +38,7 @@ const MARK: Record<Tone, { Icon: LucideIcon; shape: string; ink: string }> = {
   bad: { Icon: CircleAlert, shape: 'circle', ink: 'text-danger' },
 }
 
-function Mark({ tone }: { tone: Tone }): React.JSX.Element {
+export function Mark({ tone }: { tone: Tone }): React.JSX.Element {
   const { Icon, shape, ink } = MARK[tone]
   return <Icon data-shape={shape} className={`h-3.5 w-3.5 shrink-0 ${ink}`} aria-hidden="true" />
 }
@@ -63,7 +63,7 @@ const areFolded = (el: HTMLElement | null): boolean =>
     (words) => getComputedStyle(words).display === 'none',
   )
 
-const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.clientWidth
+export const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.clientWidth
 
 // Kept with what is said and not with the place that says it: a section at full window draws the
 // line anew on every track and every save, and there it would never leave and always blink.
@@ -318,6 +318,7 @@ function Line({
           {message.action && (
             <ActionButton
               action={message.action}
+              beside={!!message.counts}
               onRun={() => {
                 // First, while what the message holds for its action is still held.
                 message.action?.run()
@@ -328,7 +329,11 @@ function Line({
           {closable && <CloseButton onClose={() => store.leave(message.id)} />}
           {/* On the whole message, so the keyboard reaches a cut text through its action. */}
           <Tooltip
-            label={wholeText(message, text)}
+            label={[
+              wholeText(message, text),
+              // Its word may be folded into an icon, and the message has the one tooltip.
+              ...(message.counts && message.action?.icon ? [text(message.action.label)] : []),
+            ].join(' · ')}
             showIf={() => isCut(textRef.current) || areFolded(rootRef.current)}
           />
         </Surface>
@@ -341,20 +346,32 @@ function ActionButton({
   action,
   onRun,
   inMenu = false,
+  beside = false,
 }: {
   action: LineAction
   onRun: () => void
   inMenu?: boolean
+  // With counts at its left.
+  beside?: boolean
 }): React.JSX.Element {
   const text = useLineText()
+  const folds = beside && action.icon === 'undo'
   return (
     <button
       type="button"
       data-testid="action-line-action"
+      aria-label={folds ? text(action.label) : undefined}
       onClick={onRun}
       className={inMenu ? `${SECONDARY_BUTTON_SMALL} shrink-0 whitespace-nowrap` : LINE_ACTION}
     >
-      {text(action.label)}
+      {folds && (
+        <Undo2
+          data-testid="action-line-undo-icon"
+          className="hidden h-3.5 w-3.5 @max-[18rem]/line:block"
+          aria-hidden="true"
+        />
+      )}
+      <span className={folds ? '@max-[18rem]/line:hidden' : undefined}>{text(action.label)}</span>
     </button>
   )
 }
@@ -416,12 +433,18 @@ function CountButton({
   )
 }
 
-function CloseButton({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function CloseButton({
+  onClose,
+  testid = 'action-line-close',
+}: {
+  onClose: () => void
+  testid?: string
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
     <button
       type="button"
-      data-testid="action-line-close"
+      data-testid={testid}
       aria-label={tr('common.close')}
       onClick={onClose}
       className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
@@ -537,11 +560,11 @@ function Failures({
   )
 }
 
-function FailureRow({
+export function FailureRow({
   failure,
   onClose,
 }: {
-  failure: LineFailure
+  failure: Omit<LineFailure, 'key'>
   onClose: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()

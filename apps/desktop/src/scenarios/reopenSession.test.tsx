@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { app } from 'electron'
@@ -53,9 +53,7 @@ describe('Come back to a crate the next day and find each track as it was left',
     const leftAs = getSettings()
     evening.close()
     surco = await openApp({ settings: leftAs })
-    fireEvent.click(
-      await screen.findByTestId('last-session-action', undefined, { timeout: 10_000 }),
-    )
+    fireEvent.click(await screen.findByTestId('reopen-session', undefined, { timeout: 10_000 }))
     await waitFor(
       () => {
         expect(screen.queryAllByTestId('track-row')).toHaveLength(2)
@@ -89,4 +87,42 @@ describe('Come back to a crate the next day and find each track as it was left',
     expect(Math.abs(loudness(out).integrated + 20)).toBeLessThanOrEqual(0.5)
     expect(surco.errors).toEqual([])
   }, 90_000)
+})
+
+// A folder tidied up in the Finder with Surco just opened: the file is one Surco has read, so it
+// is taken as there and its row comes back. What the DJ typed on it exists nowhere else.
+describe('Reopen a session whose file was deleted with the offer on screen', () => {
+  let surco: AppScenario
+
+  beforeAll(async () => {
+    const folder = scenarioDir('reopen-deleted')
+    const file = join(folder, 'Doomed.flac')
+    makeTrack(file, { title: 'Doomed', artist: 'A', signal: 'kick' })
+    const evening = await openApp({ settings: {}, destination: 'beside' })
+    await evening.drop(folder)
+    await evening.select('Doomed')
+    fireEvent.change(screen.getByTestId('field-title'), { target: { value: 'Typed by hand' } })
+    await vi.waitFor(() => expect(savedSession()).toContain('Typed by hand'), {
+      timeout: 10_000,
+      interval: 200,
+    })
+    const leftAs = getSettings()
+    evening.close()
+    surco = await openApp({ settings: leftAs, remembers: (path) => path === file })
+    const offer = await screen.findByTestId('reopen-session', undefined, { timeout: 10_000 })
+    rmSync(file)
+    fireEvent.click(offer)
+  }, 60_000)
+
+  afterAll(() => {
+    surco.close()
+  })
+
+  it('brings its row back marked as missing, with what was typed on it', async () => {
+    await waitFor(
+      () => expect(screen.getByTestId('track-row').getAttribute('data-file-missing')).toBe('true'),
+      { timeout: 10_000 },
+    )
+    expect((screen.getByTestId('field-title') as HTMLInputElement).value).toBe('Typed by hand')
+  }, 20_000)
 })

@@ -7,6 +7,7 @@ import '../i18n'
 import type { RekordboxQueueState } from '../../../shared/types'
 import {
   ENGINE_QUEUE_WORDS,
+  type QueueNotice,
   type QueueWords,
   REKORDBOX_QUEUE_WORDS,
   SERATO_QUEUE_WORDS,
@@ -36,7 +37,20 @@ function queueOf(
   testid = 'rekordbox-queue',
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
 ): ProgramQueue {
-  return { testid, words, state, onApplyNow: vi.fn(), onDiscard: vi.fn() }
+  return {
+    testid,
+    words,
+    state,
+    notices: [],
+    onCloseNotice: vi.fn(),
+    onGoToCue: vi.fn(),
+    busy: false,
+    stillOpen: false,
+    stillWaits: false,
+    isOpen: async () => true,
+    onApplyNow: vi.fn(async () => true),
+    onDiscard: vi.fn(),
+  }
 }
 
 function setup(state = STATE, words?: QueueWords): ProgramQueue {
@@ -51,6 +65,8 @@ function setupTwo(first = STATE, second: RekordboxQueueState = { ...STATE, track
   render(<QueuePill queues={[rekordbox, engine]} />)
   return { rekordbox, engine }
 }
+
+const settled = () => act(async () => {})
 
 describe('QueuePill', () => {
   // Once the program is found closed the queue is being written: a clock would say it waits.
@@ -69,7 +85,8 @@ describe('QueuePill', () => {
   // Nothing moves until the DJ chooses, so neither the clock nor the wheel is true.
   it('marks a queue on hold as a failure, whatever the other programs are doing', () => {
     setupTwo({ ...STATE, writing: true, halted: true }, { ...STATE, writing: true })
-    expect(screen.getByTestId('queue-pill-halted')).toHaveAttribute('data-shape', 'square')
+    expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'bad')
+    expect(screen.getByTestId('queue-pill').querySelector('[data-shape=circle]')).not.toBeNull()
     expect(screen.queryByTestId('queue-pill-waiting')).toBeNull()
     expect(screen.queryByTestId('queue-pill-writing')).toBeNull()
   })
@@ -186,10 +203,11 @@ describe('QueuePill', () => {
     expect(within(parts[1]).getByTestId('engine-queue-item-edit:e1')).toBeInTheDocument()
   })
 
-  it('applies and discards only the program whose buttons are pressed', () => {
+  it('applies and discards only the program whose buttons are pressed', async () => {
     const { rekordbox, engine } = setupTwo()
     fireEvent.click(screen.getByTestId('queue-pill'))
     fireEvent.click(screen.getByTestId('engine-queue-apply'))
+    await settled()
     expect(engine.onApplyNow).toHaveBeenCalledOnce()
     expect(rekordbox.onApplyNow).not.toHaveBeenCalled()
     expect(screen.queryByTestId('queue-menu')).toBeNull()
@@ -263,6 +281,178 @@ describe('QueuePill', () => {
     expect(onDiscard).toHaveBeenCalled()
   })
 
+  const REFUSED: QueueNotice = {
+    key: 'refused',
+    tone: 'bad',
+    text: 'Changes not saved to rekordbox',
+    why: 'Its library is as it was',
+    rows: [],
+  }
+  const LEFT: QueueNotice = {
+    key: 'left',
+    tone: 'warn',
+    text: 'Done in rekordbox · 2 tracks',
+    rows: [
+      { title: '1 cue off the beats', sub: 'Pray', goTo: { contentId: '7', ms: 1000 } },
+      { title: 'Cues of 1 track not saved', sub: 'Tengo' },
+    ],
+  }
+  const withNotices = (notices: QueueNotice[], state = EMPTY): ProgramQueue => {
+    const queue = { ...queueOf(state), notices }
+    render(<QueuePill queues={[queue]} />)
+    return queue
+  }
+
+  // Refused, a repoint or an applied save leave nothing waiting: with no pill the DJ would take
+  // the library for updated.
+  it('shows a refused change with an empty queue, as a failure and with no figure', () => {
+    withNotices([REFUSED])
+    const pill = screen.getByTestId('queue-pill')
+    expect(pill).toHaveAttribute('data-tone', 'bad')
+    expect(pill).toHaveTextContent('')
+    expect(pill).toHaveAccessibleName('Changes not saved to rekordbox')
+    fireEvent.click(pill)
+    expect(screen.getByTestId('rekordbox-queue-notice')).toHaveTextContent(
+      'Changes not saved to rekordboxIts library is as it was',
+    )
+    expect(screen.queryByTestId('rekordbox-queue-discard')).toBeNull()
+  })
+
+  it('turns amber for what a program left out, and red wins over it', () => {
+    withNotices([LEFT], STATE)
+    expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('queue-pill')).toHaveTextContent('1')
+    cleanup()
+    withNotices([REFUSED, LEFT], STATE)
+    expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'bad')
+  })
+
+  it('takes the DJ to the cue left off the beats from the menu, and keeps the notice for the rest', () => {
+    const queue = withNotices([LEFT])
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.getAllByTestId('rekordbox-queue-notice-row')).toHaveLength(2)
+    fireEvent.click(screen.getByTestId('rekordbox-queue-notice-go'))
+    expect(queue.onGoToCue).toHaveBeenCalledWith({ contentId: '7', ms: 1000 })
+    expect(queue.onCloseNotice).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('queue-menu')).toBeNull()
+  })
+
+  it('closes only the notice whose cross is pressed', () => {
+    const queue = withNotices([REFUSED, LEFT])
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    fireEvent.click(screen.getAllByTestId('rekordbox-queue-notice-close')[1])
+    expect(queue.onCloseNotice).toHaveBeenCalledExactlyOnceWith('left')
+  })
+
+  // The way to get the library back: cut to one line it would be no use.
+  it('writes whole what to do about a library left unknown', () => {
+    withNotices([{ ...REFUSED, key: 'unknown', why: undefined, detail: 'Restore from the copy' }])
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.getByText('Restore from the copy').tagName).toBe('P')
+  })
+
+  const closable = (over: Partial<ProgramQueue> = {}, state = STATE): ProgramQueue => {
+    const queue = { ...queueOf(state), onCloseProgram: vi.fn(async () => true), ...over }
+    render(<QueuePill queues={[queue]} />)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    return queue
+  }
+
+  it('closes the program from the menu, which goes once it is closed', async () => {
+    const queue = closable()
+    await settled()
+    expect(screen.queryByTestId('rekordbox-queue-apply')).toBeNull()
+    fireEvent.click(screen.getByTestId('rekordbox-queue-close-program'))
+    await settled()
+    expect(queue.onCloseProgram).toHaveBeenCalledOnce()
+    expect(queue.onApplyNow).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('queue-menu')).toBeNull()
+  })
+
+  // The DJ kept it playing: a menu that goes away would say that the change went in.
+  it('keeps the menu there when the program does not close', async () => {
+    closable({ onCloseProgram: async () => false })
+    fireEvent.click(screen.getByTestId('rekordbox-queue-close-program'))
+    await settled()
+    expect(screen.getByTestId('queue-menu')).toBeInTheDocument()
+  })
+
+  it('says in the menu that the program is still open', () => {
+    closable({ stillOpen: true })
+    expect(screen.getByTestId('rekordbox-queue-still-open')).toHaveTextContent(
+      'rekordbox is still open',
+    )
+    expect(screen.getByTestId('rekordbox-queue-close-program')).toBeInTheDocument()
+  })
+
+  it('says in the menu that what was asked for still waits', () => {
+    closable({ stillWaits: true, isOpen: async () => false })
+    expect(screen.getByTestId('rekordbox-queue-still-waits')).toHaveTextContent(
+      'Not saved yet, still waiting',
+    )
+    expect(screen.queryByTestId('rekordbox-queue-still-open')).toBeNull()
+  })
+
+  // The program is closed by then, so asking to close it contradicts the line below.
+  it('does not ask to close a program that is closed while the change still waits', () => {
+    closable({ stillWaits: true, isOpen: async () => false })
+    expect(screen.getByTestId('queue-menu')).not.toHaveTextContent(/for you to close|to close/)
+    expect(screen.getByRole('heading', { name: 'rekordbox' })).toBeInTheDocument()
+  })
+
+  // Nothing to close: after a write that failed the change waits with the program closed.
+  it('writes from the menu when the program is already closed', async () => {
+    const queue = closable({ isOpen: async () => false })
+    await settled()
+    expect(screen.queryByTestId('rekordbox-queue-close-program')).toBeNull()
+    fireEvent.click(screen.getByTestId('rekordbox-queue-apply'))
+    await settled()
+    expect(queue.onApplyNow).toHaveBeenCalledOnce()
+  })
+
+  // rekordbox closed by hand with the menu open: Close now would close nothing and write nothing.
+  it.each([
+    ['its write is refused', { notices: [REFUSED] }],
+    ['what waits changes', { state: { ...STATE, changes: 2 } }],
+  ])('offers to write once the program closed by hand and %s', async (_when, change) => {
+    const isOpen = vi.fn(async () => true)
+    const queue = { ...queueOf(STATE), onCloseProgram: vi.fn(async () => true), isOpen }
+    const { rerender } = render(<QueuePill queues={[queue]} />)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    await settled()
+    expect(screen.getByTestId('rekordbox-queue-close-program')).toBeInTheDocument()
+    isOpen.mockResolvedValue(false)
+    rerender(<QueuePill queues={[{ ...queue, ...change }]} />)
+    await settled()
+    expect(screen.getByTestId('rekordbox-queue-apply')).toBeInTheDocument()
+  })
+
+  // The answer comes after the menu is drawn, and a button that changes width moves Discard
+  // under the pointer.
+  it('keeps the room of the longer of its two words, whichever it shows', async () => {
+    closable({ isOpen: async () => false })
+    await settled()
+    const sizers = screen.getAllByTestId('rekordbox-queue-go-sizer')
+    expect(sizers.map((s) => s.textContent)).toEqual(['Close now', 'Apply now'])
+    expect(screen.getByTestId('rekordbox-queue-apply')).toHaveAccessibleName('Apply now')
+    cleanup()
+    setup()
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.queryByTestId('rekordbox-queue-go-sizer')).toBeNull()
+  })
+
+  it('writes from the menu a queue on hold, which closing the program does not move', async () => {
+    closable({}, { ...STATE, halted: true })
+    await settled()
+    expect(screen.getByTestId('rekordbox-queue-apply')).toBeInTheDocument()
+  })
+
+  it('takes one press while it closes the program', () => {
+    const queue = closable({ busy: true })
+    fireEvent.click(screen.getByTestId('rekordbox-queue-close-program'))
+    expect(queue.onCloseProgram).not.toHaveBeenCalled()
+  })
+
   it('closes the menu on Escape', () => {
     setup()
     fireEvent.click(screen.getByTestId('queue-pill'))
@@ -271,7 +461,7 @@ describe('QueuePill', () => {
   })
 
   // Left on the page, the keyboard would start again from the top of the window.
-  it('gives the focus back to the pill when the menu closes from inside', () => {
+  it('gives the focus back to the pill when the menu closes from inside', async () => {
     const queue = queueOf(STATE)
     const { rerender } = render(<QueuePill queues={[queue]} />)
     for (const close of [
@@ -283,6 +473,7 @@ describe('QueuePill', () => {
       // The queue moves on while the menu is read, and the focus is still known.
       rerender(<QueuePill queues={[{ ...queue }]} />)
       close()
+      await settled()
       expect(screen.queryByTestId('queue-menu')).toBeNull()
       expect(screen.getByTestId('queue-pill')).toHaveFocus()
     }
@@ -355,7 +546,17 @@ describe('QueuePill', () => {
         <>
           {/* biome-ignore lint/a11y/noAutofocus: it is the case under test. */}
           {asked && <input data-testid="field" autoFocus />}
-          <QueuePill queues={[{ ...queueOf(STATE), onApplyNow: () => setAsked(true) }]} />
+          <QueuePill
+            queues={[
+              {
+                ...queueOf(STATE),
+                onApplyNow: async () => {
+                  setAsked(true)
+                  return true
+                },
+              },
+            ]}
+          />
         </>
       )
     }

@@ -577,32 +577,12 @@ describe('previous session', () => {
     expect((await next.loadPreviousSession())?.paths).toEqual([a])
   })
 
-  it('forgets the previous session when the offer is declined', async () => {
-    const [a] = reset()
-    ;(await launch()).saveLastSession([a], {})
-    const next = await launch()
-    next.saveLastSession([], {})
-    next.clearPreviousSession()
-    expect(await next.loadPreviousSession()).toBeNull()
-  })
-
   it('makes no previous session when the same list is saved again', async () => {
     const [a] = reset()
     ;(await launch()).saveLastSession([a], {})
     const next = await launch()
     next.saveLastSession([a], { [a]: edit() })
     expect(await next.loadPreviousSession()).toBeNull()
-  })
-
-  it('keeps the next list of the same launch as previous after the offer is declined', async () => {
-    const [a, b, c] = reset()
-    ;(await launch()).saveLastSession([a], {})
-    const next = await launch()
-    next.saveLastSession([], {})
-    next.clearPreviousSession()
-    next.saveLastSession([b], {})
-    next.saveLastSession([c], {})
-    expect((await next.loadPreviousSession())?.paths).toEqual([b])
   })
 
   it('still saves the current session when keeping the previous one fails, and says so in the log since the safety net is gone', async () => {

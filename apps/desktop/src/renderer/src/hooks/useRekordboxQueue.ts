@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CueProgram, DJ_PROGRAMS } from '../../../shared/djProgram'
 import type {
@@ -8,20 +8,25 @@ import type {
   RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
+  RekordboxSyncIssue,
 } from '../../../shared/types'
-import { askToApply } from '../lib/appliesLater'
+import type { ActionLineStore } from '../lib/actionLine'
+import { askPrograms, CLOSE_NOW } from '../lib/appliesLater'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { keepQueueWritten } from '../lib/cueSession'
-import type { EditTone } from '../lib/playlistEdits'
 import {
-  appliedMessage,
+  appliedResult,
   ENGINE_QUEUE_WORDS,
-  type QueueRow,
+  issueNotices,
+  type QueueNotice,
   type QueueWords,
+  REFUSED_KEY,
   REKORDBOX_QUEUE_WORDS,
+  refusedNotice,
   SERATO_QUEUE_WORDS,
   TRAKTOR_QUEUE_WORDS,
   VIRTUALDJ_QUEUE_WORDS,
+  waits,
 } from '../lib/rekordboxQueueText'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import { rereadTrackFileQueries } from './useTrackCues'
@@ -35,8 +40,13 @@ export interface QueueSource {
   onChanged: (cb: (state: RekordboxQueueState) => void) => () => void
   onApplied: (cb: (applied: RekordboxQueueApplied) => void) => () => void
   ready: () => Promise<void>
-  applyNow: () => Promise<RekordboxQueueApplied | null>
+  // False with the program open: what waits goes on waiting.
+  applyNow: () => Promise<RekordboxQueueApplied | null | false>
+  isOpen: () => Promise<boolean>
+  // Absent where Surco cannot close the program.
+  quit?: () => Promise<boolean>
   discard: () => Promise<void>
+  onIssue: (cb: (issue: RekordboxSyncIssue) => void) => () => void
   words: QueueWords
 }
 
@@ -48,14 +58,17 @@ function queueSource(p: CueProgram, name: string, words: QueueWords): QueueSourc
     onChanged: (cb) => window.api.dj.onCueQueueChanged(p, cb),
     onApplied: (cb) => window.api.dj.onCueQueueApplied(p, cb),
     ready: () => window.api.dj.cueQueueReady(p),
-    // An open program would only refuse the write; the waiting notice askToApply raises
-    // already says so and offers Close now.
+    // An open program would only refuse the write. Nothing new waits, so it is not announced as a
+    // save: the menu says that the program is still open.
     applyNow: async () => {
-      const answers = await askToApply([p])
-      if (answers[p] === 'later') return null
+      const answers = await askPrograms([p])
+      if (answers[p] === 'later') return false
       return window.api.dj.applyCueQueue(p)
     },
+    isOpen: () => window.api.dj.running(p),
+    ...(CLOSE_NOW.has(p) && { quit: () => window.api.dj.quitProgram(p) }),
     discard: () => window.api.dj.discardCueQueue(p),
+    onIssue: (cb) => window.api.dj.onSyncIssue(p, cb),
     words,
   }
 }
@@ -78,19 +91,61 @@ export const PROGRAM_QUEUES = {
   virtualdj: { source: VIRTUALDJ_CUE_QUEUE, testid: 'virtualdj-queue' },
 } satisfies Record<CueProgram, { source: QueueSource; testid: string } | null>
 
+// Where what went in is told: said when the DJ asked for it, arriving when the program's
+// closing applied it. What is kept in the pill is only read aloud.
+export type QueueLine = Pick<ActionLineStore, 'getState' | 'say' | 'arrive' | 'announce'>
+
+export interface QueueHandle {
+  state: RekordboxQueueState
+  notices: QueueNotice[]
+  closeNotice: (key: string) => void
+  // Closing the program or writing what waits, at the DJ's request.
+  busy: boolean
+  // What the DJ asked for could not be done because the program stays open.
+  stillOpen: boolean
+  // Nor with it closed: a file of it is in use. Nobody says when it will be written, as after a
+  // refusal main only tries again once the program has been opened.
+  stillWaits: boolean
+  isOpen: () => Promise<boolean>
+  // True once there is nothing else to do in the menu.
+  applyNow: () => Promise<boolean>
+  closeProgram?: () => Promise<boolean>
+  discard: () => Promise<void>
+}
+
 export function useRekordboxQueue(
-  notify: (text: string, tone: EditTone, rows?: QueueRow[]) => void,
+  line: QueueLine,
   onDiscarded: (paths: string[]) => void,
   onWritten: (written: RekordboxQueueWritten[]) => void,
   source: QueueSource = REKORDBOX_QUEUE,
   onCreated?: (created: QueuedCreate[]) => void,
   onUnfiled?: (unfiled: RekordboxQueueUnfiled[]) => void,
-  // What the program's closing applied, which the DJ did not ask for just now.
-  notifyArrived: (text: string, tone: EditTone, rows?: QueueRow[]) => void = notify,
-): { state: RekordboxQueueState; applyNow: () => Promise<void>; discard: () => Promise<void> } {
+): QueueHandle {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
   const [state, setState] = useState<RekordboxQueueState>(NOTHING)
+  const [notices, setNotices] = useState<QueueNotice[]>([])
+  const [busy, setBusy] = useState(false)
+  const [unmet, setUnmet] = useState<'open' | 'waiting' | null>(null)
+  const closeNotice = useCallback(
+    (key: string) => setNotices((kept) => kept.filter((n) => n.key !== key)),
+    [],
+  )
+  const keep = useCallback(
+    (added: QueueNotice[], onHold?: string) => {
+      if (onHold && added.length === 0) line.announce(onHold)
+      if (added.length === 0) return
+      const keys = new Set(added.map((n) => n.key))
+      setNotices((kept) => [...kept.filter((n) => !keys.has(n.key)), ...added])
+      for (const [i, { text, why, detail, rows }] of added.entries())
+        line.announce(
+          [i === 0 && onHold, text, why, detail, ...rows.flatMap((r) => [r.title, r.sub])]
+            .filter(Boolean)
+            .join(' · '),
+        )
+    },
+    [line],
+  )
 
   useEffect(() => {
     let live = true
@@ -108,6 +163,8 @@ export function useRekordboxQueue(
     const off = source.onChanged((s) => {
       pushed = true
       setState(s)
+      // Kept, it would be said of the next change that waits, which nobody asked to write yet.
+      if (s.items.length === 0) setUnmet(null)
     })
     return () => {
       live = false
@@ -130,42 +187,111 @@ export function useRekordboxQueue(
     [queryClient, source],
   )
 
+  // What the DJ asked for is said, and read aloud where it would take the only way back of
+  // something else off the line.
+  const sayAsked = useCallback<QueueLine['say']>(
+    (message) => {
+      if (!line.getState().message?.onlyWayBack) return line.say(message)
+      line.announce(message.text)
+      return () => {}
+    },
+    [line],
+  )
+  const askedToClose = useRef(false)
   const announce = useCallback(
-    (applied: RekordboxQueueApplied | null, tell = notify) => {
+    (applied: RekordboxQueueApplied | null, tell: QueueLine['say'] = sayAsked) => {
       if (!applied) return
+      askedToClose.current = false
+      setUnmet(null)
       const confirmedByEditor = !('refused' in applied) && claimCueSave(source.program, applied)
-      const message = appliedMessage(
+      const {
+        done,
+        onHold,
+        notices: left,
+      } = appliedResult(
         tr,
         confirmedByEditor ? { ...applied, tracks: 0, changes: 0 } : applied,
         source.words,
       )
-      if (message?.rows?.length) tell(message.text, message.tone, message.rows)
-      else if (message) tell(message.text, message.tone)
+      if (done) tell({ text: done, tone: 'done', testid: 'rekordbox-edit-notice' })
+      if (!('refused' in applied) && !applied.rest) closeNotice(REFUSED_KEY)
+      keep(left, onHold)
       if ('written' in applied) onWritten(applied.written)
       if ('cues' in applied && applied.cues) keepQueueWritten(applied.cues)
       if ('created' in applied && applied.created) onCreated?.(applied.created)
       if ('unfiled' in applied && applied.unfiled) onUnfiled?.(applied.unfiled)
       void reread()
     },
-    [tr, notify, reread, onWritten, source, onCreated, onUnfiled],
+    [tr, sayAsked, keep, closeNotice, reread, onWritten, source, onCreated, onUnfiled],
   )
 
   useEffect(
-    () => source.onApplied((applied) => announce(applied, notifyArrived)),
-    [source, announce, notifyArrived],
+    () =>
+      source.onApplied((applied) =>
+        announce(applied, askedToClose.current ? sayAsked : line.arrive),
+      ),
+    [source, announce, sayAsked, line],
+  )
+
+  useEffect(
+    () => source.onIssue((issue) => keep(issueNotices(tr, issue, source.words))),
+    [source, keep, tr],
   )
 
   useEffect(() => {
     void source.ready().catch(() => undefined)
   }, [source])
 
+  const tellUnmet = useCallback(
+    (why: 'open' | 'waiting') => {
+      setUnmet(why)
+      line.announce(
+        why === 'open'
+          ? tr('queuePill.stillOpen', { program: source.words.program })
+          : tr('queuePill.stillWaits'),
+      )
+    },
+    [line, tr, source],
+  )
+
   const applyNow = useCallback(async () => {
+    setBusy(true)
+    setUnmet(null)
     try {
-      announce(await source.applyNow())
+      const applied = await source.applyNow()
+      if (applied === false) {
+        tellUnmet('open')
+        return false
+      }
+      announce(applied)
+      const refusal = applied && ('refused' in applied ? applied.refused : applied.rest)
+      if (refusal && waits(refusal)) {
+        tellUnmet((await source.isOpen().catch(() => false)) ? 'open' : 'waiting')
+        return false
+      }
     } catch {
-      notify(tr(source.words.refused('write-failed')), 'danger')
+      keep([refusedNotice(tr, 'write-failed', source.words)])
+    } finally {
+      setBusy(false)
     }
-  }, [announce, notify, tr, source])
+    return true
+  }, [announce, keep, tellUnmet, tr, source])
+
+  // Once closed, main finds it out by itself and writes what waits.
+  const closeProgram = useCallback(async () => {
+    setBusy(true)
+    setUnmet(null)
+    // Closed by hand since its menu was drawn, there is nothing to close and only the write is left.
+    if (!(await source.isOpen().catch(() => true))) return applyNow()
+    askedToClose.current = true
+    const closed = (await source.quit?.().catch(() => false)) ?? false
+    setBusy(false)
+    if (!closed) {
+      askedToClose.current = false
+      tellUnmet('open')
+    }
+    return closed
+  }, [applyNow, tellUnmet, source])
 
   const discard = useCallback(async () => {
     const paths = state.items.flatMap((i) =>
@@ -174,12 +300,30 @@ export function useRekordboxQueue(
     try {
       await source.discard()
     } catch {
-      notify(tr(source.words.refused('write-failed')), 'danger')
+      keep([refusedNotice(tr, 'write-failed', source.words)])
       return
     }
+    askedToClose.current = false
+    setUnmet(null)
+    closeNotice(REFUSED_KEY)
     onDiscarded(paths)
     void reread()
-  }, [state, onDiscarded, reread, notify, tr, source])
+  }, [state, onDiscarded, reread, keep, closeNotice, tr, source])
 
-  return { state, applyNow, discard }
+  // One object while nothing changes, so the pills built with it are not drawn anew.
+  return useMemo(
+    () => ({
+      state,
+      notices,
+      closeNotice,
+      busy,
+      stillOpen: unmet === 'open',
+      stillWaits: unmet === 'waiting',
+      isOpen: source.isOpen,
+      applyNow,
+      ...(source.quit && { closeProgram }),
+      discard,
+    }),
+    [state, notices, closeNotice, busy, unmet, source, applyNow, closeProgram, discard],
+  )
 }

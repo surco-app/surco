@@ -109,10 +109,6 @@ export function subtreeCounts(node: SourceNode): { playlists: number; folders: n
   return { playlists, folders }
 }
 
-export function refusalKey(reason: Exclude<RekordboxEditRefusal, 'nothing-to-add'>): string {
-  return REFUSED[reason]
-}
-
 // The line a refused edit says, or null when there is none of its own: an add that found
 // nothing to add reports elsewhere, and a refusal told in the queue's notice of what earlier
 // writes of the batch put in would only cover that notice and say nothing changed.
