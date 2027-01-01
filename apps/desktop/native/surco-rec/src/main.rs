@@ -470,7 +470,9 @@ impl Session {
         let mut from = 0;
         if let Some((mut wait, target)) = self.waiting.take() {
             let Some(at) = wait.hear(block) else {
-                wait.lose(holes.lost + holes.missed);
+                if holes.lost + holes.missed + holes.overloads > 0 {
+                    wait.forget();
+                }
                 self.waiting = Some((wait, target));
                 return;
             };
@@ -1194,6 +1196,25 @@ mod tests {
         inlet.take(&[0.0; CHANNELS], at_ms(2.0));
         s.take_in(&mut feed);
         inlet.take(&[0.5; CHANNELS], at_ms(3.0));
+        s.take_in(&mut feed);
+        s.obey(Order::Stop);
+        assert_eq!(frames_of(&path), 1);
+    }
+
+    // What an overload left out is not always known, and a splice nobody tells of is worse than a
+    // shorter beginning.
+    #[test]
+    fn nor_is_what_came_before_one_that_left_out_nothing_known() {
+        let folder = Folder::new("unknown");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(64);
+        let mut s = session();
+        s.obey(record(path.clone(), None, true));
+        inlet.take(&[0.0; CHANNELS], at_ms(0.0));
+        inlet.gaps.overload();
+        inlet.take(&[0.0; CHANNELS], at_ms(1.0));
+        s.take_in(&mut feed);
+        inlet.take(&[0.5; CHANNELS], at_ms(2.0));
         s.take_in(&mut feed);
         s.obey(Order::Stop);
         assert_eq!(frames_of(&path), 1);

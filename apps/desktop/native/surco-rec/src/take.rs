@@ -84,10 +84,8 @@ impl Wait {
     }
 
     // What came before a hole is not what comes before the music.
-    pub fn lose(&mut self, frames: u64) {
-        if frames > 0 {
-            self.before.clear();
-        }
+    pub fn forget(&mut self) {
+        self.before.clear();
     }
 }
 
@@ -326,7 +324,7 @@ mod tests {
     fn starts_after_what_was_lost_while_waiting() {
         let mut w = wait();
         w.hear(&frames(&[STEP, STEP]));
-        w.lose(3);
+        w.forget();
         w.hear(&frames(&[2.0 * STEP]));
         let block = frames(&[LOUD]);
         let at = w.hear(&block).unwrap();
