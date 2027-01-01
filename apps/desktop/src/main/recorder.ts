@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 import {
@@ -15,9 +16,10 @@ import {
 import type { KeepAwake } from './keepAwake'
 import {
   createUnsettledLog,
+  EXT,
   newRecordingPath,
   readRecordingLength,
-  recordingPath,
+  recordingName,
   renameRecording,
 } from './recordingFiles'
 
@@ -34,7 +36,7 @@ type RecorderEvent =
   | { event: 'error'; kind: 'open' | 'device' | 'write' | 'busy' | 'order'; message: string }
 
 type Order =
-  // It goes to `spare` when `path` cannot be written.
+  // It goes to `spare` when `path` cannot be written, and to the next free name in either.
   | { cmd: 'record'; path: string; spare?: string; pair: number; onSound?: boolean }
   | { cmd: 'pause' }
   | { cmd: 'resume' }
@@ -92,8 +94,6 @@ export interface Recorder {
 // A recording from the order to start it until its file is closed.
 interface Take {
   path: string
-  // Where surco-rec records if it cannot do it there.
-  spare?: string
   // It has no file until something sounds.
   waits: boolean
   begun: boolean
@@ -335,8 +335,9 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       case 'levels':
         onLevels(e.peaks, e.frames, e.clips)
         break
-      case 'recording':
+      case 'recording': {
         if (!take) break
+        const elsewhere = dirname(e.path) !== dirname(take.path)
         // Listed already, unless it waited for this or it is not where it was going to be.
         if (take.waits || e.path !== take.path) remember(cutShort(e.path, e.rate))
         if (!take.waits && e.path !== take.path) forget(take.path)
@@ -349,9 +350,10 @@ export function createRecorder(deps: RecorderDeps): Recorder {
           seconds: 0,
           clipped: false,
           problem: null,
-          notice: e.path === take.spare ? 'folder' : null,
+          notice: elsewhere ? 'folder' : null,
         })
         break
+      }
       case 'waiting':
         if (take) set({ phase: 'waiting', problem: null })
         break
@@ -505,11 +507,12 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       let path: string
       let spare: string | undefined
       try {
-        // surco-rec finds out whether a folder of the DJ can be written, as it can go at any time
-        // while it waits for the sound.
+        // A folder of the DJ can be gone, or on a network that does not answer, which would stop
+        // all of Surco. Only surco-rec looks at it, and when it is going to record.
         if (folder) {
-          path = recordingPath(folder, now)
-          if (state.usualFolder) spare = recordingPath(state.usualFolder, now)
+          const name = recordingName(now) + EXT
+          path = join(folder, name)
+          if (state.usualFolder) spare = join(state.usualFolder, name)
         } else path = newRecordingPath(deps.folder(), now)
       } catch (err) {
         deps.warn(`no folder to record in: ${err}`)
@@ -524,7 +527,6 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       })
       const started: Take = {
         path,
-        spare,
         waits: onSound,
         begun: false,
         broken: false,

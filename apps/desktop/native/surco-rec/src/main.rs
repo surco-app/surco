@@ -11,7 +11,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufWriter, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{channel, sync_channel, Receiver, SendError, Sender, TryRecvError};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -21,6 +21,9 @@ const TICK: Duration = Duration::from_millis(50);
 const SYNC: Duration = Duration::from_secs(1);
 // What the disk may take to answer before anything is lost.
 const BUFFER_SEC: usize = 10;
+// What a chosen folder may take to answer before the recording goes to the usual one. Well under
+// BUFFER_SEC, as what sounds meanwhile waits there.
+const PATIENCE: Duration = Duration::from_secs(3);
 
 // The ones music is made and sold at. What a device offers besides is for voice or for its maker.
 const RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
@@ -157,23 +160,62 @@ fn orders() -> Receiver<Word> {
     rx
 }
 
-// Never over a file that is there: it may be another recording.
-fn create(path: &str) -> io::Result<File> {
-    OpenOptions::new().write(true).create_new(true).open(path)
+// A new file, in the next free name if that one is taken: what is there may be another recording.
+fn create(path: &str) -> io::Result<(File, String)> {
+    let stem = path.strip_suffix(".wav").unwrap_or(path);
+    let mut name = path.to_string();
+    let mut n = 1;
+    loop {
+        match OpenOptions::new().write(true).create_new(true).open(&name) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                n += 1;
+                name = format!("{stem} {n}.wav");
+            }
+            opened => return opened.map(|file| (file, name)),
+        }
+    }
+}
+
+// A new file with its beginning, or none at all.
+fn made<T>(path: &str, fill: &impl Fn(File) -> io::Result<T>) -> io::Result<(T, String)> {
+    let (file, path) = create(path)?;
+    match fill(file) {
+        Ok(filled) => Ok((filled, path)),
+        Err(e) => {
+            let _ = std::fs::remove_file(&path);
+            Err(e)
+        }
+    }
 }
 
 impl Target {
-    fn open(&self) -> io::Result<(File, &str)> {
-        let first = create(&self.path).map(|file| (file, self.path.as_str()));
-        match (first, &self.spare) {
-            (Err(_), Some(spare)) => {
-                if let Some(folder) = Path::new(spare).parent() {
-                    std::fs::create_dir_all(folder)?;
-                }
-                Ok((create(spare)?, spare))
+    fn open<T: Send + 'static>(
+        &self,
+        patience: Duration,
+        fill: impl Fn(File) -> io::Result<T> + Send + Sync + 'static,
+    ) -> io::Result<(T, String)> {
+        let Some(spare) = &self.spare else {
+            return made(&self.path, &fill);
+        };
+        let fill = Arc::new(fill);
+        // With no room in the channel, it is known whether somebody took the file.
+        let (tx, rx) = sync_channel(0);
+        let (path, filling) = (self.path.clone(), fill.clone());
+        thread::spawn(move || {
+            if let Err(SendError(Ok((late, path)))) = tx.send(made(&path, &*filling)) {
+                // Windows does not delete an open file.
+                drop(late);
+                let _ = std::fs::remove_file(path);
             }
-            (first, _) => first,
+        });
+        if let Ok(Ok(done)) = rx.recv_timeout(patience) {
+            return Ok(done);
         }
+        drop(rx);
+        if let Some(folder) = Path::new(spare).parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        made(spare, &*fill)
     }
 }
 
@@ -210,14 +252,16 @@ impl Session {
         }
     }
 
-    fn begin(&mut self, target: &Target, wait: Option<&Wait>) {
-        let begun = target.open().and_then(|(file, path)| {
-            let out = BufWriter::new(file);
-            let mut take = Take::new(out, self.rate, self.channels, target.pair)?;
-            if let Some(wait) = wait {
+    fn begin(&mut self, target: &Target, wait: Option<Wait>) {
+        let (rate, channels, pair) = (self.rate, self.channels, target.pair);
+        let begun = target.open(PATIENCE, move |file| {
+            let mut take = Take::new(BufWriter::new(file), rate, channels, pair)?;
+            if let Some(wait) = &wait {
                 take.lead(wait)?;
             }
-            Ok((take, path.to_string()))
+            // A full disk only says so once it is written to.
+            take.sync()?;
+            Ok(take)
         });
         match begun {
             Ok((take, path)) => {
@@ -238,7 +282,7 @@ impl Session {
                 return;
             };
             from = at;
-            self.begin(&target, Some(&wait));
+            self.begin(&target, Some(wait));
         }
         self.write(|t| t.push(&block[from..]));
         self.write(|t| t.lose(lost));
@@ -560,6 +604,98 @@ mod tests {
             [44_100, 48_000, 88_200, 96_000]
         );
         assert_eq!(offered([(16_000, 16_000)]), [0; 0]);
+    }
+
+    fn target(path: String, spare: Option<String>) -> Target {
+        Target {
+            path,
+            spare,
+            pair: 0,
+            on_sound: false,
+        }
+    }
+
+    fn full() -> io::Error {
+        io::ErrorKind::StorageFull.into()
+    }
+
+    #[test]
+    fn leaves_no_file_of_an_attempt_that_failed() {
+        let folder = Folder::new("failed");
+        let path = folder.path("a.wav");
+        assert!(made(&path, &|_| Err::<(), _>(full())).is_err());
+        assert!(!Path::new(&path).exists());
+    }
+
+    #[test]
+    fn takes_the_next_free_name_and_never_touches_what_is_there() {
+        let folder = Folder::new("taken");
+        let path = folder.path("a.wav");
+        std::fs::write(&path, "one").unwrap();
+        std::fs::write(folder.path("a 2.wav"), "two").unwrap();
+        assert_eq!(made(&path, &|_| Ok(())).unwrap().1, folder.path("a 3.wav"));
+        assert!(made(&path, &|_| Err::<(), _>(full())).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"one");
+        assert_eq!(std::fs::read(folder.path("a 2.wav")).unwrap(), b"two");
+        assert!(Path::new(&folder.path("a 3.wav")).exists());
+        assert!(!Path::new(&folder.path("a 4.wav")).exists());
+    }
+
+    // A disk can take the file and have no room for the second before the sound.
+    #[test]
+    fn goes_to_the_spare_place_when_the_beginning_does_not_fit() {
+        let folder = Folder::new("full");
+        let (path, spare) = (folder.path("a.wav"), folder.path("usual/b.wav"));
+        let tries = AtomicU64::new(0);
+        let fill = move |_| match tries.fetch_add(1, Ordering::Relaxed) {
+            0 => Err(full()),
+            n => Ok(n),
+        };
+        let (n, at) = target(path.clone(), Some(spare.clone()))
+            .open(PATIENCE, fill)
+            .unwrap();
+        assert_eq!((n, at), (1, spare));
+        assert!(!Path::new(&path).exists());
+    }
+
+    // A network disk that is gone can take minutes to say so.
+    #[test]
+    fn does_not_wait_for_a_place_that_does_not_answer() {
+        let folder = Folder::new("stalled");
+        let (path, spare) = (folder.path("a.wav"), folder.path("b.wav"));
+        let tries = AtomicU64::new(0);
+        let (answer, stalled) = channel::<()>();
+        let stalled = std::sync::Mutex::new(stalled);
+        let fill = move |_| {
+            if tries.fetch_add(1, Ordering::Relaxed) == 0 {
+                let _ = stalled.lock().unwrap().recv();
+            }
+            Ok(())
+        };
+        let (_, at) = target(path.clone(), Some(spare.clone()))
+            .open(Duration::from_millis(50), fill)
+            .unwrap();
+        assert_eq!(at, spare);
+        // It answers in the end, and its file is for nobody.
+        answer.send(()).unwrap();
+        for _ in 0..200 {
+            if !Path::new(&path).exists() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the late file was left behind");
+    }
+
+    #[test]
+    fn has_the_second_before_on_disk_when_it_says_it_records() {
+        let folder = Folder::new("lead");
+        let path = folder.path("a.wav");
+        let mut s = session();
+        s.obey(record(path.clone(), None, true));
+        s.take_in(&[0.0; 3 * CHANNELS], 0);
+        s.take_in(&[0.5; CHANNELS], 0);
+        assert_eq!(frames_of(&path), 3);
     }
 
     #[test]

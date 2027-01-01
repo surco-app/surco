@@ -12,7 +12,7 @@ import { basename, dirname, join } from 'node:path'
 import { sanitizeOutputName } from '../shared/outputName'
 import type { Recording } from '../shared/recorder'
 
-const EXT = '.wav'
+export const EXT = '.wav'
 
 const freePath = (dir: string, name: string): string => {
   let path = join(dir, name + EXT)
@@ -20,17 +20,17 @@ const freePath = (dir: string, name: string): string => {
   return path
 }
 
-export function recordingPath(dir: string, at: Date): string {
+export function recordingName(at: Date): string {
   const two = (n: number): string => String(n).padStart(2, '0')
   const day = [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate())].join('-')
   // Windows takes no colon in a file name.
   const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join('.')
-  return freePath(dir, `${day} ${time}`)
+  return `${day} ${time}`
 }
 
 export function newRecordingPath(dir: string, at: Date): string {
   mkdirSync(dir, { recursive: true })
-  return recordingPath(dir, at)
+  return freePath(dir, recordingName(at))
 }
 
 export function renameRecording(path: string, name: string): string {

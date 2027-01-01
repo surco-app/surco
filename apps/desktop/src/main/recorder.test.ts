@@ -20,6 +20,7 @@ import {
   type RecorderLevels,
   type RecorderOptions,
   type RecorderState,
+  type Recording,
 } from '../shared/recorder'
 import { createRecorder, type RecorderDeps, type RecorderProcess } from './recorder'
 import { recorderPath } from './recorderPath'
@@ -876,6 +877,9 @@ describe('the options', () => {
   const record = (child: FakeProcess) =>
     child.orders.find((o) => o.cmd === 'record') as { path: string; spare: string }
 
+  const recorded = (): string[] =>
+    JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8')).map((r: Recording) => r.path)
+
   it('starts with the ones of the last time', async () => {
     const first = setup()
     await first.recorder.setOptions({ onSound: true, rate: 96_000, folder: MUSIC })
@@ -1002,6 +1006,38 @@ describe('the options', () => {
       child().say('recording', { path, rate: 44_100 })
       await settle()
       expect(recorder.state()).toMatchObject({ phase: 'recording', notice: null })
+    })
+
+    // A network disk that is gone can take minutes to answer, and all of Surco with it. surco-rec
+    // looks for the name that is free.
+    it('is not looked at by Surco itself', async () => {
+      const taken = join(dir, 'taken')
+      const { recorder, open, child } = setup({}, { folder: taken })
+      mkdirSync(taken)
+      vi.setSystemTime(new Date(2027, 0, 1, 9, 5, 7))
+      writeFileSync(join(taken, '2027-01-01 09.05.07.wav'), 'another')
+      await open()
+      await recorder.start()
+      vi.useRealTimers()
+      await settle()
+      expect(record(child()).path).toBe(join(taken, '2027-01-01 09.05.07.wav'))
+      const path = join(taken, '2027-01-01 09.05.07 2.wav')
+      child().say('recording', { path, rate: 44_100 })
+      await settle()
+      expect(recorder.state()).toMatchObject({ phase: 'recording', notice: null })
+      expect(recorded()).toEqual([path])
+    })
+
+    it('says so too when the recording went there under another name', async () => {
+      const { recorder, open, child } = setup({}, { folder: MUSIC })
+      await open()
+      await recorder.start()
+      await settle()
+      const path = record(child()).spare.replace('.wav', ' 2.wav')
+      child().say('recording', { path, rate: 44_100 })
+      await settle()
+      expect(recorder.state().notice).toBe('folder')
+      expect(recorded()).toEqual([path])
     })
 
     it('is the usual one when that is the one picked', async () => {
