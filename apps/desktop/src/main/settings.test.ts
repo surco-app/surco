@@ -178,7 +178,7 @@ describe('the way a DJ counts a record', () => {
       { key: 'I', name: 'Intro' },
       { key: '↓', name: 'Break' },
     ]
-    const rows = [{ part: 'Intro', ms: null, beats: 64 }]
+    const rows = [{ part: 'Intro', beats: 64 }]
     saveSettings({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
     saveSettings({ theme: 'dark' })
     expect(

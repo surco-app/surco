@@ -2015,15 +2015,9 @@
   "vinylLabel": {
     "title": "Etiqueta de vinil",
     "restart": "Compta un altre disc",
-    "total": "Total",
-    "waiting": "Posa el disc",
-    "tap": "Ritme",
-    "space": "Espai",
     "undo": "Desfés",
-    "finish": "Acaba",
     "enter": "Retorn",
-    "first": "Prem la tecla de la primera part amb el primer cop",
-    "next": "Prem la tecla de la part que entra",
+    "first": "Prem {{key}} cada {{beats}} cops",
     "block": "Cops per bloc",
     "parts": "Les meves parts",
     "addPart": "Afegeix una part",
@@ -2035,10 +2029,8 @@
     "removeRow": "Treu la fila {{n}}",
     "barLess": "Un compàs menys",
     "barMore": "Un compàs més",
-    "offBar": "El canvi ha caigut a {{beats}} cops del compàs",
     "copy": "Copia el text",
     "preview": "Vista prèvia de l'etiqueta",
-    "taps": "{{count}} de {{enough}}",
     "defaults": {
       "base": "Base",
       "roll": "Redoblament",
@@ -2052,7 +2044,9 @@
       "noPaper": "La B1 no té etiquetes",
       "lowBattery": "La B1 té poca bateria",
       "failed": "No s'ha pogut imprimir"
-    }
+    },
+    "bar": "Compàs",
+    "line": "Una altra línia"
   },
   "splitSide": {
     "title": "Separar en pistes",

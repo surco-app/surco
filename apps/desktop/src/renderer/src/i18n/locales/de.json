@@ -2015,15 +2015,9 @@
   "vinylLabel": {
     "title": "Vinyl-Etikett",
     "restart": "Andere Platte zählen",
-    "total": "Gesamt",
-    "waiting": "Leg die Platte auf",
-    "tap": "Takt",
-    "space": "Leertaste",
     "undo": "Rückgängig",
-    "finish": "Fertig",
     "enter": "Eingabe",
-    "first": "Drück beim ersten Schlag die Taste des ersten Teils",
-    "next": "Drück die Taste des Teils, der beginnt",
+    "first": "Drück alle {{beats}} Schläge {{key}}",
     "block": "Schläge pro Block",
     "parts": "Meine Teile",
     "addPart": "Teil hinzufügen",
@@ -2035,10 +2029,8 @@
     "removeRow": "Zeile {{n}} entfernen",
     "barLess": "Ein Takt weniger",
     "barMore": "Ein Takt mehr",
-    "offBar": "Der Wechsel lag {{beats}} Schläge neben dem Takt",
     "copy": "Text kopieren",
     "preview": "Vorschau des Etiketts",
-    "taps": "{{count}} von {{enough}}",
     "defaults": {
       "base": "Beat",
       "roll": "Roll",
@@ -2052,7 +2044,9 @@
       "noPaper": "Der B1 hat keine Etiketten mehr",
       "lowBattery": "Der Akku des B1 ist schwach",
       "failed": "Drucken nicht möglich"
-    }
+    },
+    "bar": "Takt",
+    "line": "Neue Zeile"
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

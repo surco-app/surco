@@ -2015,15 +2015,9 @@
   "vinylLabel": {
     "title": "Etiqueta de vinilo",
     "restart": "Contar otro disco",
-    "total": "Total",
-    "waiting": "Pon el disco",
-    "tap": "Ritmo",
-    "space": "Espacio",
     "undo": "Deshacer",
-    "finish": "Terminar",
     "enter": "Intro",
-    "first": "Pulsa la tecla de la primera parte con el primer golpe",
-    "next": "Pulsa la tecla de la parte que entra",
+    "first": "Pulsa {{key}} cada {{beats}} golpes",
     "block": "Golpes por bloque",
     "parts": "Mis partes",
     "addPart": "Añadir parte",
@@ -2035,10 +2029,8 @@
     "removeRow": "Quitar la fila {{n}}",
     "barLess": "Un compás menos",
     "barMore": "Un compás más",
-    "offBar": "El cambio cayó a {{beats}} golpes del compás",
     "copy": "Copiar texto",
     "preview": "Vista previa de la etiqueta",
-    "taps": "{{count}} de {{enough}}",
     "defaults": {
       "base": "Base",
       "roll": "Rollo",
@@ -2052,7 +2044,9 @@
       "noPaper": "La B1 no tiene etiquetas",
       "lowBattery": "La B1 tiene poca batería",
       "failed": "No se ha podido imprimir"
-    }
+    },
+    "bar": "Compás",
+    "line": "Otra línea"
   },
   "splitSide": {
     "title": "Separar en pistas",

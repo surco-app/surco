@@ -2015,15 +2015,9 @@
   "vinylLabel": {
     "title": "レコードのラベル",
     "restart": "別のレコードを数える",
-    "total": "合計",
-    "waiting": "レコードをかけてください",
-    "tap": "拍",
-    "space": "スペース",
     "undo": "取り消す",
-    "finish": "終了",
     "enter": "Return",
-    "first": "最初の拍で最初のパートのキーを押してください",
-    "next": "次に入るパートのキーを押してください",
+    "first": "{{beats}}拍ごとに{{key}}を押してください",
     "block": "1ブロックの拍数",
     "parts": "自分のパート",
     "addPart": "パートを追加",
@@ -2035,10 +2029,8 @@
     "removeRow": "{{n}}行目を削除",
     "barLess": "1小節減らす",
     "barMore": "1小節増やす",
-    "offBar": "切り替えが小節から{{beats}}拍ずれています",
     "copy": "テキストをコピー",
     "preview": "ラベルのプレビュー",
-    "taps": "{{count}}/{{enough}}",
     "defaults": {
       "base": "ビート",
       "roll": "ロール",
@@ -2052,7 +2044,9 @@
       "noPaper": "B1のラベルがありません",
       "lowBattery": "B1のバッテリーが残りわずかです",
       "failed": "印刷できませんでした"
-    }
+    },
+    "bar": "小節",
+    "line": "改行"
   },
   "splitSide": {
     "title": "トラックに分割",

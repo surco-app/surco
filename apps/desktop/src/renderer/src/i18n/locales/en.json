@@ -2015,15 +2015,9 @@
   "vinylLabel": {
     "title": "Vinyl label",
     "restart": "Count another record",
-    "total": "Total",
-    "waiting": "Put the record on",
-    "tap": "Beat",
-    "space": "Space",
     "undo": "Undo",
-    "finish": "Finish",
     "enter": "Return",
-    "first": "Press the key of the first part on the first beat",
-    "next": "Press the key of the part coming in",
+    "first": "Press {{key}} every {{beats}} beats",
     "block": "Beats per block",
     "parts": "My parts",
     "addPart": "Add a part",
@@ -2035,10 +2029,8 @@
     "removeRow": "Remove row {{n}}",
     "barLess": "One bar less",
     "barMore": "One bar more",
-    "offBar": "The change landed {{beats}} beats off the bar",
     "copy": "Copy text",
     "preview": "Label preview",
-    "taps": "{{count}} of {{enough}}",
     "defaults": {
       "base": "Beat",
       "roll": "Roll",
@@ -2052,7 +2044,9 @@
       "noPaper": "The B1 is out of labels",
       "lowBattery": "The B1 battery is low",
       "failed": "Could not print"
-    }
+    },
+    "bar": "Bar",
+    "line": "New line"
   },
   "splitSide": {
     "title": "Split into tracks",

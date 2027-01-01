@@ -14,7 +14,6 @@ vi.mock('../lib/vinylLabelPrint', async (original) => ({
   printLabel: vi.fn(async () => {}),
 }))
 
-const BEAT = 60000 / 128
 const PARTS = [
   { key: 'B', name: 'Base' },
   { key: 'R', name: 'Rollo' },
@@ -40,17 +39,8 @@ function Harness({ initial }: { initial: Partial<Settings> }): React.JSX.Element
 const open = (initial: Partial<Settings> = { vinylParts: PARTS }) =>
   render(<Harness initial={initial} />)
 
-// The count is read off the instant of each event, which jsdom cannot be told.
-function press(key: string, beat: number, target: Element = document.body): void {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
-  Object.defineProperty(event, 'timeStamp', { value: 1000 + beat * BEAT })
-  act(() => {
-    target.dispatchEvent(event)
-  })
-}
-
-const beatAlong = (from: number): void => {
-  for (let i = 0; i < 16; i++) press(' ', from + i)
+function press(keys: string, target: Element = document.body): void {
+  for (const key of keys.split(' ')) fireEvent.keyDown(target, { key })
 }
 
 const label = (): string => screen.getByTestId('vinyl-preview').textContent ?? ''
@@ -65,30 +55,40 @@ afterEach(() => {
 })
 
 describe('VinylLabelModal', () => {
-  it('counts a record from the keys pressed while it plays', () => {
+  it('counts as on paper, a stroke for each press on the line of its part', () => {
     open()
-    press('b', 0)
-    beatAlong(8)
-    press('ArrowDown', 192)
-    press('r', 276)
-    press('Enter', 340)
-    expect(label()).toBe('12. BASE\n5⁺¹. BAJA\n4. ROLLO')
+    press('b b b ArrowDown r r')
+    expect(label()).toBe('3. BASE\n1. BAJA\n2. ROLLO')
+    expect(screen.getAllByTestId('vinyl-stroke')).toHaveLength(6)
   })
 
-  it('takes back the last change with Backspace', () => {
+  it('writes a part again on the next line, and the bar left over', () => {
     open()
-    press('b', 0)
-    beatAlong(8)
-    press('r', 100)
-    press('Backspace', 101)
-    press('Enter', 128)
-    expect(label()).toBe('8. BASE')
+    press('r r Enter')
+    expect(screen.getByTestId('vinyl-new-line')).toBeInTheDocument()
+    press('r +')
+    expect(label()).toBe('2. ROLLO\n1⁺¹. ROLLO')
+    expect(screen.queryByTestId('vinyl-new-line')).toBeNull()
+  })
+
+  it('takes back the last stroke with Backspace', () => {
+    open()
+    press('b b r Backspace')
+    expect(label()).toBe('2. BASE')
+  })
+
+  // A key held down a moment too long is one stroke of the pen.
+  it('does not count a key that repeats while held', () => {
+    open()
+    press('b')
+    fireEvent.keyDown(document.body, { key: 'b', repeat: true })
+    expect(label()).toBe('1. BASE')
   })
 
   it('keeps the parts and keys a DJ sets, for the next time', () => {
     const { unmount } = open()
     fireEvent.change(screen.getByTestId('vinyl-part-name-1'), { target: { value: 'Break' } })
-    press('ArrowUp', 0, screen.getByTestId('vinyl-part-key-1'))
+    press('ArrowUp', screen.getByTestId('vinyl-part-key-1'))
     fireEvent.click(screen.getByTestId('vinyl-block-32'))
     unmount()
     expect(saved).toMatchObject({
@@ -97,43 +97,48 @@ describe('VinylLabelModal', () => {
     })
     open(saved)
     expect(screen.getByTestId('vinyl-part-name-1')).toHaveValue('Break')
-    press('ArrowUp', 0)
-    beatAlong(8)
-    press('Enter', 84)
-    expect(label()).toBe('3 (-12). BREAK')
+    press('ArrowUp ArrowUp')
+    expect(label()).toBe('2. BREAK')
+    expect(saved.vinylLastCount).toEqual([{ part: 'Break', beats: 64 }])
   })
 
   it('does not let two parts share a key', () => {
     open()
-    press('b', 0, screen.getByTestId('vinyl-part-key-1'))
+    press('b', screen.getByTestId('vinyl-part-key-1'))
     expect(screen.getByTestId('vinyl-part-key-1')).toHaveValue('R')
     expect(saved.vinylParts).toBeUndefined()
   })
 
   // Eight minutes of listening would go with a stray Esc.
-  it('ends and keeps the count when the window closes midway', () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1000 + 128 * BEAT)
+  it('keeps the count when the window closes midway, and goes on from there', () => {
     const { unmount } = open()
-    press('b', 0)
-    beatAlong(8)
+    press('b b')
     unmount()
-    now.mockRestore()
-    expect(saved.vinylLastCount).toMatchObject([{ part: 'Base', beats: 128 }])
     open({ vinylParts: PARTS, ...saved })
-    expect(label()).toBe('8. BASE')
+    press('b')
+    expect(label()).toBe('3. BASE')
+  })
+
+  it('brings back a count that was started over by mistake', () => {
+    open()
+    press('b r')
+    fireEvent.click(screen.getByTestId('vinyl-restart'))
+    expect(label()).toBe('')
+    press('Backspace')
+    expect(label()).toBe('1. BASE\n1. ROLLO')
   })
 
   it('leaves the keys to the field being written', () => {
     open()
-    press('b', 0, screen.getByTestId('vinyl-part-name-0'))
-    expect(screen.getByTestId('vinyl-finish')).toBeDisabled()
+    press('b', screen.getByTestId('vinyl-part-name-0'))
+    expect(label()).toBe('')
   })
 
-  it('corrects a finished row by a bar', () => {
-    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', ms: null, beats: 64 }] })
+  it('corrects a line by a bar', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
     fireEvent.click(screen.getByTestId('vinyl-more-0'))
     expect(label()).toBe('4⁺¹. BASE')
-    expect(saved.vinylLastCount).toMatchObject([{ beats: 68 }])
+    expect(saved.vinylLastCount).toEqual([{ part: 'Base', beats: 68 }])
   })
 })
 
@@ -141,8 +146,8 @@ describe('printing the label', () => {
   const counted = {
     vinylParts: PARTS,
     vinylLastCount: [
-      { part: 'Base', ms: null, beats: 192 },
-      { part: 'Baja', ms: null, beats: 84 },
+      { part: 'Base', beats: 192 },
+      { part: 'Baja', beats: 84 },
     ],
   }
   const button = (): HTMLElement => screen.getByTestId('vinyl-print')
@@ -177,9 +182,8 @@ describe('printing the label', () => {
     expect(screen.queryByTestId('vinyl-print-problem')).toBeNull()
   })
 
-  // Without the tempo the lines are minutes, which are no use on the record.
-  it('does not print until every part has its blocks', () => {
-    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', ms: 90000, beats: null }] })
+  it('has nothing to print until something is counted', () => {
+    open()
     expect(button()).toBeDisabled()
   })
 })
