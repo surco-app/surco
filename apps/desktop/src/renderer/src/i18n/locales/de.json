@@ -4613,7 +4613,6 @@
       "lengthUnfit": "{{program}} kann seine Länge nicht übernehmen",
       "songTakenGone": "{{program}} hatte schon einen Song dafür",
       "fileTaken": "Ein anderer Track in {{program}} hat diese Datei",
-      "restNotSaved": "Der Rest wurde nicht gespeichert",
       "backupRetry": "Ohne Sicherung. Beim Schließen erneut",
       "noBackup": "Surco konnte es vorher nicht sichern",
       "readOnly": "Die Bibliothek ist schreibgeschützt",
@@ -4621,7 +4620,8 @@
       "asItWas": "Die Bibliothek ist unverändert"
     },
     "notSaved": "In {{program}} nicht gespeichert",
-    "notUpdated": "{{program}} wurde nicht aktualisiert"
+    "notUpdated": "{{program}} wurde nicht aktualisiert",
+    "restNotSaved": "Teils nicht in {{program}} gespeichert"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} Track wartet darauf, dass rekordbox ihn analysiert",

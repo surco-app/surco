@@ -4613,7 +4613,6 @@
       "lengthUnfit": "{{program}} n’accepte pas sa durée",
       "songTakenGone": "{{program}} avait déjà un morceau pour lui",
       "fileTaken": "Un autre morceau de {{program}} a déjà ce fichier",
-      "restNotSaved": "Le reste n’a pas pu être enregistré",
       "backupRetry": "Pas de copie. Nouvel essai à la fermeture",
       "noBackup": "Surco n’a pas pu en faire une copie avant",
       "readOnly": "Sa bibliothèque est en lecture seule",
@@ -4621,7 +4620,8 @@
       "asItWas": "Sa bibliothèque est restée telle quelle"
     },
     "notSaved": "Non enregistré dans {{program}}",
-    "notUpdated": "{{program}} n’a pas été mis à jour"
+    "notUpdated": "{{program}} n’a pas été mis à jour",
+    "restNotSaved": "En partie non enregistré dans {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} morceau attend que rekordbox l’analyse",

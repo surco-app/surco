@@ -4613,7 +4613,6 @@
       "lengthUnfit": "{{program}} cannot take its length",
       "songTakenGone": "{{program}} already had a song for it",
       "fileTaken": "Another track in {{program}} has that file",
-      "restNotSaved": "The rest could not be saved",
       "backupRetry": "No backup. Surco retries when it closes",
       "noBackup": "Surco couldn't back it up first",
       "readOnly": "Its library is read-only",
@@ -4621,7 +4620,8 @@
       "asItWas": "Its library is as it was"
     },
     "notSaved": "Changes not saved to {{program}}",
-    "notUpdated": "{{program}} was not updated"
+    "notUpdated": "{{program}} was not updated",
+    "restNotSaved": "Some changes not saved to {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} track is waiting for rekordbox to analyze it",

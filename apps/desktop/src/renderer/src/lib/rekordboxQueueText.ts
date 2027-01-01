@@ -334,8 +334,12 @@ export function appliedResult(
   if ('refused' in applied) return { onHold, notices }
   const text = landed(tr, applied, words)
   // What earlier writes put in stays in: a refusal said alone would read as nothing changed.
-  if (text && notices[0]?.key === REFUSED_KEY)
-    notices[0] = { ...notices[0], text, why: tr('queueNotice.why.restNotSaved') }
+  if (text && notices[0])
+    notices[0] = {
+      ...notices[0],
+      text: tr('queueNotice.restNotSaved', { program: words.program }),
+      why: text,
+    }
   const rows = noticeRows(tr, applied.notices, words)
   // Cues only nudged onto the grid were saved, so that is news and not something left out.
   if (!refused && applied.notices.every((n) => n.code === 'cues-adjusted'))

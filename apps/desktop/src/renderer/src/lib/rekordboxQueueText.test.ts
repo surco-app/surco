@@ -304,20 +304,21 @@ describe('rekordbox queue text', () => {
 
   // A big batch goes in several writes: when a later one fails, the tracks of the earlier ones
   // are in rekordbox, and a refusal saying nothing changed would send the DJ looking for them.
+  // Headed by what went in, a red notice would read as a success.
   it('says what earlier writes of a failed batch put in and that the rest could not be saved', () => {
     const applied = { tracks: 300, changes: 0, notices: [], written: [] }
     expect(appliedResult(tr, { ...applied, rest: 'read-only' }).notices).toEqual([
       {
         key: 'refused',
         tone: 'bad',
-        text: 'Done in rekordbox · 300 tracks',
-        why: 'The rest could not be saved',
+        text: 'Some changes not saved to rekordbox',
+        why: 'Done in rekordbox · 300 tracks',
         rows: [],
       },
     ])
     expect(
       appliedResult(tr, { ...applied, tracks: 0, changes: 2, rest: 'write-failed' }).notices[0]
-        .text,
+        .why,
     ).toBe('Done in rekordbox · 2 changes')
   })
 

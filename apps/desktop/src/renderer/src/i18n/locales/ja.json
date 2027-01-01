@@ -4613,7 +4613,6 @@
       "lengthUnfit": "{{program}} はこの長さを扱えません",
       "songTakenGone": "{{program}} にはすでにこの曲がありました",
       "fileTaken": "{{program}} の別のトラックがこのファイルを使っています",
-      "restNotSaved": "残りは保存できませんでした",
       "backupRetry": "バックアップ失敗。終了時に再試行します",
       "noBackup": "事前のバックアップができませんでした",
       "readOnly": "ライブラリは読み取り専用です",
@@ -4621,7 +4620,8 @@
       "asItWas": "ライブラリは元のままです"
     },
     "notSaved": "{{program}} に未保存の変更があります",
-    "notUpdated": "{{program}} は更新されませんでした"
+    "notUpdated": "{{program}} は更新されませんでした",
+    "restNotSaved": "{{program}} に一部が未保存です"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} トラックが rekordbox の分析を待っています",

@@ -4613,7 +4613,6 @@
       "lengthUnfit": "O {{program}} não aceita a duração dela",
       "songTakenGone": "O {{program}} já tinha uma música para ela",
       "fileTaken": "Outra faixa do {{program}} já tem esse arquivo",
-      "restNotSaved": "O resto não pôde ser salvo",
       "backupRetry": "Sem backup. Nova tentativa ao fechar",
       "noBackup": "Não deu para fazer o backup antes",
       "readOnly": "A biblioteca é somente leitura",
@@ -4621,7 +4620,8 @@
       "asItWas": "A biblioteca continua como estava"
     },
     "notSaved": "Alterações não salvas no {{program}}",
-    "notUpdated": "O {{program}} não foi atualizado"
+    "notUpdated": "O {{program}} não foi atualizado",
+    "restNotSaved": "Parte não salva no {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} faixa espera o rekordbox analisá-la",
