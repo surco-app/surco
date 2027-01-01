@@ -244,6 +244,10 @@ const RUNNING: Record<DjProgram, () => Promise<boolean>> = {
 
 // Main's pendingLibraryTargets (index.ts), over the queues of the boot running now.
 let bootQueues: Queues | undefined
+const queuesNow = (): Queues => {
+  if (!bootQueues) throw new Error('scenario: main has no queues yet')
+  return bootQueues
+}
 const pendingLibraryTargets = (): string[] =>
   bootQueues
     ? [
@@ -1650,6 +1654,16 @@ export function bootMain(options: ScenarioOptions): MainBoot {
         beginMoment: () => {},
         backups: () => trash.list(),
         followEngineSize,
+        // Registered once, and each scenario brings its own queues.
+        traktorQueue: {
+          enqueue: (...args) => queuesNow().traktor.enqueue(...args),
+          state: () => queuesNow().traktor.state(),
+          applyQuietly: () => void applyQueue(queuesNow(), 'traktor'),
+        },
+        engineQueue: {
+          enqueue: (...args) => queuesNow().engine.enqueue(...args),
+          applyQuietly: () => void applyQueue(queuesNow(), 'engine'),
+        },
       }),
     )
   }
