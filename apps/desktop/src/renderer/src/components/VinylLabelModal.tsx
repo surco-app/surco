@@ -485,8 +485,9 @@ export function VinylLabelModal({
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex flex-1 flex-col pb-1`}>
             <section
               aria-label={tr('vinylLabel.preview')}
-              className="relative mb-4 box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)] bg-white"
-              style={{ width: LABEL.width, height: LABEL.height }}
+              className="relative mb-4 box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)]"
+              // The roll is white paper in both themes, so it takes no token that flips.
+              style={{ width: LABEL.width, height: LABEL.height, background: '#ffffff' }}
             >
               <LabelPreview lines={lines} />
             </section>
