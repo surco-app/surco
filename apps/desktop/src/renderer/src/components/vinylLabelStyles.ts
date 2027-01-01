@@ -7,5 +7,5 @@ export const ROW_TOOLS =
   'flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100'
 export const VINYL_FIELD =
   'h-8 rounded-md border border-[var(--color-line)] bg-[var(--color-field)] px-2.5 text-sm focus:border-[var(--color-accent)]'
-// What is done with the whole count, at the foot of the sheet and of the window.
+// What is done with the whole count, at the foot of the sheet.
 export const BAR_BUTTON = `${SECONDARY_BUTTON} inline-flex items-center gap-2 whitespace-nowrap`

@@ -150,6 +150,20 @@ describe('VinylLabelModal', () => {
   })
 
   // In the footer, beside Print, nobody found it.
+  // What changes the view is over it: at the foot of the window it made no sense.
+  it('opens its settings from over the sheet, and comes back from over them', () => {
+    open()
+    const over = (button: string, below: string) =>
+      screen.getByTestId(button).compareDocumentPosition(screen.getByTestId(below)) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    expect(over('vinyl-tab-format', 'vinyl-sheet')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+    expect(over('vinyl-tab-count', 'vinyl-part-name-0')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
+    press('b')
+    expect(label()).toBe('1. BASE')
+  })
+
   // At the end of the sheet they went out of sight with a long count.
   it('keeps another record and the comparison in view, for when there is a count', () => {
     open()

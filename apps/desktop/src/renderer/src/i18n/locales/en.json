@@ -2011,7 +2011,6 @@
     "title": "Vinyl label",
     "restart": "Count another record",
     "undo": "Undo",
-    "enter": "Return",
     "first": "Press {{key}} every {{beats}} beats",
     "block": "Beats per block",
     "parts": "My parts",

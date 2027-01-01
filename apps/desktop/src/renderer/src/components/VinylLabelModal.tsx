@@ -82,6 +82,9 @@ import { BAR_BUTTON, ICON_BUTTON, ROW_TOOLS } from './vinylLabelStyles'
 
 const KEY_BUTTON =
   'press flex h-8 items-center gap-2 rounded-lg bg-[var(--color-strip)] px-3 text-sm whitespace-nowrap hover:bg-[var(--color-hover)]'
+// As tall as the keys, so the line under them does not move on going into the settings and back.
+const BACK_BUTTON =
+  'press flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
 const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
 const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
@@ -749,6 +752,12 @@ export function VinylLabelModal({
   }, [text, ready, printer, font])
   const fitted = settings.vinylFit ? fitting : null
   const worn = useMemo(() => (fitted === null ? font : { ...font, size: fitted }), [font, fitted])
+  const show = (next: typeof tab): void => {
+    clear()
+    opening.current = true
+    setTab(next)
+    contentRef.current?.focus()
+  }
   const moveText = (spot?: LabelSpot): void =>
     onSave({
       labelPrinters: printers.map((p) => (p.id === printer.id ? { ...p, spot } : p)),
@@ -790,7 +799,19 @@ export function VinylLabelModal({
       >
         {tab === 'format' ? (
           <div className="flex min-h-0 flex-col">
-            <div ref={formatRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
+            <div className="flex shrink-0 pb-4">
+              <button
+                type="button"
+                data-testid="vinyl-tab-count"
+                onClick={() => show('count')}
+                className={`${BACK_BUTTON} -ml-2`}
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                {tr('vinylLabel.tab.count')}
+              </button>
+            </div>
+            <div className="shrink-0 border-t border-[var(--color-line)]" />
+            <div ref={formatRef} className={`${WINDOW_SCROLL} flex-1 pt-4 pb-1`}>
               <VinylFormatPane
                 rows={rows}
                 parts={parts}
@@ -816,48 +837,61 @@ export function VinylLabelModal({
           </div>
         ) : (
           <div className="flex min-h-0 flex-col">
-            <div className="flex shrink-0 flex-wrap items-center gap-2 pb-4">
-              <div className="flex min-w-0 max-w-full gap-2">
-                {parts.map((p) => (
-                  <PartButton
-                    key={p.key}
-                    part={p}
-                    onPress={() => write({ type: 'stroke', part: p.name, block })}
-                  />
-                ))}
+            <div className="flex shrink-0 items-start gap-2 pb-4">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <div className="flex min-w-0 max-w-full gap-2">
+                  {parts.map((p) => (
+                    <PartButton
+                      key={p.key}
+                      part={p}
+                      onPress={() => write({ type: 'stroke', part: p.name, block })}
+                    />
+                  ))}
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    data-testid="vinyl-key-bar"
+                    disabled={rows.length === 0 || newLine}
+                    onClick={() => write({ type: 'bar' })}
+                    className={ACTION_BUTTON}
+                  >
+                    <kbd className={ACTION_KEY}>+</kbd>
+                    {tr('vinylLabel.bar')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="vinyl-key-line"
+                    disabled={rows.length === 0 || newLine}
+                    onClick={() => write({ type: 'line' })}
+                    className={ACTION_BUTTON}
+                  >
+                    <kbd className={ACTION_KEY}>↵</kbd>
+                    {tr('vinylLabel.line')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="vinyl-key-undo"
+                    disabled={past.length === 0}
+                    onClick={() => write({ type: 'undo' })}
+                    className={ACTION_BUTTON}
+                  >
+                    <kbd className={ACTION_KEY}>⌫</kbd>
+                    {tr('vinylLabel.undo')}
+                  </button>
+                </div>
               </div>
-              <div className="flex shrink-0 gap-2">
-                <button
-                  type="button"
-                  data-testid="vinyl-key-bar"
-                  disabled={rows.length === 0 || newLine}
-                  onClick={() => write({ type: 'bar' })}
-                  className={ACTION_BUTTON}
-                >
-                  <kbd className={ACTION_KEY}>+</kbd>
-                  {tr('vinylLabel.bar')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="vinyl-key-line"
-                  disabled={rows.length === 0 || newLine}
-                  onClick={() => write({ type: 'line' })}
-                  className={ACTION_BUTTON}
-                >
-                  <kbd className={ACTION_KEY}>{tr('vinylLabel.enter')}</kbd>
-                  {tr('vinylLabel.line')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="vinyl-key-undo"
-                  disabled={past.length === 0}
-                  onClick={() => write({ type: 'undo' })}
-                  className={ACTION_BUTTON}
-                >
-                  <kbd className={ACTION_KEY}>⌫</kbd>
-                  {tr('vinylLabel.undo')}
-                </button>
-              </div>
+              {/* Over the view it changes, and beside the keys it sets. */}
+              <button
+                type="button"
+                data-testid="vinyl-tab-format"
+                aria-label={tr('vinylLabel.tab.format')}
+                onClick={() => show('format')}
+                className={`${ICON_BUTTON} my-0.5`}
+              >
+                <SettingsIcon className="h-4 w-4" aria-hidden="true" />
+                <Tooltip label={tr('vinylLabel.tab.format')} />
+              </button>
             </div>
             <div className="shrink-0 border-t border-[var(--color-line)]" />
             <div
@@ -1071,24 +1105,6 @@ export function VinylLabelModal({
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
-        <button
-          type="button"
-          data-testid={tab === 'count' ? 'vinyl-tab-format' : 'vinyl-tab-count'}
-          onClick={() => {
-            clear()
-            opening.current = true
-            setTab(tab === 'count' ? 'format' : 'count')
-            contentRef.current?.focus()
-          }}
-          className={`${BAR_BUTTON} -ml-3 shrink-0`}
-        >
-          {tab === 'count' ? (
-            <SettingsIcon className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          )}
-          {tr(tab === 'count' ? 'vinylLabel.tab.format' : 'vinylLabel.tab.count')}
-        </button>
         <div className="flex min-w-0 flex-1 justify-end text-xs">
           {failure && <FailureNote testid="vinyl-problem" text={failure} />}
         </div>
