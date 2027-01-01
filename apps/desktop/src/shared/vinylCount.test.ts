@@ -20,12 +20,20 @@ describe('blockLabel', () => {
       '5⁺¹',
       '4⁺²',
       '4⁺³',
-      '0⁺¹',
+      '⁺¹',
     ])
   })
 
-  it('writes phrases of 32 as the comment already does', () => {
-    expect([192, 84, 40].map((b) => blockLabel(b, 32))).toEqual(['6', '3 (-12)', '1 (8)'])
+  // In brackets, as the comment of a track writes its phrases, Vicent could not read them. He
+  // tried the beats themselves and came back to bars: ⁺¹ is four beats whatever he counts in.
+  it('writes the bars left over a block of 32 as it does over one of 16', () => {
+    expect([192, 84, 40, 36, 16].map((b) => blockLabel(b, 32))).toEqual([
+      '6',
+      '2⁺⁵',
+      '1⁺²',
+      '1⁺¹',
+      '⁺⁴',
+    ])
   })
 
   it('counts bars when a block is one bar', () => {
@@ -44,6 +52,17 @@ describe('parseBlocks', () => {
     expect(['30', ' 5+1 ', '5⁺¹', '0+2'].map((t) => parseBlocks(t, 16))).toEqual([480, 84, 84, 8])
   })
 
+  it('takes up to seven bars over a block of 32, with or without its blocks', () => {
+    expect(typedBlocks(48, 32)).toBe('1+4')
+    expect(['1+4', '⁺⁴', '2+7', '1+8', '1+16'].map((t) => parseBlocks(t, 32))).toEqual([
+      48,
+      16,
+      92,
+      null,
+      null,
+    ])
+  })
+
   // Lines are joined by typing their total. Read as bars, 14+4 would be 15 without a word.
   it('does not take a sum of blocks for bars', () => {
     expect(['14+4', '14+16'].map((t) => parseBlocks(t, 16))).toEqual([null, null])
@@ -51,6 +70,23 @@ describe('parseBlocks', () => {
 
   it('takes nothing that leaves the line without beats', () => {
     expect(['', '0', '-3', 'B', '5+'].map((t) => parseBlocks(t, 16))).toEqual(Array(5).fill(null))
+  })
+})
+
+describe('a line shorter than a block', () => {
+  it('is written with its bars alone', () => {
+    expect(blockLabel(4, 16)).toBe('⁺¹')
+    expect(blockLabel(16, 16)).toBe('1')
+  })
+
+  it('goes before the first one, under its own name, and can be undone', () => {
+    const counted = { ...EMPTY_COUNT, rows: [{ part: 'Base', beats: 64 }] }
+    const led = countReducer(counted, { type: 'lead', part: 'Baja', beats: 4 })
+    expect(led.rows).toEqual([
+      { part: 'Baja', beats: 4 },
+      { part: 'Base', beats: 64 },
+    ])
+    expect(countReducer(led, { type: 'undo' }).rows).toEqual(counted.rows)
   })
 })
 
@@ -150,7 +186,7 @@ describe('countReducer', () => {
 
   it('corrects a line by whole bars and by part, and never leaves it with no length', () => {
     const less: CountAction = { type: 'step', index: 0, bars: -1 }
-    expect(sheet(count(B, less))).toEqual(['0⁺³ Base'])
+    expect(sheet(count(B, less))).toEqual(['⁺³ Base'])
     expect(count(B, less, less, less, less).rows[0].beats).toBe(4)
     expect(sheet(count(B, R, { type: 'part', index: 0, part: 'Baja' }))[0]).toBe('1 Baja')
     expect(sheet(count(B, R, { type: 'remove', index: 0 }))).toEqual(['1 Rollo'])

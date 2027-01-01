@@ -2011,7 +2011,6 @@
     "title": "Vinyl-Etikett",
     "restart": "Andere Platte zählen",
     "undo": "Rückgängig",
-    "enter": "Eingabe",
     "first": "Drück alle {{beats}} Schläge {{key}}",
     "block": "Schläge pro Block",
     "parts": "Meine Teile",
@@ -2071,8 +2070,6 @@
     "along": "Höhe in Millimetern",
     "font": "Schrift",
     "fontSize": "Größe",
-    "weight": "Stärke",
-    "normal": "Normal",
     "bold": "Fett",
     "spacing": "Abstand",
     "fontSmaller": "Kleinere Schrift",
@@ -2096,7 +2093,9 @@
       "unknown": "Lässt sich nicht prüfen",
       "failed": "Track konnte nicht gelesen werden",
       "put": "{{n}} setzen",
-      "close": "Vergleich schließen"
+      "close": "Vergleich schließen",
+      "before": "{{n}} {{part}} davor einfügen",
+      "missing": "Eine Zeile fehlt"
     },
     "eachPart": "Jeder Teil",
     "otherText": "Anderes",

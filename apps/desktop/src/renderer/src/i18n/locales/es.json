@@ -2011,7 +2011,6 @@
     "title": "Etiqueta de vinilo",
     "restart": "Contar otro disco",
     "undo": "Deshacer",
-    "enter": "Intro",
     "first": "Pulsa {{key}} cada {{beats}} golpes",
     "block": "Golpes por bloque",
     "parts": "Mis partes",
@@ -2071,8 +2070,6 @@
     "along": "Alto en milímetros",
     "font": "Letra",
     "fontSize": "Tamaño",
-    "weight": "Grosor",
-    "normal": "Normal",
     "bold": "Negrita",
     "spacing": "Interlineado",
     "fontSmaller": "Letra más pequeña",
@@ -2096,7 +2093,9 @@
       "unknown": "No lo puedo comprobar",
       "failed": "No se ha podido leer la pista",
       "put": "Poner {{n}}",
-      "close": "Quitar la comparación"
+      "close": "Quitar la comparación",
+      "before": "Añadir {{n}} {{part}} delante",
+      "missing": "Falta una línea"
     },
     "eachPart": "Cada parte",
     "otherText": "Otro",

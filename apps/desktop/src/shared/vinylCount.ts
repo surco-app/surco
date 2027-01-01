@@ -1,5 +1,3 @@
-import { phraseLabel } from './phraseCount'
-
 // Counting a record by ear the way a DJ does on paper: a stroke each time a block of beats goes
 // by, on the line of the part that plays. Surco hears nothing and measures no time.
 
@@ -42,6 +40,7 @@ export type CountAction =
   | { type: 'split'; index: number; block: VinylBlock }
   | { type: 'cut'; index: number; beats: number }
   | { type: 'insert'; index: number; block: VinylBlock }
+  | { type: 'lead'; part: string; beats: number }
   | { type: 'rename'; from: string; to: string }
   | { type: 'restart' }
 
@@ -49,20 +48,25 @@ export const EMPTY_COUNT: CountState = { rows: [], newLine: false, past: [] }
 
 const BAR = 4
 
-const RAISED = ['', '⁺¹', '⁺²', '⁺³']
+// As many as a block of 32 can leave.
+const RAISED = ['', '⁺¹', '⁺²', '⁺³', '⁺⁴', '⁺⁵', '⁺⁶', '⁺⁷']
 
+// What is left over a block is raised bars, as Vicent writes them by hand: ⁺¹ is four beats
+// whatever the block. He tried brackets and the beats themselves with 32, and read neither.
 export function blockLabel(beats: number, block: VinylBlock): string {
-  if (block === 32) return phraseLabel(beats)
-  return `${Math.floor(beats / block)}${RAISED[(beats % block) / BAR]}`
+  const blocks = Math.floor(beats / block)
+  const raised = RAISED[(beats % block) / BAR]
+  // A line of a bar or two is ⁺¹, as it is said, and not 0⁺¹.
+  return `${blocks || !raised ? blocks : ''}${raised}`
 }
 
-// The same count as it is typed, which has no raised figures nor phrases short of some beats.
+// The same count as it is typed, which has no raised figures.
 export function typedBlocks(beats: number, block: VinylBlock): string {
   const bars = (beats % block) / BAR
   return `${Math.floor(beats / block)}${bars ? `+${bars}` : ''}`
 }
 
-const TYPED = /^(\d{1,3})(?:\+(\d))?$/
+const TYPED = /^(\d{0,3})(?:\+(\d{1,2}))?$/
 
 // Null for what is not a count. A block's worth of bars is none either: whoever joins two lines
 // and types 14+4 means 18 blocks, not 15.
@@ -153,6 +157,9 @@ export function countReducer(state: CountState, action: CountAction): CountState
       if (!above) return state
       return to(rows.toSpliced(action.index + 1, 0, { ...above, beats: action.block }), newLine)
     }
+    // A line the count skipped before its first one.
+    case 'lead':
+      return to([{ part: action.part, beats: action.beats }, ...rows], newLine)
     case 'remove':
       return to(rows.filter((_, i) => i !== action.index))
     // The same part under another name, in what can be undone to as well.

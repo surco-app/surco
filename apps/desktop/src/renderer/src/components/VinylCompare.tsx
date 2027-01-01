@@ -215,6 +215,7 @@ export function CompareStrip({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const laid = verdict && 'beats' in verdict ? verdict : null
+  const lead = (laid?.lead ?? 0) / BAR
   const off = laid ? laid.beats.filter((beats, i) => beats !== rows[i]).length : 0
   const phase = (laid?.start ?? 0) % BAR
   const heights = profile ? barHeights(profile, phase) : []
@@ -225,6 +226,8 @@ export function CompareStrip({
     edge += beats / BAR
     return { from, bars: beats / BAR, beats }
   })
+  const first = lines[0]?.from ?? 0
+  const skipped = (bar: number): boolean => bar >= first - lead && bar < first
   const lineOf = (bar: number): number =>
     lines.findIndex((line) => bar >= line.from && bar < line.from + line.bars)
 
@@ -234,7 +237,12 @@ export function CompareStrip({
       case 'match':
         return [tr('vinylLabel.compare.match'), 'text-good']
       case 'differs':
-        return [tr('vinylLabel.compare.differs', { count: off }), 'text-warn']
+        return [
+          lead && !off
+            ? tr('vinylLabel.compare.missing')
+            : tr('vinylLabel.compare.differs', { count: off + (lead ? 1 : 0) }),
+          'text-warn',
+        ]
       case 'other':
         return [tr('vinylLabel.compare.other'), 'text-warn']
       case 'unknown':
@@ -286,8 +294,8 @@ export function CompareStrip({
       >
         {heights.map((height, bar) => {
           const line = lineOf(bar)
-          const wrong = line >= 0 && laid?.beats[line] !== rows[line]
-          const faint = line < 0 || (lit !== null && lit !== line)
+          const wrong = skipped(bar) || (line >= 0 && laid?.beats[line] !== rows[line])
+          const faint = !skipped(bar) && (line < 0 || (lit !== null && lit !== line))
           return (
             <rect
               // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place in the track
@@ -303,6 +311,18 @@ export function CompareStrip({
         })}
       </svg>
       <div className="relative h-5 text-label text-fg-dim tabular-nums">
+        {lead > 0 && (
+          <span
+            data-testid="vinyl-segment-lead"
+            style={{
+              left: `${(100 * (first - lead)) / total}%`,
+              width: `${(100 * lead) / total}%`,
+            }}
+            className="absolute bottom-0 flex justify-center font-semibold text-warn"
+          >
+            {blockLabel(lead * BAR, block)}
+          </span>
+        )}
         {lines.map((line, i) => (
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: a line is its place in the count

@@ -2011,7 +2011,6 @@
     "title": "Étiquette de vinyle",
     "restart": "Compter un autre disque",
     "undo": "Annuler",
-    "enter": "Entrée",
     "first": "Appuie sur {{key}} tous les {{beats}} temps",
     "block": "Temps par bloc",
     "parts": "Mes parties",
@@ -2071,8 +2070,6 @@
     "along": "Hauteur en millimètres",
     "font": "Police",
     "fontSize": "Taille",
-    "weight": "Graisse",
-    "normal": "Normal",
     "bold": "Gras",
     "spacing": "Interligne",
     "fontSmaller": "Texte plus petit",
@@ -2096,7 +2093,9 @@
       "unknown": "Impossible à vérifier",
       "failed": "Le morceau n’a pas pu être lu",
       "put": "Mettre {{n}}",
-      "close": "Fermer la comparaison"
+      "close": "Fermer la comparaison",
+      "before": "Ajouter {{n}} {{part}} avant",
+      "missing": "Il manque une ligne"
     },
     "eachPart": "Chaque partie",
     "otherText": "Autre",

@@ -2011,7 +2011,6 @@
     "title": "Etiqueta de vinil",
     "restart": "Compta un altre disc",
     "undo": "Desfés",
-    "enter": "Retorn",
     "first": "Prem {{key}} cada {{beats}} cops",
     "block": "Cops per bloc",
     "parts": "Les meves parts",
@@ -2071,8 +2070,6 @@
     "along": "Alçada en mil·límetres",
     "font": "Lletra",
     "fontSize": "Mida",
-    "weight": "Gruix",
-    "normal": "Normal",
     "bold": "Negreta",
     "spacing": "Interlineat",
     "fontSmaller": "Lletra més petita",
@@ -2096,7 +2093,9 @@
       "unknown": "No ho puc comprovar",
       "failed": "No s’ha pogut llegir la pista",
       "put": "Posa {{n}}",
-      "close": "Tanca la comparació"
+      "close": "Tanca la comparació",
+      "before": "Afegeix {{n}} {{part}} davant",
+      "missing": "Falta una línia"
     },
     "eachPart": "Cada part",
     "otherText": "Un altre",

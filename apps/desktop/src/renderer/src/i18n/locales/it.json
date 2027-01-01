@@ -2011,7 +2011,6 @@
     "title": "Etichetta del vinile",
     "restart": "Conta un altro disco",
     "undo": "Annulla",
-    "enter": "Invio",
     "first": "Premi {{key}} ogni {{beats}} battiti",
     "block": "Battiti per blocco",
     "parts": "Le mie parti",
@@ -2071,8 +2070,6 @@
     "along": "Altezza in millimetri",
     "font": "Carattere",
     "fontSize": "Corpo",
-    "weight": "Spessore",
-    "normal": "Normale",
     "bold": "Grassetto",
     "spacing": "Interlinea",
     "fontSmaller": "Testo più piccolo",
@@ -2096,7 +2093,9 @@
       "unknown": "Non riesco a verificarlo",
       "failed": "Impossibile leggere il brano",
       "put": "Metti {{n}}",
-      "close": "Chiudi il confronto"
+      "close": "Chiudi il confronto",
+      "before": "Aggiungi {{n}} {{part}} prima",
+      "missing": "Manca una riga"
     },
     "eachPart": "Ogni parte",
     "otherText": "Altro",

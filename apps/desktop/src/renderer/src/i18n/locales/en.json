@@ -2011,7 +2011,6 @@
     "title": "Vinyl label",
     "restart": "Count another record",
     "undo": "Undo",
-    "enter": "Return",
     "first": "Press {{key}} every {{beats}} beats",
     "block": "Beats per block",
     "parts": "My parts",
@@ -2071,8 +2070,6 @@
     "along": "Height in millimetres",
     "font": "Font",
     "fontSize": "Size",
-    "weight": "Weight",
-    "normal": "Regular",
     "bold": "Bold",
     "spacing": "Line spacing",
     "fontSmaller": "Smaller type",
@@ -2096,7 +2093,9 @@
       "unknown": "I can’t check this one",
       "failed": "The track could not be read",
       "put": "Use {{n}}",
-      "close": "Close the comparison"
+      "close": "Close the comparison",
+      "before": "Add {{n}} {{part}} before",
+      "missing": "1 line missing"
     },
     "eachPart": "Each part",
     "otherText": "Other",

@@ -9,9 +9,10 @@ export interface TrackProfile {
 }
 
 export type VinylVerdict =
-  | { kind: 'match'; beats: number[]; start: number }
-  // What each line lasts in the track, for the ones that differ to be put right.
-  | { kind: 'differs'; beats: number[]; start: number }
+  | { kind: 'match'; beats: number[]; start: number; lead: 0 }
+  // What each line lasts in the track, for the ones that differ to be put right. The lead is the
+  // beats of music before the first line that are a part of their own, which the count skipped.
+  | { kind: 'differs'; beats: number[]; start: number; lead: number }
   | { kind: 'other' }
   | { kind: 'unknown' }
 
@@ -21,6 +22,8 @@ const SIDE = 4
 // A change this loud is as sure as it gets.
 const SURE_DB = 9
 const CLEAR = 0.5
+// A change this clear is heard at the end of a line.
+const HEARD_AT = CLEAR * 0.6
 // A line is only said to last something else when that falls on a change. More than half of one,
 // so that two lines are never blamed for the one change between them.
 const LINE_COST = 0.7
@@ -120,6 +123,8 @@ interface Fit {
   score: number
   start: number
   bars: number[]
+  // Bars of music before the first line, which starts on a change.
+  lead: number
 }
 
 // The way of laying the lines over the track that falls on the most changes, where each line
@@ -139,10 +144,13 @@ function fitOf(
     return b >= ending.loud - slack && b <= ending.heard + slack ? 1 : 0
   }
   const at = (b: number): number => changes[b] ?? 0
+  // A faint change is no start of a line: with it, a first line counted short read as one skipped.
+  const opens = (b: number): number => (at(b) >= HEARD_AT ? at(b) : 0)
   let best = new Array<number>(end + 1).fill(-Infinity)
-  // Bars of silence before the music are nobody's; with music in them, the first line is longer.
+  // Bars of silence before the music are nobody's. With music in them, it is a line the count
+  // skipped when the first one starts on a change, and a longer first line when it does not.
   for (let b = 0; b <= Math.min(MAX_LEAD, end); b++)
-    best[b] = b <= silent ? 0 : -LINE_COST - (b + skipped) * BAR_COST
+    best[b] = b <= silent ? 0 : -LINE_COST - (b + skipped) * BAR_COST + opens(b)
   if (silent === 0) best[0] = -skipped * BAR_COST
   const back: Int32Array[] = []
   counted.forEach((bars, i) => {
@@ -176,7 +184,10 @@ function fitOf(
     bars.unshift(to - b)
     to = b
   }
-  return { score, start: to, bars }
+  const lead = Math.max(0, to - silent)
+  if (lead === 0 || opens(to) > 0) return { score, start: to, bars, lead }
+  bars[0] += lead
+  return { score, start: to - lead, bars, lead: 0 }
 }
 
 export function compareCount(rows: number[], profile: TrackProfile): VinylVerdict {
@@ -215,11 +226,10 @@ function supportOf(counted: number[], fit: Fit, changes: number[]): Support {
   const clear = changes.flatMap((c, b) => (c >= CLEAR && b > fit.start ? [b] : []))
   const inside = [...edges]
   return {
-    heard:
-      inside.filter((b) => (changes[b] ?? 0) >= CLEAR * 0.6).length / Math.max(1, inside.length),
+    heard: inside.filter((b) => (changes[b] ?? 0) >= HEARD_AT).length / Math.max(1, inside.length),
     explained: clear.filter((b) => edges.has(b)).length / Math.max(1, clear.length),
     left: changes.length - fit.start - fit.bars.reduce((a, b) => a + b, 0),
-    off: fit.bars.filter((bars, i) => bars !== counted[i]).length,
+    off: fit.bars.filter((bars, i) => bars !== counted[i]).length + (fit.lead ? 1 : 0),
   }
 }
 
@@ -234,8 +244,38 @@ function judge(
   if (s.heard < HEARD || s.explained < EXPLAINED || s.left > MAX_LEFT) return { kind: 'other' }
   const start = found.phase + found.fit.start * BAR
   const beats = found.fit.bars.map((bars) => bars * BAR)
-  if (s.off === 0) return { kind: 'match', beats, start }
+  if (s.off === 0) return { kind: 'match', beats, start, lead: 0 }
   return s.off <= Math.max(1, Math.floor(counted.length / 5))
-    ? { kind: 'differs', beats, start }
+    ? { kind: 'differs', beats, start, lead: found.fit.lead * BAR }
     : { kind: 'other' }
+}
+
+// The name for the line the count skipped: that of the lines that sound most like it. Never the
+// one of the first line, as the music changes between the two.
+export function partOfLead(parts: string[], verdict: VinylVerdict, profile: TrackProfile): string {
+  if (!('beats' in verdict) || !verdict.lead) return parts[0]
+  const size = profile.bands[0].length
+  const level = (from: number, to: number): number[] =>
+    profile.bands.map((band) => 10 * Math.log10(mean(band, from, Math.min(to, size)) + 1e-12))
+  const lead = level(verdict.start - verdict.lead, verdict.start)
+  const apart = new Map<string, number[]>()
+  let at = verdict.start
+  verdict.beats.forEach((beats, i) => {
+    if (at < size && parts[i] !== parts[0]) {
+      const heard = level(at, at + beats)
+      const far = heard.reduce((sum, db, band) => sum + Math.abs(db - lead[band]), 0)
+      apart.set(parts[i], [...(apart.get(parts[i]) ?? []), far])
+    }
+    at += beats
+  })
+  let best = parts[0]
+  let least = Infinity
+  for (const [part, far] of apart) {
+    const usual = mean(far, 0, far.length)
+    if (usual < least) {
+      least = usual
+      best = part
+    }
+  }
+  return best
 }

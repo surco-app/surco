@@ -2011,7 +2011,6 @@
     "title": "レコードのラベル",
     "restart": "別のレコードを数える",
     "undo": "取り消す",
-    "enter": "Return",
     "first": "{{beats}}拍ごとに{{key}}を押してください",
     "block": "1ブロックの拍数",
     "parts": "自分のパート",
@@ -2071,8 +2070,6 @@
     "along": "高さ（ミリ）",
     "font": "フォント",
     "fontSize": "サイズ",
-    "weight": "太さ",
-    "normal": "標準",
     "bold": "太字",
     "spacing": "行間",
     "fontSmaller": "文字を小さく",
@@ -2096,7 +2093,9 @@
       "unknown": "確認できません",
       "failed": "曲を読み込めませんでした",
       "put": "{{n}}にする",
-      "close": "比較を閉じる"
+      "close": "比較を閉じる",
+      "before": "前に{{n}} {{part}}を追加",
+      "missing": "1行足りません"
     },
     "eachPart": "各パート",
     "otherText": "その他",
