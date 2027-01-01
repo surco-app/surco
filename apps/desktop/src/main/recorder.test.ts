@@ -535,7 +535,10 @@ describe('recording', () => {
     await settle()
     expect(listening).toHaveLength(2)
     expect(recorder.state()).toMatchObject({ phase: 'listening', problem: null })
-    expect(warned).toEqual([expect.stringContaining('did not leave')])
+    // It may have gone by now: nobody has waited to see.
+    expect(warned).toEqual([
+      'surco-rec had not left and was sent SIGKILL. Surco goes on without waiting for it',
+    ])
   })
 
   // Quitting asks only for the file. surco-rec leaves on its own, and can take seconds.

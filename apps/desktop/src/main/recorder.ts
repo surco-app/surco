@@ -279,7 +279,9 @@ export function createRecorder(deps: RecorderDeps): Recorder {
           child.kill()
           timer = setTimeout(() => {
             child.kill('SIGKILL')
-            deps.warn('surco-rec did not leave, not even killed')
+            deps.warn(
+              'surco-rec had not left and was sent SIGKILL. Surco goes on without waiting for it',
+            )
             go()
           }, DIE_MS)
         }, LEAVE_MS)
