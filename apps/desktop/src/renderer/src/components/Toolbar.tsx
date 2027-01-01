@@ -235,7 +235,10 @@ export const Toolbar = memo(function Toolbar({
                 dot says it: with every pill in the bar the words left the line no room. */}
               {!matching && needsToken && (
                 <>
-                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warn" />
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-warn @max-[77rem]:absolute @max-[77rem]:top-1 @max-[77rem]:right-1"
+                  />
                   <span className="@max-[77rem]:sr-only">{tr('header.addToken')}</span>
                 </>
               )}
