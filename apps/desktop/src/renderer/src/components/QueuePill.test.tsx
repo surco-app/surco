@@ -101,12 +101,17 @@ describe('QueuePill', () => {
     expect(screen.queryByTestId('queue-pill')).toBeNull()
   })
 
-  it('explains a queue on hold and that only Apply now or Discard moves it', () => {
-    setup({ ...STATE, halted: true })
+  // The whole of it is a dialog: here it took half the menu and its steps could not be told apart.
+  it('says in a line that a queue is on hold, and leads to what to do about it', () => {
+    const onSteps = vi.fn()
+    render(<QueuePill queues={[{ ...queueOf({ ...STATE, halted: true }), onSteps }]} />)
     fireEvent.click(screen.getByTestId('queue-pill'))
-    expect(screen.getByTestId('rekordbox-queue-halted')).toHaveTextContent(
-      'The last change could not be saved or undone. Surco will not touch the collection until you choose Apply now or Discard. Apply now replaces the backup copy master.db.surco-backup, so if anything looks wrong, restore from it first',
-    )
+    const held = screen.getByTestId('rekordbox-queue-halted')
+    expect(held).toHaveTextContent('Its library may have changed')
+    fireEvent.click(within(held).getByTestId('rekordbox-queue-halted-steps'))
+    expect(onSteps).toHaveBeenCalledOnce()
+    // The dialog takes the focus, and the menu would stay open behind it.
+    expect(screen.queryByTestId('queue-menu')).toBeNull()
   })
 
   it('offers only Discard on a held queue with nothing left in it, since Discard is what lifts the hold', () => {
@@ -342,13 +347,6 @@ describe('QueuePill', () => {
     fireEvent.click(screen.getByTestId('queue-pill'))
     fireEvent.click(screen.getAllByTestId('rekordbox-queue-notice-close')[1])
     expect(queue.onCloseNotice).toHaveBeenCalledExactlyOnceWith('left')
-  })
-
-  // The way to get the library back: cut to one line it would be no use.
-  it('writes whole what to do about a library left unknown', () => {
-    withNotices([{ ...REFUSED, key: 'unknown', why: undefined, detail: 'Restore from the copy' }])
-    fireEvent.click(screen.getByTestId('queue-pill'))
-    expect(screen.getByText('Restore from the copy').tagName).toBe('P')
   })
 
   const closable = (over: Partial<ProgramQueue> = {}, state = STATE): ProgramQueue => {

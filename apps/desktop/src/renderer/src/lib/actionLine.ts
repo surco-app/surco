@@ -37,6 +37,8 @@ export interface FailureTold {
   why?: LineText
   // What the system said, shown in the menu and copied with the text.
   detail?: string
+  // What its action opens, which the menu does not draw and Copy and Activity take along.
+  whole?: string
 }
 
 export interface LineFailure extends FailureTold {
@@ -175,8 +177,14 @@ export function createActionLineStore(
     leave,
     fail: ({ told, ...failure }) => {
       set({ failures: [...without(failure.key), { ...failure, id: ++lastId }] })
-      const { text, why, detail } = failure
-      if (!told) onFailure({ text, ...(why && { why }), ...(detail && { detail }) })
+      const { text, why, detail, whole } = failure
+      if (!told)
+        onFailure({
+          text,
+          ...(why && { why }),
+          ...(detail && { detail }),
+          ...(whole && { whole }),
+        })
     },
     record: onFailure,
     settle,

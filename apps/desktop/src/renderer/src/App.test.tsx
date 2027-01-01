@@ -12722,6 +12722,53 @@ describe('App source playlists', () => {
     expect(screen.getByTestId('activity-row')).toHaveTextContent('Changes not saved to rekordbox')
   })
 
+  // The program must not be opened before this is done, and a red line would be read after.
+  it('opens the steps when rekordbox was left neither saved nor undone, and keeps the way back to them', async () => {
+    const edit = vi
+      .fn<ProgramReads['editPlaylist']>()
+      .mockResolvedValue({ applied: false, reason: 'write-unknown' })
+    let changed: (state: RekordboxQueueState) => void = () => {}
+    await openFactory({
+      dj: djReads({
+        rekordbox: {
+          editPlaylist: edit,
+          onCueQueueChanged: (cb) => {
+            changed = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    const removeSecond = async () => {
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+    }
+    await removeSecond()
+    expect(await screen.findByTestId('recovery-steps')).toHaveTextContent('master.db.surco-backup')
+    act(() => changed({ tracks: 0, changes: 0, items: [], halted: true }))
+    fireEvent.click(screen.getByTestId('recovery-close'))
+    await waitFor(() => expect(screen.queryByTestId('recovery-dialog')).toBeNull())
+    const told = 'Changes not saved to rekordbox · Its library may have changed'
+    expect(saidFailures()).toEqual([told])
+    fireEvent.click(screen.getByTestId('open-activity'))
+    fireEvent.click(screen.getByTestId('activity-row'))
+    expect(screen.getByTestId('activity-row-detail')).toHaveTextContent('master.db-wal')
+    fireEvent.click(screen.getByTestId('open-activity'))
+
+    await removeSecond()
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(screen.queryByTestId('recovery-dialog')).toBeNull()
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    fireEvent.click(await screen.findByTestId('recovery-close'))
+    await waitFor(() => expect(screen.queryByTestId('recovery-dialog')).toBeNull())
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    fireEvent.click(screen.getByTestId('rekordbox-queue-halted-steps'))
+    fireEvent.click(await screen.findByTestId('recovery-close'))
+    act(() => changed({ tracks: 0, changes: 0, items: [] }))
+    await waitFor(() => expect(saidFailures()).toEqual([]))
+  })
+
   // The change is kept and waits: in red it would read as lost.
   it('only reads aloud that the change waits, and re-reads the playlist, when rekordbox stays open', async () => {
     const load = vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES)

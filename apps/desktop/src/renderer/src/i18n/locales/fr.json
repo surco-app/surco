@@ -3437,8 +3437,7 @@
       "ambiguous_one": "{{count}} est deux fois dans la collection et Surco ne sait pas laquelle utiliser",
       "ambiguous_other": "{{count}} sont deux fois dans la collection et Surco ne sait pas lesquelles utiliser",
       "refused": {
-        "noSeparator": "Ta collection n’a aucun séparateur à copier",
-        "writeUnknown": "Le changement n’a pu être ni enregistré ni annulé, la collection a donc pu changer. Avant d’ouvrir rekordbox, sors master.db-wal et master.db-shm de son dossier, puis remplace master.db par la copie master.db.surco-backup que tu trouveras dans Réglages → Avancé → Sauvegardes des collections"
+        "noSeparator": "Ta collection n’a aucun séparateur à copier"
       }
     },
     "editTraktor": {
@@ -3450,10 +3449,7 @@
       "notInCollection_one": "{{count}} n’est pas dans la collection Traktor",
       "notInCollection_other": "{{count}} ne sont pas dans la collection Traktor",
       "ambiguous_one": "{{count}} est deux fois dans la collection et Surco ne sait pas laquelle utiliser",
-      "ambiguous_other": "{{count}} sont deux fois dans la collection et Surco ne sait pas lesquelles utiliser",
-      "refused": {
-        "writeUnknown": "La modification n’a pu être ni enregistrée ni annulée, la collection a donc peut-être changé. Avant d’ouvrir Traktor, remplace collection.nml par la copie collection.nml.surco-backup que tu trouveras dans Réglages → Avancé → Sauvegardes des collections"
-      }
+      "ambiguous_other": "{{count}} sont deux fois dans la collection et Surco ne sait pas lesquelles utiliser"
     },
     "editEngine": {
       "added_one": "{{count}} ajouté à « {{name}} »",
@@ -3464,10 +3460,7 @@
       "notInCollection_one": "{{count}} n’est pas dans la collection Engine DJ",
       "notInCollection_other": "{{count}} ne sont pas dans la collection Engine DJ",
       "ambiguous_one": "{{count}} est deux fois dans la collection et Surco ne sait pas laquelle utiliser",
-      "ambiguous_other": "{{count}} sont deux fois dans la collection et Surco ne sait pas lesquelles utiliser",
-      "refused": {
-        "writeUnknown": "La modification n’a pu être ni enregistrée ni annulée, la collection a donc peut-être changé. Avant d’ouvrir Engine DJ, remplace m.db par la copie m.db.surco-backup que tu trouveras dans Réglages → Avancé → Sauvegardes des collections"
-      }
+      "ambiguous_other": "{{count}} sont deux fois dans la collection et Surco ne sait pas lesquelles utiliser"
     },
     "tree": {
       "newPlaylist": "Nouvelle playlist",
@@ -3533,8 +3526,7 @@
       "ambiguous_one": "{{count}} est deux fois dans la bibliothèque et Surco ne sait pas laquelle utiliser",
       "ambiguous_other": "{{count}} sont deux fois dans la bibliothèque et Surco ne sait pas lesquelles utiliser",
       "refused": {
-        "writeFailed": "Impossible d’enregistrer la modification. Les listes sont restées telles quelles",
-        "writeUnknown": "Le changement n’a pu être ni enregistré ni annulé, les listes ont donc pu changer. Avant d’ouvrir VirtualDJ, restaure le dossier MyLists depuis la copie la plus récente dans le dossier virtualdj-backups/lists des données de Surco"
+        "writeFailed": "Impossible d’enregistrer la modification. Les listes sont restées telles quelles"
       }
     },
     "editSerato": {
@@ -3546,10 +3538,7 @@
       "notInCollection_one": "{{count}} est sur un autre disque ou n’existe plus",
       "notInCollection_other": "{{count}} sont sur un autre disque ou n’existent plus",
       "ambiguous_one": "{{count}} est deux fois dans la bibliothèque et Surco ne sait pas laquelle utiliser",
-      "ambiguous_other": "{{count}} sont deux fois dans la bibliothèque et Surco ne sait pas lesquelles utiliser",
-      "refused": {
-        "writeUnknown": "Le changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer. Avant d’ouvrir Serato, restaure les crates depuis la copie la plus récente dans le dossier serato-backups des données de Surco"
-      }
+      "ambiguous_other": "{{count}} sont deux fois dans la bibliothèque et Surco ne sait pas lesquelles utiliser"
     },
     "smart": {
       "title": "Liste intelligente",
@@ -4091,7 +4080,6 @@
     "discardYes": "Abandonner",
     "discardNo": "Annuler",
     "pillHalted": "Changements rekordbox en pause",
-    "halted": "Le dernier changement n’a pu être ni enregistré ni annulé. Surco ne touchera pas à la collection tant que tu n’auras pas choisi Appliquer maintenant ou Abandonner. Appliquer maintenant remplace la copie de secours master.db.surco-backup, donc si quelque chose cloche, restaure d’abord depuis cette copie. Tu la trouveras dans Réglages → Avancé → Sauvegardes des collections",
     "pillElsewhere_one": "{{count}} en attente d’une autre collection rekordbox",
     "pillElsewhere_other": "{{count}} en attente d’une autre collection rekordbox",
     "elsewhere_one": "{{count}} modification attend une autre collection rekordbox. Elle sera appliquée quand tu y reviendras",
@@ -4112,7 +4100,6 @@
     "appliedChanges_other": "Fait dans Engine DJ · {{count}} changements",
     "discardConfirm": "Abandonner ce qui attend ? Tes playlists et cues Engine DJ restent comme Engine DJ les a",
     "pillHalted": "Changements Engine DJ en pause",
-    "halted": "Le dernier changement n’a pu être ni enregistré ni annulé. Surco ne touchera pas à la bibliothèque tant que tu n’auras pas choisi Appliquer maintenant ou Abandonner. Appliquer maintenant remplace la copie de secours m.db.surco-backup, donc si quelque chose cloche, restaure d’abord depuis cette copie. Tu la trouveras dans Réglages → Avancé → Sauvegardes des collections",
     "pillElsewhere_one": "{{count}} en attente d’une autre bibliothèque Engine DJ",
     "pillElsewhere_other": "{{count}} en attente d’une autre bibliothèque Engine DJ",
     "elsewhere_one": "{{count}} modification attend une autre bibliothèque Engine DJ. Elle sera appliquée quand tu y reviendras",
@@ -4133,7 +4120,6 @@
     "appliedChanges_other": "Fait dans Traktor · {{count}} changements",
     "discardConfirm": "Abandonner ce qui attend ? Tes playlists et cues Traktor restent comme Traktor les a",
     "pillHalted": "Changements Traktor en pause",
-    "halted": "Le dernier changement n’a pu être ni enregistré ni annulé. Surco ne touchera pas à la collection tant que tu n’auras pas choisi Appliquer maintenant ou Abandonner. Appliquer maintenant remplace la copie de secours collection.nml.surco-backup, donc si quelque chose cloche, restaure d’abord depuis cette copie. Tu la trouveras dans Réglages → Avancé → Sauvegardes des collections",
     "pillElsewhere_one": "{{count}} en attente d’une autre collection Traktor",
     "pillElsewhere_other": "{{count}} en attente d’une autre collection Traktor",
     "elsewhere_one": "{{count}} modification attend une autre collection Traktor. Elle sera appliquée quand tu y reviendras",
@@ -4149,7 +4135,6 @@
     "applied_other": "Fait dans Serato · {{count}} morceaux",
     "appliedChanges_one": "Fait dans Serato · {{count}} changement",
     "appliedChanges_other": "Fait dans Serato · {{count}} changements",
-    "writeUnknown": "Les changements n’ont pu être ni enregistrés ni annulés, la bibliothèque a donc pu changer. Avant d’ouvrir Serato, restaure les crates depuis la copie la plus récente dans le dossier serato-backups des données de Surco",
     "discardConfirm": "Abandonner ce qui attend ? Serato reste comme il est",
     "part": {
       "collection": "ajout à la bibliothèque",
@@ -4166,7 +4151,6 @@
     "applied_other": "Fait dans VirtualDJ · {{count}} morceaux",
     "appliedChanges_one": "Fait dans VirtualDJ · {{count}} changement",
     "appliedChanges_other": "Fait dans VirtualDJ · {{count}} changements",
-    "writeUnknown": "Les changements n’ont pu être ni enregistrés ni annulés, la bibliothèque a donc pu changer. Avant d’ouvrir VirtualDJ, restaure database.xml depuis la copie la plus récente dans le dossier virtualdj-backups des données de Surco",
     "discardConfirm": "Abandonner ce qui attend ? VirtualDJ reste comme il est",
     "part": {
       "collection": "ajout à la bibliothèque",
@@ -4784,6 +4768,21 @@
     "trashKeptUnverified": {
       "what": "Son fichier n’a pas été retiré",
       "why": "Impossible de vérifier si un programme DJ utilise « {{name}} »"
+    }
+  },
+  "recovery": {
+    "title": "Avant d’ouvrir {{program}}",
+    "intro": "Le dernier changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer. Surco n’y écrit plus rien avant la dernière étape.",
+    "opened": "Si tu l’as déjà ouvert et que tout va bien, passe à la dernière étape.",
+    "see": "Voir les étapes",
+    "mayHaveChanged": "Sa bibliothèque a pu changer",
+    "step": {
+      "aside": "Sors master.db-wal et master.db-shm de son dossier",
+      "replace": "Remplace {{file}} par la copie {{file}}.surco-backup, dans Réglages → Avancé → Sauvegardes des collections",
+      "serato": "Restaure les crates depuis la copie la plus récente, dans le dossier serato-backups des données de Surco",
+      "virtualdj": "Restaure {{file}} depuis la copie la plus récente, dans le dossier {{folder}} des données de Surco",
+      "finish": "Choisis Appliquer maintenant ou Abandonner dans la barre",
+      "finishReplaces": "Choisis seulement ensuite Appliquer maintenant ou Abandonner dans la barre, car Appliquer maintenant remplace cette copie"
     }
   }
 }

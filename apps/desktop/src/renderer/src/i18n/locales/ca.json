@@ -3437,8 +3437,7 @@
       "ambiguous_one": "{{count}} és dues vegades a la col·lecció i no se sap quina fer servir",
       "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir",
       "refused": {
-        "noSeparator": "La teva col·lecció no té cap separador per copiar",
-        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que la col·lecció pot haver canviat. Abans d'obrir rekordbox, treu master.db-wal i master.db-shm de la seva carpeta i després substitueix master.db per la còpia master.db.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions"
+        "noSeparator": "La teva col·lecció no té cap separador per copiar"
       }
     },
     "editTraktor": {
@@ -3450,10 +3449,7 @@
       "notInCollection_one": "{{count}} no és a la col·lecció de Traktor",
       "notInCollection_other": "{{count}} no són a la col·lecció de Traktor",
       "ambiguous_one": "{{count}} és dues vegades a la col·lecció i no se sap quina fer servir",
-      "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir",
-      "refused": {
-        "writeUnknown": "No s'ha pogut desar ni desfer el canvi, així que la col·lecció pot haver canviat. Abans d'obrir Traktor, substitueix collection.nml per la còpia collection.nml.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions"
-      }
+      "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir"
     },
     "editEngine": {
       "added_one": "{{count}} afegida a «{{name}}»",
@@ -3464,10 +3460,7 @@
       "notInCollection_one": "{{count}} no és a la col·lecció d'Engine DJ",
       "notInCollection_other": "{{count}} no són a la col·lecció d'Engine DJ",
       "ambiguous_one": "{{count}} és dues vegades a la col·lecció i no se sap quina fer servir",
-      "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir",
-      "refused": {
-        "writeUnknown": "No s'ha pogut desar ni desfer el canvi, així que la col·lecció pot haver canviat. Abans d'obrir Engine DJ, substitueix m.db per la còpia m.db.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions"
-      }
+      "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir"
     },
     "tree": {
       "newPlaylist": "Nova playlist",
@@ -3533,8 +3526,7 @@
       "ambiguous_one": "{{count}} és dues vegades a la biblioteca i no se sap quina fer servir",
       "ambiguous_other": "{{count}} són dues vegades a la biblioteca i no se sap quines fer servir",
       "refused": {
-        "writeFailed": "No s'ha pogut desar el canvi. Les llistes continuen com estaven",
-        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que les llistes poden haver canviat. Abans d'obrir VirtualDJ, recupera la carpeta MyLists de la còpia més recent a la carpeta virtualdj-backups/lists de les dades de Surco"
+        "writeFailed": "No s'ha pogut desar el canvi. Les llistes continuen com estaven"
       }
     },
     "editSerato": {
@@ -3546,10 +3538,7 @@
       "notInCollection_one": "{{count}} és en un altre disc o ja no existeix",
       "notInCollection_other": "{{count}} són en un altre disc o ja no existeixen",
       "ambiguous_one": "{{count}} és dues vegades a la biblioteca i no se sap quina fer servir",
-      "ambiguous_other": "{{count}} són dues vegades a la biblioteca i no se sap quines fer servir",
-      "refused": {
-        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que la biblioteca pot haver canviat. Abans d'obrir Serato, recupera els crates de la còpia més recent a la carpeta serato-backups de les dades de Surco"
-      }
+      "ambiguous_other": "{{count}} són dues vegades a la biblioteca i no se sap quines fer servir"
     },
     "smart": {
       "title": "Llista intel·ligent",
@@ -4091,7 +4080,6 @@
     "discardYes": "Descartar",
     "discardNo": "Cancel·lar",
     "pillHalted": "Canvis de rekordbox en pausa",
-    "halted": "L'últim canvi no s'ha pogut desar ni desfer. Surco no tocarà la col·lecció fins que triïs Aplicar ara o Descartar. Aplicar ara substitueix la còpia master.db.surco-backup, així que si alguna cosa no quadra, restaura-la abans des d'aquesta còpia. La trobaràs a Configuració → Avançat → Còpies de les col·leccions",
     "pillElsewhere_one": "{{count}} pendent d'una altra col·lecció de rekordbox",
     "pillElsewhere_other": "{{count}} pendents d'una altra col·lecció de rekordbox",
     "elsewhere_one": "Hi ha {{count}} canvi pendent d'una altra col·lecció de rekordbox. S'aplicarà quan hi tornis",
@@ -4112,7 +4100,6 @@
     "appliedChanges_other": "Fet a Engine DJ · {{count}} canvis",
     "discardConfirm": "Vols descartar el que espera? Les teves playlists i cues d'Engine DJ es queden com els té Engine DJ",
     "pillHalted": "Canvis d'Engine DJ en pausa",
-    "halted": "L'últim canvi no s'ha pogut desar ni desfer. Surco no tocarà la biblioteca fins que triïs Aplicar ara o Descartar. Aplicar ara substitueix la còpia m.db.surco-backup, així que si alguna cosa no quadra, restaura-la abans des d'aquesta còpia. La trobaràs a Configuració → Avançat → Còpies de les col·leccions",
     "pillElsewhere_one": "{{count}} pendent d'una altra biblioteca d'Engine DJ",
     "pillElsewhere_other": "{{count}} pendents d'una altra biblioteca d'Engine DJ",
     "elsewhere_one": "Hi ha {{count}} canvi pendent d'una altra biblioteca d'Engine DJ. S'aplicarà quan hi tornis",
@@ -4133,7 +4120,6 @@
     "appliedChanges_other": "Fet a Traktor · {{count}} canvis",
     "discardConfirm": "Vols descartar el que està en espera? Les teves playlists i cues de Traktor es queden com els té Traktor",
     "pillHalted": "Canvis de Traktor en pausa",
-    "halted": "L'últim canvi no s'ha pogut desar ni desfer. Surco no tocarà la col·lecció fins que triïs Aplicar ara o Descartar. Aplicar ara substitueix la còpia collection.nml.surco-backup, així que si alguna cosa no quadra, restaura-la abans des d'aquesta còpia. La trobaràs a Configuració → Avançat → Còpies de les col·leccions",
     "pillElsewhere_one": "{{count}} pendent d'una altra col·lecció de Traktor",
     "pillElsewhere_other": "{{count}} pendents d'una altra col·lecció de Traktor",
     "elsewhere_one": "Hi ha {{count}} canvi pendent d'una altra col·lecció de Traktor. S'aplicarà quan hi tornis",
@@ -4149,7 +4135,6 @@
     "applied_other": "Fet a Serato · {{count}} pistes",
     "appliedChanges_one": "Fet a Serato · {{count}} canvi",
     "appliedChanges_other": "Fet a Serato · {{count}} canvis",
-    "writeUnknown": "No s'han pogut desar els canvis ni desfer-los, així que la biblioteca pot haver canviat. Abans d'obrir Serato, recupera els crates de la còpia més recent a la carpeta serato-backups de les dades de Surco",
     "discardConfirm": "Vols descartar el que està en espera? Serato es queda com està",
     "part": {
       "collection": "alta a la biblioteca",
@@ -4166,7 +4151,6 @@
     "applied_other": "Fet a VirtualDJ · {{count}} pistes",
     "appliedChanges_one": "Fet a VirtualDJ · {{count}} canvi",
     "appliedChanges_other": "Fet a VirtualDJ · {{count}} canvis",
-    "writeUnknown": "No s'han pogut desar els canvis ni desfer-los, així que la biblioteca pot haver canviat. Abans d'obrir VirtualDJ, recupera database.xml de la còpia més recent a la carpeta virtualdj-backups de les dades de Surco",
     "discardConfirm": "Vols descartar el que està en espera? VirtualDJ es queda com està",
     "part": {
       "collection": "alta a la biblioteca",
@@ -4784,6 +4768,21 @@
     "trashKeptUnverified": {
       "what": "El seu fitxer no s'ha tret",
       "why": "No s'ha pogut comprovar si un programa DJ fa servir «{{name}}»"
+    }
+  },
+  "recovery": {
+    "title": "Abans d'obrir {{program}}",
+    "intro": "L'últim canvi no s'ha pogut desar ni desfer, així que la biblioteca pot haver canviat. Surco no hi escriu res més fins a l'últim pas.",
+    "opened": "Si ja l'has obert i tot està bé, ves a l'últim pas.",
+    "see": "Veure els passos",
+    "mayHaveChanged": "La seva biblioteca pot haver canviat",
+    "step": {
+      "aside": "Treu master.db-wal i master.db-shm de la seva carpeta",
+      "replace": "Substitueix {{file}} per la còpia {{file}}.surco-backup, a Configuració → Avançat → Còpies de les col·leccions",
+      "serato": "Recupera els crates de la còpia més recent, a la carpeta serato-backups de les dades de Surco",
+      "virtualdj": "Recupera {{file}} de la còpia més recent, a la carpeta {{folder}} de les dades de Surco",
+      "finish": "Tria Aplicar ara o Descartar a la barra",
+      "finishReplaces": "Només llavors tria Aplicar ara o Descartar a la barra, perquè Aplicar ara substitueix aquesta còpia"
     }
   }
 }

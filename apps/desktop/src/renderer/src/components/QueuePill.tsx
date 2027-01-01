@@ -33,6 +33,8 @@ export interface ProgramQueue {
   onApplyNow: () => Promise<boolean>
   onCloseProgram?: () => Promise<boolean>
   onDiscard: () => void
+  // What to do about a library left neither saved nor undone.
+  onSteps?: () => void
 }
 
 const worst = (notices: QueueNotice[]): QueueNotice | undefined =>
@@ -152,6 +154,7 @@ function QueuePart({
     onApplyNow,
     onCloseProgram,
     onDiscard,
+    onSteps,
   },
   title,
   waits,
@@ -224,9 +227,16 @@ function QueuePart({
         </div>
       )}
       {state.halted && (
-        <p data-testid={`${testid}-halted`} className="mb-2 shrink-0 px-1.5 text-xs text-danger">
-          {tr(words.halted)}
-        </p>
+        <div className="shrink-0">
+          <Notice
+            notice={{ key: 'halted', tone: 'bad', text: tr('recovery.mayHaveChanged'), rows: [] }}
+            testid={`${testid}-halted`}
+            onSteps={() => {
+              onSteps?.()
+              onDone()
+            }}
+          />
+        </div>
       )}
       {state.elsewhere !== undefined && (
         <p
@@ -345,15 +355,18 @@ function QueuePart({
 
 // What the program did not take, with its reasons. Each text is one line, whole in its tooltip.
 function Notice({
-  notice: { tone, text, why, detail, rows },
+  notice: { tone, text, why, rows },
   testid,
   onClose,
   onGoToCue,
+  onSteps,
 }: {
   notice: QueueNotice
   testid: string
-  onClose: () => void
-  onGoToCue: (spot: CueSpot) => void
+  // Absent for one that is there as long as it is true.
+  onClose?: () => void
+  onGoToCue?: (spot: CueSpot) => void
+  onSteps?: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -368,7 +381,6 @@ function Notice({
       <div className="min-w-0 flex-1 space-y-1 py-1.5">
         {text && <Cut className="font-medium">{text}</Cut>}
         {why && <Cut className="text-fg-muted">{why}</Cut>}
-        {detail && <p className="text-fg-muted">{detail}</p>}
         {rows.map(({ title, sub, goTo }) => (
           <div key={`${title} ${sub}`} data-testid={`${testid}-row`}>
             <Cut>{title}</Cut>
@@ -377,7 +389,7 @@ function Notice({
               <button
                 type="button"
                 data-testid={`${testid}-go`}
-                onClick={() => onGoToCue(goTo)}
+                onClick={() => onGoToCue?.(goTo)}
                 className={`${SECONDARY_BUTTON_SMALL} line-action -ml-3`}
               >
                 {tr('queueNotice.goToCue')}
@@ -385,8 +397,18 @@ function Notice({
             )}
           </div>
         ))}
+        {onSteps && (
+          <button
+            type="button"
+            data-testid={`${testid}-steps`}
+            onClick={onSteps}
+            className={`${SECONDARY_BUTTON_SMALL} line-action -ml-3`}
+          >
+            {tr('recovery.see')}
+          </button>
+        )}
       </div>
-      <CloseButton onClose={onClose} testid={`${testid}-close`} />
+      {onClose && <CloseButton onClose={onClose} testid={`${testid}-close`} />}
     </div>
   )
 }

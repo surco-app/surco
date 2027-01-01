@@ -211,6 +211,7 @@ import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
+import { useRecovery } from './hooks/useRecovery'
 import { useRefusals } from './hooks/useRefusals'
 import { useRejudgedGridAsides } from './hooks/useRejudgedGridAsides'
 import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
@@ -610,6 +611,7 @@ const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE
 const KEEPS_FLOW_WAITING = new Set<string>([
   'onboarding',
   'confirm',
+  'recovery',
   'findReplace',
   'stripNumbering',
   'rename',
@@ -999,14 +1001,14 @@ export default function App(): React.JSX.Element {
   // movable floating panel the user toggles.
   const { store: activityStore, clear: clearActivity, report: reportActivity } = useActivityLog()
   // Every failure ends here, wherever it is told, and only what the line draws goes away.
-  const keepFailure = useStableCallback(({ text, why, detail }: FailureTold): void => {
+  const keepFailure = useStableCallback(({ text, why, detail, whole }: FailureTold): void => {
     reportActivity({
       kind: 'batch',
       status: 'error',
       ...(typeof text === 'string'
         ? { label: text }
         : { labelKey: text.key, labelParams: text.values }),
-      detail: [why && (typeof why === 'string' ? why : tr(why.key, why.values)), detail]
+      detail: [why && (typeof why === 'string' ? why : tr(why.key, why.values)), detail, whole]
         .filter(Boolean)
         .join('\n'),
     })
@@ -2111,6 +2113,23 @@ export default function App(): React.JSX.Element {
     PROGRAM_QUEUES.virtualdj.source,
     noteSessionCreated,
   )
+  const held = useMemo(
+    () => [
+      ...(rekordboxQueue.state.halted ? (['rekordbox'] as const) : []),
+      ...(engineCueQueue.state.halted ? (['engine'] as const) : []),
+      ...(traktorCueQueue.state.halted ? (['traktor'] as const) : []),
+      ...(seratoCueQueue.state.halted ? (['serato'] as const) : []),
+      ...(virtualdjCueQueue.state.halted ? (['virtualdj'] as const) : []),
+    ],
+    [
+      rekordboxQueue.state.halted,
+      engineCueQueue.state.halted,
+      traktorCueQueue.state.halted,
+      seratoCueQueue.state.halted,
+      virtualdjCueQueue.state.halted,
+    ],
+  )
+  const seeSteps = useRecovery(lineStore, overlays.openRecovery, held)
   const maximizedBar = useMemo((): MaximizedBar => {
     const queues: Record<CueProgram, QueueHandle> = {
       rekordbox: rekordboxQueue,
@@ -2141,6 +2160,7 @@ export default function App(): React.JSX.Element {
           onApplyNow: queue.applyNow,
           onCloseProgram: queue.closeProgram,
           onDiscard: () => void queue.discard(),
+          onSteps: () => seeSteps(program),
         },
       ]
     }
@@ -2149,7 +2169,7 @@ export default function App(): React.JSX.Element {
         <QueuePill queues={(program ? [program] : QUEUE_PILL_ORDER).flatMap(queueOf)} {...place} />
       ),
     }
-  }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue])
+  }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue, seeSteps])
   const queuePill = useMemo(() => maximizedBar.queuePill(), [maximizedBar])
   // Its state lives in usbExportStore, outside React; App reads only whether there is one, so a
   // byte tick never re-renders the app.

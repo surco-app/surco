@@ -1,10 +1,11 @@
 import type { DjProgram } from '../../../shared/djProgram'
 import type { RekordboxEditRefusal, RekordboxEditResult } from '../../../shared/types'
 import { announceAppliesLater } from './appliesLater'
+import type { RecoveryAbout } from './recovery'
 
 type EditRefusal = Exclude<
   RekordboxEditRefusal,
-  'nothing-to-add' | 'cancelled' | 'rekordbox-running'
+  'nothing-to-add' | 'cancelled' | 'rekordbox-running' | 'write-unknown'
 >
 
 interface Listener {
@@ -13,6 +14,31 @@ interface Listener {
 }
 
 const listeners = new Set<Listener>()
+
+// A write that could be neither saved nor undone.
+export interface UnknownWrite {
+  about: RecoveryAbout
+  // The DJ asked for it, and not the program closing again with its queue on hold.
+  asked?: true
+  // What earlier writes of the batch put in.
+  text?: string
+  why?: string
+}
+
+type UnknownListener = (program: DjProgram, write: UnknownWrite) => void
+
+const unknownListeners = new Set<UnknownListener>()
+
+export function onUnknown(listener: UnknownListener): () => void {
+  unknownListeners.add(listener)
+  return () => {
+    unknownListeners.delete(listener)
+  }
+}
+
+export function announceUnknown(program: DjProgram, write: UnknownWrite): void {
+  for (const listener of unknownListeners) listener(program, write)
+}
 
 export function onEdits(listener: Listener): () => void {
   listeners.add(listener)
@@ -37,5 +63,6 @@ export function tellEdit(program: DjProgram, result: RekordboxEditResult): void 
   if (told || reason === 'nothing-to-add') return
   // Its queue keeps the change, which is not a failure.
   if (reason === 'cancelled' || reason === 'rekordbox-running') announceAppliesLater(program)
+  else if (reason === 'write-unknown') announceUnknown(program, { about: 'lists' })
   else for (const { refused } of listeners) refused(program, reason)
 }

@@ -3437,8 +3437,7 @@
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "noSeparator": "コレクションにコピーできる区切り線がありません",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。rekordbox を開く前に、master.db-wal と master.db-shm をそのフォルダーの外へ移動し、設定 → 詳細 → コレクションのバックアップ にあるコピー master.db.surco-backup で master.db を置き換えてください"
+        "noSeparator": "コレクションにコピーできる区切り線がありません"
       }
     },
     "editTraktor": {
@@ -3450,10 +3449,7 @@
       "notInCollection_one": "{{count}} 件は Traktor コレクションにありません",
       "notInCollection_other": "{{count}} 件は Traktor コレクションにありません",
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "refused": {
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Traktor を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー collection.nml.surco-backup で collection.nml を置き換えてください"
-      }
+      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません"
     },
     "editEngine": {
       "added_one": "{{count}} 件を追加 · {{name}}",
@@ -3464,10 +3460,7 @@
       "notInCollection_one": "{{count}} 件は Engine DJ コレクションにありません",
       "notInCollection_other": "{{count}} 件は Engine DJ コレクションにありません",
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "refused": {
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Engine DJ を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー m.db.surco-backup で m.db を置き換えてください"
-      }
+      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません"
     },
     "tree": {
       "newPlaylist": "新規プレイリスト",
@@ -3533,8 +3526,7 @@
       "ambiguous_one": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "writeFailed": "変更を保存できませんでした。リストは元のままです",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、リストが変更されている可能性があります。VirtualDJ を開く前に、Surco のデータ内の virtualdj-backups/lists フォルダーにある最新のコピーから MyLists フォルダーを復元してください"
+        "writeFailed": "変更を保存できませんでした。リストは元のままです"
       }
     },
     "editSerato": {
@@ -3546,10 +3538,7 @@
       "notInCollection_one": "{{count}} 件は別のディスクにあるか、すでに存在しません",
       "notInCollection_other": "{{count}} 件は別のディスクにあるか、すでに存在しません",
       "ambiguous_one": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
-      "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
-      "refused": {
-        "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください"
-      }
+      "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません"
     },
     "smart": {
       "title": "スマートリスト",
@@ -4091,7 +4080,6 @@
     "discardYes": "破棄",
     "discardNo": "キャンセル",
     "pillHalted": "rekordbox の変更を保留中",
-    "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はコレクションに触れません。「今すぐ適用」はバックアップコピー master.db.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
     "pillElsewhere_one": "{{count}} 件が別の rekordbox コレクションを待っています",
     "pillElsewhere_other": "{{count}} 件が別の rekordbox コレクションを待っています",
     "elsewhere_one": "{{count}} 件の変更が別の rekordbox コレクションを待っています。そちらに戻ると適用されます",
@@ -4112,7 +4100,6 @@
     "appliedChanges_other": "Engine DJ に反映しました · {{count}} 件の変更",
     "discardConfirm": "待機中の内容を破棄しますか？Engine DJ のプレイリストとキューは Engine DJ の状態のままです",
     "pillHalted": "Engine DJ の変更を保留中",
-    "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はライブラリに触れません。「今すぐ適用」はバックアップコピー m.db.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
     "pillElsewhere_one": "{{count}} 件が別の Engine DJ ライブラリを待っています",
     "pillElsewhere_other": "{{count}} 件が別の Engine DJ ライブラリを待っています",
     "elsewhere_one": "{{count}} 件の変更が別の Engine DJ ライブラリを待っています。そちらに戻ると適用されます",
@@ -4133,7 +4120,6 @@
     "appliedChanges_other": "Traktor に反映しました · {{count}} 件の変更",
     "discardConfirm": "待機中の内容を破棄しますか？Traktor のプレイリストとキューは Traktor の状態のままです",
     "pillHalted": "Traktor の変更を保留中",
-    "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はコレクションに触れません。「今すぐ適用」はバックアップコピー collection.nml.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
     "pillElsewhere_one": "{{count}} 件が別の Traktor コレクションを待っています",
     "pillElsewhere_other": "{{count}} 件が別の Traktor コレクションを待っています",
     "elsewhere_one": "{{count}} 件の変更が別の Traktor コレクションを待っています。そちらに戻ると適用されます",
@@ -4149,7 +4135,6 @@
     "applied_other": "Serato に反映しました · {{count}} トラック",
     "appliedChanges_one": "Serato に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "Serato に反映しました · {{count}} 件の変更",
-    "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください",
     "discardConfirm": "待機中の内容を破棄しますか？Serato は今の状態のままです",
     "part": {
       "collection": "ライブラリに追加",
@@ -4166,7 +4151,6 @@
     "applied_other": "VirtualDJ に反映しました · {{count}} トラック",
     "appliedChanges_one": "VirtualDJ に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "VirtualDJ に反映しました · {{count}} 件の変更",
-    "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。VirtualDJ を開く前に、Surco のデータ内の virtualdj-backups フォルダーにある最新のコピーから database.xml を復元してください",
     "discardConfirm": "待機中の内容を破棄しますか？VirtualDJ は今の状態のままです",
     "part": {
       "collection": "ライブラリに追加",
@@ -4784,6 +4768,21 @@
     "trashKeptUnverified": {
       "what": "ファイルは削除されていません",
       "why": "DJ ソフトが「{{name}}」を使っているか確認できませんでした"
+    }
+  },
+  "recovery": {
+    "title": "{{program}} を開く前に",
+    "intro": "最後の変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。最後の手順まで、Surco はそこに何も書き込みません。",
+    "opened": "すでに開いていて問題がなければ、最後の手順に進んでください。",
+    "see": "手順を見る",
+    "mayHaveChanged": "ライブラリが変更された可能性があります",
+    "step": {
+      "aside": "master.db-wal と master.db-shm をそのフォルダーの外へ移動します",
+      "replace": "設定 → 詳細 → コレクションのバックアップ にあるコピー {{file}}.surco-backup で {{file}} を置き換えます",
+      "serato": "Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元します",
+      "virtualdj": "Surco のデータ内の {{folder}} フォルダーにある最新のコピーから {{file}} を復元します",
+      "finish": "バーの「今すぐ適用」か「破棄」を選びます",
+      "finishReplaces": "その後で、バーの「今すぐ適用」か「破棄」を選びます。「今すぐ適用」はそのコピーを置き換えます"
     }
   }
 }

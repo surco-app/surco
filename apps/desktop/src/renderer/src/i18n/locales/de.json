@@ -3437,8 +3437,7 @@
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
       "refused": {
-        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Sammlung kann sich also geändert haben. Verschiebe vor dem Öffnen von rekordbox master.db-wal und master.db-shm aus dem Ordner und ersetze dann master.db durch die Kopie master.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen"
+        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren"
       }
     },
     "editTraktor": {
@@ -3450,10 +3449,7 @@
       "notInCollection_one": "{{count}} ist nicht in der Traktor-Sammlung",
       "notInCollection_other": "{{count}} sind nicht in der Traktor-Sammlung",
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
-      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
-      "refused": {
-        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Traktor collection.nml durch die Kopie collection.nml.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen"
-      }
+      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten"
     },
     "editEngine": {
       "added_one": "{{count}} neu in „{{name}}“",
@@ -3464,10 +3460,7 @@
       "notInCollection_one": "{{count}} ist nicht in der Engine DJ-Sammlung",
       "notInCollection_other": "{{count}} sind nicht in der Engine DJ-Sammlung",
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
-      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
-      "refused": {
-        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Engine DJ m.db durch die Kopie m.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen"
-      }
+      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten"
     },
     "tree": {
       "newPlaylist": "Neue Playlist",
@@ -3533,8 +3526,7 @@
       "ambiguous_one": "{{count}} ist doppelt in der Bibliothek und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten",
       "refused": {
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Listen sind unverändert",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Listen können sich also geändert haben. Stelle vor dem Öffnen von VirtualDJ den Ordner MyLists aus der neuesten Kopie im Ordner virtualdj-backups/lists in den Surco-Daten wieder her"
+        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Listen sind unverändert"
       }
     },
     "editSerato": {
@@ -3546,10 +3538,7 @@
       "notInCollection_one": "{{count}} liegt auf einem anderen Laufwerk oder existiert nicht mehr",
       "notInCollection_other": "{{count}} liegen auf einem anderen Laufwerk oder existieren nicht mehr",
       "ambiguous_one": "{{count}} ist doppelt in der Bibliothek und Surco weiß nicht, welcher gilt",
-      "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten",
-      "refused": {
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von Serato die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her"
-      }
+      "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten"
     },
     "smart": {
       "title": "Intelligente Liste",
@@ -4091,7 +4080,6 @@
     "discardYes": "Verwerfen",
     "discardNo": "Abbrechen",
     "pillHalted": "rekordbox-Änderungen angehalten",
-    "halted": "Die letzte Änderung konnte weder gespeichert noch rückgängig gemacht werden. Surco rührt die Sammlung nicht an, bis du Jetzt anwenden oder Verwerfen wählst. Jetzt anwenden ersetzt die Sicherungskopie master.db.surco-backup. Wenn etwas nicht stimmt, stelle die Sammlung zuerst daraus wieder her. Du findest sie unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
     "pillElsewhere_one": "{{count}} wartet auf eine andere rekordbox-Sammlung",
     "pillElsewhere_other": "{{count}} wartet auf eine andere rekordbox-Sammlung",
     "elsewhere_one": "{{count}} Änderung wartet auf eine andere rekordbox-Sammlung. Sie wird angewendet, wenn du zu ihr zurückkehrst",
@@ -4112,7 +4100,6 @@
     "appliedChanges_other": "Fertig in Engine DJ · {{count}} Änderungen",
     "discardConfirm": "Wartendes verwerfen? Deine Engine-DJ-Playlists und Cues bleiben, wie Engine DJ sie hat",
     "pillHalted": "Engine-DJ-Änderungen angehalten",
-    "halted": "Die letzte Änderung konnte weder gespeichert noch rückgängig gemacht werden. Surco rührt die Bibliothek nicht an, bis du Jetzt anwenden oder Verwerfen wählst. Jetzt anwenden ersetzt die Sicherungskopie m.db.surco-backup. Wenn etwas nicht stimmt, stelle die Bibliothek zuerst daraus wieder her. Du findest sie unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
     "pillElsewhere_one": "{{count}} wartet auf eine andere Engine-DJ-Bibliothek",
     "pillElsewhere_other": "{{count}} wartet auf eine andere Engine-DJ-Bibliothek",
     "elsewhere_one": "{{count}} Änderung wartet auf eine andere Engine-DJ-Bibliothek. Sie wird angewendet, wenn du zu ihr zurückkehrst",
@@ -4133,7 +4120,6 @@
     "appliedChanges_other": "Fertig in Traktor · {{count}} Änderungen",
     "discardConfirm": "Wartendes verwerfen? Deine Traktor-Playlists und Cues bleiben, wie Traktor sie hat",
     "pillHalted": "Traktor-Änderungen angehalten",
-    "halted": "Die letzte Änderung konnte weder gespeichert noch rückgängig gemacht werden. Surco rührt die Sammlung nicht an, bis du Jetzt anwenden oder Verwerfen wählst. Jetzt anwenden ersetzt die Sicherungskopie collection.nml.surco-backup. Wenn etwas nicht stimmt, stelle die Sammlung zuerst daraus wieder her. Du findest sie unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
     "pillElsewhere_one": "{{count}} wartet auf eine andere Traktor-Sammlung",
     "pillElsewhere_other": "{{count}} wartet auf eine andere Traktor-Sammlung",
     "elsewhere_one": "{{count}} Änderung wartet auf eine andere Traktor-Sammlung. Sie wird angewendet, wenn du zu ihr zurückkehrst",
@@ -4149,7 +4135,6 @@
     "applied_other": "Fertig in Serato · {{count}} Tracks",
     "appliedChanges_one": "Fertig in Serato · {{count}} Änderung",
     "appliedChanges_other": "Fertig in Serato · {{count}} Änderungen",
-    "writeUnknown": "Die Änderungen ließen sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von Serato die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her",
     "discardConfirm": "Wartendes verwerfen? Serato bleibt, wie es ist",
     "part": {
       "collection": "in die Bibliothek",
@@ -4166,7 +4151,6 @@
     "applied_other": "Fertig in VirtualDJ · {{count}} Tracks",
     "appliedChanges_one": "Fertig in VirtualDJ · {{count}} Änderung",
     "appliedChanges_other": "Fertig in VirtualDJ · {{count}} Änderungen",
-    "writeUnknown": "Die Änderungen ließen sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von VirtualDJ database.xml aus der neuesten Kopie im Ordner virtualdj-backups in den Surco-Daten wieder her",
     "discardConfirm": "Wartendes verwerfen? VirtualDJ bleibt, wie es ist",
     "part": {
       "collection": "in die Bibliothek",
@@ -4784,6 +4768,21 @@
     "trashKeptUnverified": {
       "what": "Die Datei wurde nicht entfernt",
       "why": "Ob ein DJ-Programm „{{name}}“ verwendet, ließ sich nicht prüfen"
+    }
+  },
+  "recovery": {
+    "title": "Bevor du {{program}} öffnest",
+    "intro": "Die letzte Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Bis zum letzten Schritt schreibt Surco dort nichts mehr.",
+    "opened": "Wenn du es schon geöffnet hast und alles stimmt, geh zum letzten Schritt.",
+    "see": "Schritte ansehen",
+    "mayHaveChanged": "Seine Bibliothek kann sich geändert haben",
+    "step": {
+      "aside": "Verschiebe master.db-wal und master.db-shm aus dem Ordner",
+      "replace": "Ersetze {{file}} durch die Kopie {{file}}.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
+      "serato": "Stelle die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her",
+      "virtualdj": "Stelle {{file}} aus der neuesten Kopie im Ordner {{folder}} in den Surco-Daten wieder her",
+      "finish": "Wähle in der Leiste Jetzt anwenden oder Verwerfen",
+      "finishReplaces": "Wähle erst danach in der Leiste Jetzt anwenden oder Verwerfen, denn Jetzt anwenden ersetzt diese Kopie"
     }
   }
 }

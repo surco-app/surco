@@ -28,7 +28,7 @@ import { useBehindModal } from '../lib/modalPresence'
 import { Tooltip } from './Tooltip'
 import { returnFocusTo, useFocusHandBack } from './useFocusTrap'
 
-const COPIED_FEEDBACK_MS = 1500
+export const COPIED_FEEDBACK_MS = 1500
 
 type Tone = 'done' | 'warn' | 'bad'
 
@@ -575,7 +575,7 @@ export function FailureRow({
   const words = text(failure.text)
   const why = failure.why && text(failure.why)
   const onCopy = (): void => {
-    void window.api.copyText([words, why, failure.detail].filter(Boolean).join('\n'))
+    void window.api.copyText([words, why, failure.detail, failure.whole].filter(Boolean).join('\n'))
     setCopied(true)
     clearTimeout(copiedTimer.current)
     copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)

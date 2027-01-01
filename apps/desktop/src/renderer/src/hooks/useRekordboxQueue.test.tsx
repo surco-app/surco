@@ -14,6 +14,7 @@ import { createActionLineStore } from '../lib/actionLine'
 import { onAppliesLater } from '../lib/appliesLater'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import { keepQueueRefused, resetCueSession, useQueueRefused } from '../lib/cueSession'
+import { onUnknown } from '../lib/editRefused'
 import { djReads, installApi, type ProgramReads } from '../test/api'
 import {
   ENGINE_CUE_QUEUE,
@@ -547,13 +548,32 @@ describe('useRekordboxQueue', () => {
     expect(hook.result.current.notices).toEqual([second])
   })
 
-  it('keeps what went in before rekordbox was left on hold, read aloud with the hold at once', () => {
+  // Told here too, one refusal would be heard twice and have two rows in Activity.
+  it('leaves to one failure what went in before rekordbox was left on hold, and keeps it in the pill', () => {
     const { hook, line, applied } = setup()
+    const unknown = vi.fn()
+    const stop = onUnknown(unknown)
     act(() => applied({ ...LANDED, tracks: 300, rest: 'write-unknown' }))
     expect(hook.result.current.notices).toMatchObject([{ why: 'Done in rekordbox · 300 tracks' }])
-    expect(line.announce).toHaveBeenCalledExactlyOnceWith(
-      'rekordbox changes on hold · Not all saved to rekordbox · Done in rekordbox · 300 tracks',
-    )
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', {
+      about: 'library',
+      text: 'Not all saved to rekordbox',
+      why: 'Done in rekordbox · 300 tracks',
+    })
+    act(() => applied({ refused: 'write-unknown' }))
+    stop()
+    expect(unknown).toHaveBeenLastCalledWith('rekordbox', { about: 'library' })
+    expect(line.announce).not.toHaveBeenCalled()
+    expect(line.record).not.toHaveBeenCalled()
+  })
+
+  it('says that the DJ asked when writing what is on hold fails again', async () => {
+    const { hook } = setup({ applyCueQueue: async () => ({ refused: 'write-unknown' }) })
+    const unknown = vi.fn()
+    const stop = onUnknown(unknown)
+    await act(() => hook.result.current.applyNow())
+    stop()
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', { about: 'library', asked: true })
   })
 
   // The pill lets it go once closed, and then nothing would say what was not saved that night.

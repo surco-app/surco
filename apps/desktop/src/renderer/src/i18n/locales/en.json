@@ -3437,8 +3437,7 @@
       "ambiguous_one": "{{count}} is in the collection twice and Surco can't tell which to use",
       "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use",
       "refused": {
-        "noSeparator": "Your collection has no separator to copy",
-        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening rekordbox, move master.db-wal and master.db-shm out of its folder and then replace master.db with the copy master.db.surco-backup you will find in Settings → Advanced → Collection backups"
+        "noSeparator": "Your collection has no separator to copy"
       }
     },
     "editTraktor": {
@@ -3450,10 +3449,7 @@
       "notInCollection_one": "{{count}} is not in the Traktor collection",
       "notInCollection_other": "{{count}} are not in the Traktor collection",
       "ambiguous_one": "{{count}} is in the collection twice and Surco can't tell which to use",
-      "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use",
-      "refused": {
-        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening Traktor, replace collection.nml with the copy collection.nml.surco-backup you will find in Settings → Advanced → Collection backups"
-      }
+      "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use"
     },
     "editEngine": {
       "added_one": "{{count}} added to “{{name}}”",
@@ -3464,10 +3460,7 @@
       "notInCollection_one": "{{count}} is not in the Engine DJ collection",
       "notInCollection_other": "{{count}} are not in the Engine DJ collection",
       "ambiguous_one": "{{count}} is in the collection twice and Surco can't tell which to use",
-      "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use",
-      "refused": {
-        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening Engine DJ, replace m.db with the copy m.db.surco-backup you will find in Settings → Advanced → Collection backups"
-      }
+      "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use"
     },
     "tree": {
       "newPlaylist": "New playlist",
@@ -3533,8 +3526,7 @@
       "ambiguous_one": "{{count}} is in the library twice and Surco can't tell which to use",
       "ambiguous_other": "{{count}} are in the library twice and Surco can't tell which to use",
       "refused": {
-        "writeFailed": "Couldn't save the change. The lists are as they were",
-        "writeUnknown": "The change could not be saved or undone, so the lists may have changed. Before opening VirtualDJ, restore the MyLists folder from the most recent copy in the virtualdj-backups/lists folder in Surco's data"
+        "writeFailed": "Couldn't save the change. The lists are as they were"
       }
     },
     "editSerato": {
@@ -3546,10 +3538,7 @@
       "notInCollection_one": "{{count}} is on another drive or no longer exists",
       "notInCollection_other": "{{count}} are on another drive or no longer exist",
       "ambiguous_one": "{{count}} is in the library twice and Surco can't tell which to use",
-      "ambiguous_other": "{{count}} are in the library twice and Surco can't tell which to use",
-      "refused": {
-        "writeUnknown": "The change could not be saved or undone, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data"
-      }
+      "ambiguous_other": "{{count}} are in the library twice and Surco can't tell which to use"
     },
     "smart": {
       "title": "Smart list",
@@ -4091,7 +4080,6 @@
     "discardYes": "Discard",
     "discardNo": "Cancel",
     "pillHalted": "rekordbox changes on hold",
-    "halted": "The last change could not be saved or undone. Surco will not touch the collection until you choose Apply now or Discard. Apply now replaces the backup copy master.db.surco-backup, so if anything looks wrong, restore from it first. You will find it in Settings → Advanced → Collection backups",
     "pillElsewhere_one": "{{count}} waiting for another rekordbox collection",
     "pillElsewhere_other": "{{count}} waiting for another rekordbox collection",
     "elsewhere_one": "{{count}} change waits for another rekordbox collection. It will be applied when you go back to it",
@@ -4112,7 +4100,6 @@
     "appliedChanges_other": "Done in Engine DJ · {{count}} changes",
     "discardConfirm": "Discard what is waiting? Your Engine DJ playlists and cues stay as Engine DJ has them",
     "pillHalted": "Engine DJ changes on hold",
-    "halted": "The last change could not be saved or undone. Surco will not touch the library until you choose Apply now or Discard. Apply now replaces the backup copy m.db.surco-backup, so if anything looks wrong, restore from it first. You will find it in Settings → Advanced → Collection backups",
     "pillElsewhere_one": "{{count}} waiting for another Engine DJ library",
     "pillElsewhere_other": "{{count}} waiting for another Engine DJ library",
     "elsewhere_one": "{{count}} change waits for another Engine DJ library. It will be applied when you go back to it",
@@ -4133,7 +4120,6 @@
     "appliedChanges_other": "Done in Traktor · {{count}} changes",
     "discardConfirm": "Discard what is waiting? Your Traktor playlists and cues stay as Traktor has them",
     "pillHalted": "Traktor changes on hold",
-    "halted": "The last change could not be saved or undone. Surco will not touch the collection until you choose Apply now or Discard. Apply now replaces the backup copy collection.nml.surco-backup, so if anything looks wrong, restore from it first. You will find it in Settings → Advanced → Collection backups",
     "pillElsewhere_one": "{{count}} waiting for another Traktor collection",
     "pillElsewhere_other": "{{count}} waiting for another Traktor collection",
     "elsewhere_one": "{{count}} change waits for another Traktor collection. It will be applied when you go back to it",
@@ -4149,7 +4135,6 @@
     "applied_other": "Done in Serato · {{count}} tracks",
     "appliedChanges_one": "Done in Serato · {{count}} change",
     "appliedChanges_other": "Done in Serato · {{count}} changes",
-    "writeUnknown": "Couldn't save the changes or undo them, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data",
     "discardConfirm": "Discard what is waiting? Serato stays as it is",
     "part": {
       "collection": "added to the library",
@@ -4166,7 +4151,6 @@
     "applied_other": "Done in VirtualDJ · {{count}} tracks",
     "appliedChanges_one": "Done in VirtualDJ · {{count}} change",
     "appliedChanges_other": "Done in VirtualDJ · {{count}} changes",
-    "writeUnknown": "Couldn't save the changes or undo them, so the library may have changed. Before opening VirtualDJ, restore database.xml from the most recent copy in the virtualdj-backups folder in Surco's data",
     "discardConfirm": "Discard what is waiting? VirtualDJ stays as it is",
     "part": {
       "collection": "added to the library",
@@ -4784,6 +4768,21 @@
     "trashKeptUnverified": {
       "what": "Its file was not removed",
       "why": "The DJ programs that may use “{{name}}” could not be checked"
+    }
+  },
+  "recovery": {
+    "title": "Before you open {{program}}",
+    "intro": "The last change was neither saved nor undone, so the library may have changed. Surco writes nothing more there until the last step.",
+    "opened": "If you have already opened it and everything is right, go to the last step.",
+    "see": "See steps",
+    "mayHaveChanged": "Its library may have changed",
+    "step": {
+      "aside": "Move master.db-wal and master.db-shm out of its folder",
+      "replace": "Replace {{file}} with the copy {{file}}.surco-backup, in Settings → Advanced → Collection backups",
+      "serato": "Restore the crates from the latest copy in the serato-backups folder of Surco's data",
+      "virtualdj": "Restore {{file}} from the latest copy in the {{folder}} folder of Surco's data",
+      "finish": "Choose Apply now or Discard in the bar",
+      "finishReplaces": "Only then choose Apply now or Discard in the bar, since Apply now replaces that copy"
     }
   }
 }

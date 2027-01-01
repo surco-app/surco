@@ -3,7 +3,6 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { ActionLineStore } from '../lib/actionLine'
 import { onEdits } from '../lib/editRefused'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
-import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 
 const WHY = {
   // Also a library it read fine and has no place for the change.
@@ -34,19 +33,13 @@ export function useRefusals(line: ActionLineStore): void {
     () =>
       onEdits({
         refused: (program, reason) => {
-          const why =
-            reason === 'write-unknown'
-              ? `${SOURCE_PROGRAMS[program].edit?.messagePrefix ?? 'sources.edit.'}refused.writeUnknown`
-              : reason === 'bad-name'
-                ? BAD_NAME[program]
-                : WHY[reason]
           line.fail({
             key: keyOf(program, reason),
             text: {
               key: 'queueNotice.notSaved',
               values: { program: LIBRARY_NAME[program] },
             },
-            why: { key: why },
+            why: { key: reason === 'bad-name' ? BAD_NAME[program] : WHY[reason] },
             testid: 'edit-refused',
           })
         },

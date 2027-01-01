@@ -23,6 +23,7 @@ import { withCachedQualityTag } from '../lib/qualityTag'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
+import { RecoveryDialog } from './RecoveryDialog'
 
 // On-demand overlays: none is part of the first paint (each renders only behind its
 // activeModal branch), so each is split into its own chunk and kept out of the startup
@@ -269,6 +270,11 @@ export function Overlays({
             onClose={close}
             onExported={onExported}
           />
+        )}
+      </ModalExit>
+      <ModalExit>
+        {activeModal?.type === 'recovery' && (
+          <RecoveryDialog program={activeModal.program} about={activeModal.about} onClose={close} />
         )}
       </ModalExit>
       <ModalExit>

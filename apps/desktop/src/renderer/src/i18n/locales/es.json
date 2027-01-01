@@ -3437,8 +3437,7 @@
       "ambiguous_one": "{{count}} está dos veces en la colección y no se sabe cuál usar",
       "ambiguous_other": "{{count}} están dos veces en la colección y no se sabe cuáles usar",
       "refused": {
-        "noSeparator": "Tu colección no tiene ningún separador que copiar",
-        "writeUnknown": "No se pudo guardar el cambio ni deshacerlo, así que la colección puede haber cambiado. Antes de abrir rekordbox, saca master.db-wal y master.db-shm de su carpeta y después sustituye master.db por la copia master.db.surco-backup que tienes en Ajustes → Avanzado → Copias de las colecciones"
+        "noSeparator": "Tu colección no tiene ningún separador que copiar"
       }
     },
     "editTraktor": {
@@ -3450,10 +3449,7 @@
       "notInCollection_one": "{{count}} no está en la colección de Traktor",
       "notInCollection_other": "{{count}} no están en la colección de Traktor",
       "ambiguous_one": "{{count}} está dos veces en la colección y no se sabe cuál usar",
-      "ambiguous_other": "{{count}} están dos veces en la colección y no se sabe cuáles usar",
-      "refused": {
-        "writeUnknown": "No se pudo guardar ni deshacer el cambio, así que la colección puede haber cambiado. Antes de abrir Traktor, sustituye collection.nml por la copia collection.nml.surco-backup que tienes en Ajustes → Avanzado → Copias de las colecciones"
-      }
+      "ambiguous_other": "{{count}} están dos veces en la colección y no se sabe cuáles usar"
     },
     "editEngine": {
       "added_one": "{{count}} añadida a «{{name}}»",
@@ -3464,10 +3460,7 @@
       "notInCollection_one": "{{count}} no está en la colección de Engine DJ",
       "notInCollection_other": "{{count}} no están en la colección de Engine DJ",
       "ambiguous_one": "{{count}} está dos veces en la colección y no se sabe cuál usar",
-      "ambiguous_other": "{{count}} están dos veces en la colección y no se sabe cuáles usar",
-      "refused": {
-        "writeUnknown": "No se pudo guardar ni deshacer el cambio, así que la colección puede haber cambiado. Antes de abrir Engine DJ, sustituye m.db por la copia m.db.surco-backup que tienes en Ajustes → Avanzado → Copias de las colecciones"
-      }
+      "ambiguous_other": "{{count}} están dos veces en la colección y no se sabe cuáles usar"
     },
     "tree": {
       "newPlaylist": "Nueva playlist",
@@ -3533,8 +3526,7 @@
       "ambiguous_one": "{{count}} está dos veces en la biblioteca y no se sabe cuál usar",
       "ambiguous_other": "{{count}} están dos veces en la biblioteca y no se sabe cuáles usar",
       "refused": {
-        "writeFailed": "No se pudo guardar el cambio. Las listas siguen como estaban",
-        "writeUnknown": "No se pudo guardar el cambio ni deshacerlo, así que las listas pueden haber cambiado. Antes de abrir VirtualDJ, recupera la carpeta MyLists de la copia más reciente en la carpeta virtualdj-backups/lists de los datos de Surco"
+        "writeFailed": "No se pudo guardar el cambio. Las listas siguen como estaban"
       }
     },
     "editSerato": {
@@ -3546,10 +3538,7 @@
       "notInCollection_one": "{{count}} está en otro disco o ya no existe",
       "notInCollection_other": "{{count}} están en otro disco o ya no existen",
       "ambiguous_one": "{{count}} está dos veces en la biblioteca y no se sabe cuál usar",
-      "ambiguous_other": "{{count}} están dos veces en la biblioteca y no se sabe cuáles usar",
-      "refused": {
-        "writeUnknown": "No se pudo guardar el cambio ni deshacerlo, así que la biblioteca puede haber cambiado. Antes de abrir Serato, recupera los crates de la copia más reciente en la carpeta serato-backups de los datos de Surco"
-      }
+      "ambiguous_other": "{{count}} están dos veces en la biblioteca y no se sabe cuáles usar"
     },
     "smart": {
       "title": "Lista inteligente",
@@ -4091,7 +4080,6 @@
     "discardYes": "Descartar",
     "discardNo": "Cancelar",
     "pillHalted": "Cambios de rekordbox en pausa",
-    "halted": "El último cambio no se pudo guardar ni deshacer. Surco no tocará la colección hasta que elijas Aplicar ahora o Descartar. Aplicar ahora sustituye la copia master.db.surco-backup, así que si algo no cuadra, restaura antes desde ella. La encontrarás en Ajustes → Avanzado → Copias de las colecciones",
     "pillElsewhere_one": "{{count}} pendiente de otra colección de rekordbox",
     "pillElsewhere_other": "{{count}} pendientes de otra colección de rekordbox",
     "elsewhere_one": "Hay {{count}} cambio pendiente de otra colección de rekordbox. Se aplicará cuando vuelvas a ella",
@@ -4112,7 +4100,6 @@
     "appliedChanges_other": "Listo en Engine DJ · {{count}} cambios",
     "discardConfirm": "¿Descartar lo que espera? Tus playlists y cues de Engine DJ se quedan como los tiene Engine DJ",
     "pillHalted": "Cambios de Engine DJ en pausa",
-    "halted": "El último cambio no se pudo guardar ni deshacer. Surco no tocará la biblioteca hasta que elijas Aplicar ahora o Descartar. Aplicar ahora sustituye la copia m.db.surco-backup, así que si algo no cuadra, restaura antes desde ella. La encontrarás en Ajustes → Avanzado → Copias de las colecciones",
     "pillElsewhere_one": "{{count}} pendiente de otra biblioteca de Engine DJ",
     "pillElsewhere_other": "{{count}} pendientes de otra biblioteca de Engine DJ",
     "elsewhere_one": "Hay {{count}} cambio pendiente de otra biblioteca de Engine DJ. Se aplicará cuando vuelvas a ella",
@@ -4133,7 +4120,6 @@
     "appliedChanges_other": "Listo en Traktor · {{count}} cambios",
     "discardConfirm": "¿Descartar lo que espera? Tus playlists y cues de Traktor se quedan como los tiene Traktor",
     "pillHalted": "Cambios de Traktor en pausa",
-    "halted": "El último cambio no se pudo guardar ni deshacer. Surco no tocará la colección hasta que elijas Aplicar ahora o Descartar. Aplicar ahora sustituye la copia collection.nml.surco-backup, así que si algo no cuadra, restaura antes desde ella. La encontrarás en Ajustes → Avanzado → Copias de las colecciones",
     "pillElsewhere_one": "{{count}} pendiente de otra colección de Traktor",
     "pillElsewhere_other": "{{count}} pendientes de otra colección de Traktor",
     "elsewhere_one": "Hay {{count}} cambio pendiente de otra colección de Traktor. Se aplicará cuando vuelvas a ella",
@@ -4149,7 +4135,6 @@
     "applied_other": "Listo en Serato · {{count}} pistas",
     "appliedChanges_one": "Listo en Serato · {{count}} cambio",
     "appliedChanges_other": "Listo en Serato · {{count}} cambios",
-    "writeUnknown": "No se pudieron guardar los cambios ni deshacerlos, así que la biblioteca puede haber cambiado. Antes de abrir Serato, recupera los crates de la copia más reciente en la carpeta serato-backups de los datos de Surco",
     "discardConfirm": "¿Descartar lo que espera? Serato se queda como está",
     "part": {
       "collection": "alta en la biblioteca",
@@ -4166,7 +4151,6 @@
     "applied_other": "Listo en VirtualDJ · {{count}} pistas",
     "appliedChanges_one": "Listo en VirtualDJ · {{count}} cambio",
     "appliedChanges_other": "Listo en VirtualDJ · {{count}} cambios",
-    "writeUnknown": "No se pudieron guardar los cambios ni deshacerlos, así que la biblioteca puede haber cambiado. Antes de abrir VirtualDJ, recupera database.xml de la copia más reciente en la carpeta virtualdj-backups de los datos de Surco",
     "discardConfirm": "¿Descartar lo que espera? VirtualDJ se queda como está",
     "part": {
       "collection": "alta en la biblioteca",
@@ -4784,6 +4768,21 @@
     "trashKeptUnverified": {
       "what": "Su archivo no se ha quitado",
       "why": "No se pudo comprobar si un programa DJ usa «{{name}}»"
+    }
+  },
+  "recovery": {
+    "title": "Antes de abrir {{program}}",
+    "intro": "El último cambio no se pudo guardar ni deshacer, así que la biblioteca puede haber cambiado. Surco no escribe nada más ahí hasta el último paso.",
+    "opened": "Si ya lo has abierto y todo está bien, ve al último paso.",
+    "see": "Ver pasos",
+    "mayHaveChanged": "Su biblioteca puede haber cambiado",
+    "step": {
+      "aside": "Saca master.db-wal y master.db-shm de su carpeta",
+      "replace": "Sustituye {{file}} por la copia {{file}}.surco-backup, en Ajustes → Avanzado → Copias de las colecciones",
+      "serato": "Recupera los crates de la copia más reciente, en la carpeta serato-backups de los datos de Surco",
+      "virtualdj": "Recupera {{file}} de la copia más reciente, en la carpeta {{folder}} de los datos de Surco",
+      "finish": "Elige Aplicar ahora o Descartar en la barra",
+      "finishReplaces": "Solo entonces elige Aplicar ahora o Descartar en la barra, porque Aplicar ahora sustituye esa copia"
     }
   }
 }

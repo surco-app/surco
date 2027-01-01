@@ -14,6 +14,7 @@ import type { ActionLineStore } from '../lib/actionLine'
 import { askPrograms, CLOSE_NOW } from '../lib/appliesLater'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { keepQueueWritten } from '../lib/cueSession'
+import { announceUnknown } from '../lib/editRefused'
 import {
   appliedResult,
   ENGINE_QUEUE_WORDS,
@@ -131,31 +132,30 @@ export function useRekordboxQueue(
     (key: string) => setNotices((kept) => kept.filter((n) => n.key !== key)),
     [],
   )
-  const keep = useCallback(
-    (added: QueueNotice[], onHold?: string) => {
-      if (onHold && added.length === 0) line.announce(onHold)
-      if (added.length === 0) return
-      const keys = new Set(added.map((n) => n.key))
-      setNotices((kept) => [...kept.filter((n) => !keys.has(n.key)), ...added])
-      for (const [i, { text, why, detail, rows }] of added.entries())
+  const keep = useCallback((added: QueueNotice[]) => {
+    if (added.length === 0) return
+    const keys = new Set(added.map((n) => n.key))
+    setNotices((kept) => [...kept.filter((n) => !keys.has(n.key)), ...added])
+  }, [])
+  const tell = useCallback(
+    (added: QueueNotice[]) => {
+      keep(added)
+      for (const { text, why, rows } of added)
         line.announce(
-          [i === 0 && onHold, text, why, detail, ...rows.flatMap((r) => [r.title, r.sub])]
-            .filter(Boolean)
-            .join(' · '),
+          [text, why, ...rows.flatMap((r) => [r.title, r.sub])].filter(Boolean).join(' · '),
         )
     },
-    [line],
+    [keep, line],
   )
-
   // Activity has it once the pill lets it go. What a conversion could not point at its new files is
   // left out, as main writes its row.
-  const keepRefused = useCallback(
-    (added: QueueNotice[], onHold?: string) => {
-      keep(added, onHold)
-      for (const { tone, text, why, detail } of added)
-        if (tone === 'bad') line.record({ text, ...(why && { why }), ...(detail && { detail }) })
+  const tellRefused = useCallback(
+    (added: QueueNotice[]) => {
+      tell(added)
+      for (const { tone, text, why } of added)
+        if (tone === 'bad') line.record({ text, ...(why && { why }) })
     },
-    [keep, line],
+    [tell, line],
   )
 
   useEffect(() => {
@@ -210,30 +210,44 @@ export function useRekordboxQueue(
   )
   const askedToClose = useRef(false)
   const announce = useCallback(
-    (applied: RekordboxQueueApplied | null, tell: QueueLine['say'] = sayAsked) => {
+    (
+      applied: RekordboxQueueApplied | null,
+      sayDone: QueueLine['say'] = sayAsked,
+      asked = false,
+    ) => {
       if (!applied) return
       askedToClose.current = false
       setUnmet(null)
       const confirmedByEditor = !('refused' in applied) && claimCueSave(source.program, applied)
       const {
         done,
-        onHold,
+        unknown,
         notices: left,
       } = appliedResult(
         tr,
         confirmedByEditor ? { ...applied, tracks: 0, changes: 0 } : applied,
         source.words,
       )
-      if (done) tell({ text: done, tone: 'done', testid: 'rekordbox-edit-notice' })
+      if (done) sayDone({ text: done, tone: 'done', testid: 'rekordbox-edit-notice' })
       if (!('refused' in applied) && !applied.rest) closeNotice(REFUSED_KEY)
-      keepRefused(left, onHold)
+      if (unknown) {
+        // One failure says both things: that the last write is not known and what went in before.
+        const refused = left.find(({ key }) => key === REFUSED_KEY)
+        announceUnknown(source.program, {
+          about: 'library',
+          ...(asked && { asked }),
+          ...(refused && { text: refused.text, why: refused.why }),
+        })
+        keep(left.filter((n) => n === refused))
+        tellRefused(left.filter((n) => n !== refused))
+      } else tellRefused(left)
       if ('written' in applied) onWritten(applied.written)
       if ('cues' in applied && applied.cues) keepQueueWritten(applied.cues)
       if ('created' in applied && applied.created) onCreated?.(applied.created)
       if ('unfiled' in applied && applied.unfiled) onUnfiled?.(applied.unfiled)
       void reread()
     },
-    [tr, sayAsked, keepRefused, closeNotice, reread, onWritten, source, onCreated, onUnfiled],
+    [tr, sayAsked, keep, tellRefused, closeNotice, reread, onWritten, source, onCreated, onUnfiled],
   )
 
   useEffect(
@@ -245,8 +259,8 @@ export function useRekordboxQueue(
   )
 
   useEffect(
-    () => source.onIssue((issue) => keep(issueNotices(tr, issue, source.words))),
-    [source, keep, tr],
+    () => source.onIssue((issue) => tell(issueNotices(tr, issue, source.words))),
+    [source, tell, tr],
   )
 
   useEffect(() => {
@@ -274,19 +288,19 @@ export function useRekordboxQueue(
         tellUnmet('open')
         return false
       }
-      announce(applied)
+      announce(applied, sayAsked, true)
       const refusal = applied && ('refused' in applied ? applied.refused : applied.rest)
       if (refusal && waits(refusal)) {
         tellUnmet((await source.isOpen().catch(() => false)) ? 'open' : 'waiting')
         return false
       }
     } catch {
-      keepRefused([refusedNotice(tr, 'write-failed', source.words)])
+      tellRefused([refusedNotice(tr, 'write-failed', source.words)])
     } finally {
       setBusy(false)
     }
     return true
-  }, [announce, keepRefused, tellUnmet, tr, source])
+  }, [announce, sayAsked, tellRefused, tellUnmet, tr, source])
 
   // Once closed, main finds it out by itself and writes what waits.
   const closeProgram = useCallback(async () => {
@@ -311,7 +325,7 @@ export function useRekordboxQueue(
     try {
       await source.discard()
     } catch {
-      keepRefused([refusedNotice(tr, 'write-failed', source.words)])
+      tellRefused([refusedNotice(tr, 'write-failed', source.words)])
       return
     }
     askedToClose.current = false
@@ -319,7 +333,7 @@ export function useRekordboxQueue(
     closeNotice(REFUSED_KEY)
     onDiscarded(paths)
     void reread()
-  }, [state, onDiscarded, reread, keepRefused, closeNotice, tr, source])
+  }, [state, onDiscarded, reread, tellRefused, closeNotice, tr, source])
 
   // One object while nothing changes, so the pills built with it are not drawn anew.
   return useMemo(

@@ -1,0 +1,91 @@
+import { Check, Copy } from 'lucide-react'
+import type React from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { DjProgram } from '../../../shared/djProgram'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
+import { type RecoveryAbout, recoveryOf, recoveryText } from '../lib/recovery'
+import { COPIED_FEEDBACK_MS } from './ActionLine'
+import { DIALOG_PANEL } from './ConfirmDialog'
+import { ModalShell } from './ModalShell'
+
+// How to get a library back that a write left neither saved nor undone. It is done with the
+// program closed and its folder in front, so the text can be selected and copied.
+export function RecoveryDialog({
+  program,
+  about,
+  onClose,
+}: {
+  program: DjProgram
+  about: RecoveryAbout
+  onClose: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => closeRef.current?.focus(), [])
+  const { title, intro, steps } = recoveryOf(program, about)
+  const onCopy = (): void => {
+    void window.api.copyText(recoveryText(tr, program, about))
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
+  }
+  return (
+    <ModalShell
+      onClose={onClose}
+      backdropTestId="recovery-backdrop"
+      dialogTestId="recovery-dialog"
+      labelledBy="recovery-title"
+      className={DIALOG_PANEL}
+    >
+      <div className="select-text">
+        <h2 id="recovery-title" className="text-base font-semibold">
+          {tr(title.key, title.values)}
+        </h2>
+        {intro.map(({ key }) => (
+          <p key={key} className="mt-2 text-sm text-fg-dim">
+            {tr(key)}
+          </p>
+        ))}
+        <ol data-testid="recovery-steps" className="mt-4 list-decimal space-y-2 pl-5 text-sm">
+          {steps.map(({ key, values }) => (
+            <li key={key} className="break-words pl-1 marker:text-fg-dim">
+              {tr(key, values)}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="mt-6 flex justify-end gap-2">
+        <button
+          type="button"
+          data-testid="recovery-copy"
+          onClick={onCopy}
+          className={`${SECONDARY_BUTTON} inline-flex items-center gap-2`}
+        >
+          {copied ? (
+            <Check
+              data-testid="recovery-copied"
+              className="h-3.5 w-3.5 text-good"
+              aria-hidden="true"
+            />
+          ) : (
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          {tr('common.copy')}
+        </button>
+        <button
+          ref={closeRef}
+          type="button"
+          data-testid="recovery-close"
+          onClick={onClose}
+          className={PRIMARY_BUTTON}
+        >
+          {tr('common.close')}
+        </button>
+      </div>
+    </ModalShell>
+  )
+}
