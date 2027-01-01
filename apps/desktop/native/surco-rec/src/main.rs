@@ -252,14 +252,19 @@ impl Inlet {
             } else {
                 &self.gaps.lost
             };
-            count.fetch_add(missing as u64, Ordering::Relaxed);
+            count.fetch_add(missing as u64, Ordering::Release);
         }
         if !self.put(data.iter().map(|s| f32::from_sample(*s))) {
-            self.gaps.lost.fetch_add(frames as u64, Ordering::Relaxed);
+            self.gaps.lost.fetch_add(frames as u64, Ordering::Release);
         }
     }
 
+    // After a hole nothing goes in until the other end has taken it, not even what would fit: it
+    // would be read before the silence it comes after.
     fn put(&mut self, samples: impl ExactSizeIterator<Item = f32>) -> bool {
+        if self.gaps.lost.load(Ordering::Acquire) > 0 {
+            return false;
+        }
         let chunk = self.samples.write_chunk_uninit(samples.len());
         chunk.map(|chunk| chunk.fill_from_iter(samples)).is_ok()
     }
@@ -285,13 +290,22 @@ impl Feed {
 
     // Leaves in `block` all there is, and says what is missing.
     fn next(&mut self) -> Holes {
-        // Read before the samples: what is dropped after them belongs to the next round.
-        let holes = Holes {
-            lost: self.gaps.lost.swap(0, Ordering::Relaxed),
-            missed: self.gaps.missed.swap(0, Ordering::Relaxed),
-            overloads: self.gaps.overloads.swap(0, Ordering::Relaxed),
-        };
+        // Looked at before the samples, as what is dropped after them belongs to the next round, and
+        // taken after counting them, as from then on there can be some that come behind it.
+        let hole = self.gaps.lost.load(Ordering::Acquire) > 0;
+        let missed = self.gaps.missed.swap(0, Ordering::Relaxed);
+        let overloads = self.gaps.overloads.swap(0, Ordering::Relaxed);
         let whole = self.samples.slots() / self.channels * self.channels;
+        let lost = if hole {
+            self.gaps.lost.swap(0, Ordering::AcqRel)
+        } else {
+            0
+        };
+        let holes = Holes {
+            lost,
+            missed,
+            overloads,
+        };
         self.block.clear();
         if let Ok(chunk) = self.samples.read_chunk(whole) {
             let (a, b) = chunk.as_slices();
@@ -1105,14 +1119,46 @@ mod tests {
         assert_eq!(feed.next().missed, 0);
     }
 
+    // The frame that came would fit, but then the silence could only go behind it.
     #[test]
-    fn counts_as_lost_what_an_overload_left_out_when_not_even_silence_fits() {
+    fn puts_nothing_before_the_silence_of_an_overload_that_does_not_fit() {
         let (mut inlet, mut feed) = line(3 * CHANNELS);
         inlet.take(&[0.5; 2 * CHANNELS], at_ms(0.0));
         inlet.gaps.overload();
         inlet.take(&[0.25; CHANNELS], at_ms(5.0));
         let holes = feed.next();
-        assert_eq!((holes.lost, holes.missed), (3, 0));
+        assert_eq!(feed.block, [0.5; 2 * CHANNELS]);
+        assert_eq!((holes.lost, holes.missed), (4, 0));
+        // With the hole told, what comes next goes in as always.
+        inlet.take(&[0.25; CHANNELS], at_ms(6.0));
+        let holes = feed.next();
+        assert_eq!(feed.block, [0.25; CHANNELS]);
+        assert_eq!(holes.lost, 0);
+    }
+
+    #[test]
+    fn what_did_not_fit_is_silence_where_it_was_missing() {
+        let folder = Folder::new("full-buffer");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(4 * CHANNELS);
+        let mut s = session();
+        s.obey(record(path.clone(), None, false));
+        inlet.take(&[0.5; 3 * CHANNELS], at_ms(0.0));
+        inlet.take(&[0.5; 2 * CHANNELS], at_ms(3.0));
+        // A shorter block that would fit in what is left.
+        inlet.take(&[0.25; CHANNELS], at_ms(5.0));
+        s.take_in(&mut feed);
+        inlet.take(&[0.25; CHANNELS], at_ms(6.0));
+        s.take_in(&mut feed);
+        s.obey(Order::Stop);
+        let bytes = std::fs::read(&path).unwrap();
+        let loud: Vec<bool> = bytes[80..]
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .map(|f| f.iter().any(|b| *b != 0))
+            .collect();
+        assert_eq!(loud, [true, true, true, false, false, false, true]);
     }
 
     #[test]
