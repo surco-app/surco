@@ -2607,7 +2607,7 @@
           },
           {
             "tab": "Processing",
-            "setting": "Loudness normalization",
+            "setting": "Match loudness",
             "value": "−1 dBFS",
             "optional": true,
             "note": "Raises each track until its loudest peak sits at −1 dBFS. It doesn't compress anything."
@@ -3131,7 +3131,7 @@
         "settings": [
           {
             "tab": "Processing",
-            "setting": "Loudness normalization",
+            "setting": "Match loudness",
             "value": "Streaming −14",
             "note": "The level of Spotify and Apple Music, safe for listening. For the booth, “Club −9”."
           },

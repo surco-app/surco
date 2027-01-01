@@ -58,9 +58,13 @@ describe('loudness help copy', () => {
     }
   })
 
+  // By the name the section carries, or the DJ looks for one that is not in the editor.
   it('points the fixable ones at the setting that fixes them', () => {
-    expect(editor.loudnessFixDc).toMatch(/normalization/i)
-    expect(editor.loudnessFixLufs).toMatch(/normalization/i)
+    for (const locale of [en, de]) {
+      for (const fix of ['loudnessFixDc', 'loudnessFixLufs', 'loudnessFixPeak'] as const) {
+        expect(locale.editor[fix]).toContain(locale.normalize.title)
+      }
+    }
   })
 
   // Same reasoning as the DC checkbox below: the balance note names the per-channel box by
