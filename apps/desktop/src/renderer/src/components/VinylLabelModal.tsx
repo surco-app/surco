@@ -14,6 +14,7 @@ import {
   type VinylPart,
 } from '../../../shared/vinylCount'
 import { useLatest } from '../hooks/useLatest'
+import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
 import {
@@ -24,9 +25,11 @@ import {
   printLabel,
   printProblem,
 } from '../lib/vinylLabelPrint'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { FailureNote } from './FailureNote'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
+import { ScrollFade } from './ScrollFade'
 import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
@@ -34,12 +37,17 @@ import { Tooltip } from './Tooltip'
 const ICON_BUTTON =
   'press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40'
 const KEY_BUTTON =
-  'press flex h-10 items-center gap-2 rounded-lg bg-[var(--color-strip)] px-3 text-sm whitespace-nowrap hover:bg-[var(--color-hover)] disabled:opacity-40'
-const KEY_NAME = 'font-sans font-semibold text-[var(--color-accent)]'
+  'press flex h-8 items-center gap-2 rounded-lg bg-[var(--color-strip)] px-3 text-sm whitespace-nowrap hover:bg-[var(--color-hover)]'
+const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
+const KEY_NAME = 'font-sans font-semibold text-fg-muted'
+const ACTION_KEY = 'font-sans text-label text-fg-faint'
+// What corrects a row waits for the pointer or the focus, so the count is what is read.
+const ROW_TOOLS =
+  'flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100'
 const FIELD =
   'h-8 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 text-sm focus:border-[var(--color-accent)]'
 // The label stands on its short side: 30 mm wide and 50 tall.
-const LABEL = { width: 180, height: 300 }
+const LABEL = { width: 190, height: 317 }
 
 // The strokes as on paper, in fives so they are counted at a glance, and a short one for each bar
 // left over.
@@ -53,7 +61,7 @@ function Strokes({ beats, block }: { beats: number; block: VinylBlock }): React.
           // biome-ignore lint/suspicious/noArrayIndexKey: a stroke is its place in the line
           key={i}
           data-testid="vinyl-stroke"
-          className={`w-0.5 shrink-0 rounded-full bg-[var(--color-accent)] ${i < whole ? 'h-5' : 'h-2'} ${i > 0 && i % 5 === 0 ? 'ml-2' : ''}`}
+          className={`w-0.5 shrink-0 rounded-full bg-[var(--color-fg)] ${i < whole ? 'h-5' : 'h-2'} ${i > 0 && i % 5 === 0 ? 'ml-2' : ''}`}
         />
       ))}
     </span>
@@ -170,6 +178,8 @@ export function VinylLabelModal({
     return () => window.removeEventListener('keydown', listener)
   }, [onKey])
 
+  const { ref: sideRef, moreBelow } = useScrollAffordance([parts.length])
+
   const listRef = useRef<HTMLDivElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new line is what moves the sheet
   useEffect(() => {
@@ -212,10 +222,10 @@ export function VinylLabelModal({
       <div
         ref={contentRef}
         tabIndex={-1}
-        className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_224px] gap-8 outline-none focus-visible:shadow-none"
+        className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_192px] gap-8 outline-none focus-visible:shadow-none"
       >
         <div className="flex min-h-0 flex-col">
-          <div className="flex shrink-0 flex-wrap gap-1.5 pb-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 pb-4">
             {parts.map((p) => (
               <button
                 key={p.key}
@@ -233,9 +243,9 @@ export function VinylLabelModal({
               data-testid="vinyl-key-bar"
               disabled={rows.length === 0 || newLine}
               onClick={() => dispatch({ type: 'bar' })}
-              className={KEY_BUTTON}
+              className={ACTION_BUTTON}
             >
-              <kbd className={KEY_NAME}>+</kbd>
+              <kbd className={ACTION_KEY}>+</kbd>
               {tr('vinylLabel.bar')}
             </button>
             <button
@@ -243,9 +253,9 @@ export function VinylLabelModal({
               data-testid="vinyl-key-line"
               disabled={rows.length === 0 || newLine}
               onClick={() => dispatch({ type: 'line' })}
-              className={KEY_BUTTON}
+              className={ACTION_BUTTON}
             >
-              <kbd className={KEY_NAME}>{tr('vinylLabel.enter')}</kbd>
+              <kbd className={ACTION_KEY}>{tr('vinylLabel.enter')}</kbd>
               {tr('vinylLabel.line')}
             </button>
             <button
@@ -253,15 +263,18 @@ export function VinylLabelModal({
               data-testid="vinyl-key-undo"
               disabled={past.length === 0}
               onClick={() => dispatch({ type: 'undo' })}
-              className={KEY_BUTTON}
+              className={ACTION_BUTTON}
             >
-              <kbd className={KEY_NAME}>⌫</kbd>
+              <kbd className={ACTION_KEY}>⌫</kbd>
               {tr('vinylLabel.undo')}
             </button>
           </div>
+          <div className="shrink-0 border-t border-[var(--color-line)]" />
           <div
             ref={listRef}
-            className="min-h-0 flex-1 overflow-y-auto border-t border-[var(--color-line)]"
+            // The scrollbar goes out into the gap between columns, so the rows end where their
+            // top line does.
+            className="-mr-[9px] min-h-0 flex-1 overflow-y-auto"
           >
             {rows.length === 0 && (
               <p className="truncate py-3 text-sm text-fg-dim">
@@ -275,7 +288,7 @@ export function VinylLabelModal({
                   // biome-ignore lint/suspicious/noArrayIndexKey: a row has no name of its own, its place is what it is
                   key={i}
                   data-testid="vinyl-row"
-                  className="flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
+                  className="group flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
                 >
                   <span className="w-16 shrink-0 font-semibold tabular-nums">
                     {blockLabel(r.beats, block)}
@@ -293,36 +306,38 @@ export function VinylLabelModal({
                     />
                   </span>
                   <Strokes beats={r.beats} block={block} />
-                  <button
-                    type="button"
-                    data-testid={`vinyl-less-${i}`}
-                    disabled={r.beats <= 4}
-                    onClick={() => dispatch({ type: 'step', index: i, bars: -1 })}
-                    aria-label={tr('vinylLabel.barLess')}
-                    className={ICON_BUTTON}
-                  >
-                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <Tooltip label={tr('vinylLabel.barLess')} />
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`vinyl-more-${i}`}
-                    onClick={() => dispatch({ type: 'step', index: i, bars: 1 })}
-                    aria-label={tr('vinylLabel.barMore')}
-                    className={ICON_BUTTON}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <Tooltip label={tr('vinylLabel.barMore')} />
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`vinyl-remove-${i}`}
-                    onClick={() => dispatch({ type: 'remove', index: i })}
-                    aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
-                    className={ICON_BUTTON}
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  <span className={ROW_TOOLS}>
+                    <button
+                      type="button"
+                      data-testid={`vinyl-less-${i}`}
+                      disabled={r.beats <= 4}
+                      onClick={() => dispatch({ type: 'step', index: i, bars: -1 })}
+                      aria-label={tr('vinylLabel.barLess')}
+                      className={ICON_BUTTON}
+                    >
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Tooltip label={tr('vinylLabel.barLess')} />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`vinyl-more-${i}`}
+                      onClick={() => dispatch({ type: 'step', index: i, bars: 1 })}
+                      aria-label={tr('vinylLabel.barMore')}
+                      className={ICON_BUTTON}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Tooltip label={tr('vinylLabel.barMore')} />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`vinyl-remove-${i}`}
+                      onClick={() => dispatch({ type: 'remove', index: i })}
+                      aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
+                      className={ICON_BUTTON}
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </span>
                 </div>
               )
             })}
@@ -334,88 +349,97 @@ export function VinylLabelModal({
             )}
           </div>
         </div>
-        <div className="flex min-h-0 flex-col overflow-y-auto">
-          <section
-            aria-label={tr('vinylLabel.preview')}
-            className="relative mx-auto mb-4 box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)] bg-white"
-            style={{ width: LABEL.width, height: LABEL.height }}
-          >
-            <LabelPreview lines={lines} />
-          </section>
-          <p className="mb-1.5 text-xs text-fg-dim">{tr('vinylLabel.block')}</p>
-          <SegmentedControl
-            fill
-            options={VINYL_BLOCKS.map(String)}
-            value={String(block)}
-            onChange={(v) => onSave({ vinylBlock: VINYL_BLOCKS.find((b) => String(b) === v) })}
-            testidPrefix="vinyl-block"
-            labelFor={(v) => v}
-            label={tr('vinylLabel.block')}
-            className="mb-4"
-          />
-          <p className="mb-1.5 text-xs text-fg-dim">{tr('vinylLabel.parts')}</p>
-          {parts.map((p, i) => (
-            <div key={p.key} className="mb-1.5 flex shrink-0 items-center gap-1.5">
-              <input
-                data-testid={`vinyl-part-key-${i}`}
-                readOnly
-                value={p.key}
-                aria-label={tr('vinylLabel.partKey', { name: p.name })}
-                onKeyDown={(e) => {
-                  const key = keyNameOf(e.key)
-                  if (!key || e.metaKey || e.ctrlKey || e.altKey) return
-                  e.preventDefault()
-                  if (parts.some((other) => other.key === key)) return
-                  saveParts(parts.map((old, at) => (at === i ? { ...old, key } : old)))
-                }}
-                className={`${FIELD} w-9 shrink-0 px-0 text-center font-semibold text-[var(--color-accent)]`}
-              />
-              <input
-                data-testid={`vinyl-part-name-${i}`}
-                maxLength={16}
-                value={p.name}
-                aria-label={tr('vinylLabel.partName')}
-                onChange={(e) =>
-                  saveParts(
-                    parts.map((old, at) => (at === i ? { ...old, name: e.target.value } : old)),
-                  )
-                }
-                onBlur={() => {
-                  if (!p.name.trim())
-                    saveParts(
-                      parts.map((old, at) =>
-                        at === i ? { ...old, name: tr('vinylLabel.newPart', { n: i + 1 }) } : old,
-                      ),
-                    )
-                }}
-                className={`${FIELD} min-w-0 flex-1`}
-              />
-              <button
-                type="button"
-                data-testid={`vinyl-part-remove-${i}`}
-                disabled={parts.length === 1}
-                onClick={() => saveParts(parts.filter((_, at) => at !== i))}
-                aria-label={tr('vinylLabel.removePart', { name: p.name })}
-                className={ICON_BUTTON}
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            data-testid="vinyl-part-add"
-            disabled={parts.length >= MAX_VINYL_PARTS}
-            onClick={() =>
-              saveParts([
-                ...parts,
-                { key: freeKey, name: tr('vinylLabel.newPart', { n: parts.length + 1 }) },
-              ])
-            }
-            className={`${SECONDARY_BUTTON_SMALL} -ml-3 self-start`}
-          >
-            {tr('vinylLabel.addPart')}
-          </button>
+        <div className="flex min-h-0 flex-col">
+          <div ref={sideRef} className={`${WINDOW_SCROLL} flex flex-1 flex-col pb-1`}>
+            <section
+              aria-label={tr('vinylLabel.preview')}
+              className="relative mb-4 box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)] bg-white"
+              style={{ width: LABEL.width, height: LABEL.height }}
+            >
+              <LabelPreview lines={lines} />
+            </section>
+            <p className="mb-1.5 text-xs text-fg-muted">{tr('vinylLabel.block')}</p>
+            <SegmentedControl
+              fill
+              options={VINYL_BLOCKS.map(String)}
+              value={String(block)}
+              onChange={(v) => onSave({ vinylBlock: VINYL_BLOCKS.find((b) => String(b) === v) })}
+              testidPrefix="vinyl-block"
+              labelFor={(v) => v}
+              label={tr('vinylLabel.block')}
+              className="mb-4"
+            />
+            <p className="mb-1.5 text-xs text-fg-muted">{tr('vinylLabel.parts')}</p>
+            {parts.map((p, i) => (
+              <div key={p.key} className="group mb-2 flex shrink-0 items-center gap-2">
+                <input
+                  data-testid={`vinyl-part-key-${i}`}
+                  readOnly
+                  value={p.key}
+                  aria-label={tr('vinylLabel.partKey', { name: p.name })}
+                  onKeyDown={(e) => {
+                    const key = keyNameOf(e.key)
+                    if (!key || e.metaKey || e.ctrlKey || e.altKey) return
+                    e.preventDefault()
+                    if (parts.some((other) => other.key === key)) return
+                    saveParts(parts.map((old, at) => (at === i ? { ...old, key } : old)))
+                  }}
+                  className={`${FIELD} w-9 shrink-0 px-0 text-center font-semibold`}
+                />
+                <span className="relative min-w-0 flex-1">
+                  <input
+                    data-testid={`vinyl-part-name-${i}`}
+                    maxLength={16}
+                    value={p.name}
+                    aria-label={tr('vinylLabel.partName')}
+                    onChange={(e) =>
+                      saveParts(
+                        parts.map((old, at) => (at === i ? { ...old, name: e.target.value } : old)),
+                      )
+                    }
+                    onBlur={() => {
+                      if (!p.name.trim())
+                        saveParts(
+                          parts.map((old, at) =>
+                            at === i
+                              ? { ...old, name: tr('vinylLabel.newPart', { n: i + 1 }) }
+                              : old,
+                          ),
+                        )
+                    }}
+                    className={`${FIELD} w-full pr-8`}
+                  />
+                  <span className={`${ROW_TOOLS} absolute inset-y-0 right-0.5`}>
+                    <button
+                      type="button"
+                      data-testid={`vinyl-part-remove-${i}`}
+                      disabled={parts.length === 1}
+                      onClick={() => saveParts(parts.filter((_, at) => at !== i))}
+                      aria-label={tr('vinylLabel.removePart', { name: p.name })}
+                      className={ICON_BUTTON}
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </span>
+                </span>
+              </div>
+            ))}
+            <button
+              type="button"
+              data-testid="vinyl-part-add"
+              disabled={parts.length >= MAX_VINYL_PARTS}
+              onClick={() =>
+                saveParts([
+                  ...parts,
+                  { key: freeKey, name: tr('vinylLabel.newPart', { n: parts.length + 1 }) },
+                ])
+              }
+              className={`${SECONDARY_BUTTON_SMALL} -ml-3 self-start`}
+            >
+              {tr('vinylLabel.addPart')}
+            </button>
+          </div>
+          <ScrollFade testid="vinyl-side-more" show={moreBelow} />
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
