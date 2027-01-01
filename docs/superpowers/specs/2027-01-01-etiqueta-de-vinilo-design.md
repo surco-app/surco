@@ -65,7 +65,7 @@ Imprimir:
 
 ### Forma de contar
 
-- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32, de ⁺¹ a ⁺⁷.
+- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32, de ⁺¹ a ⁺⁷. Con 4 no sobra nada.
 - Hasta seis partes, cada una con nombre y tecla. Dos partes no comparten tecla. Vale una letra, una cifra o una flecha.
 
 ### Guardar
