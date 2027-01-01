@@ -4572,8 +4572,8 @@
     "callsNotSaved_other": "CALL {{count}} 個を保存できませんでした",
     "cuesMoved_one": "キュー {{count}} 個を {{program}} の拍に調整",
     "cuesMoved_other": "キュー {{count}} 個を {{program}} の拍に調整",
-    "cuesOffBeats_one": "キュー {{count}} 個が {{program}} の拍から遠い",
-    "cuesOffBeats_other": "キュー {{count}} 個が {{program}} の拍から遠い",
+    "cuesOffBeats_one": "キュー {{count}} 個が {{program}} の拍とずれ",
+    "cuesOffBeats_other": "キュー {{count}} 個が {{program}} の拍とずれ",
     "notInLibrary_one": "{{count}} トラックはもう {{program}} にない",
     "notInLibrary_other": "{{count}} トラックはもう {{program}} にない",
     "tagsNotChanged_one": "{{count}} トラックのタグは変更されませんでした",
@@ -4624,7 +4624,7 @@
     },
     "notSaved": "{{program}} に未保存の変更があります",
     "notUpdated": "{{program}} は更新されませんでした",
-    "restNotSaved": "{{program}} に一部が未保存です"
+    "restNotSaved": "一部が {{program}} に未保存"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} トラックが rekordbox の分析を待っています",

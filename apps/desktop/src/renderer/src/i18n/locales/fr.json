@@ -4624,7 +4624,7 @@
     },
     "notSaved": "Non enregistré dans {{program}}",
     "notUpdated": "{{program}} n’a pas été mis à jour",
-    "restNotSaved": "Pas tout enregistré dans {{program}}"
+    "restNotSaved": "Enregistrement partiel dans {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} morceau attend que rekordbox l’analyse",

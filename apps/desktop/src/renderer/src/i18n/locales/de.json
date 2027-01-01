@@ -4624,7 +4624,7 @@
     },
     "notSaved": "In {{program}} nicht gespeichert",
     "notUpdated": "{{program}} wurde nicht aktualisiert",
-    "restNotSaved": "Teils nicht in {{program}} gespeichert"
+    "restNotSaved": "Nicht alles in {{program}} gespeichert"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} Track wartet darauf, dass rekordbox ihn analysiert",
