@@ -18800,6 +18800,29 @@ describe('App error surfacing', () => {
     await waitFor(() => expect(screen.queryByTestId('app-error')).toBeNull())
   })
 
+  // The drive was busy and the DJ tried again: in red, the file would read as still there.
+  it('lets go of a file that did not go to the Trash once it does', async () => {
+    setApi({
+      pickFiles: vi.fn<Api['pickFiles']>().mockResolvedValue(['/one/a.wav', '/two/b.wav']),
+      trashFiles: vi
+        .fn<Api['trashFiles']>()
+        .mockResolvedValueOnce([{ where: 'failed' }, { where: 'failed' }])
+        .mockResolvedValue([{ where: 'trash' }]),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    runMenu('select-all')
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(saidFailures()).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(saidFailures()).toEqual([i18n.t('errors.trash', { name: 'b' })])
+  })
+
   // With a hard drive unplugged both fail at once: the second took the place of the first, and the
   // DJ put back one file and lost the other.
   it('keeps each file that did not go to the Trash, and says why where it is known', async () => {

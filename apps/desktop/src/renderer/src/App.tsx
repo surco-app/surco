@@ -1090,6 +1090,7 @@ export default function App(): React.JSX.Element {
         testid: 'app-error',
       }),
   )
+  const onFileGone = useStableCallback((path: string) => lineStore.settle(`trash:${path}`))
   const raiseUndo = useCallback(
     (
       text: string,
@@ -3163,6 +3164,7 @@ export default function App(): React.JSX.Element {
     updateTrack,
     removeTracks,
     reportTrashFailure,
+    onFileGone,
     onTrimDropped: reportTrimDropped,
     onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
@@ -3670,6 +3672,7 @@ export default function App(): React.JSX.Element {
     processAll,
     openConfirm: overlays.openConfirm,
     reportTrashFailure,
+    onFileGone,
     offerTrashUndo,
     // The old entry left the snapshot's library, so refresh it — that recompute is
     // also what retires the footer's "remove the old copy" link. The line confirms
@@ -9978,10 +9981,10 @@ export default function App(): React.JSX.Element {
       launchMusic: () =>
         !!settingsRef.current?.addToAppleMusic ||
         tracksRef.current.some((t) => t.fromAppleMusic || t.musicPersistentId),
-      onRowsRemoved: (paths) =>
-        removeTrashed(
-          tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id),
-        ),
+      onRowsRemoved: (paths) => {
+        for (const path of paths) onFileGone(path)
+        removeTrashed(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
+      },
     })
   }, [
     reviewKind,
@@ -9989,6 +9992,7 @@ export default function App(): React.JSX.Element {
     reviewIds,
     reviewMode,
     removeTrashed,
+    onFileGone,
     tracksRef,
     reviewGenreSeparator,
     listReviewRows,

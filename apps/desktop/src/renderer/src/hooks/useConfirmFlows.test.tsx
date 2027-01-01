@@ -33,6 +33,7 @@ function setup(
     reportOldCopyRemoveFailure?: ReturnType<typeof vi.fn<(id: string, mismatch: boolean) => void>>
     updateTrack?: ReturnType<typeof vi.fn<(id: string, patch: Partial<TrackItem>) => void>>
     removeTracks?: ReturnType<typeof vi.fn<(ids: string[], everywhere?: boolean) => void>>
+    onFileGone?: (path: string) => void
     reportTrashFailure?: ReturnType<typeof vi.fn<(fileName: string) => void>>
     offerTrashUndo?: ReturnType<
       typeof vi.fn<(kept: { track: TrackItem; backupId: string }[]) => void>
@@ -64,6 +65,7 @@ function setup(
       saveSettings: extra.saveSettings ?? vi.fn(),
       processAll,
       openConfirm: (c) => opened.push(c),
+      onFileGone: extra.onFileGone ?? vi.fn(),
       reportTrashFailure: extra.reportTrashFailure ?? vi.fn(),
       offerTrashUndo: extra.offerTrashUndo ?? vi.fn(),
       onOldMusicCopyRemoved: extra.onOldMusicCopyRemoved ?? vi.fn(),
@@ -694,6 +696,25 @@ describe('useConfirmFlows clean up previous files', () => {
     await waitFor(() =>
       expect(reportTrashFailure).toHaveBeenCalledWith('/a.wav', 'a.wav', undefined),
     )
+  })
+
+  it('says which files the clean up took, and not the one that stayed', async () => {
+    installApi({
+      trashFiles: vi
+        .fn<Api['trashFiles']>()
+        .mockResolvedValue([{ where: 'trash' }, { where: 'failed' }]),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
+    const onFileGone = vi.fn()
+    const a = track('a', { status: 'done' })
+    const { flows, opened } = setup([a], { onFileGone })
+    await flows.askCleanUp(a, {
+      originalPath: '/a.wav',
+      superseded: [{ path: '/old.wav', trackId: 'a' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() => expect(onFileGone.mock.calls).toEqual([['/a.wav']]))
   })
 
   it('reports a failed Apple Music removal out loud', async () => {

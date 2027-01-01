@@ -214,6 +214,8 @@ interface Params {
   // A trash/delete IPC failure surfaced to the user, since a silent failure would read
   // as success.
   reportTrashFailure: (path: string, name: string, missing?: boolean) => void
+  // One that an earlier try may have left said as not moved.
+  onFileGone: (path: string) => void
   offerTrashUndo: (kept: { track: TrackItem; backupId: string }[]) => void
   // Fired once the superseded Apple Music copy is gone (deleted, or already missing),
   // so App can refresh the library snapshot and confirm the outcome.
@@ -383,6 +385,7 @@ export function useConfirmFlows({
   processAll,
   openConfirm,
   reportTrashFailure,
+  onFileGone,
   offerTrashUndo,
   onOldMusicCopyRemoved,
   onMusicEntriesRemoved,
@@ -506,6 +509,7 @@ export function useConfirmFlows({
             reportTrashFailure(track.inputPath, track.listLabel, result.missing)
             return result.musicGone ? [{ track, backupId: undefined }] : []
           }
+          onFileGone(track.inputPath)
           // Undo would bring a Music tab file back without its Music and DJ library entries.
           const undoable = result.where === 'surco' && !musicEntryOf(track, musicTab)
           return [{ track, backupId: undoable ? result.id : undefined }]
@@ -647,7 +651,10 @@ export function useConfirmFlows({
         const result = results[i]
         if (result.where === 'kept') keep(path, result.held)
         else if (result.where === 'failed') reportTrashFailure(path, baseName(path), result.missing)
-        else gone()
+        else {
+          onFileGone(path)
+          gone()
+        }
       })
       reportKept(held)
     }
