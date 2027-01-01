@@ -29,10 +29,10 @@ describe('labelPieces', () => {
     ])
   })
 
-  it('raises the beats over a block of 32 too', () => {
-    expect(labelPieces('1⁺¹⁶. BREAK')).toEqual([
+  it('raises as many bars as a block of 32 can leave', () => {
+    expect(labelPieces('1⁺⁷. BREAK')).toEqual([
       { text: '1', raised: false },
-      { text: '+16', raised: true },
+      { text: '+7', raised: true },
       { text: '. BREAK', raised: false },
     ])
   })

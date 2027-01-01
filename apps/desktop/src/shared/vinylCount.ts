@@ -48,24 +48,22 @@ export const EMPTY_COUNT: CountState = { rows: [], newLine: false, past: [] }
 
 const BAR = 4
 
-const RAISED = ['', '⁺¹', '⁺²', '⁺³']
-const raisedDigits = (n: number): string =>
-  [...String(n)].map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]).join('')
+// As many as a block of 32 can leave.
+const RAISED = ['', '⁺¹', '⁺²', '⁺³', '⁺⁴', '⁺⁵', '⁺⁶', '⁺⁷']
 
-// What is left over a block: raised bars with 16, as Vicent writes them by hand, and the beats
-// themselves with 32, where up to seven raised bars were not read at a glance.
+// What is left over a block is raised bars, as Vicent writes them by hand: ⁺¹ is four beats
+// whatever the block. He tried brackets and the beats themselves with 32, and read neither.
 export function blockLabel(beats: number, block: VinylBlock): string {
   const blocks = Math.floor(beats / block)
-  const left = beats % block
-  if (!left) return `${blocks}`
+  const raised = RAISED[(beats % block) / BAR]
   // A line of a bar or two is ⁺¹, as it is said, and not 0⁺¹.
-  return `${blocks || ''}${block === 32 ? `⁺${raisedDigits(left)}` : RAISED[left / BAR]}`
+  return `${blocks || !raised ? blocks : ''}${raised}`
 }
 
 // The same count as it is typed, which has no raised figures.
 export function typedBlocks(beats: number, block: VinylBlock): string {
-  const left = beats % block
-  return `${Math.floor(beats / block)}${left ? `+${block === 32 ? left : left / BAR}` : ''}`
+  const bars = (beats % block) / BAR
+  return `${Math.floor(beats / block)}${bars ? `+${bars}` : ''}`
 }
 
 const TYPED = /^(\d{0,3})(?:\+(\d{1,2}))?$/
@@ -74,11 +72,9 @@ const TYPED = /^(\d{0,3})(?:\+(\d{1,2}))?$/
 // and types 14+4 means 18 blocks, not 15.
 export function parseBlocks(text: string, block: VinylBlock): number | null {
   const plain = text.normalize('NFKC').replace(/\s/g, '')
-  const [, blocks, over = '0'] = TYPED.exec(plain) ?? []
-  if (blocks === undefined) return null
-  const left = Number(over) * (block === 32 ? 1 : BAR)
-  if (left % BAR || (left && left >= block)) return null
-  return Number(blocks) * block + left || null
+  const [, blocks, bars = '0'] = TYPED.exec(plain) ?? []
+  if (blocks === undefined || (Number(bars) && Number(bars) * BAR >= block)) return null
+  return Number(blocks) * block + Number(bars) * BAR || null
 }
 
 // Where a line is cut until the DJ says: in the middle, at a whole block when it holds more than one.

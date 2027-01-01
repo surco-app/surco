@@ -24,10 +24,16 @@ describe('blockLabel', () => {
     ])
   })
 
-  // In brackets, as the comment of a track writes its phrases, Vicent could not read them, and
-  // raised bars up to seven were no clearer. He chose the beats themselves, raised as his ⁺¹.
-  it('writes the beats left over a block of 32 raised after a plus', () => {
-    expect([192, 84, 40, 16].map((b) => blockLabel(b, 32))).toEqual(['6', '2⁺²⁰', '1⁺⁸', '⁺¹⁶'])
+  // In brackets, as the comment of a track writes its phrases, Vicent could not read them. He
+  // tried the beats themselves and came back to bars: ⁺¹ is four beats whatever he counts in.
+  it('writes the bars left over a block of 32 as it does over one of 16', () => {
+    expect([192, 84, 40, 36, 16].map((b) => blockLabel(b, 32))).toEqual([
+      '6',
+      '2⁺⁵',
+      '1⁺²',
+      '1⁺¹',
+      '⁺⁴',
+    ])
   })
 
   it('counts bars when a block is one bar', () => {
@@ -46,12 +52,12 @@ describe('parseBlocks', () => {
     expect(['30', ' 5+1 ', '5⁺¹', '0+2'].map((t) => parseBlocks(t, 16))).toEqual([480, 84, 84, 8])
   })
 
-  it('takes beats after the plus of a block of 32, as they are written there', () => {
-    expect(typedBlocks(48, 32)).toBe('1+16')
-    expect(['1+16', '⁺¹⁶', '2+20', '1+6', '1+32'].map((t) => parseBlocks(t, 32))).toEqual([
+  it('takes up to seven bars over a block of 32, with or without its blocks', () => {
+    expect(typedBlocks(48, 32)).toBe('1+4')
+    expect(['1+4', '⁺⁴', '2+7', '1+8', '1+16'].map((t) => parseBlocks(t, 32))).toEqual([
       48,
       16,
-      84,
+      92,
       null,
       null,
     ])
