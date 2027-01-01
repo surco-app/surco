@@ -245,7 +245,10 @@ function LabelPreview({
     const changed = texts.findIndex((one, i) => {
       const was = drawn.current.labels[i]
       if (i === texts.length - 1) return one !== was
-      const handed = was?.startsWith(one) && text !== drawn.current.text
+      const handed =
+        was?.startsWith(one) &&
+        text !== drawn.current.text &&
+        texts[i + 1] !== drawn.current.labels[i + 1]
       return was === undefined || !(one.startsWith(was) || handed)
     })
     drawn.current = { text, labels: texts }

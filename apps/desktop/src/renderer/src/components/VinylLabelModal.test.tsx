@@ -903,6 +903,21 @@ describe('where the text goes', () => {
       expect(most).toBeGreaterThan(2)
     })
 
+    // The next label begins with a part too long for the place left, so only this one changes.
+    it('goes to a full label that loses its last row when nothing moves up to it', async () => {
+      open({
+        vinylParts: PARTS,
+        vinylFormat: 'run',
+        labelFont: { ...DEFAULT_LABEL_FONT, size: 20 },
+        vinylLastCount: [...rows(15), { part: 'Estribillo', beats: 64 }],
+      })
+      await act(async () => {})
+      fireEvent.click(screen.getByTestId('vinyl-label-next'))
+      expect(which()).toBe('2/2')
+      fireEvent.click(screen.getByTestId('vinyl-remove-14'))
+      expect(which()).toBe('1/2')
+    })
+
     // The same words on more labels are not something written.
     it('goes back to the first label when larger type takes more of them', async () => {
       openFormat({ vinylParts: PARTS, vinylLastCount: rows(8) })
