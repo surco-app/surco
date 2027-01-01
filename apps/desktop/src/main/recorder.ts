@@ -205,7 +205,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       return
     }
     const { path, peak, clips } = from
-    endTake({ path, ...length, bits: 0, peak, clips, lost: 0, why }, why)
+    endTake({ path, ...length, bits: null, peak, clips, lost: null, why }, why)
   }
 
   const hear = (peaks: number[]): void => {
@@ -391,7 +391,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         return ended
       })
       const { rate } = state
-      remember({ path, rate, seconds: 0, bits: 0, peak: 0, clips: 0, lost: 0, why: 'closed' })
+      remember({ path, rate, seconds: 0, bits: null, peak: 0, clips: 0, lost: null, why: 'closed' })
       tell({ cmd: 'record', path, pair: state.pair })
     },
     pause: () => {

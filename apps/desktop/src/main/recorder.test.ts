@@ -566,7 +566,16 @@ describe('the end of a recording', () => {
       phase: 'done',
       problem: 'device',
       seconds: 3,
-      recording: { path, why: 'device', rate: 44_100, seconds: 3, bits: 0, peak: 0.25, clips: 2 },
+      recording: {
+        path,
+        why: 'device',
+        rate: 44_100,
+        seconds: 3,
+        bits: null,
+        lost: null,
+        peak: 0.25,
+        clips: 2,
+      },
     })
     await recorder.finish()
   })

@@ -13,13 +13,13 @@ export interface Recording {
   path: string
   rate: number
   seconds: number
-  // How deep the samples really were, whatever the device calls itself. 0 when nobody counted
-  // them, as in a recording that was cut short.
-  bits: number
+  // How deep the samples really were, whatever the device calls itself. Null when nobody could
+  // tell, as in a recording that was cut short.
+  bits: number | null
   peak: number
   clips: number
-  // Samples the disk was too slow for. They are silence in the file.
-  lost: number
+  // Samples the disk was too slow for. They are silence in the file. Null as in bits.
+  lost: number | null
   why: 'asked' | 'device' | 'write' | 'closed'
 }
 
