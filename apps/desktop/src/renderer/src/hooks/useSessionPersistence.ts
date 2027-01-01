@@ -15,6 +15,8 @@ import { savedSides } from '../lib/sideSession'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
 
+type ListState = ReturnType<AppStore['getState']>
+
 interface Params {
   tracks: TrackItem[]
   // Read at call time inside the debounced write, so the snapshot reflects the list as it
@@ -95,6 +97,12 @@ export function useSessionPersistence({
     setReopening(false)
     setReopenings((n) => n + 1)
   }
+  // Only what still is as the session left it: the rest was changed by the user meanwhile.
+  const takeViewBack = (applied: ReturnType<typeof viewPatch>, before: ListState): void => {
+    const now = store.getState()
+    const keys = (Object.keys(applied) as (keyof ListState)[]).filter((k) => now[k] === applied[k])
+    store.setState(Object.fromEntries(keys.map((k) => [k, before[k]])))
+  }
   const restoreSession = useStableCallback(async (session: SessionData) => {
     sidesComing.current = !!session.sides?.length
     // Seeded BEFORE the expand: the walk streams its paths first, so the rows exist by the
@@ -108,11 +116,14 @@ export function useSessionPersistence({
     // and never at launch: a fresh drop starts from the plain list.
     const view = parseSessionView(session.view)
     showTracks()
-    if (view) store.setState(viewPatch(view))
+    const before = store.getState()
+    const applied = view && viewPatch(view)
+    if (applied) store.setState(applied)
     // The staged edits ride along so each track's read overlays what the user had
     // retagged but not yet applied when the last session ended.
     const found = await window.api.expandPaths(session.paths)
     if (found.length === 0) {
+      if (applied) takeViewBack(applied, before)
       reportNothingReopened()
       return
     }

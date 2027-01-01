@@ -166,6 +166,30 @@ describe('useSessionPersistence', () => {
     expect(result.current.canReopen()).toBe(true)
   })
 
+  // The list is still empty, and what the DJ drops next is theirs: under last night's filter and
+  // search it would come in hidden or sorted for no reason they can see. What they typed while
+  // the disk was answering is not the old session's, and stays.
+  it('leaves no view of the old session behind when none of its files could be opened', async () => {
+    const { store, result } = await offer({ ...withEdits, view: savedView })
+    let expand: (paths: string[]) => void = () => {}
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(
+      () =>
+        new Promise<string[]>((resolve) => {
+          expand = resolve
+        }),
+    )
+    store.setState({ sortBy: 'artist' })
+    await act(async () => void result.current.reopen())
+    expect(store.getState().libraryFilter).toBe('notInLibrary')
+    act(() => store.setState({ search: 'typed meanwhile' }))
+    await act(async () => expand([]))
+    expect(sessionViewOf(store.getState(), null, null, [])).toEqual({
+      ...sessionViewOf(createAppStore().getState(), null, null, []),
+      sortBy: 'artist',
+      search: 'typed meanwhile',
+    })
+  })
+
   it('takes the offer away while it is being reopened, so it cannot be pressed twice', async () => {
     const { result, reportNothingReopened } = await offer(withEdits)
     let expand: (paths: string[]) => void = () => {}
