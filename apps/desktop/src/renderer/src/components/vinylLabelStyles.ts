@@ -4,4 +4,4 @@ export const ICON_BUTTON =
 export const ROW_TOOLS =
   'flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100'
 export const VINYL_FIELD =
-  'h-8 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 text-sm focus:border-[var(--color-accent)]'
+  'h-8 rounded-md border border-[var(--color-line)] bg-[var(--color-field)] px-2.5 text-sm focus:border-[var(--color-accent)]'

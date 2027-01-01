@@ -664,11 +664,12 @@ export function VinylLabelModal({
     return () => window.removeEventListener('click', clicked)
   }, [])
 
-  const { ref: sideRef, moreBelow } = useScrollAffordance([printer])
+  const { ref: sideRef, moreBelow } = useScrollAffordance([printer, tab])
   const { ref: formatRef, moreBelow: formatBelow } = useScrollAffordance([
     parts.length,
     tab,
     format,
+    printer,
   ])
 
   const listRef = useRef<HTMLDivElement>(null)
@@ -967,7 +968,7 @@ export function VinylLabelModal({
         <div className="flex min-h-0 flex-col">
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
             <LabelPreview label={preview} printer={printer} font={font} onMove={moveText} />
-            <LabelLook font={font} copies={copies} onSave={onSave} />
+            {tab === 'count' && <LabelLook font={font} copies={copies} onSave={onSave} />}
           </div>
           <ScrollFade testid="vinyl-side-more" show={moreBelow} />
         </div>

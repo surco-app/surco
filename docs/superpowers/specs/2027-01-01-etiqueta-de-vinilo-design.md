@@ -88,7 +88,7 @@ Imprimir:
 
 Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artifact/EqKqjqzwYrFh6FD7BuhAna el 01/01/2027.
 
-- La ventana tiene dos pestañas, Contar y Ajustes. En la segunda va lo que se configura una vez: formato, golpes por bloque, partes, impresora y medida de la etiqueta. Lo que se cambia mirando la pegatina, que son la letra y las copias, va debajo de ella y está en las dos.
+- La ventana tiene dos pestañas, Contar y Ajustes. En la segunda va lo que se configura una vez: formato, golpes por bloque, partes, impresora y medida de la etiqueta. Lo que se cambia mirando la pegatina, que son la letra y las copias, va debajo de ella, solo en Contar. Ajustes son cuatro filas, con su título a la izquierda y una línea entre ellas, como los Ajustes de Surco.
 - Tres formatos hechos, `12. BASE` en líneas (el de Vicent y el de serie), `12B-4S-8R` seguido y `BASE 12`, y «A mi manera», con qué va primero, nombre o tecla, qué hay entre número y parte, y otra línea o seguido con su separador.
 - Lo seguido se parte entre partes, nunca dentro de una. La letra baja solo lo que haga falta.
 - Cambiar el nombre de una parte cambia también sus líneas en la cuenta abierta.
