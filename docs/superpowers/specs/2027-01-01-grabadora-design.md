@@ -62,7 +62,7 @@ Probado el 01/01/2027 con la DJM-V10 de Vicent y un vinilo sonando: 12 canales a
 Pedidas y aprobadas por Vicent el 01/01/2027, con la condición de que la ventana siga siendo sencilla. Viven en un icono junto a la entrada, que se queda en el color de acento si algo no está como viene de fábrica. Se recuerdan en cada ordenador y valen también al grabar desde la etiqueta. Mientras se graba están apagadas.
 
 - **Empezar.** «Al pulsar» o «Al sonar». Al sonar, Grabar deja la grabadora esperando, con el punto hueco y «Esperando a que suene», y el archivo empieza un segundo antes de que suene. Parar mientras espera no deja archivo.
-- **Parar.** «Al pulsar», o tras 10 s, 30 s o 1 min de silencio. El final del surco cruje, así que el umbral se decide midiendo un vinilo de verdad y no a ojo. Nunca para antes de que haya sonado algo.
+- **Parar** (aparte, cuando se haya medido el final de un surco; las otras tres salen antes). «Al pulsar», o tras 10 s, 30 s o 1 min de silencio. El final del surco cruje, así que el umbral se decide midiendo un vinilo de verdad y no a ojo. Nunca para antes de que haya sonado algo.
 - **Frecuencia.** Solo las que admite el aparato. Cambiarla cambia el aparato para todo el ordenador, así que de fábrica se respeta la que tenga.
 - **Guardar en.** Otra carpeta. Si no está al grabar, se usa la de siempre y se dice.
 
