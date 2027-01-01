@@ -1861,6 +1861,7 @@ function createWindow(): BrowserWindow {
     unsavedCues: () => unsavedCueTracks.size,
     playing: () => sounding,
     recording: () => recorder?.recording() ?? false,
+    waiting: () => recorder?.waiting() ?? false,
     onConfirm: () => {
       cueSavesClosed = true
     },

@@ -1213,6 +1213,27 @@ describe('the options', () => {
       child().say('recording', { path, rate: 44_100 })
       await settle()
       expect(recorder.recording()).toBe(true)
+      expect(recorder.waiting()).toBe(false)
+    })
+
+    // Quitting Surco stops it, and it can sound in that very moment.
+    it('is over once it is stopped, and what came of it is listed for the next start', async () => {
+      const silent = await wait()
+      expect(silent.recorder.waiting()).toBe(true)
+      const stopping = silent.recorder.finish()
+      silent.child().say('unheard')
+      await stopping
+      expect(silent.recorder.waiting()).toBe(false)
+      expect(silent.recorder.pending()).toEqual([])
+
+      const sounded = await wait()
+      const closing = sounded.recorder.finish()
+      writeFileSync(sounded.path, header(44_100, 3))
+      sounded.child().say('recording', { path: sounded.path, rate: 44_100 })
+      await sounded.stopped('asked', sounded.path)
+      await closing
+      expect(sounded.recorder.waiting()).toBe(false)
+      expect(setup().recorder.pending()).toMatchObject([{ path: sounded.path, why: 'asked' }])
     })
 
     it('leaves nothing to offer after a crash, and the recording once it has begun', async () => {

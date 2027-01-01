@@ -79,6 +79,7 @@ export interface Recorder {
   // Whether a recording is going on, paused or not, its first and last moments included. One that
   // waits for the sound has nothing to lose yet.
   recording: () => boolean
+  waiting: () => boolean
   open: () => Promise<void>
   close: () => Promise<void>
   choose: (id: string, pair: number) => Promise<void>
@@ -488,6 +489,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     // Its seconds go with the levels, and who has just opened has had none yet.
     state: () => (take ? { ...state, seconds: take.frames / take.rate } : state),
     recording: () => take !== null && !take.waits,
+    waiting: () => take?.waits ?? false,
     open,
     close: async () => {
       wanted = false

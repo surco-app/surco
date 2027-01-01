@@ -67,6 +67,38 @@ describe('createQuitGuard', () => {
     expect(confirm).toHaveBeenCalledWith(0, false, 0, false, true)
   })
 
+  // Nothing has sounded, so nothing is lost, but it could sound while Surco goes and leave a file
+  // nobody knows of.
+  it('stops a recording that waits for the sound without asking, and waits for its answer', async () => {
+    let waiting = true
+    let finish: () => void = () => {}
+    const confirm = vi.fn()
+    const guard = createQuitGuard({
+      count: () => 0,
+      waiting: () => waiting,
+      settle: () =>
+        new Promise<void>((r) => {
+          finish = () => {
+            waiting = false
+            r()
+          }
+        }),
+      confirm,
+    })
+    expect(guard.mustAsk()).toBe(true)
+    let gone = false
+    const quitting = guard.ask().then((quit) => {
+      gone = quit
+    })
+    await new Promise((r) => setTimeout(r, 5))
+    expect(gone).toBe(false)
+    finish()
+    await quitting
+    expect(gone).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(guard.mustAsk()).toBe(false)
+  })
+
   it('closes on the first click once nothing plays', () => {
     const guard = createQuitGuard({ count: () => 0, playing: () => false, confirm: vi.fn() })
     expect(guard.mustAsk()).toBe(false)

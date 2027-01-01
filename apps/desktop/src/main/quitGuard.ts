@@ -11,6 +11,8 @@ interface QuitGuardDeps {
   playing?: () => boolean
   // Whether an audio input is being recorded right now.
   recording?: () => boolean
+  // Whether a recording is waiting for the sound. It is stopped with no question.
+  waiting?: () => boolean
   // Ask the user whether to quit anyway; resolves true to go ahead.
   confirm: (
     running: number,
@@ -59,6 +61,7 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
   const unsavedCues = (): number => deps.unsavedCues?.() ?? 0
   const playing = (): boolean => deps.playing?.() ?? false
   const recording = (): boolean => deps.recording?.() ?? false
+  const waiting = (): boolean => deps.waiting?.() ?? false
   const running = (): number => Math.max(deps.count(), deps.batchOpen?.() ? 1 : 0)
   const within = async (work: (() => Promise<void>) | undefined): Promise<void> => {
     if (!work) return
@@ -76,7 +79,13 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
   return {
     mustAsk: () =>
       !confirmed &&
-      (running() > 0 || exporting() || recording() || writing() || unsavedCues() > 0 || playing()),
+      (running() > 0 ||
+        exporting() ||
+        recording() ||
+        waiting() ||
+        writing() ||
+        unsavedCues() > 0 ||
+        playing()),
     async ask() {
       const quiet =
         running() === 0 && !exporting() && !recording() && unsavedCues() === 0 && !playing()
