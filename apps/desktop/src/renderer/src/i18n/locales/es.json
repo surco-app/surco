@@ -476,14 +476,6 @@
     "discogsUnavailable": "Discogs no ha respondido bien. Prueba otra vez en un momento.",
     "pathNotAllowed": "Surco no ha abierto ese archivo. No es una de las pistas que ha cargado."
   },
-  "rekordboxIssue": {
-    "read-only": "La colección de rekordbox no se ha actualizado. El archivo es de solo lectura.",
-    "unreadable": "La colección de rekordbox no se ha actualizado. Surco no ha podido leerla.",
-    "write-failed": "La colección de rekordbox no se ha actualizado. No se pudo escribir y se ha dejado como estaba.",
-    "backup-failed": "La colección de rekordbox no se ha actualizado. Surco no pudo hacer antes una copia de seguridad.",
-    "ambiguous_one": "rekordbox sigue apuntando al archivo antiguo de {{name}}. Su colección tiene más de una entrada que coincide.",
-    "ambiguous_other": "rekordbox sigue apuntando a los archivos antiguos de {{count}} pistas, entre ellas {{name}}. Su colección tiene más de una entrada que coincide con cada una."
-  },
   "trash": {
     "title": "Copias › Archivos de música",
     "reason": {
@@ -3644,15 +3636,6 @@
       }
     }
   },
-  "engineIssue": {
-    "unreadable": "La biblioteca de Engine DJ no se ha actualizado. Surco no ha podido leerla.",
-    "write-failed": "La biblioteca de Engine DJ no se ha actualizado. No se pudo escribir y se ha dejado como estaba.",
-    "backup-failed": "La biblioteca de Engine DJ no se ha actualizado. Surco no pudo hacer antes una copia de seguridad.",
-    "ambiguous_one": "Engine DJ sigue apuntando al archivo antiguo de {{name}}. Su biblioteca tiene más de una entrada que coincide.",
-    "ambiguous_other": "Engine DJ sigue apuntando a los archivos antiguos de {{count}} pistas, entre ellas {{name}}. Su biblioteca tiene más de una entrada que coincide con cada una.",
-    "turnedDown_one": "Engine DJ no ha aceptado el cambio de {{name}}. En su biblioteca sigue como estaba.",
-    "turnedDown_other": "Engine DJ no ha aceptado el cambio de {{count}} pistas, entre ellas {{name}}. En su biblioteca siguen como estaban."
-  },
   "musicReview": {
     "title": "Revisar metadatos",
     "filter": {
@@ -4108,11 +4091,6 @@
     "applied_other": "Listo en rekordbox · {{count}} pistas",
     "appliedChanges_one": "Listo en rekordbox · {{count}} cambio",
     "appliedChanges_other": "Listo en rekordbox · {{count}} cambios",
-    "appliedPartly_one": "{{count}} pista en rekordbox. El resto no se pudo guardar",
-    "appliedPartly_other": "{{count}} pistas en rekordbox. El resto no se pudo guardar",
-    "appliedChangesPartly_one": "{{count}} cambio en rekordbox. El resto no se pudo guardar",
-    "appliedChangesPartly_other": "{{count}} cambios en rekordbox. El resto no se pudo guardar",
-    "backupFailed": "No se pudo hacer la copia de rekordbox. Se volverá a intentar cuando lo cierres",
     "part": {
       "repoint": "nueva ruta",
       "collection": "alta en la colección",
@@ -4160,9 +4138,6 @@
     "applied_other": "Listo en Engine DJ · {{count}} pistas",
     "appliedChanges_one": "Listo en Engine DJ · {{count}} cambio",
     "appliedChanges_other": "Listo en Engine DJ · {{count}} cambios",
-    "backupFailed": "No se pudo hacer la copia de Engine DJ. Se volverá a intentar cuando lo cierres",
-    "unreadable": "Surco no puede leer ahora la biblioteca de Engine DJ y no ha cambiado nada",
-    "writeFailed": "No se pudieron guardar los cambios en Engine DJ. La biblioteca sigue como estaba",
     "discardConfirm": "¿Descartar lo que espera? Tus playlists y cues de Engine DJ se quedan como los tiene Engine DJ",
     "pillHalted": "Cambios de Engine DJ en pausa",
     "halted": "El último cambio no se pudo guardar ni deshacer. Surco no tocará la biblioteca hasta que elijas Aplicar ahora o Descartar. Aplicar ahora sustituye la copia m.db.surco-backup, así que si algo no cuadra, restaura antes desde ella. La encontrarás en Ajustes → Avanzado → Copias de las colecciones",
@@ -4184,9 +4159,6 @@
     "applied_other": "Listo en Traktor · {{count}} pistas",
     "appliedChanges_one": "Listo en Traktor · {{count}} cambio",
     "appliedChanges_other": "Listo en Traktor · {{count}} cambios",
-    "backupFailed": "No se pudo hacer la copia de Traktor. Se volverá a intentar cuando lo cierres",
-    "unreadable": "Surco no puede leer ahora la colección de Traktor y no ha cambiado nada",
-    "writeFailed": "No se pudieron guardar los cambios en Traktor. La colección sigue como estaba",
     "discardConfirm": "¿Descartar lo que espera? Tus playlists y cues de Traktor se quedan como los tiene Traktor",
     "pillHalted": "Cambios de Traktor en pausa",
     "halted": "El último cambio no se pudo guardar ni deshacer. Surco no tocará la colección hasta que elijas Aplicar ahora o Descartar. Aplicar ahora sustituye la copia collection.nml.surco-backup, así que si algo no cuadra, restaura antes desde ella. La encontrarás en Ajustes → Avanzado → Copias de las colecciones",
@@ -4205,7 +4177,6 @@
     "applied_other": "Listo en Serato · {{count}} pistas",
     "appliedChanges_one": "Listo en Serato · {{count}} cambio",
     "appliedChanges_other": "Listo en Serato · {{count}} cambios",
-    "writeFailed": "No se pudieron guardar los cambios en Serato. Los archivos siguen como estaban",
     "writeUnknown": "No se pudieron guardar los cambios ni deshacerlos, así que la biblioteca puede haber cambiado. Antes de abrir Serato, recupera los crates de la copia más reciente en la carpeta serato-backups de los datos de Surco",
     "discardConfirm": "¿Descartar lo que espera? Serato se queda como está",
     "part": {
@@ -4223,7 +4194,6 @@
     "applied_other": "Listo en VirtualDJ · {{count}} pistas",
     "appliedChanges_one": "Listo en VirtualDJ · {{count}} cambio",
     "appliedChanges_other": "Listo en VirtualDJ · {{count}} cambios",
-    "writeFailed": "No se pudieron guardar los cambios en VirtualDJ. Los archivos siguen como estaban",
     "writeUnknown": "No se pudieron guardar los cambios ni deshacerlos, así que la biblioteca puede haber cambiado. Antes de abrir VirtualDJ, recupera database.xml de la copia más reciente en la carpeta virtualdj-backups de los datos de Surco",
     "discardConfirm": "¿Descartar lo que espera? VirtualDJ se queda como está",
     "part": {
@@ -4577,7 +4547,8 @@
     "writingTracks_one": "Escribiendo {{count}} pista en {{program}}",
     "writingTracks_other": "Escribiendo {{count}} pistas en {{program}}",
     "writingChanges_one": "Escribiendo {{count}} cambio en {{program}}",
-    "writingChanges_other": "Escribiendo {{count}} cambios en {{program}}"
+    "writingChanges_other": "Escribiendo {{count}} cambios en {{program}}",
+    "stillOpen": "{{program}} sigue abierto"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} pista no se añadió a {{program}}",
@@ -4638,8 +4609,16 @@
       "songTaken": "{{program}} ya tiene una canción para ella",
       "lengthUnfit": "{{program}} no admite su duración",
       "songTakenGone": "{{program}} ya tenía una canción para ella",
-      "fileTaken": "Otra pista de {{program}} ya tiene ese archivo"
-    }
+      "fileTaken": "Otra pista de {{program}} ya tiene ese archivo",
+      "restNotSaved": "El resto no se pudo guardar",
+      "backupRetry": "No se pudo copiar. Se reintenta al cerrarlo",
+      "noBackup": "No se pudo hacer antes la copia",
+      "readOnly": "Su biblioteca es de solo lectura",
+      "cannotRead": "Surco no puede leer ahora su biblioteca",
+      "asItWas": "Su biblioteca sigue como estaba"
+    },
+    "notSaved": "Cambios sin guardar en {{program}}",
+    "notUpdated": "{{program}} no se ha actualizado"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} pista espera a que rekordbox la analice",

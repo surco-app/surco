@@ -78,7 +78,6 @@ import type {
   QueuedCreate,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
-  RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
   ReleaseTrack,
@@ -215,7 +214,12 @@ import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { rereadPlaylists, useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
-import { PROGRAM_QUEUES, useRekordboxQueue } from './hooks/useRekordboxQueue'
+import {
+  PROGRAM_QUEUES,
+  type QueueHandle,
+  type QueueLine,
+  useRekordboxQueue,
+} from './hooks/useRekordboxQueue'
 import { useReplacedTracks } from './hooks/useReplacedTracks'
 import { useRetireSuperseded } from './hooks/useRetireSuperseded'
 import { useTrackAudioPairs } from './hooks/useSameAudioPairs'
@@ -451,7 +455,7 @@ import {
   restagePlaylists,
   withoutPlaylists,
 } from './lib/rekordboxPlaylists'
-import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
+import type { CueSpot } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
 import { releasePatches } from './lib/releasePatches'
@@ -1932,55 +1936,46 @@ export default function App(): React.JSX.Element {
 
   const [revealing, setRevealing] = useState<CueSpot | null>(null)
   // What an edit to rekordbox did, or why it did nothing: one keyed line, so a burst of
-  // edits leaves the latest answer, not a stack. Reasons go in rows under it, and it leaves
-  // on its own like any notice, later when there are rows to read. What went well is the bar's.
+  // edits leaves the latest answer, not a stack, and it leaves on its own like any notice. What
+  // went well is the bar's.
   const takeEditBack = useRef<(() => void) | undefined>(undefined)
   const dropEditCard = useCallback(() => {
     for (const toast of store.getState().toasts)
       if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
   }, [store])
   const notifyEdit = useCallback(
-    (text: string, tone: EditTone, rows?: QueueRow[], tell = lineStore.say) => {
+    (text: string, tone: EditTone) => {
       if (tone === 'done' || tone === 'warn') {
         // A card still saying that the change waits would deny it.
         dropEditCard()
-        takeEditBack.current = tell({ text, tone, testid: 'rekordbox-edit-notice' })
+        takeEditBack.current = lineStore.say({ text, tone, testid: 'rekordbox-edit-notice' })
         return
       }
-      const id = pushToast(store, {
+      pushToast(store, {
         key: 'rekordbox-edit',
         tone,
         message: text,
-        ...(rows
-          ? {
-              rows: rows.map(({ goTo, ...row }) =>
-                goTo
-                  ? {
-                      ...row,
-                      action: {
-                        label: { key: 'queueNotice.goToCue' },
-                        onAction: () => {
-                          dismissToast(store, id)
-                          focusCue(goTo)
-                          setRevealing(goTo)
-                        },
-                      },
-                    }
-                  : row,
-              ),
-              duration: 8000,
-            }
-          : { duration: 5000 }),
+        duration: 5000,
         testid: 'rekordbox-edit-notice',
       })
     },
     [store, lineStore, dropEditCard],
   )
-  const notifyArrived = useCallback(
-    (text: string, tone: EditTone, rows?: QueueRow[]) =>
-      notifyEdit(text, tone, rows, lineStore.arrive),
-    [notifyEdit, lineStore],
-  )
+  const queueLine = useMemo((): QueueLine => {
+    const told =
+      (tell: QueueLine['say']): QueueLine['say'] =>
+      (message) => {
+        dropEditCard()
+        const back = tell(message)
+        takeEditBack.current = back
+        return back
+      }
+    return {
+      say: told(lineStore.say),
+      arrive: told(lineStore.arrive),
+      announce: lineStore.announce,
+    }
+  }, [lineStore, dropEditCard])
   const {
     sourceProgram,
     resultsTab,
@@ -2048,15 +2043,13 @@ export default function App(): React.JSX.Element {
     sessionRun.noteCreated(created),
   )
   const rekordboxQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedPlaylists,
     dropWrittenPlaylists,
     PROGRAM_QUEUES.rekordbox.source,
     noteSessionCreated,
     restageUnfiled,
-    notifyArrived,
   )
-  const { applyNow: applyQueueNow, discard: discardQueue } = rekordboxQueue
   const rekordboxFiled = rekordboxQueue.state.filed
   const filedActed = useRef(new Map<string, string>())
   // A filed pick is in the queue's replay, which the field reads through the membership. The
@@ -2077,15 +2070,12 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'engine')),
   )
   const engineCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedEngine,
     dropWrittenEngine,
     PROGRAM_QUEUES.engine.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applyEngineQueueNow, discard: discardEngineQueue } = engineCueQueue
   const dropDiscardedTraktor = useStableCallback((paths: string[]) =>
     setTracks((prev) => discardPlaylistEdits(prev, paths, 'traktor')),
   )
@@ -2093,15 +2083,12 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'traktor')),
   )
   const traktorCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedTraktor,
     dropWrittenTraktor,
     PROGRAM_QUEUES.traktor.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applyTraktorQueueNow, discard: discardTraktorQueue } = traktorCueQueue
   const dropDiscardedSerato = useStableCallback((paths: string[]) =>
     setTracks((prev) => discardPlaylistEdits(prev, paths, 'serato')),
   )
@@ -2109,15 +2096,12 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'serato')),
   )
   const seratoCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedSerato,
     dropWrittenSerato,
     PROGRAM_QUEUES.serato.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applySeratoQueueNow, discard: discardSeratoQueue } = seratoCueQueue
   const dropDiscardedVirtualdj = useStableCallback((paths: string[]) =>
     setTracks((prev) => discardPlaylistEdits(prev, paths, 'virtualdj')),
   )
@@ -2125,55 +2109,35 @@ export default function App(): React.JSX.Element {
     setTracks((prev) => clearWrittenPlaylists(prev, written, 'virtualdj')),
   )
   const virtualdjCueQueue = useRekordboxQueue(
-    notifyEdit,
+    queueLine,
     dropDiscardedVirtualdj,
     dropWrittenVirtualdj,
     PROGRAM_QUEUES.virtualdj.source,
     noteSessionCreated,
-    undefined,
-    notifyArrived,
   )
-  const { applyNow: applyVirtualdjQueueNow, discard: discardVirtualdjQueue } = virtualdjCueQueue
   const maximizedBar = useMemo((): MaximizedBar => {
-    const queues: Record<
-      CueProgram,
-      {
-        state: RekordboxQueueState
-        applyNow: () => Promise<void>
-        discard: () => Promise<void>
-      } | null
-    > = {
-      rekordbox: { state: rekordboxQueue.state, applyNow: applyQueueNow, discard: discardQueue },
-      engine: {
-        state: engineCueQueue.state,
-        applyNow: applyEngineQueueNow,
-        discard: discardEngineQueue,
-      },
-      traktor: {
-        state: traktorCueQueue.state,
-        applyNow: applyTraktorQueueNow,
-        discard: discardTraktorQueue,
-      },
-      serato: {
-        state: seratoCueQueue.state,
-        applyNow: applySeratoQueueNow,
-        discard: discardSeratoQueue,
-      },
-      virtualdj: {
-        state: virtualdjCueQueue.state,
-        applyNow: applyVirtualdjQueueNow,
-        discard: discardVirtualdjQueue,
-      },
+    const queues: Record<CueProgram, QueueHandle> = {
+      rekordbox: rekordboxQueue,
+      engine: engineCueQueue,
+      traktor: traktorCueQueue,
+      serato: seratoCueQueue,
+      virtualdj: virtualdjCueQueue,
     }
     const queueOf = (program: CueProgram): ProgramQueue[] => {
       const queue = queues[program]
       const pill = PROGRAM_QUEUES[program]
-      if (!queue || !pill) return []
+      if (!pill) return []
       return [
         {
           testid: pill.testid,
           words: pill.source.words,
           state: queue.state,
+          notices: queue.notices,
+          onCloseNotice: queue.closeNotice,
+          onGoToCue: (spot) => {
+            focusCue(spot)
+            setRevealing(spot)
+          },
           onApplyNow: () => void queue.applyNow(),
           onDiscard: () => void queue.discard(),
         },
@@ -2184,23 +2148,7 @@ export default function App(): React.JSX.Element {
         <QueuePill queues={(program ? [program] : QUEUE_PILL_ORDER).flatMap(queueOf)} {...place} />
       ),
     }
-  }, [
-    rekordboxQueue.state,
-    applyQueueNow,
-    discardQueue,
-    engineCueQueue.state,
-    applyEngineQueueNow,
-    discardEngineQueue,
-    traktorCueQueue.state,
-    applyTraktorQueueNow,
-    discardTraktorQueue,
-    seratoCueQueue.state,
-    applySeratoQueueNow,
-    discardSeratoQueue,
-    virtualdjCueQueue.state,
-    applyVirtualdjQueueNow,
-    discardVirtualdjQueue,
-  ])
+  }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue])
   const queuePill = useMemo(() => maximizedBar.queuePill(), [maximizedBar])
   // Its state lives in usbExportStore, outside React; App reads only the phase (for
   // the notices), so a byte tick never re-renders the app.

@@ -7,6 +7,7 @@ import '../i18n'
 import type { RekordboxQueueState } from '../../../shared/types'
 import {
   ENGINE_QUEUE_WORDS,
+  type QueueNotice,
   type QueueWords,
   REKORDBOX_QUEUE_WORDS,
   SERATO_QUEUE_WORDS,
@@ -36,7 +37,16 @@ function queueOf(
   testid = 'rekordbox-queue',
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
 ): ProgramQueue {
-  return { testid, words, state, onApplyNow: vi.fn(), onDiscard: vi.fn() }
+  return {
+    testid,
+    words,
+    state,
+    notices: [],
+    onCloseNotice: vi.fn(),
+    onGoToCue: vi.fn(),
+    onApplyNow: vi.fn(),
+    onDiscard: vi.fn(),
+  }
 }
 
 function setup(state = STATE, words?: QueueWords): ProgramQueue {
@@ -69,7 +79,8 @@ describe('QueuePill', () => {
   // Nothing moves until the DJ chooses, so neither the clock nor the wheel is true.
   it('marks a queue on hold as a failure, whatever the other programs are doing', () => {
     setupTwo({ ...STATE, writing: true, halted: true }, { ...STATE, writing: true })
-    expect(screen.getByTestId('queue-pill-halted')).toHaveAttribute('data-shape', 'square')
+    expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'bad')
+    expect(screen.getByTestId('queue-pill').querySelector('[data-shape=circle]')).not.toBeNull()
     expect(screen.queryByTestId('queue-pill-waiting')).toBeNull()
     expect(screen.queryByTestId('queue-pill-writing')).toBeNull()
   })
@@ -261,6 +272,76 @@ describe('QueuePill', () => {
     fireEvent.click(screen.getByTestId('rekordbox-queue-discard'))
     fireEvent.click(screen.getByTestId('rekordbox-queue-discard-yes'))
     expect(onDiscard).toHaveBeenCalled()
+  })
+
+  const REFUSED: QueueNotice = {
+    key: 'refused',
+    tone: 'bad',
+    text: 'Changes not saved to rekordbox',
+    why: 'Its library is as it was',
+    rows: [],
+  }
+  const LEFT: QueueNotice = {
+    key: 'left',
+    tone: 'warn',
+    text: 'Done in rekordbox · 2 tracks',
+    rows: [
+      { title: '1 cue off the beats', sub: 'Pray', goTo: { contentId: '7', ms: 1000 } },
+      { title: 'Cues of 1 track not saved', sub: 'Tengo' },
+    ],
+  }
+  const withNotices = (notices: QueueNotice[], state = EMPTY): ProgramQueue => {
+    const queue = { ...queueOf(state), notices }
+    render(<QueuePill queues={[queue]} />)
+    return queue
+  }
+
+  // Refused, a repoint or an applied save leave nothing waiting: with no pill the DJ would take
+  // the library for updated.
+  it('shows a refused change with an empty queue, as a failure and with no figure', () => {
+    withNotices([REFUSED])
+    const pill = screen.getByTestId('queue-pill')
+    expect(pill).toHaveAttribute('data-tone', 'bad')
+    expect(pill).toHaveTextContent('')
+    expect(pill).toHaveAccessibleName('Changes not saved to rekordbox')
+    fireEvent.click(pill)
+    expect(screen.getByTestId('rekordbox-queue-notice')).toHaveTextContent(
+      'Changes not saved to rekordboxIts library is as it was',
+    )
+    expect(screen.queryByTestId('rekordbox-queue-discard')).toBeNull()
+  })
+
+  it('turns amber for what a program left out, and red wins over it', () => {
+    withNotices([LEFT], STATE)
+    expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('queue-pill')).toHaveTextContent('1')
+    cleanup()
+    withNotices([REFUSED, LEFT], STATE)
+    expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'bad')
+  })
+
+  it('takes the DJ to the cue left off the beats from the menu, and keeps the notice for the rest', () => {
+    const queue = withNotices([LEFT])
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.getAllByTestId('rekordbox-queue-notice-row')).toHaveLength(2)
+    fireEvent.click(screen.getByTestId('rekordbox-queue-notice-go'))
+    expect(queue.onGoToCue).toHaveBeenCalledWith({ contentId: '7', ms: 1000 })
+    expect(queue.onCloseNotice).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('queue-menu')).toBeNull()
+  })
+
+  it('closes only the notice whose cross is pressed', () => {
+    const queue = withNotices([REFUSED, LEFT])
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    fireEvent.click(screen.getAllByTestId('rekordbox-queue-notice-close')[1])
+    expect(queue.onCloseNotice).toHaveBeenCalledExactlyOnceWith('left')
+  })
+
+  // The way to get the library back: cut to one line it would be no use.
+  it('writes whole what to do about a library left unknown', () => {
+    withNotices([{ ...REFUSED, key: 'unknown', why: undefined, detail: 'Restore from the copy' }])
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.getByText('Restore from the copy').tagName).toBe('P')
   })
 
   it('closes the menu on Escape', () => {

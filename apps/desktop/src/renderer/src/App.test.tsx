@@ -553,6 +553,13 @@ const saidNothing = (): void => {
   const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
   expect(toasts.map((toast) => toast.textContent)).toEqual([])
 }
+// What a program did not take is told in the menu of the queue's pill, and in no toast.
+const queueNotices = async (program: string): Promise<HTMLElement[]> => {
+  const pill = await screen.findByTestId('queue-pill')
+  if (pill.getAttribute('aria-expanded') !== 'true') fireEvent.click(pill)
+  expect(document.querySelectorAll('[data-testid="toast-slot"]')).toHaveLength(0)
+  return screen.getAllByTestId(`${program}-queue-notice`)
+}
 // What the bar's line says, apart from the toasts that share its testid.
 const lineMessage = (testid = 'app-notice'): HTMLElement =>
   within(screen.getByTestId('action-line')).getByTestId(testid)
@@ -12907,7 +12914,7 @@ describe('App source playlists', () => {
             }),
           )
         const goToCue = async () => {
-          const notice = await screen.findByTestId('rekordbox-edit-notice')
+          const [notice] = await queueNotices('rekordbox')
           fireEvent.click(within(notice).getByRole('button', { name: 'Go to cue' }))
         }
         return { notify, goToCue }
@@ -28092,23 +28099,23 @@ describe('App rekordbox sync notice', () => {
     })
     await renderApp()
     act(() => send?.(issue))
-    return screen.findByTestId('rekordbox-sync-issue')
+    return (await queueNotices('rekordbox'))[0]
   }
 
   it('says the collection was left alone because it is read-only', async () => {
-    const toast = await raise({ blocked: 'read-only', ambiguous: [] })
-    expect(toast.textContent).toContain('read-only')
+    const notice = await raise({ blocked: 'read-only', ambiguous: [] })
+    expect(notice.textContent).toContain('read-only')
   })
 
   it('names the track the collection holds under more than one entry', async () => {
-    const toast = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
-    expect(toast.textContent).toContain('Artist - Title.wav')
+    const notice = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
+    expect(notice.textContent).toContain('Artist - Title.wav')
   })
 })
 
 // The same for the Engine DJ library: a row left on the old file loads nothing at the gig.
 describe('App Engine DJ sync notice', () => {
-  async function raise(issue: RekordboxSyncIssue): Promise<HTMLElement> {
+  async function raise(issue: RekordboxSyncIssue): Promise<HTMLElement[]> {
     let send: ((issue: RekordboxSyncIssue) => void) | undefined
     setApi({
       dj: djReads({
@@ -28122,25 +28129,30 @@ describe('App Engine DJ sync notice', () => {
     })
     await renderApp()
     act(() => send?.(issue))
-    return screen.findByTestId('engine-sync-issue')
+    return queueNotices('engine')
   }
 
   // A run can leave both kinds behind, and one must not hide the other.
   it('names the track Engine DJ turned down beside the one it holds twice', async () => {
-    const toast = await raise({ ambiguous: ['/music/Twice.wav'], turnedDown: ['/music/Down.wav'] })
-    expect(toast.textContent).toContain('Twice.wav')
-    expect(screen.getByTestId('engine-turned-down').textContent).toContain('Down.wav')
+    const notices = await raise({
+      ambiguous: ['/music/Twice.wav'],
+      turnedDown: ['/music/Down.wav'],
+    })
+    expect(notices.map((n) => n.textContent)).toEqual([
+      expect.stringContaining('Down.wav'),
+      expect.stringContaining('Twice.wav'),
+    ])
   })
 
   it('says the library was left alone because it could not be backed up', async () => {
-    const toast = await raise({ blocked: 'backup-failed', ambiguous: [] })
-    expect(toast.textContent).toContain('Engine DJ')
-    expect(toast.textContent).toContain('back it up')
+    const [notice] = await raise({ blocked: 'backup-failed', ambiguous: [] })
+    expect(notice.textContent).toContain('Engine DJ')
+    expect(notice.textContent).toContain('back it up')
   })
 
   it('names the track the library holds under more than one entry', async () => {
-    const toast = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
-    expect(toast.textContent).toContain('Artist - Title.wav')
+    const [notice] = await raise({ ambiguous: ['/music/Artist - Title.wav'] })
+    expect(notice.textContent).toContain('Artist - Title.wav')
   })
 })
 
@@ -34872,10 +34884,9 @@ describe('App editor crash', () => {
 })
 
 describe('the notice of what a DJ program queue applied', () => {
-  // A batch with reasons used to stay until closed: a DJ who meant to read it later had it
-  // parked over the player for good. It leaves on its own like any notice, a little later
-  // since it has more to read, and the pointer resting on it still holds it.
-  it('gathers the reasons under what landed and leaves on its own, so ignoring it never parks it over the player', async () => {
+  // It left on its own, and with it the only word about the cues and the playlists left out. In
+  // the pill it covers nothing, so it waits there to be closed.
+  it('gathers the reasons under what landed and waits in the pill until it is closed', async () => {
     let applied: (a: RekordboxQueueApplied) => void = () => {}
     setApi({
       dj: djReads({
@@ -34902,11 +34913,13 @@ describe('the notice of what a DJ program queue applied', () => {
           ],
         }),
       )
-      const notice = await screen.findByTestId('rekordbox-edit-notice')
-      expect(screen.getAllByTestId('rekordbox-edit-notice-row')).toHaveLength(2)
+      act(() => vi.advanceTimersByTime(60_000))
+      const [notice] = await queueNotices('rekordbox')
+      expect(screen.getByTestId('queue-pill')).toHaveAttribute('data-tone', 'warn')
+      expect(within(notice).getAllByTestId('rekordbox-queue-notice-row')).toHaveLength(2)
       expect(within(notice).getByRole('button', { name: 'Go to cue' })).toBeInTheDocument()
-      act(() => vi.advanceTimersByTime(10_000))
-      await waitFor(() => expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull())
+      fireEvent.click(within(notice).getByTestId('rekordbox-queue-notice-close'))
+      expect(screen.queryByTestId('queue-pill')).toBeNull()
     } finally {
       vi.useRealTimers()
     }

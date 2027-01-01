@@ -1,26 +1,7 @@
 import { useEffect } from 'react'
-import { WRITABLE_PROGRAMS, type WritableProgram } from '../../../shared/djProgram'
-import type { RekordboxSyncIssue } from '../../../shared/types'
 import type { AppStore } from '../lib/appStore'
-import { baseName } from '../lib/baseName'
 import { dismissToast, pushToast } from '../lib/toastQueue'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './useTrackLibrary'
-
-const SYNC_ISSUES: Record<
-  WritableProgram,
-  {
-    listen: (cb: (issue: RekordboxSyncIssue) => void) => () => void
-    messages: 'rekordboxIssue' | 'engineIssue'
-  } | null
-> = {
-  rekordbox: {
-    listen: (cb) => window.api.dj.onSyncIssue('rekordbox', cb),
-    messages: 'rekordboxIssue',
-  },
-  traktor: null,
-  engine: { listen: (cb) => window.api.dj.onSyncIssue('engine', cb), messages: 'engineIssue' },
-  virtualdj: null,
-}
 
 interface AppNotificationsInput {
   store: AppStore
@@ -75,48 +56,6 @@ export function useAppNotifications({
       ),
     [store],
   )
-  // What a run's rekordbox or Engine DJ repoint could not do: the library stays on the old
-  // file, so the DJ has to hear it now rather than when a track fails to load at the gig.
-  useEffect(() => {
-    const stops = WRITABLE_PROGRAMS.flatMap((program) => {
-      const issues = SYNC_ISSUES[program]
-      if (!issues) return []
-      return [
-        issues.listen((issue) => {
-          // In its own card: a run can leave both kinds behind, each with its own way out.
-          if (issue.turnedDown?.length) {
-            pushToast(store, {
-              key: `${program}-turned-down`,
-              tone: 'danger',
-              testid: `${program}-turned-down`,
-              message: {
-                key: 'engineIssue.turnedDown',
-                values: { count: issue.turnedDown.length, name: baseName(issue.turnedDown[0]) },
-              },
-            })
-            if (!issue.blocked && issue.ambiguous.length === 0) return
-          }
-          pushToast(store, {
-            key: `${program}-sync-issue`,
-            tone: 'danger',
-            testid: `${program}-sync-issue`,
-            message: issue.blocked
-              ? { key: `${issues.messages}.${issue.blocked}` }
-              : {
-                  key: `${issues.messages}.ambiguous`,
-                  values: {
-                    count: issue.ambiguous.length,
-                    name: baseName(issue.ambiguous[0] ?? ''),
-                  },
-                },
-          })
-        }),
-      ]
-    })
-    return () => {
-      for (const stop of stops) stop()
-    }
-  }, [store])
   useEffect(
     () =>
       window.api.onUpdateError((error) =>

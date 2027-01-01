@@ -38,7 +38,7 @@ const MARK: Record<Tone, { Icon: LucideIcon; shape: string; ink: string }> = {
   bad: { Icon: CircleAlert, shape: 'circle', ink: 'text-danger' },
 }
 
-function Mark({ tone }: { tone: Tone }): React.JSX.Element {
+export function Mark({ tone }: { tone: Tone }): React.JSX.Element {
   const { Icon, shape, ink } = MARK[tone]
   return <Icon data-shape={shape} className={`h-3.5 w-3.5 shrink-0 ${ink}`} aria-hidden="true" />
 }
@@ -63,7 +63,7 @@ const areFolded = (el: HTMLElement | null): boolean =>
     (words) => getComputedStyle(words).display === 'none',
   )
 
-const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.clientWidth
+export const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.clientWidth
 
 // Kept with what is said and not with the place that says it: a section at full window draws the
 // line anew on every track and every save, and there it would never leave and always blink.
@@ -416,12 +416,18 @@ function CountButton({
   )
 }
 
-function CloseButton({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function CloseButton({
+  onClose,
+  testid = 'action-line-close',
+}: {
+  onClose: () => void
+  testid?: string
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
     <button
       type="button"
-      data-testid="action-line-close"
+      data-testid={testid}
       aria-label={tr('common.close')}
       onClick={onClose}
       className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"

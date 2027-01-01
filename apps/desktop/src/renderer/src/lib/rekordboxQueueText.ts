@@ -5,8 +5,9 @@ import type {
   RekordboxQueueNotice,
   RekordboxQueuePart,
   RekordboxQueueState,
+  RekordboxSyncIssue,
 } from '../../../shared/types'
-import { type EditTone, refusalKey } from './playlistEdits'
+import { baseName } from './baseName'
 
 export interface NoticeWords {
   title: string
@@ -26,11 +27,9 @@ export interface QueueWords {
   discardConfirm: string
   applied: string
   appliedChanges: string
-  // Only rekordbox writes a batch in several writes, so only it can stop halfway.
-  appliedPartly?: string
-  appliedChangesPartly?: string
-  backupFailed: string
-  refused: (reason: Exclude<RekordboxEditRefusal, 'nothing-to-add'>) => string
+  // Its queue goes on hold when a write can be neither saved nor undone, and the hold has its
+  // own mark and words.
+  holds?: true
   notices: Record<RekordboxQueueNotice['code'], NoticeWords>
   parts?: { collection: string; noPlaylists: string }
 }
@@ -98,10 +97,7 @@ export const REKORDBOX_QUEUE_WORDS: QueueWords = {
   discardConfirm: 'rekordboxQueue.discardConfirm',
   applied: 'rekordboxQueue.applied',
   appliedChanges: 'rekordboxQueue.appliedChanges',
-  appliedPartly: 'rekordboxQueue.appliedPartly',
-  appliedChangesPartly: 'rekordboxQueue.appliedChangesPartly',
-  backupFailed: 'rekordboxQueue.backupFailed',
-  refused: refusalKey,
+  holds: true,
   notices: NOTICES,
 }
 
@@ -118,9 +114,6 @@ export const ENGINE_QUEUE_WORDS: QueueWords = {
   discardConfirm: 'engineQueue.discardConfirm',
   applied: 'engineQueue.applied',
   appliedChanges: 'engineQueue.appliedChanges',
-  backupFailed: 'engineQueue.backupFailed',
-  refused: (reason) =>
-    reason === 'unreadable' ? 'engineQueue.unreadable' : 'engineQueue.writeFailed',
   notices: NOTICES,
 }
 
@@ -137,9 +130,6 @@ export const TRAKTOR_QUEUE_WORDS: QueueWords = {
   discardConfirm: 'traktorQueue.discardConfirm',
   applied: 'traktorQueue.applied',
   appliedChanges: 'traktorQueue.appliedChanges',
-  backupFailed: 'traktorQueue.backupFailed',
-  refused: (reason) =>
-    reason === 'unreadable' ? 'traktorQueue.unreadable' : 'traktorQueue.writeFailed',
   notices: NOTICES,
 }
 
@@ -158,9 +148,6 @@ export const SERATO_QUEUE_WORDS: QueueWords = {
   discardConfirm: 'seratoQueue.discardConfirm',
   applied: 'seratoQueue.applied',
   appliedChanges: 'seratoQueue.appliedChanges',
-  backupFailed: 'seratoQueue.writeFailed',
-  refused: (reason) =>
-    reason === 'write-unknown' ? 'seratoQueue.writeUnknown' : 'seratoQueue.writeFailed',
   notices: { ...NOTICES, 'not-added': { title: 'queueNotice.notAdded' } },
   parts: {
     collection: 'seratoQueue.part.collection',
@@ -181,9 +168,6 @@ export const VIRTUALDJ_QUEUE_WORDS: QueueWords = {
   discardConfirm: 'virtualdjQueue.discardConfirm',
   applied: 'virtualdjQueue.applied',
   appliedChanges: 'virtualdjQueue.appliedChanges',
-  backupFailed: 'virtualdjQueue.writeFailed',
-  refused: (reason) =>
-    reason === 'write-unknown' ? 'virtualdjQueue.writeUnknown' : 'virtualdjQueue.writeFailed',
   notices: {
     ...NOTICES,
     'not-added': { title: 'queueNotice.notAdded' },
@@ -239,12 +223,25 @@ export interface CueSpot {
 }
 
 export interface QueueRow {
-  icon: 'list' | 'cue' | 'tag'
-  tone: 'warn' | 'neutral'
   title: string
   sub: string
   goTo?: CueSpot
 }
+
+// What a program did not take, kept in the pill until the DJ closes it.
+export interface QueueNotice {
+  // The same thing told again takes the place of the first.
+  key: string
+  tone: 'warn' | 'bad'
+  text: string
+  why?: string
+  // What to do about it, whole: a way to recover the library cannot be cut.
+  detail?: string
+  rows: QueueRow[]
+}
+
+// A refusal is over once the queue goes in or is discarded.
+export const REFUSED_KEY = 'refused'
 
 // What a notice adds to its row's count: the cues or CALLs it is about where it names
 // them, one track otherwise.
@@ -272,12 +269,6 @@ function noticeRows(tr: TFunction, notices: RekordboxQueueNotice[], words: Queue
     const said = words.notices[first.code]
     const names = [...new Set(group.flatMap((n) => ('track' in n ? [n.track] : [])))]
     return {
-      icon: first.code.startsWith('cues-')
-        ? 'cue'
-        : first.code.startsWith('tags-')
-          ? 'tag'
-          : 'list',
-      tone: first.code === 'cues-adjusted' ? 'neutral' : 'warn',
       title: tr(said.title, values),
       sub: [said.why ? tr(said.why, values) : '', names.join(', ')].filter(Boolean).join(' · '),
       ...(first.code === 'cues-unfit'
@@ -287,43 +278,116 @@ function noticeRows(tr: TFunction, notices: RekordboxQueueNotice[], words: Queue
   })
 }
 
-export function appliedMessage(
+const REFUSED_WHY: Partial<Record<RekordboxEditRefusal, string>> = {
+  'backup-failed': 'queueNotice.why.backupRetry',
+  'read-only': 'queueNotice.why.readOnly',
+  unreadable: 'queueNotice.why.cannotRead',
+  cancelled: 'queuePill.stillOpen',
+  'rekordbox-running': 'queuePill.stillOpen',
+}
+
+export function refusedNotice(
+  tr: TFunction,
+  reason: RekordboxEditRefusal,
+  words: QueueWords,
+): QueueNotice {
+  const { program } = words
+  const text = tr('queueNotice.notSaved', { program })
+  if (reason === 'write-unknown')
+    return { key: 'unknown', tone: 'bad', text, detail: tr(words.halted), rows: [] }
+  return {
+    key: REFUSED_KEY,
+    tone: 'bad',
+    text,
+    why: tr(REFUSED_WHY[reason] ?? 'queueNotice.why.asItWas', { program }),
+    rows: [],
+  }
+}
+
+interface QueueResult {
+  done?: string
+  onHold?: string
+  notices: QueueNotice[]
+}
+
+const landed = (
+  tr: TFunction,
+  { tracks, changes }: { tracks: number; changes: number },
+  words: QueueWords,
+): string => {
+  if (tracks > 0) return tr(words.applied, { count: tracks })
+  return changes > 0 ? tr(words.appliedChanges, { count: changes }) : ''
+}
+
+export function appliedResult(
   tr: TFunction,
   applied: RekordboxQueueApplied,
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
-): { text: string; tone: EditTone; rows?: QueueRow[] } | null {
-  if ('refused' in applied) {
-    const key =
-      applied.refused === 'backup-failed'
-        ? words.backupFailed
-        : applied.refused === 'nothing-to-add'
-          ? null
-          : words.refused(applied.refused)
-    return key ? { text: tr(key), tone: 'danger' } : null
-  }
-  const rows = noticeRows(tr, applied.notices, words)
+): QueueResult {
+  const refusal = 'refused' in applied ? applied.refused : applied.rest
+  const refused = refusal === 'nothing-to-add' ? undefined : refusal
+  const onHold = refused === 'write-unknown' && words.holds ? tr(words.pillHalted) : undefined
+  const notices = refused && !onHold ? [refusedNotice(tr, refused, words)] : []
+  if ('refused' in applied) return { onHold, notices }
+  const text = landed(tr, applied, words)
   // What earlier writes put in stays in: a refusal said alone would read as nothing changed.
-  // One the collection may be left half-written by keeps its own words, which say so.
-  if (applied.rest) {
-    const partly =
-      applied.rest === 'write-unknown'
-        ? null
-        : applied.tracks > 0
-          ? words.appliedPartly && tr(words.appliedPartly, { count: applied.tracks })
-          : applied.changes > 0
-            ? words.appliedChangesPartly &&
-              tr(words.appliedChangesPartly, { count: applied.changes })
-            : null
-    const refused = appliedMessage(tr, { refused: applied.rest }, words)
-    const text = partly || refused?.text
-    return text ? { text, tone: 'danger', rows } : null
+  if (text && notices[0]?.key === REFUSED_KEY)
+    notices[0] = { ...notices[0], text, why: tr('queueNotice.why.restNotSaved') }
+  const rows = noticeRows(tr, applied.notices, words)
+  // Cues only nudged onto the grid were saved, so that is news and not something left out.
+  if (!refused && applied.notices.every((n) => n.code === 'cues-adjusted'))
+    return {
+      done: [text, ...rows.flatMap((r) => [r.title, r.sub])].filter(Boolean).join(' · '),
+      notices,
+    }
+  if (rows.length === 0) return { onHold, notices }
+  const key = rows.map((r) => `${r.title} ${r.sub}`).join('\n')
+  return { onHold, notices: [...notices, { key, tone: 'warn', text: refused ? '' : text, rows }] }
+}
+
+const BLOCKED_WHY: Record<NonNullable<RekordboxSyncIssue['blocked']>, string> = {
+  'read-only': 'queueNotice.why.readOnly',
+  unreadable: 'queueNotice.why.cannotRead',
+  'write-failed': 'queueNotice.why.asItWas',
+  'backup-failed': 'queueNotice.why.noBackup',
+}
+
+// What a conversion could not point at the new files. The program stays on the old ones, so
+// the DJ has to know now rather than when a track does not load at the gig.
+export function issueNotices(
+  tr: TFunction,
+  { blocked, ambiguous, turnedDown = [] }: RekordboxSyncIssue,
+  { program }: QueueWords,
+): QueueNotice[] {
+  const kept = (paths: string[], why: string): QueueNotice[] => {
+    if (paths.length === 0) return []
+    const names = paths.map(baseName).join(', ')
+    return [
+      {
+        key: `${why} ${names}`,
+        tone: 'bad',
+        text: '',
+        rows: [
+          {
+            title: tr('queueNotice.keptOriginal', { count: paths.length }),
+            sub: `${tr(why, { program })} · ${names}`,
+          },
+        ],
+      },
+    ]
   }
-  const text =
-    applied.tracks > 0
-      ? tr(words.applied, { count: applied.tracks })
-      : applied.changes > 0
-        ? tr(words.appliedChanges, { count: applied.changes })
-        : ''
-  if (!text && rows.length === 0) return null
-  return { text, tone: rows.length > 0 ? 'neutral' : 'done', rows }
+  return [
+    ...kept(turnedDown, 'queueNotice.why.notWrittenIn'),
+    ...(blocked
+      ? [
+          {
+            key: 'blocked',
+            tone: 'bad' as const,
+            text: tr('queueNotice.notUpdated', { program }),
+            why: tr(BLOCKED_WHY[blocked]),
+            rows: [],
+          },
+        ]
+      : kept(ambiguous, 'queueNotice.why.twice')),
+  ]
 }

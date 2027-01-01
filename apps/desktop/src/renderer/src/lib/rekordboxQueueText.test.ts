@@ -1,6 +1,10 @@
 import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
-import type { RekordboxPlaylistEdit, RekordboxQueueNotice } from '../../../shared/types'
+import type {
+  RekordboxEditRefusal,
+  RekordboxPlaylistEdit,
+  RekordboxQueueNotice,
+} from '../../../shared/types'
 import i18n from '../i18n'
 import ca from '../i18n/locales/ca.json'
 import de from '../i18n/locales/de.json'
@@ -11,8 +15,9 @@ import itIT from '../i18n/locales/it.json'
 import ja from '../i18n/locales/ja.json'
 import ptBR from '../i18n/locales/pt-BR.json'
 import {
-  appliedMessage,
+  appliedResult,
   ENGINE_QUEUE_WORDS,
+  issueNotices,
   partText,
   pillText,
   type QueueWords,
@@ -37,8 +42,11 @@ function rows(
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
   t: TFunction = tr,
 ) {
-  return appliedMessage(t, { tracks: 0, changes: 0, notices, written: [] }, words)?.rows
+  return appliedResult(t, { tracks: 0, changes: 0, notices, written: [] }, words).notices[0]?.rows
 }
+
+const unknown = (words: QueueWords) =>
+  appliedResult(tr, { refused: 'write-unknown' }, words).notices[0].detail
 
 describe('rekordbox queue text', () => {
   it('counts tracks first, tree changes otherwise, and hides with nothing waiting', () => {
@@ -129,9 +137,10 @@ describe('rekordbox queue text', () => {
   it('points at the first cue left off the grid, so the notice can take the DJ to it', () => {
     const unfit = { code: 'cues-unfit' as const, track: 'Pray', count: 2, contentId: '7', ms: 1000 }
     expect(rows([unfit])?.[0].goTo).toEqual({ contentId: '7', ms: 1000 })
-    expect(appliedMessage(tr, { tracks: 2, changes: 0, notices: [], written: [] })?.rows).toEqual(
-      [],
-    )
+    expect(appliedResult(tr, { tracks: 2, changes: 0, notices: [], written: [] })).toEqual({
+      done: 'Done in rekordbox · 2 tracks',
+      notices: [],
+    })
   })
 
   it('names what happens to each track', () => {
@@ -193,7 +202,7 @@ describe('rekordbox queue text', () => {
   // one row with the tracks it hit, so the DJ reads why first and who second.
   it('says what landed in one line and gathers the tracks rekordbox kept under one row per reason', () => {
     expect(
-      appliedMessage(tr, {
+      appliedResult(tr, {
         tracks: 6,
         changes: 0,
         notices: [
@@ -204,32 +213,29 @@ describe('rekordbox queue text', () => {
           { code: 'playlist-changed', track: 'Bam Bam', playlist: 'Cierre' },
         ],
         written: [],
-      }),
-    ).toEqual({
-      text: 'Done in rekordbox · 6 tracks',
-      tone: 'neutral',
-      rows: [
-        {
-          icon: 'list',
-          tone: 'warn',
-          title: '3 tracks not changed in Warm Up',
-          sub: 'It changed in rekordbox · Madagascar, Soca Boys, Oxia',
-        },
-        {
-          icon: 'cue',
-          tone: 'warn',
-          title: '16 cues off rekordbox’s beats',
-          sub: 'Left where they were. Check them · Rave Allstars',
-          goTo: { contentId: '7', ms: 1000 },
-        },
-        {
-          icon: 'list',
-          tone: 'warn',
-          title: '1 track not changed in Cierre',
-          sub: 'It changed in rekordbox · Bam Bam',
-        },
-      ],
-    })
+      }).notices,
+    ).toEqual([
+      {
+        key: expect.any(String),
+        text: 'Done in rekordbox · 6 tracks',
+        tone: 'warn',
+        rows: [
+          {
+            title: '3 tracks not changed in Warm Up',
+            sub: 'It changed in rekordbox · Madagascar, Soca Boys, Oxia',
+          },
+          {
+            title: '16 cues off rekordbox’s beats',
+            sub: 'Left where they were. Check them · Rave Allstars',
+            goTo: { contentId: '7', ms: 1000 },
+          },
+          {
+            title: '1 track not changed in Cierre',
+            sub: 'It changed in rekordbox · Bam Bam',
+          },
+        ],
+      },
+    ])
   })
 
   it('names each track once in its row even when the same reason came back for it twice', () => {
@@ -246,9 +252,6 @@ describe('rekordbox queue text', () => {
       const r = rows([notice])?.[0]
       return `${r?.title} | ${r?.sub}`
     }
-    expect(say({ code: 'cues-adjusted', track: 'Pray', moved: 4, maxMs: 7 })).toBe(
-      '4 cues moved onto rekordbox’s grid | The furthest 7 ms · Pray',
-    )
     expect(say({ code: 'ambiguous', track: 'Bam Bam' })).toBe(
       '1 track not added to rekordbox | Twice in rekordbox · Bam Bam',
     )
@@ -272,71 +275,101 @@ describe('rekordbox queue text', () => {
     )
   })
 
-  it('marks the cues rekordbox only nudged onto its grid as news, not as a problem', () => {
-    expect(rows([{ code: 'cues-adjusted', track: 'Pray', moved: 1, maxMs: 3 }])?.[0]).toMatchObject(
-      { icon: 'cue', tone: 'neutral' },
+  // They were saved: in amber among what was left out, the DJ would go and look for a problem.
+  it('tells the cues rekordbox only nudged onto its grid as done, not as something left out', () => {
+    const nudged = { code: 'cues-adjusted' as const, track: 'Pray', moved: 4, maxMs: 7 }
+    const applied = { tracks: 1, changes: 0, written: [] }
+    expect(appliedResult(tr, { ...applied, notices: [nudged] })).toEqual({
+      done: 'Done in rekordbox · 1 track · 4 cues moved onto rekordbox’s grid · The furthest 7 ms · Pray',
+      notices: [],
+    })
+    const lost = { code: 'cues-changed' as const, track: 'Tengo' }
+    expect(appliedResult(tr, { ...applied, notices: [nudged, lost] }).notices[0].rows).toHaveLength(
+      2,
     )
   })
 
+  const refusal = (refused: RekordboxEditRefusal, words?: QueueWords) =>
+    appliedResult(tr, { refused }, words).notices[0]
+
   it('says the copy failed and that it will try again', () => {
-    expect(appliedMessage(tr, { refused: 'backup-failed' })).toEqual({
-      text: 'Could not back up rekordbox. Surco will try again when you close it',
-      tone: 'danger',
+    expect(refusal('backup-failed')).toEqual({
+      key: 'refused',
+      tone: 'bad',
+      text: 'Changes not saved to rekordbox',
+      why: 'No backup was made. Surco retries when it closes',
+      rows: [],
     })
   })
 
   // A big batch goes in several writes: when a later one fails, the tracks of the earlier ones
   // are in rekordbox, and a refusal saying nothing changed would send the DJ looking for them.
   it('says what earlier writes of a failed batch put in and that the rest could not be saved', () => {
+    const applied = { tracks: 300, changes: 0, notices: [], written: [] }
+    expect(appliedResult(tr, { ...applied, rest: 'read-only' }).notices).toEqual([
+      {
+        key: 'refused',
+        tone: 'bad',
+        text: 'Done in rekordbox · 300 tracks',
+        why: 'The rest could not be saved',
+        rows: [],
+      },
+    ])
     expect(
-      appliedMessage(tr, { tracks: 300, changes: 0, notices: [], written: [], rest: 'read-only' }),
-    ).toEqual({
-      text: '300 tracks in rekordbox. The rest could not be saved',
-      tone: 'danger',
-      rows: [],
+      appliedResult(tr, { ...applied, tracks: 0, changes: 2, rest: 'write-failed' }).notices[0]
+        .text,
+    ).toBe('Done in rekordbox · 2 changes')
+  })
+
+  // A later write that goes well settles the refusal, and the tracks left out are still out.
+  it('keeps what a failed batch left out apart from its refusal', () => {
+    const notices = appliedResult(tr, {
+      tracks: 300,
+      changes: 0,
+      notices: [{ code: 'cues-changed', track: 'Tengo' }],
+      written: [],
+      rest: 'write-failed',
+    }).notices
+    expect(notices.map((n) => [n.tone, n.rows.length])).toEqual([
+      ['bad', 0],
+      ['warn', 1],
+    ])
+  })
+
+  // Its queue goes on hold, and the pill says what to do there.
+  it('leaves a write rekordbox could neither save nor undo to the hold of its queue', () => {
+    expect(appliedResult(tr, { refused: 'write-unknown' })).toEqual({
+      onHold: 'rekordbox changes on hold',
+      notices: [],
     })
-    expect(
-      appliedMessage(tr, { tracks: 0, changes: 2, notices: [], written: [], rest: 'write-failed' })
-        ?.text,
-    ).toBe('2 changes in rekordbox. The rest could not be saved')
-    expect(
-      appliedMessage(tr, {
-        tracks: 300,
-        changes: 0,
-        notices: [],
-        written: [],
-        rest: 'write-unknown',
-      })?.text,
-    ).toBe(tr('sources.edit.refused.writeUnknown'))
   })
 
   it('reports a write that failed on close as an error instead of staying quiet', () => {
-    expect(appliedMessage(tr, { refused: 'write-failed' })).toEqual({
-      text: tr('sources.edit.refused.writeFailed'),
-      tone: 'danger',
+    expect(refusal('write-failed')).toMatchObject({
+      tone: 'bad',
+      text: 'Changes not saved to rekordbox',
+      why: 'Its library is as it was',
     })
   })
 
-  it('names the cue notices so a marking rekordbox won over is never lost in silence', () => {
-    expect(
-      appliedMessage(tr, {
-        tracks: 0,
-        changes: 0,
-        notices: [{ code: 'cues-changed', track: 'Tengo' }],
-        written: [],
-      }),
-    ).toEqual({
-      text: '',
-      tone: 'neutral',
-      rows: [
-        {
-          icon: 'cue',
-          tone: 'warn',
-          title: 'Cues of 1 track not saved',
-          sub: 'Changed in rekordbox. Mark them again · Tengo',
-        },
-      ],
+  it('tells a library Surco cannot read from one it cannot write, since each is fixed apart', () => {
+    expect(refusal('unreadable', ENGINE_QUEUE_WORDS).why).toBe(
+      "Surco can't read its library right now",
+    )
+    expect(refusal('read-only', TRAKTOR_QUEUE_WORDS)).toMatchObject({
+      text: 'Changes not saved to Traktor',
+      why: 'Its library is read-only',
     })
+  })
+
+  it('says a program opened in the middle is still open, which is all there is to do', () => {
+    expect(refusal('rekordbox-running').why).toBe('rekordbox is still open')
+  })
+
+  it('names the cue notices so a marking rekordbox won over is never lost in silence', () => {
+    expect(rows([{ code: 'cues-changed', track: 'Tengo' }])).toEqual([
+      { title: 'Cues of 1 track not saved', sub: 'Changed in rekordbox. Mark them again · Tengo' },
+    ])
     expect(rows([{ code: 'cues-too-many', track: 'Tengo' }])?.[0].sub).toBe(
       'More than 8 hot cues. Remove a mark · Tengo',
     )
@@ -350,7 +383,10 @@ describe('rekordbox queue text', () => {
   })
 
   it('says nothing when nothing landed and nothing was kept', () => {
-    expect(appliedMessage(tr, { tracks: 0, changes: 0, notices: [], written: [] })).toBeNull()
+    expect(appliedResult(tr, { tracks: 0, changes: 0, notices: [], written: [] })).toEqual({
+      done: '',
+      notices: [],
+    })
   })
 })
 
@@ -363,7 +399,7 @@ describe('Engine DJ queue text', () => {
 
   it('counts every CALL Engine DJ did not keep across the tracks, under the line of what landed', () => {
     expect(
-      appliedMessage(
+      appliedResult(
         tr,
         {
           tracks: 2,
@@ -375,7 +411,7 @@ describe('Engine DJ queue text', () => {
           written: [],
         },
         ENGINE_QUEUE_WORDS,
-      ),
+      ).notices[0],
     ).toMatchObject({
       text: 'Done in Engine DJ · 2 tracks',
       rows: [{ title: '3 CALLs not saved', sub: 'Engine DJ only keeps hot cues · Tengo, Pray' }],
@@ -423,9 +459,9 @@ describe('Traktor queue text', () => {
     expect(tr(TRAKTOR_QUEUE_WORDS.discardConfirm)).toBe(
       'Discard what is waiting? Your Traktor playlists and cues stay as Traktor has them',
     )
-    expect(tr(TRAKTOR_QUEUE_WORDS.refused('write-failed'))).toBe(
-      "Couldn't save the changes to Traktor. The collection is as it was",
-    )
+    expect(
+      appliedResult(tr, { refused: 'write-failed' }, TRAKTOR_QUEUE_WORDS).notices[0].text,
+    ).toBe('Changes not saved to Traktor')
   })
 
   it('says the cues changed in Traktor when a save was refused for it', () => {
@@ -463,9 +499,9 @@ describe('Serato queue text', () => {
     const backups =
       "Couldn't save the changes or undo them, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data"
     expect(tr(SERATO_QUEUE_WORDS.halted)).toBe(backups)
-    expect(appliedMessage(tr, { refused: 'write-unknown' }, SERATO_QUEUE_WORDS)?.text).toBe(backups)
-    expect(appliedMessage(tr, { refused: 'write-failed' }, SERATO_QUEUE_WORDS)?.text).toBe(
-      "Couldn't save the changes to Serato. The files are as they were",
+    expect(unknown(SERATO_QUEUE_WORDS)).toBe(backups)
+    expect(appliedResult(tr, { refused: 'write-failed' }, SERATO_QUEUE_WORDS).notices[0].text).toBe(
+      'Changes not saved to Serato',
     )
   })
 
@@ -498,7 +534,7 @@ describe('Serato queue text', () => {
 
   it('says what landed in Serato and which CALLs it did not keep', () => {
     expect(
-      appliedMessage(
+      appliedResult(
         tr,
         {
           tracks: 1,
@@ -507,7 +543,7 @@ describe('Serato queue text', () => {
           written: [],
         },
         SERATO_QUEUE_WORDS,
-      ),
+      ).notices[0],
     ).toMatchObject({
       text: 'Done in Serato · 1 track',
       rows: [{ title: '1 CALL not saved', sub: 'Serato only keeps hot cues · Tengo' }],
@@ -682,9 +718,7 @@ describe('Serato queue text', () => {
   it('speaks of Serato alone in anything the Serato queue can say', () => {
     const queueLines = [
       tr(SERATO_QUEUE_WORDS.discardConfirm),
-      tr(SERATO_QUEUE_WORDS.refused('write-failed')),
-      tr(SERATO_QUEUE_WORDS.refused('unreadable')),
-      tr(SERATO_QUEUE_WORDS.backupFailed),
+      appliedResult(tr, { refused: 'write-failed' }, SERATO_QUEUE_WORDS).notices[0].text,
       tr(SERATO_QUEUE_WORDS.halted),
       pillText(tr, { tracks: 1, changes: 0, items: [], halted: true }, SERATO_QUEUE_WORDS),
       pillText(tr, { tracks: 1, changes: 0, items: [], unplugged: true }, SERATO_QUEUE_WORDS),
@@ -710,12 +744,10 @@ describe('VirtualDJ queue text', () => {
     const backups =
       "Couldn't save the changes or undo them, so the library may have changed. Before opening VirtualDJ, restore database.xml from the most recent copy in the virtualdj-backups folder in Surco's data"
     expect(tr(VIRTUALDJ_QUEUE_WORDS.halted)).toBe(backups)
-    expect(appliedMessage(tr, { refused: 'write-unknown' }, VIRTUALDJ_QUEUE_WORDS)?.text).toBe(
-      backups,
-    )
-    expect(appliedMessage(tr, { refused: 'write-failed' }, VIRTUALDJ_QUEUE_WORDS)?.text).toBe(
-      "Couldn't save the changes to VirtualDJ. The files are as they were",
-    )
+    expect(unknown(VIRTUALDJ_QUEUE_WORDS)).toBe(backups)
+    expect(
+      appliedResult(tr, { refused: 'write-failed' }, VIRTUALDJ_QUEUE_WORDS).notices[0].text,
+    ).toBe('Changes not saved to VirtualDJ')
   })
 
   it('says in VirtualDJ’s words that a CALL was not saved and that cues changed there', () => {
@@ -794,5 +826,53 @@ describe('VirtualDJ queue text', () => {
       expect(locale.virtualdjQueue.writeUnknown).toContain('database.xml')
       expect(locale.virtualdjQueue.writeUnknown).not.toMatch(/—|: /)
     }
+  })
+})
+
+describe('what a conversion could not point at the new files', () => {
+  it('says why the whole library was left alone, in the name of its program', () => {
+    const blocked = { blocked: 'backup-failed' as const, ambiguous: [] }
+    expect(issueNotices(tr, blocked, ENGINE_QUEUE_WORDS)).toMatchObject([
+      { tone: 'bad', text: 'Engine DJ was not updated', why: "Surco couldn't back it up first" },
+    ])
+    expect(issueNotices(tr, blocked, REKORDBOX_QUEUE_WORDS)[0].text).toBe(
+      'rekordbox was not updated',
+    )
+  })
+
+  // The program still plays the old file, so the DJ has to know which one.
+  it('names every track left on its old file, each reason in its own notice', () => {
+    const notices = issueNotices(
+      tr,
+      { ambiguous: ['/m/Tengo.aiff', 'C:\\m\\Pray.aiff'], turnedDown: ['/m/Oxia.aiff'] },
+      ENGINE_QUEUE_WORDS,
+    )
+    expect(notices.map((n) => n.rows)).toEqual([
+      [
+        {
+          title: '1 track kept on the original file',
+          sub: "Couldn't write to Engine DJ · Oxia.aiff",
+        },
+      ],
+      [
+        {
+          title: '2 tracks kept on the original file',
+          sub: 'Twice in Engine DJ · Tengo.aiff, Pray.aiff',
+        },
+      ],
+    ])
+  })
+
+  it('has a reason in every language for each way a library can be left alone', () => {
+    for (const [lng, bundle] of Object.entries(LOCALES))
+      for (const blocked of ['read-only', 'unreadable', 'write-failed', 'backup-failed'] as const) {
+        const [notice] = issueNotices(
+          fixedT(lng, bundle),
+          { blocked, ambiguous: [] },
+          REKORDBOX_QUEUE_WORDS,
+        )
+        expect(notice.why, `${lng} ${blocked}`).not.toMatch(/^queueNotice/)
+        expect(notice.text, `${lng} ${blocked}`).toContain('rekordbox')
+      }
   })
 })

@@ -4,19 +4,32 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import type { RekordboxQueueApplied, RekordboxQueueState } from '../../../shared/types'
+import type {
+  RekordboxQueueApplied,
+  RekordboxQueueState,
+  RekordboxSyncIssue,
+} from '../../../shared/types'
 import '../i18n'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import { keepQueueRefused, resetCueSession, useQueueRefused } from '../lib/cueSession'
 import { djReads, installApi, type ProgramReads } from '../test/api'
 import {
   ENGINE_CUE_QUEUE,
+  type QueueLine,
   SERATO_CUE_QUEUE,
   useRekordboxQueue,
   VIRTUALDJ_CUE_QUEUE,
 } from './useRekordboxQueue'
 
 afterEach(cleanup)
+
+const lineStub = () => ({
+  say: vi.fn<QueueLine['say']>(() => () => {}),
+  arrive: vi.fn<QueueLine['arrive']>(() => () => {}),
+  announce: vi.fn<QueueLine['announce']>(),
+})
+
+const done = (text: string) => expect.objectContaining({ text, tone: 'done' })
 
 const WAITING: RekordboxQueueState = {
   tracks: 1,
@@ -46,7 +59,7 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
   })
   const client = new QueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
-  const notify = vi.fn()
+  const line = lineStub()
   const onDiscarded = vi.fn()
   const onWritten = vi.fn()
   const onCreated = vi.fn()
@@ -55,13 +68,13 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
   const hook = renderHook(
-    () => useRekordboxQueue(notify, onDiscarded, onWritten, undefined, onCreated, onUnfiled),
+    () => useRekordboxQueue(line, onDiscarded, onWritten, undefined, onCreated, onUnfiled),
     { wrapper },
   )
   return {
     hook,
     api,
-    notify,
+    line,
     onDiscarded,
     onWritten,
     onCreated,
@@ -114,9 +127,9 @@ describe('useRekordboxQueue', () => {
   })
 
   it('tells the user and re-reads rekordbox when the queue lands, because the collection is the only truth', async () => {
-    const { notify, invalidate, applied } = setup()
+    const { line, invalidate, applied } = setup()
     act(() => applied({ tracks: 2, changes: 0, notices: [], written: [] }))
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 2 tracks', 'done')
+    expect(line.arrive).toHaveBeenCalledWith(done('Done in rekordbox · 2 tracks'))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-membership'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['source-tree'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['source-playlist'] })
@@ -125,37 +138,38 @@ describe('useRekordboxQueue', () => {
   })
 
   it('says nothing when the cues that landed are the ones the open editor just sent, because the editor confirms them beside its Save button', () => {
-    const { notify, invalidate, applied } = setup()
+    const { line, invalidate, applied } = setup()
     const echoed = vi.fn()
     const off = onCueSaveEchoed(echoed)
     expectCueSave('rekordbox', ['/m/a.wav'])
     act(() => applied({ tracks: 1, changes: 0, notices: [], written: [], cues: ['/m/a.wav'] }))
     off()
-    expect(notify).not.toHaveBeenCalled()
+    expect(line.say).not.toHaveBeenCalled()
+    expect(line.arrive).not.toHaveBeenCalled()
     expect(echoed).toHaveBeenCalledWith('rekordbox', ['/m/a.wav'])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-track-cues'] })
   })
 
   it('still tells the user when more landed than the open editor sent, because nothing on screen shows the rest', () => {
-    const { notify, applied } = setup()
+    const { line, applied } = setup()
     expectCueSave('rekordbox', ['/m/a.wav'])
     act(() =>
       applied({ tracks: 2, changes: 0, notices: [], written: [], cues: ['/m/a.wav', '/m/b.wav'] }),
     )
     forgetCueSave('rekordbox', ['/m/a.wav'])
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 2 tracks', 'done')
+    expect(line.arrive).toHaveBeenCalledWith(done('Done in rekordbox · 2 tracks'))
   })
 
   it('still tells the user when the cues land after the editor that sent them is gone, because nobody is looking at that button', () => {
-    const { notify, applied } = setup()
+    const { line, applied } = setup()
     expectCueSave('rekordbox', ['/m/a.wav'])
     forgetCueSave('rekordbox', ['/m/a.wav'])
     act(() => applied({ tracks: 1, changes: 0, notices: [], written: [], cues: ['/m/a.wav'] }))
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 1 track', 'done')
+    expect(line.arrive).toHaveBeenCalledWith(done('Done in rekordbox · 1 track'))
   })
 
   it('keeps the warnings of a save the editor confirms, since the Saved mark cannot carry them', () => {
-    const { notify, applied } = setup()
+    const { hook, line, applied } = setup()
     expectCueSave('rekordbox', ['/m/a.wav'])
     act(() =>
       applied({
@@ -166,8 +180,10 @@ describe('useRekordboxQueue', () => {
         cues: ['/m/a.wav'],
       }),
     )
-    expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify.mock.calls[0][0]).not.toContain('Done in rekordbox')
+    expect(line.arrive).not.toHaveBeenCalled()
+    expect(hook.result.current.notices).toMatchObject([
+      { tone: 'warn', text: '', rows: [{ title: 'Makina not changed' }] },
+    ])
   })
 
   it('re-reads the crates of every DJ library when a queue lands, so a crate field never shows the membership from before the write', () => {
@@ -217,15 +233,22 @@ describe('useRekordboxQueue', () => {
   })
 
   it('hands the notice the cue rekordbox left off its grid, so the DJ can go straight to it', async () => {
-    const { notify, applied } = setup()
+    const { hook, line, applied } = setup()
     const unfit = { code: 'cues-unfit' as const, track: 'Pray', count: 1, contentId: '7', ms: 1000 }
     act(() => applied({ tracks: 0, changes: 1, notices: [unfit], written: [] }))
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 1 change', 'neutral', [
+    expect(hook.result.current.notices).toEqual([
       expect.objectContaining({
-        sub: expect.stringContaining('Pray'),
-        goTo: { contentId: '7', ms: 1000 },
+        tone: 'warn',
+        text: 'Done in rekordbox · 1 change',
+        rows: [
+          expect.objectContaining({
+            sub: expect.stringContaining('Pray'),
+            goTo: { contentId: '7', ms: 1000 },
+          }),
+        ],
       }),
     ])
+    expect(line.announce).toHaveBeenCalledWith(expect.stringContaining('Pray'))
   })
 
   it('hands back what landed so the fields the collection now holds are cleared', async () => {
@@ -259,7 +282,7 @@ describe('useRekordboxQueue', () => {
   })
 
   it('announces the answer of Apply now', async () => {
-    const { hook, notify } = setup({
+    const { hook, line } = setup({
       applyCueQueue: vi.fn<ProgramReads['applyCueQueue']>(async () => ({
         tracks: 1,
         changes: 0,
@@ -268,7 +291,7 @@ describe('useRekordboxQueue', () => {
       })),
     })
     await act(() => hook.result.current.applyNow())
-    expect(notify).toHaveBeenCalledWith('Done in rekordbox · 1 track', 'done')
+    expect(line.say).toHaveBeenCalledWith(done('Done in rekordbox · 1 track'))
   })
 
   it('asks to close rekordbox before Apply now writes, and applies once it is answered', async () => {
@@ -291,11 +314,12 @@ describe('useRekordboxQueue', () => {
   // notice that already says the queue waits for it to close and offers to close it.
   it('leaves Apply now to the waiting notice while rekordbox is open', async () => {
     const applyCueQueue = vi.fn<ProgramReads['applyCueQueue']>(async () => null)
-    const { hook, api, notify } = setup({ applyCueQueue })
+    const { hook, api, line } = setup({ applyCueQueue })
     vi.mocked(api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
     await act(() => hook.result.current.applyNow())
     expect(applyCueQueue).not.toHaveBeenCalled()
-    expect(notify).not.toHaveBeenCalled()
+    expect(line.say).not.toHaveBeenCalled()
+    expect(line.arrive).not.toHaveBeenCalled()
   })
 
   it('asks before Apply now in Serato and VirtualDJ, which only checked silently before', async () => {
@@ -311,7 +335,7 @@ describe('useRekordboxQueue', () => {
       [SERATO_CUE_QUEUE, 'serato'],
       [VIRTUALDJ_CUE_QUEUE, 'virtualdj'],
     ] as const) {
-      const hook = renderHook(() => useRekordboxQueue(vi.fn(), vi.fn(), vi.fn(), source), {
+      const hook = renderHook(() => useRekordboxQueue(lineStub(), vi.fn(), vi.fn(), source), {
         wrapper,
       })
       await act(() => hook.result.current.applyNow())
@@ -335,25 +359,82 @@ describe('useRekordboxQueue', () => {
   })
 
   it('says so instead of rejecting when applying now fails', async () => {
-    const { hook, notify } = setup({
+    const { hook } = setup({
       applyCueQueue: vi.fn<ProgramReads['applyCueQueue']>(async () => {
         throw new Error('ipc')
       }),
     })
     await act(() => hook.result.current.applyNow())
-    expect(notify).toHaveBeenCalledWith(expect.any(String), 'danger')
+    expect(hook.result.current.notices).toMatchObject([
+      { tone: 'bad', text: 'Changes not saved to rekordbox' },
+    ])
   })
 
   it('keeps the edits when discarding fails, because nothing was discarded', async () => {
-    const { hook, notify, onDiscarded } = setup({
+    const { hook, onDiscarded } = setup({
       discardCueQueue: vi.fn<ProgramReads['discardCueQueue']>(async () => {
         throw new Error('ipc')
       }),
     })
     await waitFor(() => expect(hook.result.current.state).toEqual(WAITING))
     await act(() => hook.result.current.discard())
-    expect(notify).toHaveBeenCalledWith(expect.any(String), 'danger')
+    expect(hook.result.current.notices).toMatchObject([
+      { tone: 'bad', text: 'Changes not saved to rekordbox' },
+    ])
     expect(onDiscarded).not.toHaveBeenCalled()
+  })
+
+  const LEFT = {
+    tracks: 1,
+    changes: 0,
+    notices: [{ code: 'cues-changed' as const, track: 'Tengo' }],
+    written: [],
+  }
+
+  // rekordbox can close twice while the DJ looks elsewhere: the second result would take away
+  // the only word about the cues the first one left out.
+  it('keeps what each closing left out until it is closed by hand, and then only that one', () => {
+    const { hook, applied } = setup()
+    act(() => applied(LEFT))
+    act(() => applied({ ...LEFT, notices: [{ code: 'cues-changed', track: 'Oxia' }] }))
+    act(() => applied({ tracks: 2, changes: 0, notices: [], written: [] }))
+    const [first, second] = hook.result.current.notices
+    expect(first.rows[0].sub).toContain('Tengo')
+    act(() => hook.result.current.closeNotice(first.key))
+    expect(hook.result.current.notices).toEqual([second])
+  })
+
+  it('tells a refusal once however many times the queue is refused', () => {
+    const { hook, applied } = setup()
+    act(() => applied({ refused: 'backup-failed' }))
+    act(() => applied({ refused: 'write-failed' }))
+    expect(hook.result.current.notices).toMatchObject([{ why: 'Its library is as it was' }])
+  })
+
+  // Left there, it would say that changes which are already in could not be saved.
+  it('takes a refusal away once the queue goes in or is discarded', async () => {
+    const { hook, applied } = setup()
+    act(() => applied({ refused: 'write-failed' }))
+    act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
+    expect(hook.result.current.notices).toEqual([])
+    act(() => applied({ refused: 'write-failed' }))
+    await act(() => hook.result.current.discard())
+    expect(hook.result.current.notices).toEqual([])
+  })
+
+  it('keeps the tracks a conversion left on their old file in the program', () => {
+    let issue: (i: RekordboxSyncIssue) => void = () => {}
+    const { hook, line } = setup({
+      onSyncIssue: (cb) => {
+        issue = cb
+        return () => {}
+      },
+    })
+    act(() => issue({ ambiguous: ['/m/Tengo.aiff'] }))
+    expect(hook.result.current.notices).toMatchObject([
+      { tone: 'bad', rows: [{ sub: 'Twice in rekordbox · Tengo.aiff' }] },
+    ])
+    expect(line.announce).toHaveBeenCalledWith(expect.stringContaining('Tengo.aiff'))
   })
 
   it('logs a first read that fails instead of swallowing it', async () => {
@@ -388,17 +469,17 @@ describe('useRekordboxQueue on the Engine DJ cue queue', () => {
     })
     const client = new QueryClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const notify = vi.fn()
+    const line = lineStub()
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
-    const hook = renderHook(() => useRekordboxQueue(notify, vi.fn(), vi.fn(), ENGINE_CUE_QUEUE), {
+    const hook = renderHook(() => useRekordboxQueue(line, vi.fn(), vi.fn(), ENGINE_CUE_QUEUE), {
       wrapper,
     })
     await waitFor(() => expect(hook.result.current.state).toEqual(WAITING))
     expect(engineCueQueueReady).toHaveBeenCalled()
     act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
-    expect(notify).toHaveBeenCalledWith('Done in Engine DJ · 1 track', 'done')
+    expect(line.arrive).toHaveBeenCalledWith(done('Done in Engine DJ · 1 track'))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-track-cues'] })
   })
 
@@ -416,9 +497,12 @@ describe('useRekordboxQueue on the Engine DJ cue queue', () => {
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
-    const hook = renderHook(() => useRekordboxQueue(vi.fn(), vi.fn(), vi.fn(), ENGINE_CUE_QUEUE), {
-      wrapper,
-    })
+    const hook = renderHook(
+      () => useRekordboxQueue(lineStub(), vi.fn(), vi.fn(), ENGINE_CUE_QUEUE),
+      {
+        wrapper,
+      },
+    )
     await act(() => hook.result.current.applyNow())
     await act(() => hook.result.current.discard())
     expect(applyEngineCueQueue).toHaveBeenCalled()
@@ -450,11 +534,11 @@ describe('useRekordboxQueue on the Serato cue queue', () => {
     })
     const client = new QueryClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const notify = vi.fn()
+    const line = lineStub()
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
-    const hook = renderHook(() => useRekordboxQueue(notify, vi.fn(), vi.fn(), SERATO_CUE_QUEUE), {
+    const hook = renderHook(() => useRekordboxQueue(line, vi.fn(), vi.fn(), SERATO_CUE_QUEUE), {
       wrapper,
     })
     await waitFor(() => expect(hook.result.current.state).toEqual(WAITING))
@@ -469,11 +553,16 @@ describe('useRekordboxQueue on the Serato cue queue', () => {
         written: [],
       }),
     )
-    expect(notify).toHaveBeenCalledWith('Done in Serato · 1 track', 'neutral', [
-      expect.objectContaining({
-        title: 'Cues of 1 track not saved',
-        sub: 'Surco could not write the file · Tengo',
-      }),
+    expect(hook.result.current.notices).toMatchObject([
+      {
+        text: 'Done in Serato · 1 track',
+        rows: [
+          {
+            title: 'Cues of 1 track not saved',
+            sub: 'Surco could not write the file · Tengo',
+          },
+        ],
+      },
     ])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-track-cues'] })
   })
@@ -492,9 +581,12 @@ describe('useRekordboxQueue on the Serato cue queue', () => {
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
-    const hook = renderHook(() => useRekordboxQueue(vi.fn(), vi.fn(), vi.fn(), SERATO_CUE_QUEUE), {
-      wrapper,
-    })
+    const hook = renderHook(
+      () => useRekordboxQueue(lineStub(), vi.fn(), vi.fn(), SERATO_CUE_QUEUE),
+      {
+        wrapper,
+      },
+    )
     await act(() => hook.result.current.applyNow())
     await act(() => hook.result.current.discard())
     expect(applySeratoCueQueue).toHaveBeenCalled()

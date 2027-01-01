@@ -476,14 +476,6 @@
     "discogsUnavailable": "Discogs n’a pas répondu correctement. Réessaie dans un instant.",
     "pathNotAllowed": "Surco n’a pas ouvert ce fichier. Il ne fait pas partie des morceaux chargés."
   },
-  "rekordboxIssue": {
-    "read-only": "La collection rekordbox n’a pas été mise à jour. Le fichier est en lecture seule.",
-    "unreadable": "La collection rekordbox n’a pas été mise à jour. Surco n’a pas pu la lire.",
-    "write-failed": "La collection rekordbox n’a pas été mise à jour. L’écriture a échoué, elle est restée telle quelle.",
-    "backup-failed": "La collection rekordbox n’a pas été mise à jour. Surco n’a pas pu en faire une sauvegarde avant.",
-    "ambiguous_one": "rekordbox pointe toujours vers l’ancien fichier de {{name}}. Plus d’une entrée de sa collection y correspond.",
-    "ambiguous_other": "rekordbox pointe toujours vers les anciens fichiers de {{count}} morceaux, dont {{name}}. Plus d’une entrée de sa collection correspond à chacun."
-  },
   "trash": {
     "title": "Sauvegardes › Fichiers de musique",
     "reason": {
@@ -3644,15 +3636,6 @@
       }
     }
   },
-  "engineIssue": {
-    "unreadable": "La bibliothèque Engine DJ n’a pas été mise à jour. Surco n’a pas pu la lire.",
-    "write-failed": "La bibliothèque Engine DJ n’a pas été mise à jour. L’écriture a échoué, elle est restée telle quelle.",
-    "backup-failed": "La bibliothèque Engine DJ n’a pas été mise à jour. Surco n’a pas pu en faire une sauvegarde avant.",
-    "ambiguous_one": "Engine DJ pointe toujours vers l’ancien fichier de {{name}}. Plus d’une entrée de sa bibliothèque y correspond.",
-    "ambiguous_other": "Engine DJ pointe toujours vers les anciens fichiers de {{count}} morceaux, dont {{name}}. Plus d’une entrée de sa bibliothèque correspond à chacun.",
-    "turnedDown_one": "Engine DJ n’a pas accepté la modification de {{name}}. Dans sa bibliothèque, le morceau reste tel quel.",
-    "turnedDown_other": "Engine DJ n’a pas accepté la modification de {{count}} morceaux, dont {{name}}. Dans sa bibliothèque, ils restent tels quels."
-  },
   "musicReview": {
     "title": "Vérifier les métadonnées",
     "filter": {
@@ -4108,11 +4091,6 @@
     "applied_other": "Fait dans rekordbox · {{count}} morceaux",
     "appliedChanges_one": "Fait dans rekordbox · {{count}} changement",
     "appliedChanges_other": "Fait dans rekordbox · {{count}} changements",
-    "appliedPartly_one": "{{count}} morceau dans rekordbox. Le reste n'a pas pu être enregistré",
-    "appliedPartly_other": "{{count}} morceaux dans rekordbox. Le reste n'a pas pu être enregistré",
-    "appliedChangesPartly_one": "{{count}} changement dans rekordbox. Le reste n'a pas pu être enregistré",
-    "appliedChangesPartly_other": "{{count}} changements dans rekordbox. Le reste n'a pas pu être enregistré",
-    "backupFailed": "Impossible de sauvegarder rekordbox. Surco réessaiera à sa prochaine fermeture",
     "part": {
       "repoint": "nouveau chemin",
       "collection": "ajout à la collection",
@@ -4160,9 +4138,6 @@
     "applied_other": "Fait dans Engine DJ · {{count}} morceaux",
     "appliedChanges_one": "Fait dans Engine DJ · {{count}} changement",
     "appliedChanges_other": "Fait dans Engine DJ · {{count}} changements",
-    "backupFailed": "Impossible de sauvegarder Engine DJ. Surco réessaiera à sa prochaine fermeture",
-    "unreadable": "Surco ne peut pas lire la bibliothèque Engine DJ pour le moment, rien n’a changé",
-    "writeFailed": "Impossible d’enregistrer les modifications dans Engine DJ. La bibliothèque est restée telle quelle",
     "discardConfirm": "Abandonner ce qui attend ? Tes playlists et cues Engine DJ restent comme Engine DJ les a",
     "pillHalted": "Changements Engine DJ en pause",
     "halted": "Le dernier changement n’a pu être ni enregistré ni annulé. Surco ne touchera pas à la bibliothèque tant que tu n’auras pas choisi Appliquer maintenant ou Abandonner. Appliquer maintenant remplace la copie de secours m.db.surco-backup, donc si quelque chose cloche, restaure d’abord depuis cette copie. Tu la trouveras dans Réglages → Avancé → Sauvegardes des collections",
@@ -4184,9 +4159,6 @@
     "applied_other": "Fait dans Traktor · {{count}} morceaux",
     "appliedChanges_one": "Fait dans Traktor · {{count}} changement",
     "appliedChanges_other": "Fait dans Traktor · {{count}} changements",
-    "backupFailed": "Impossible de sauvegarder Traktor. Surco réessaiera à sa prochaine fermeture",
-    "unreadable": "Surco ne peut pas lire la collection Traktor pour le moment, rien n’a changé",
-    "writeFailed": "Impossible d’enregistrer les modifications dans Traktor. La collection est restée telle quelle",
     "discardConfirm": "Abandonner ce qui attend ? Tes playlists et cues Traktor restent comme Traktor les a",
     "pillHalted": "Changements Traktor en pause",
     "halted": "Le dernier changement n’a pu être ni enregistré ni annulé. Surco ne touchera pas à la collection tant que tu n’auras pas choisi Appliquer maintenant ou Abandonner. Appliquer maintenant remplace la copie de secours collection.nml.surco-backup, donc si quelque chose cloche, restaure d’abord depuis cette copie. Tu la trouveras dans Réglages → Avancé → Sauvegardes des collections",
@@ -4205,7 +4177,6 @@
     "applied_other": "Fait dans Serato · {{count}} morceaux",
     "appliedChanges_one": "Fait dans Serato · {{count}} changement",
     "appliedChanges_other": "Fait dans Serato · {{count}} changements",
-    "writeFailed": "Impossible d’enregistrer les changements dans Serato. Les fichiers sont restés tels quels",
     "writeUnknown": "Les changements n’ont pu être ni enregistrés ni annulés, la bibliothèque a donc pu changer. Avant d’ouvrir Serato, restaure les crates depuis la copie la plus récente dans le dossier serato-backups des données de Surco",
     "discardConfirm": "Abandonner ce qui attend ? Serato reste comme il est",
     "part": {
@@ -4223,7 +4194,6 @@
     "applied_other": "Fait dans VirtualDJ · {{count}} morceaux",
     "appliedChanges_one": "Fait dans VirtualDJ · {{count}} changement",
     "appliedChanges_other": "Fait dans VirtualDJ · {{count}} changements",
-    "writeFailed": "Impossible d’enregistrer les changements dans VirtualDJ. Les fichiers sont restés tels quels",
     "writeUnknown": "Les changements n’ont pu être ni enregistrés ni annulés, la bibliothèque a donc pu changer. Avant d’ouvrir VirtualDJ, restaure database.xml depuis la copie la plus récente dans le dossier virtualdj-backups des données de Surco",
     "discardConfirm": "Abandonner ce qui attend ? VirtualDJ reste comme il est",
     "part": {
@@ -4577,7 +4547,8 @@
     "writingTracks_one": "Écriture de {{count}} morceau dans {{program}}",
     "writingTracks_other": "Écriture de {{count}} morceaux dans {{program}}",
     "writingChanges_one": "Écriture de {{count}} changement dans {{program}}",
-    "writingChanges_other": "Écriture de {{count}} changements dans {{program}}"
+    "writingChanges_other": "Écriture de {{count}} changements dans {{program}}",
+    "stillOpen": "{{program}} est encore ouvert"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} morceau non ajouté à {{program}}",
@@ -4638,8 +4609,16 @@
       "songTaken": "{{program}} a déjà un morceau pour lui",
       "lengthUnfit": "{{program}} n’accepte pas sa durée",
       "songTakenGone": "{{program}} avait déjà un morceau pour lui",
-      "fileTaken": "Un autre morceau de {{program}} a déjà ce fichier"
-    }
+      "fileTaken": "Un autre morceau de {{program}} a déjà ce fichier",
+      "restNotSaved": "Le reste n’a pas pu être enregistré",
+      "backupRetry": "Copie impossible. Nouvel essai à sa fermeture",
+      "noBackup": "Surco n’a pas pu en faire une copie avant",
+      "readOnly": "Sa bibliothèque est en lecture seule",
+      "cannotRead": "Surco ne peut pas lire sa bibliothèque",
+      "asItWas": "Sa bibliothèque est restée telle quelle"
+    },
+    "notSaved": "Modifications non enregistrées dans {{program}}",
+    "notUpdated": "{{program}} n’a pas été mis à jour"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} morceau attend que rekordbox l’analyse",
