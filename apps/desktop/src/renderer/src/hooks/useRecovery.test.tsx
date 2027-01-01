@@ -114,6 +114,16 @@ describe('useRecovery', () => {
     expect(said()).toHaveLength(1)
   })
 
+  // The cues are saved from there, and the steps open over it like any other window.
+  it('opens over a section at full window', () => {
+    const { open } = mount()
+    const section = document.body.appendChild(document.createElement('div'))
+    section.setAttribute('aria-modal', 'true')
+    section.dataset.shortcutScope = 'editor'
+    act(() => tellEdit('rekordbox', UNKNOWN))
+    expect(open).toHaveBeenCalledOnce()
+  })
+
   it('takes it away once the hold is over, and the next one is told again', () => {
     const { open, said, hook } = mount()
     act(() => tellEdit('rekordbox', UNKNOWN))

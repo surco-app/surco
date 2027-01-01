@@ -9,9 +9,12 @@ import { LIBRARY_NAME } from '../lib/reviewLibraries'
 
 const keyOf = (program: DjProgram): string => `write-unknown:${program}`
 
+// A section at full window is modal too, but windows open over it.
+const OTHER_WINDOW = '[aria-modal="true"]:not([data-shortcut-scope="editor"])'
+
 const busyElsewhere = (): boolean =>
   isTypingTarget(document.activeElement as HTMLElement | null) ||
-  document.querySelector('[aria-modal="true"]') !== null
+  document.querySelector(OTHER_WINDOW) !== null
 
 // A library left neither saved nor undone: its steps open by themselves once, unless the DJ is
 // typing or in another window, and the line keeps the way back to them while its queue is on
