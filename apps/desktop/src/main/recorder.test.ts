@@ -786,6 +786,20 @@ describe('the end of a recording', () => {
     expect(recorder.pending()).toEqual([])
   })
 
+  // The input has gone on all the while, and its levels are hidden under the problem.
+  it('leaves behind a folder that could not be made when a pair of the same input is chosen', async () => {
+    const { recorder, open } = setup({
+      folder: () => {
+        throw new Error('denied')
+      },
+    })
+    await open()
+    await recorder.start()
+    expect(recorder.state()).toMatchObject({ phase: 'listening', problem: 'write' })
+    await recorder.choose('mixer', 2)
+    expect(recorder.state()).toMatchObject({ phase: 'listening', pair: 2, problem: null })
+  })
+
   it('stops listening when it could not begin and the window has closed meanwhile', async () => {
     const { recorder, open, child } = setup()
     await open()

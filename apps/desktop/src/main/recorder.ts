@@ -410,7 +410,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       if (pair < 0 || pair >= pairsOf(input.channels).length) return
       heard = null
       deps.saveInput(id)
-      if (id === state.input && listening) return set({ pair })
+      if (id === state.input && listening) return set({ pair, problem: null })
       turn++
       set({ phase: 'off', input: id, pair, rate: input.rate, problem: null })
       await listen(id)
