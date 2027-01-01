@@ -561,6 +561,7 @@ describe('printing the label', () => {
     expect(printLabel).toHaveBeenCalledExactlyOnceWith(
       { entries: ['12. BASE', '5⁺¹. BAJA'], run: false },
       DEFAULT_PRINTER,
+      1,
     )
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
@@ -654,6 +655,14 @@ describe('the printers of a DJ', () => {
     open({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
     expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Otra impresora')
     vi.mocked(hasBluetooth).mockReturnValue(true)
+  })
+
+  it('prints the copies the DJ always makes, and remembers them', async () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    fireEvent.click(screen.getByTestId('vinyl-copies-more'))
+    expect(saved.labelCopies).toBe(2)
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    expect(vi.mocked(printLabel).mock.calls[0][2]).toBe(2)
   })
 
   it('takes a roll that is not on the list, once it is a size', async () => {

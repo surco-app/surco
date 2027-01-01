@@ -8,6 +8,7 @@ import {
 import {
   type LabelRoom,
   layLabel,
+  SMALLEST,
   splitLabel,
   type VinylLabelText,
 } from '../../../shared/vinylFormat'
@@ -107,8 +108,19 @@ export interface LabelSheets {
   labels: VinylLabelText[]
 }
 
-// Read whichever way takes fewer labels, then whichever leaves the type bigger, and standing when
-// it makes no difference.
+// Read whichever way can be read: on a narrow roll one label would do in type nobody sees. When
+// both can, the one that takes fewer labels, then the bigger type, and standing when it makes no
+// difference.
+export function betterReading<T extends { labels: VinylLabelText[]; scale: number }>(
+  standing: T,
+  lying: T,
+): T {
+  const fewer = standing.labels.length - lying.labels.length
+  const bothRead = Math.min(standing.scale, lying.scale) >= SMALLEST
+  if (bothRead && fewer !== 0) return fewer > 0 ? lying : standing
+  return lying.scale > standing.scale ? lying : standing
+}
+
 export function labelSheets(
   ctx: CanvasRenderingContext2D,
   label: VinylLabelText,
@@ -120,8 +132,7 @@ export function labelSheets(
     const labels = splitLabel(label, measure, room)
     return { page, labels, scale: Math.min(...labels.map((l) => layLabel(l, measure, room).scale)) }
   })
-  const fewer = standing.labels.length - lying.labels.length
-  return fewer > 0 || (fewer === 0 && lying.scale > standing.scale) ? lying : standing
+  return betterReading(standing, lying)
 }
 
 export function drawLabel(
@@ -157,7 +168,7 @@ function newCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D
   return { canvas, ctx }
 }
 
-export function labelBitmaps(label: VinylLabelText, printer: LabelPrinter): HTMLCanvasElement[] {
+function labelBitmaps(label: VinylLabelText, printer: LabelPrinter): HTMLCanvasElement[] {
   const { page, labels } = labelSheets(newCanvas().ctx, label, printer)
   return labels.map((one) => labelBitmap(one, page, printer))
 }
@@ -289,20 +300,32 @@ export async function findPrinter(known: LabelPrinter[]): Promise<LabelPrinter> 
   return found
 }
 
+// A whole set after another, so two labels of one record come off the roll together.
+export const inSets = <T>(sheets: T[], copies: number): T[] =>
+  Array.from({ length: copies }, () => sheets).flat()
+
 // False when the DJ closed the print window of the system without printing.
-export async function printLabel(label: VinylLabelText, printer: LabelPrinter): Promise<boolean> {
+export async function printLabel(
+  label: VinylLabelText,
+  printer: LabelPrinter,
+  copies: number,
+): Promise<boolean> {
   await loadLabelFont()
   const bitmaps = labelBitmaps(label, printer)
   if (printer.id === SYSTEM_PRINTER_ID)
     return window.api.printLabelPages(
-      bitmaps.map((bitmap) => bitmap.toDataURL('image/png')),
+      inSets(
+        bitmaps.map((bitmap) => bitmap.toDataURL('image/png')),
+        copies,
+      ),
       printer.size,
     )
 
   const { ImageEncoder, NiimbotBluetoothClient, PageColorType } = await import('@mmote/niimbluelib')
   // 'top' is the bitmap as it is. The other way would turn it once more.
-  const images = bitmaps.map((bitmap) =>
-    ImageEncoder.encodeCanvas(bitmap, PageColorType.SingleColor, 'top'),
+  const images = inSets(
+    bitmaps.map((bitmap) => ImageEncoder.encodeCanvas(bitmap, PageColorType.SingleColor, 'top')),
+    copies,
   )
   const authorizedDevice = await navigator.bluetooth.requestDevice({
     filters: [{ namePrefix: printer.id }],

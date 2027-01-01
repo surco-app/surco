@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PRINTER, SYSTEM_PRINTER } from '../../../shared/labelPrinters'
-import { connected, labelPages, labelPieces, printProblem, UnknownPrinter } from './vinylLabelPrint'
+import {
+  betterReading,
+  connected,
+  inSets,
+  labelPages,
+  labelPieces,
+  printProblem,
+  UnknownPrinter,
+} from './vinylLabelPrint'
 
 const bluetooth = (on: boolean): void => {
   vi.stubGlobal('navigator', { bluetooth: { getAvailability: async () => on } })
@@ -48,6 +56,28 @@ describe('labelPages', () => {
     const [page] = labelPages(SYSTEM_PRINTER)
     expect(page.paper.width - page.width).toBe(32)
     expect(page.paper.height - page.height).toBe(32)
+  })
+})
+
+describe('betterReading', () => {
+  const way = (labels: number, scale: number) => ({
+    labels: Array(labels).fill({ entries: [], run: false }),
+    scale,
+  })
+
+  it('takes another label rather than type too small to read', () => {
+    expect(betterReading(way(1, 0.3), way(2, 1))).toEqual(way(2, 1))
+  })
+
+  it('takes the fewest labels when both ways can be read', () => {
+    expect(betterReading(way(1, 0.85), way(3, 1))).toEqual(way(1, 0.85))
+    expect(betterReading(way(2, 1), way(1, 0.9))).toEqual(way(1, 0.9))
+  })
+})
+
+describe('inSets', () => {
+  it('prints each copy whole before the next, so nobody sorts labels afterwards', () => {
+    expect(inSets(['1', '2'], 2)).toEqual(['1', '2', '1', '2'])
   })
 })
 

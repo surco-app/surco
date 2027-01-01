@@ -97,7 +97,7 @@ export function layLabel(
 }
 
 // From 12 points down to 10. Any smaller is not read on the turntable.
-const SMALLEST = 10 / 12
+export const SMALLEST = 10 / 12
 
 // The labels the count takes. When it does not fit on one even in small type it goes on in
 // another, each filled at the usual size before the next, so what was written stays where it was.

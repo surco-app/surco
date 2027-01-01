@@ -194,7 +194,8 @@ function PartButton({
   )
 }
 
-// As big as they fit in the room for the label, side by side or one under the other.
+// As big as they fit in the room for the labels. Side by side, as they are read, unless that makes
+// them clearly smaller.
 function paperScale(count: number, { width, height }: LabelPage['paper']): number {
   const scales = Array.from({ length: count }, (_, i) => {
     const across = i + 1
@@ -204,7 +205,8 @@ function paperScale(count: number, { width, height }: LabelPage['paper']): numbe
       ((LABEL.height - (down - 1) * PAPER_GAP) / down - 2) / height,
     )
   })
-  return Math.max(...scales)
+  const most = Math.max(...scales)
+  return scales.findLast((scale) => scale > most * 0.95) ?? most
 }
 
 // Drawn with the same hand as the printed ones, so what is seen is what comes out.
@@ -331,6 +333,7 @@ export function VinylLabelModal({
       ],
   )
   const block = settings.vinylBlock ?? 16
+  const copies = settings.labelCopies ?? 1
   const format = settings.vinylFormat ?? 'lines'
   const own = settings.vinylOwnFormat ?? DEFAULT_OWN_FORMAT
   const remembered = settings.labelPrinters ?? [DEFAULT_PRINTER]
@@ -506,7 +509,7 @@ export function VinylLabelModal({
     setPrinting('busy')
     onItsWay = {
       printer,
-      label: printLabel(label, printer).finally(() => {
+      label: printLabel(label, printer, copies).finally(() => {
         onItsWay = null
       }),
     }
@@ -718,6 +721,7 @@ export function VinylLabelModal({
             <LabelPrinterPicker
               printers={printers}
               printer={printer}
+              copies={copies}
               busy={printing === 'busy'}
               finding={finding}
               onSave={onSave}

@@ -314,6 +314,7 @@ export interface Settings {
   // The label printers found so far, and the one in use. Absent until one is found or set.
   labelPrinters?: LabelPrinter[]
   labelPrinter?: string
+  labelCopies?: number
   // The last record counted, so closing the window does not lose it.
   vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean

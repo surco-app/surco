@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PRINTER,
   isLabelPrinterName,
+  normalizeLabelCopies,
   normalizeLabelPrinters,
   usualSizes,
 } from './labelPrinters'
@@ -35,6 +36,14 @@ describe('isLabelPrinterName', () => {
   it('is not taken in by the rest of the gear of a DJ', () => {
     for (const name of ['DDJ-200', 'DDJ-FLX4', 'LG webOS TV', 'iPhone', 'B1', ''])
       expect(isLabelPrinterName(name)).toBe(false)
+  })
+})
+
+describe('normalizeLabelCopies', () => {
+  // A settings file edited by hand must not empty the roll.
+  it('takes only what the window can ask for', () => {
+    expect([1, 2, 10].map(normalizeLabelCopies)).toEqual([1, 2, 10])
+    expect([0, 11, 1.5, '2'].map(normalizeLabelCopies)).toEqual(Array(4).fill(undefined))
   })
 })
 
