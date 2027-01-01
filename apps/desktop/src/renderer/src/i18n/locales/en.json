@@ -2024,6 +2024,8 @@
     "rowCount": "Number of row {{n}}",
     "rowPart": "Part {{n}}",
     "joinRow": "Join with the one above",
+    "splitRow": "Split in two",
+    "insertRow": "Add a line below",
     "removeRow": "Remove row {{n}}",
     "barLess": "One bar less",
     "barMore": "One bar more",

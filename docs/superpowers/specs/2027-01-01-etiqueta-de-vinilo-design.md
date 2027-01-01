@@ -98,6 +98,7 @@ Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artif
 - La letra se queda al tamaño elegido, 12 de inicio. Lo que no cabe sigue en otra pegatina, y cada una se llena antes de empezar la siguiente. En la de 50 × 30 caben 11 líneas a 12 y 13 a 10. Bajar la letra para ahorrar una pegatina lo decide el DJ, y entonces se reajusta. Solo encoge un nombre que no cabe a lo ancho.
 - La vista previa enseña una pegatina, a su tamaño de siempre, con las flechas de las carátulas debajo para pasar de una a otra. Va sola a la que cambia, que al contar es la que se está escribiendo.
 - Las copias, de 1 a 10, se recuerdan y salen por juegos completos.
+- Una línea se parte en dos por la mitad y el cursor queda en la primera: al escribir su número, la segunda se queda con el resto. También se añade una línea debajo de otra, de un bloque y con su misma parte.
 - Tras contar, dos líneas se juntan con un botón en la fila, que suma a la de arriba, o escribiendo encima del número.
 
 ### La letra y su sitio

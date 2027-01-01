@@ -2024,6 +2024,8 @@
     "rowCount": "Número de la fila {{n}}",
     "rowPart": "Part {{n}}",
     "joinRow": "Ajunta amb la de dalt",
+    "splitRow": "Parteix en dues",
+    "insertRow": "Afegeix una línia a sota",
     "removeRow": "Treu la fila {{n}}",
     "barLess": "Un compàs menys",
     "barMore": "Un compàs més",

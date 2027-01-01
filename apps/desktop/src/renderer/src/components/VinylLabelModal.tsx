@@ -1,4 +1,15 @@
-import { Check, ChevronLeft, ChevronRight, Loader2, Merge, Minus, Plus, X } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ListPlus,
+  Loader2,
+  Merge,
+  Minus,
+  Plus,
+  Split,
+  X,
+} from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -127,26 +138,41 @@ function Strokes({
   )
 }
 
+interface FreshRow {
+  index: number
+  split: boolean
+}
+
 // How many blocks a line has, to type over: two lines are often joined once the record is counted.
 function RowCount({
   testid,
   label,
   beats,
   block,
+  take,
   onCount,
   onDone,
+  onLeave,
 }: {
   testid: string
   label: string
   beats: number
   block: VinylBlock
+  // Set when the line has just been made, and its number is what comes next.
+  take: FreshRow | null
   onCount: (beats: number) => void
   onDone: () => void
+  onLeave: () => void
 }): React.JSX.Element {
+  const field = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (take) field.current?.focus()
+  }, [take])
   const [draft, setDraft] = useState<string | null>(null)
   const dropped = useRef(false)
   return (
     <input
+      ref={field}
       data-testid={testid}
       aria-label={label}
       value={draft ?? blockLabel(beats, block)}
@@ -168,6 +194,7 @@ function RowCount({
         const next = dropped.current || draft === null ? null : parseBlocks(draft, block)
         if (next && next !== beats) onCount(next)
         setDraft(null)
+        onLeave()
       }}
       className="-ml-2 h-7 w-[72px] shrink-0 rounded-md border border-transparent bg-transparent pb-px pl-[7px] font-semibold tabular-nums group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:bg-[var(--color-field-rest)]"
     />
@@ -597,6 +624,7 @@ export function VinylLabelModal({
     dispatch(action)
   }
 
+  const [fresh, setFresh] = useState<FreshRow | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   // The focus would start on the close button, and the Return of a new line would press it.
   useLayoutEffect(() => contentRef.current?.focus(), [])
@@ -805,8 +833,16 @@ export function VinylLabelModal({
                       label={tr('vinylLabel.rowCount', { n: i + 1 })}
                       beats={r.beats}
                       block={block}
-                      onCount={(beats) => correct({ type: 'set', index: i, beats })}
+                      take={fresh?.index === i ? fresh : null}
+                      onCount={(beats) =>
+                        correct({
+                          type: fresh?.split && fresh.index === i ? 'cut' : 'set',
+                          index: i,
+                          beats,
+                        })
+                      }
                       onDone={() => contentRef.current?.focus()}
+                      onLeave={() => setFresh(null)}
                     />
                     <span className="w-38 shrink-0">
                       <Select
@@ -853,6 +889,33 @@ export function VinylLabelModal({
                       >
                         <Merge className="h-3.5 w-3.5" aria-hidden="true" />
                         <Tooltip label={tr('vinylLabel.joinRow')} />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`vinyl-split-${i}`}
+                        disabled={r.beats <= 4}
+                        onClick={() => {
+                          correct({ type: 'split', index: i, block })
+                          setFresh({ index: i, split: true })
+                        }}
+                        aria-label={tr('vinylLabel.splitRow')}
+                        className={ICON_BUTTON}
+                      >
+                        <Split className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Tooltip label={tr('vinylLabel.splitRow')} />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`vinyl-insert-${i}`}
+                        onClick={() => {
+                          correct({ type: 'insert', index: i, block })
+                          setFresh({ index: i + 1, split: false })
+                        }}
+                        aria-label={tr('vinylLabel.insertRow')}
+                        className={ICON_BUTTON}
+                      >
+                        <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Tooltip label={tr('vinylLabel.insertRow')} />
                       </button>
                       <button
                         type="button"

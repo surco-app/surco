@@ -2024,6 +2024,8 @@
     "rowCount": "Zahl in Zeile {{n}}",
     "rowPart": "Teil {{n}}",
     "joinRow": "Mit der darüber verbinden",
+    "splitRow": "In zwei teilen",
+    "insertRow": "Zeile darunter einfügen",
     "removeRow": "Zeile {{n}} entfernen",
     "barLess": "Ein Takt weniger",
     "barMore": "Ein Takt mehr",

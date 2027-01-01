@@ -2024,6 +2024,8 @@
     "rowCount": "Numero della riga {{n}}",
     "rowPart": "Parte {{n}}",
     "joinRow": "Unisci a quella sopra",
+    "splitRow": "Dividi in due",
+    "insertRow": "Aggiungi una riga sotto",
     "removeRow": "Togli la riga {{n}}",
     "barLess": "Una battuta in meno",
     "barMore": "Una battuta in più",
