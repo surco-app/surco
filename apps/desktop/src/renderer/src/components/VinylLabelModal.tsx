@@ -232,20 +232,23 @@ function LabelPreview({
   const blank = (): LabelSheets => ({ page: labelPages(printer)[0], labels: [label] })
   const [{ page, labels }, setSheets] = useState<LabelSheets>(blank)
   const [at, setAt] = useState(0)
-  const drawn = useRef<string[]>([])
+  const drawn = useRef<{ text: string; labels: string[] }>({ text: '', labels: [] })
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
   useLayoutEffect(() => {
     const ctx = ready ? document.createElement('canvas').getContext('2d') : null
     const next = ctx ? labelSheets(ctx, latest.current, printer, font) : blank()
     setSheets(next)
     // To the label that changes, which while counting is the one being written. One already full
-    // only gets the separator of the part that starts the next.
+    // only gets the separator of the part that starts the next, or hands it its last parts when
+    // the separator does not fit.
     const texts = next.labels.map(plainLabel)
     const changed = texts.findIndex((one, i) => {
-      const was = drawn.current[i]
-      return i === texts.length - 1 ? one !== was : was === undefined || !one.startsWith(was)
+      const was = drawn.current.labels[i]
+      if (i === texts.length - 1) return one !== was
+      const handed = was?.startsWith(one) && text !== drawn.current.text
+      return was === undefined || !(one.startsWith(was) || handed)
     })
-    drawn.current = texts
+    drawn.current = { text, labels: texts }
     setAt((now) => (changed < 0 ? Math.min(now, texts.length - 1) : changed))
   }, [text, ready, printer, font])
   // While it is dragged, in every label of the record at once.
