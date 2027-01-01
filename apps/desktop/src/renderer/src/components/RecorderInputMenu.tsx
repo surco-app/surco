@@ -39,7 +39,9 @@ export function RecorderInputMenu({
             node: (
               <span className="flex h-5 flex-1 items-center gap-2">
                 <span className="w-12 shrink-0 tabular-nums">{channelNames}</span>
-                {id === input && <RecorderMeter levels={levels} channels={[n * 2, n * 2 + 1]} />}
+                {id === input && phase === 'listening' && (
+                  <RecorderMeter levels={levels} channels={[n * 2, n * 2 + 1]} />
+                )}
               </span>
             ),
           }),

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RecorderInput, RecorderState } from '../../../shared/recorder'
+import type { RecorderInput, RecorderLevels, RecorderState } from '../../../shared/recorder'
+import { useRecorder } from '../hooks/useRecorder'
 import '../i18n'
 import { installApi } from '../test/api'
 import { createFakeRecorder, MIXER } from '../test/fakeRecorder'
@@ -21,11 +22,11 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const show = (patch: Partial<RecorderState> = {}) =>
+const show = (patch: Partial<RecorderState> = {}, last: RecorderLevels | null = null) =>
   render(
     <RecorderInputMenu
       state={{ ...fake.state(), ...patch }}
-      levels={{ current: null }}
+      levels={{ current: last }}
       onChoose={onChoose}
     />,
   )
@@ -64,6 +65,23 @@ describe('RecorderInputMenu', () => {
     expect(meter(options[0])?.style.transform).toBe('scaleX(0)')
     expect(meter(options[1])?.style.transform).toBe('scaleX(1)')
     expect(options.slice(6).map(meter)).toEqual([null, null, null])
+  })
+
+  // The last level of a mixer that was unplugged stayed there as if it still sounded.
+  it('draws no level of an input that has gone', () => {
+    show({ phase: 'off', problem: 'device' }, { peaks: Array(12).fill(1), peak: 1, seconds: 0 })
+    const meters = openMenu().map((o) => within(o).queryByTestId('recorder-meter-fill'))
+    expect(meters).toEqual(Array(9).fill(null))
+  })
+
+  // Each one crosses from the other process, twenty times a second.
+  it('takes the levels of all its pairs with the one listener the page already has', () => {
+    renderHook(() => useRecorder())
+    show()
+    const before = fake.listeners()
+    openMenu()
+    expect(screen.getAllByTestId('recorder-meter-fill')).toHaveLength(6)
+    expect(fake.listeners()).toBe(before)
   })
 
   it.each(['recording', 'paused', 'done'] as const)('is off while %s', (phase) => {

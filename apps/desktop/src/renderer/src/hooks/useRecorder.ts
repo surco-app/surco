@@ -16,6 +16,25 @@ const UNKNOWN: RecorderState = {
   problem: null,
 }
 
+type Draw = (levels: RecorderLevels) => void
+
+// Everything that draws the levels shares one listener: each listener of its own is another
+// crossing between processes for the same numbers, and a mixer has a meter for every pair.
+const drawing = new Set<Draw>()
+let unsubscribe: (() => void) | null = null
+function onLevels(draw: Draw): () => void {
+  drawing.add(draw)
+  unsubscribe ??= window.api.recorder.onLevels((next) => {
+    for (const each of drawing) each(next)
+  })
+  return () => {
+    drawing.delete(draw)
+    if (drawing.size > 0) return
+    unsubscribe?.()
+    unsubscribe = null
+  }
+}
+
 // The recorder lives in the main process, and this is what it says. The levels come 20 times a
 // second, so they stay out of the state: what draws them takes them with useLevels.
 export function useRecorder(): {
@@ -28,9 +47,11 @@ export function useRecorder(): {
     let told = false
     const offState = window.api.recorder.onState((next) => {
       told = true
+      // Nothing sounds any more, and who draws them next would begin with the last thing that did.
+      if (next.phase === 'off') levels.current = null
       setState(next)
     })
-    const offLevels = window.api.recorder.onLevels((next) => {
+    const offLevels = onLevels((next) => {
       levels.current = next
     })
     void window.api.recorder.state().then((now) => {
@@ -46,13 +67,10 @@ export function useRecorder(): {
 }
 
 // Draws the last levels and then each one that comes, straight to the page and without a render.
-export function useLevels(
-  levels: RefObject<RecorderLevels | null>,
-  draw: (levels: RecorderLevels) => void,
-): void {
+export function useLevels(levels: RefObject<RecorderLevels | null>, draw: Draw): void {
   const latest = useLatest(draw)
   useLayoutEffect(() => {
     if (levels.current) latest.current(levels.current)
-    return window.api.recorder.onLevels((next) => latest.current(next))
+    return onLevels((next) => latest.current(next))
   }, [levels, latest])
 }

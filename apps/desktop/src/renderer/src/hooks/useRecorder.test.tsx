@@ -46,6 +46,16 @@ describe('useRecorder', () => {
     expect(result.current.levels.current?.peaks[0]).toBe(0.95)
   })
 
+  it('forgets the last levels when nothing is listened to any more', async () => {
+    const { result } = renderHook(() => useRecorder())
+    await act(async () => {})
+    act(() => fake.levels([1, 1]))
+    act(() => fake.set({ pair: 1 }))
+    expect(result.current.levels.current).not.toBeNull()
+    act(() => fake.set({ phase: 'off', problem: 'device' }))
+    expect(result.current.levels.current).toBeNull()
+  })
+
   it('leaves nothing listening when it goes', async () => {
     const { unmount } = renderHook(() => {
       const { levels } = useRecorder()
@@ -67,5 +77,16 @@ describe('useLevels', () => {
     expect(draw.mock.calls).toEqual([[last]])
     act(() => fake.levels([0.1, 0.1], 2))
     expect(draw).toHaveBeenLastCalledWith({ peaks: [0.1, 0.1], peak: 0.1, seconds: 2 })
+  })
+
+  it('goes on for the others when one of them leaves', () => {
+    const draw = vi.fn()
+    const levels = { current: null }
+    const gone = renderHook(() => useLevels(levels, () => {}))
+    renderHook(() => useLevels(levels, draw))
+    expect(fake.listeners()).toBe(1)
+    gone.unmount()
+    act(() => fake.levels([0.1, 0.1]))
+    expect(draw).toHaveBeenCalledTimes(1)
   })
 })
