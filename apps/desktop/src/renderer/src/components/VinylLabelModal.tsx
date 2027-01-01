@@ -162,7 +162,7 @@ function RowCount({
         if (next && next !== beats) onCount(next)
         setDraft(null)
       }}
-      className="-ml-2 h-7 w-[72px] shrink-0 rounded-md border border-transparent bg-transparent pl-[7px] font-semibold tabular-nums group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:bg-[var(--color-field-rest)]"
+      className="-ml-2 h-7 w-[72px] shrink-0 rounded-md border border-transparent bg-transparent pb-px pl-[7px] font-semibold tabular-nums group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:bg-[var(--color-field-rest)]"
     />
   )
 }
@@ -577,8 +577,8 @@ export function VinylLabelModal({
               ref={listRef}
               data-testid="vinyl-sheet"
               // The scrollbar goes out into the gap between columns, so the rows end where their
-              // top line does.
-              className="-mr-[9px] min-h-0 flex-1 overflow-y-auto"
+              // top line does. On the left the box of a number needs its room, which the scroll cuts.
+              className="-mr-[9px] -ml-3 min-h-0 flex-1 overflow-y-auto pl-3"
             >
               {rows.length === 0 && (
                 <p className="truncate py-3 text-sm text-fg-dim">
