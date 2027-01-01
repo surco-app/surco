@@ -185,6 +185,8 @@ struct Holes {
 struct Clock {
     rate: u32,
     due: Option<StreamInstant>,
+    // The same had the last block been on time, for an overload that is told of a block late.
+    due_before: Option<StreamInstant>,
 }
 
 impl Clock {
@@ -192,20 +194,26 @@ impl Clock {
     const TREMBLE: Duration = Duration::from_millis(1);
 
     fn new(rate: u32) -> Self {
-        Clock { rate, due: None }
+        Clock {
+            rate,
+            due: None,
+            due_before: None,
+        }
     }
 
     // Only after an overload. Without one, a block that says it is late is a clock that is wrong,
     // and silence in the middle of the music would be a fault of Surco.
     fn missing(&mut self, captured: StreamInstant, frames: usize, overloaded: bool) -> usize {
         let late = self
-            .due
+            .due_before
             .filter(|_| overloaded)
             .and_then(|due| captured.checked_duration_since(due))
             // A computer that slept is not one that was late.
             .filter(|late| *late >= Self::TREMBLE && late.as_secs() < BUFFER_SEC as u64)
             .unwrap_or_default();
         let length = Duration::from_secs_f64(frames as f64 / self.rate as f64);
+        let from = if overloaded { Some(captured) } else { self.due };
+        self.due_before = from.unwrap_or(captured).checked_add(length);
         self.due = captured.checked_add(length);
         (late.as_secs_f64() * self.rate as f64).round() as usize
     }
@@ -1035,14 +1043,25 @@ mod tests {
         assert_eq!(clock.missing(at_ms(50.0), 480, true), 0);
     }
 
+    // Who tells of it is not the one who brings the sound, and can come behind.
+    #[test]
+    fn knows_it_too_when_the_overload_is_told_of_a_block_late() {
+        let mut clock = Clock::new(48_000);
+        clock.missing(at_ms(0.0), 480, false);
+        assert_eq!(clock.missing(at_ms(30.0), 480, false), 0);
+        assert_eq!(clock.missing(at_ms(40.0), 480, true), 960);
+        assert_eq!(clock.missing(at_ms(50.0), 480, true), 0);
+    }
+
     #[test]
     fn takes_neither_a_trembling_clock_nor_a_stopped_one_for_a_hole() {
         let mut clock = Clock::new(48_000);
         clock.missing(at_ms(0.0), 480, false);
         // No overload was told of.
         assert_eq!(clock.missing(at_ms(15.0), 480, false), 0);
-        assert_eq!(clock.missing(at_ms(25.5), 480, true), 0);
-        assert_eq!(clock.missing(at_ms(30.0), 480, true), 0);
+        // The block before was the one that trembled, and this one is back in time.
+        assert_eq!(clock.missing(at_ms(20.5), 480, true), 0);
+        assert_eq!(clock.missing(at_ms(27.0), 480, true), 0);
         // Longer than a computer is ever late: it slept.
         assert_eq!(clock.missing(at_ms(60_000.0), 480, true), 0);
         // Counted from the last block, whatever came before.
