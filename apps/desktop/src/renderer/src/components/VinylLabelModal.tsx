@@ -826,7 +826,7 @@ export function VinylLabelModal({
                     // biome-ignore lint/suspicious/noArrayIndexKey: a row has no name of its own, its place is what it is
                     key={i}
                     data-testid="vinyl-row"
-                    className="group flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
+                    className="group relative flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
                   >
                     <RowCount
                       testid={`vinyl-count-${i}`}
@@ -857,7 +857,10 @@ export function VinylLabelModal({
                       />
                     </span>
                     <Strokes beats={r.beats} block={block} dense={dense} />
-                    <span className={ROW_TOOLS}>
+                    {/* Over the end of a long line, which would lose strokes if this took room from them. */}
+                    <span
+                      className={`${ROW_TOOLS} absolute inset-y-0 right-0 bg-[var(--color-panel)] pl-2`}
+                    >
                       <button
                         type="button"
                         data-testid={`vinyl-less-${i}`}
