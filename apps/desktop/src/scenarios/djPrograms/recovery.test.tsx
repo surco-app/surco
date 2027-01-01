@@ -1275,4 +1275,21 @@ describe('trying again while the library is on hold', () => {
     },
     30_000,
   )
+
+  // Nothing was on hold when that batch began, so its first write is told as done: the copy the
+  // steps give has to be from after it.
+  it('has the first write of a batch of rekordbox whose last one breaks in the copy of its steps', async () => {
+    const made = bench('rekordbox')
+    const { library, data, tracks } = made
+    const surco = app('rekordbox', made)
+    surco.using(made.splits as Write)
+    await surco.applies([...CHANGES.rekordbox(tracks), create('Second')])
+    expect(surco.queue.state().items).toHaveLength(1)
+    follow(surco.opened[0], library, asideOf(data))
+    const db = openRekordboxDb(join(library, 'master.db'), { readonly: true })
+    const names = db?.prepare('SELECT Name FROM djmdPlaylist').pluck().all()
+    db?.close()
+    expect(names).toContain('New')
+    expect(names).not.toContain('Second')
+  }, 30_000)
 })
