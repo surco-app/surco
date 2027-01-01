@@ -4,7 +4,10 @@ mod take;
 mod wav;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, Sample, SampleFormat, SizedSample};
+use cpal::{
+    FromSample, Sample, SampleFormat, SizedSample, SupportedStreamConfig,
+    SupportedStreamConfigRange,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
@@ -66,11 +69,39 @@ fn fail(kind: &str, message: impl ToString) {
     say(json!({ "event": "error", "kind": kind, "message": message.to_string() }));
 }
 
-fn offered(ranges: impl IntoIterator<Item = (u32, u32)>) -> Vec<u32> {
-    let ranges: Vec<_> = ranges.into_iter().collect();
+// How the device would be listened to at another rate, with as many of its channels as it can. None
+// if it does not admit the rate.
+fn config_at(
+    own: &SupportedStreamConfig,
+    configs: &[SupportedStreamConfigRange],
+    rate: u32,
+) -> Option<SupportedStreamConfig> {
+    configs
+        .iter()
+        .filter_map(|range| range.try_with_sample_rate(rate))
+        .max_by_key(|c| {
+            (
+                c.channels().min(own.channels()),
+                c.sample_format() == own.sample_format(),
+            )
+        })
+}
+
+// At the fastest rates some devices leave channels out, and the DJ could be recording one of them.
+fn offered(own: &SupportedStreamConfig, configs: &[SupportedStreamConfigRange]) -> Vec<u32> {
     RATES
         .into_iter()
-        .filter(|rate| ranges.iter().any(|(min, max)| (min..=max).contains(&rate)))
+        .filter(|rate| {
+            config_at(own, configs, *rate).is_some_and(|c| c.channels() >= own.channels())
+        })
+        .collect()
+}
+
+fn configs_of(device: &cpal::Device) -> Vec<SupportedStreamConfigRange> {
+    device
+        .supported_input_configs()
+        .into_iter()
+        .flatten()
         .collect()
 }
 
@@ -83,13 +114,12 @@ fn list() -> Result<(), String> {
         .filter_map(|d| {
             let id = d.id().ok()?;
             let c = d.default_input_config().ok()?;
-            let ranges = d.supported_input_configs().into_iter().flatten();
             Some(json!({
                 // Two inputs can share a name, as the two of a webcam do. Their id tells them apart
                 // and is the same the next time, unless one with no serial number changes port.
                 "id": id.to_string(), "name": d.description().ok()?.name(),
                 "channels": c.channels(), "rate": c.sample_rate(),
-                "rates": offered(ranges.map(|r| (r.min_sample_rate(), r.max_sample_rate()))),
+                "rates": offered(&c, &configs_of(&d)),
                 "default": Some(&id) == default.as_ref(),
             }))
         })
@@ -384,16 +414,70 @@ fn run(
     }
 }
 
-// On macOS asking for another rate changes it for the whole computer, and there it stays. With none
-// asked for, the device is left at the one it has.
+// The rate the device had before Surco asked for another, unless somebody has changed it since.
+fn rate_to_put_back(own: u32, asked: u32, now: Option<u32>) -> Option<u32> {
+    (own != asked && now == Some(asked)).then_some(own)
+}
+
+// On macOS another rate is set for the whole computer, and cpal leaves it there. Opening the device
+// as it was is what sets it back, with no need to listen.
+fn put_back(device: &cpal::Device, own: &SupportedStreamConfig, asked: u32) {
+    let now = device.default_input_config().ok().map(|c| c.sample_rate());
+    if rate_to_put_back(own.sample_rate(), asked, now).is_some() {
+        let (samples, _) = rtrb::RingBuffer::new(0);
+        let inlet = Inlet {
+            samples,
+            dropped: Arc::default(),
+            channels: own.channels() as usize,
+        };
+        if let Err(e) = open_as(device, own, inlet, channel().0) {
+            fail("rate", e);
+        }
+    }
+}
+
+fn open_as(
+    device: &cpal::Device,
+    config: &SupportedStreamConfig,
+    inlet: Inlet,
+    broken: Sender<String>,
+) -> Result<cpal::Stream, String> {
+    match config.sample_format() {
+        SampleFormat::F32 => open::<f32>(device, config.config(), inlet, broken),
+        SampleFormat::I32 => open::<i32>(device, config.config(), inlet, broken),
+        SampleFormat::I16 => open::<i16>(device, config.config(), inlet, broken),
+        other => return Err(format!("unknown sample format {other}")),
+    }
+    .map_err(|e| e.to_string())
+}
+
 fn listen(id: &str, rate: Option<u32>) -> Result<(), String> {
     let id = id.parse().map_err(|e: cpal::Error| e.to_string())?;
     let device = cpal::default_host()
         .device_by_id(&id)
         .ok_or("no such device")?;
-    let config = device.default_input_config().map_err(|e| e.to_string())?;
-    let rate = rate.unwrap_or(config.sample_rate());
-    let channels = config.channels() as usize;
+    let own = device.default_input_config().map_err(|e| e.to_string())?;
+    if let Some(rate) = rate.filter(|rate| *rate != own.sample_rate()) {
+        let done = config_at(&own, &configs_of(&device), rate)
+            .ok_or(format!("no such rate: {rate}"))
+            .and_then(|config| listen_as(&device, &id, &config));
+        put_back(&device, &own, rate);
+        match done {
+            Ok(()) => return Ok(()),
+            // Better at its own than not at all.
+            Err(e) => fail("rate", e),
+        }
+    }
+    listen_as(&device, &id, &own)
+}
+
+// An error only if it could not begin.
+fn listen_as(
+    device: &cpal::Device,
+    id: &cpal::DeviceId,
+    config: &SupportedStreamConfig,
+) -> Result<(), String> {
+    let (rate, channels) = (config.sample_rate(), config.channels() as usize);
     let (samples, consumer) = rtrb::RingBuffer::new(rate as usize * channels * BUFFER_SEC);
     let dropped = Arc::new(AtomicU64::new(0));
     let inlet = Inlet {
@@ -402,18 +486,13 @@ fn listen(id: &str, rate: Option<u32>) -> Result<(), String> {
         channels,
     };
     let (tx, broken) = channel();
-    let format = config.sample_format();
-    let config = cpal::StreamConfig {
-        sample_rate: rate,
-        ..config.into()
-    };
-    let stream = match format {
-        SampleFormat::F32 => open::<f32>(&device, config, inlet, tx),
-        SampleFormat::I32 => open::<i32>(&device, config, inlet, tx),
-        SampleFormat::I16 => open::<i16>(&device, config, inlet, tx),
-        other => return Err(format!("unknown sample format {other}")),
+    let stream = open_as(device, config, inlet, tx)?;
+    // On macOS cpal gives every rate the channels of the one in use, so those of another are only
+    // known once the device is at it.
+    let now = device.default_input_config();
+    if now.is_ok_and(|now| now.channels() < config.channels()) {
+        return Err(format!("fewer channels at {rate}"));
     }
-    .map_err(|e| e.to_string())?;
     stream.play().map_err(|e| e.to_string())?;
     say(
         json!({ "event": "listening", "device": id.to_string(), "channels": channels, "rate": rate }),
@@ -495,6 +574,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cpal::SupportedBufferSize;
     use std::path::PathBuf;
 
     const CHANNELS: usize = 2;
@@ -593,17 +673,60 @@ mod tests {
         assert!(!folder.0.join("usual").exists());
     }
 
+    // At the fastest rates some devices bring fewer channels.
+    fn configs(all: &[(u16, u32, u32)]) -> Vec<SupportedStreamConfigRange> {
+        all.iter()
+            .map(|(channels, min, max)| {
+                SupportedStreamConfigRange::new(
+                    *channels,
+                    *min,
+                    *max,
+                    SupportedBufferSize::Unknown,
+                    SampleFormat::F32,
+                )
+            })
+            .collect()
+    }
+
+    fn own(channels: u16) -> SupportedStreamConfig {
+        configs(&[(channels, 48_000, 48_000)])[0].with_sample_rate(48_000)
+    }
+
     #[test]
     fn offers_the_rates_for_music_that_the_device_admits() {
+        let of = |all: &[(u16, u32, u32)]| offered(&own(2), &configs(all));
         assert_eq!(
-            offered([(8_000, 8_000), (48_000, 48_000), (44_100, 44_100)]),
+            of(&[(2, 8_000, 8_000), (2, 48_000, 48_000), (2, 44_100, 44_100)]),
             [44_100, 48_000]
         );
-        assert_eq!(
-            offered([(44_100, 96_000)]),
-            [44_100, 48_000, 88_200, 96_000]
-        );
-        assert_eq!(offered([(16_000, 16_000)]), [0; 0]);
+        assert_eq!(of(&[(2, 44_100, 96_000)]), [44_100, 48_000, 88_200, 96_000]);
+        assert_eq!(of(&[(2, 16_000, 16_000)]), [0; 0]);
+    }
+
+    #[test]
+    fn offers_no_rate_that_leaves_channels_out() {
+        let all = configs(&[(12, 44_100, 96_000), (2, 44_100, 192_000)]);
+        assert_eq!(offered(&own(12), &all), [44_100, 48_000, 88_200, 96_000]);
+    }
+
+    #[test]
+    fn listens_to_the_channels_there_are_at_the_rate() {
+        let all = configs(&[(12, 44_100, 96_000), (8, 192_000, 192_000)]);
+        let at = |rate| config_at(&own(12), &all, rate).map(|c| (c.channels(), c.sample_rate()));
+        assert_eq!(at(96_000), Some((12, 96_000)));
+        assert_eq!(at(192_000), Some((8, 192_000)));
+        assert_eq!(at(176_400), None);
+    }
+
+    #[test]
+    fn puts_back_only_the_rate_surco_changed() {
+        assert_eq!(rate_to_put_back(48_000, 96_000, Some(96_000)), Some(48_000));
+        // Another program chose one meanwhile, or the device never took the one of Surco.
+        assert_eq!(rate_to_put_back(48_000, 96_000, Some(44_100)), None);
+        assert_eq!(rate_to_put_back(48_000, 96_000, Some(48_000)), None);
+        assert_eq!(rate_to_put_back(48_000, 48_000, Some(48_000)), None);
+        // Unplugged.
+        assert_eq!(rate_to_put_back(48_000, 96_000, None), None);
     }
 
     fn target(path: String, spare: Option<String>) -> Target {

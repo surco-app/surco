@@ -112,6 +112,7 @@ function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOption
       child.say('listening', { channels: input?.channels, rate })
     },
   }
+  const run: string[] = []
   const warned: string[] = []
   const listening: FakeProcess[] = []
   const states: RecorderState[] = []
@@ -120,6 +121,7 @@ function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOption
   const deps: RecorderDeps = {
     supported: true,
     run: (args) => {
+      run.push(args[0])
       const child = new FakeProcess(args, world.deaf && args[0] !== 'list')
       if (args[0] === 'list') {
         setImmediate(() => world.list(child))
@@ -171,6 +173,7 @@ function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOption
   return {
     recorder,
     deps,
+    run,
     world,
     listening,
     states,
@@ -955,8 +958,8 @@ describe('the options', () => {
       expect(listening).toHaveLength(1)
     })
 
-    // The system leaves the device at the last rate it was asked for, so to go back is to ask.
-    it('puts the input back at its own rate after another one', async () => {
+    // surco-rec leaves the device as it found it.
+    it('asks for none to go back to its own', async () => {
       const { recorder, open, child } = setup()
       await open()
       expect(child().args).toEqual(['listen', '--device', 'mixer'])
@@ -964,8 +967,49 @@ describe('the options', () => {
       await settle()
       await recorder.setOptions({ rate: null })
       await settle()
-      expect(child().args).toEqual(['listen', '--device', 'mixer', '--rate', '44100'])
+      expect(child().args).toEqual(['listen', '--device', 'mixer'])
       expect(recorder.state().rate).toBe(44_100)
+    })
+
+    // Until then the device is still at the rate of Surco, and it would be taken for its own.
+    it('lists the inputs only once the last one is let go', async () => {
+      const { recorder, open, world, child, run } = setup({}, { rate: 96_000 })
+      world.deaf = true
+      await open()
+      const before = child()
+      const closing = recorder.close()
+      const opening = recorder.open()
+      await settle()
+      expect(run).toEqual(['list', 'listen'])
+      before.exit()
+      await Promise.all([closing, opening])
+      await settle()
+      expect(run).toEqual(['list', 'listen', 'list', 'listen'])
+      expect(recorder.state().phase).toBe('listening')
+    })
+
+    // The input would not take it, and it is listened to all the same.
+    it('tells the one it is listened to at, and can be tried again', async () => {
+      const { recorder, open, world, listening } = setup()
+      await open()
+      const ready = world.listen
+      world.listen = (child) => {
+        child.say('error', { kind: 'rate', message: 'fewer channels' })
+        child.say('listening', { channels: 12, rate: 44_100 })
+      }
+      await recorder.setOptions({ rate: 96_000 })
+      await settle()
+      expect(recorder.state()).toMatchObject({
+        phase: 'listening',
+        rate: 44_100,
+        problem: null,
+        options: { rate: 96_000 },
+      })
+      world.listen = ready
+      await recorder.setOptions({ rate: 96_000 })
+      await settle()
+      expect(listening).toHaveLength(3)
+      expect(recorder.state().rate).toBe(96_000)
     })
 
     it('tries again with another rate after the input did not take one', async () => {

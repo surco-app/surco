@@ -33,7 +33,11 @@ type RecorderEvent =
   | { event: 'unheard' }
   | { event: 'recording'; path: string; rate: number }
   | ({ event: 'stopped'; frames: number } & Omit<Recording, 'seconds'>)
-  | { event: 'error'; kind: 'open' | 'device' | 'write' | 'busy' | 'order'; message: string }
+  | {
+      event: 'error'
+      kind: 'open' | 'rate' | 'device' | 'write' | 'busy' | 'order'
+      message: string
+    }
 
 type Order =
   // It goes to `spare` when `path` cannot be written, and to the next free name in either.
@@ -110,7 +114,9 @@ interface Take {
   end: () => void
 }
 
-const LEAVE_MS = 2000
+// macOS can take 3 seconds to put a device back at its own rate, and killed halfway it stays at the
+// other for the whole computer.
+const LEAVE_MS = 5000
 // Far longer than an audio system takes to say what it has. One that hangs never will.
 const LIST_MS = 5000
 // Levels come 20 times a second. A second of them tells a pair with music from one where a
@@ -187,6 +193,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     usualFolder: usualFolder(deps),
   }
   let listening: { child: RecorderProcess; gone: Promise<unknown> } | null = null
+  // The last one told to leave. It puts the device back at its own rate on its way out.
+  let leaving: Promise<void> = Promise.resolve()
   let take: Take | null = null
   // Whether a window is showing the recorder.
   let wanted = false
@@ -196,9 +204,6 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let heard: { peaks: number[]; ticks: number } | null = null
   // The highest the chosen pair has brought since it is listened to. A recording counts its own.
   let highest = 0
-  // The inputs Surco has asked for a rate other than their own. The system leaves them there, so
-  // going back to their own has to be asked for too.
-  const moved = new Set<string>()
 
   const askedRate = (input: RecorderInput): number | null => {
     const { rate } = state.options
@@ -238,13 +243,14 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 
   // surco-rec leaves on its own once nobody writes to it, closing what it had open.
   const hush = async (): Promise<void> => {
-    if (!listening) return
-    const { child, gone } = listening
-    listening = null
-    child.stdin.end()
-    const timer = setTimeout(() => child.kill(), LEAVE_MS)
-    await gone
-    clearTimeout(timer)
+    if (listening) {
+      const { child, gone } = listening
+      listening = null
+      child.stdin.end()
+      const timer = setTimeout(() => child.kill(), LEAVE_MS)
+      leaving = gone.then(() => clearTimeout(timer))
+    }
+    await leaving
   }
 
   const endTake = (recording: Recording, problem: RecorderProblem | null): void => {
@@ -381,14 +387,13 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     await hush()
     if (mine !== turn) return
     const input = state.inputs.find((i) => i.id === id)
-    const asked = input ? askedRate(input) : null
-    const rate = asked ?? (moved.has(id) ? input?.rate : undefined)
-    if (asked !== null && asked !== input?.rate) moved.add(id)
+    // With none asked for, the device stays at its own.
+    const rate = input ? askedRate(input) : null
     const child = deps.run([
       'listen',
       '--device',
       id,
-      ...(rate === undefined ? [] : ['--rate', String(rate)]),
+      ...(rate === null ? [] : ['--rate', String(rate)]),
     ])
     if (!child) return set({ phase: 'off', problem: 'missing' })
     const gone = listenTo(
@@ -449,12 +454,14 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     const granted = await deps.askPermission()
     if (mine !== turn) return
     if (!granted) return set({ problem: 'permission' })
+    // The rate it reads is not the device's own until the last one is out.
+    await hush()
+    if (mine !== turn) return
     const inputs = await list()
     if (mine !== turn) return
     if (typeof inputs === 'string') return set({ problem: inputs })
     const input = preferredInput(inputs, deps.savedInput())
     heard = { peaks: [], ticks: 0 }
-    moved.clear()
     set({
       inputs,
       input: input?.id ?? null,
