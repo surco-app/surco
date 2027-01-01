@@ -21,7 +21,7 @@ function setup(ended: UsbExportEvent, target: string | null = 'A') {
   const store = createUsbExportStore()
   const hook = renderHook(
     ({ mounted }: { mounted: UsbVolume[] }) =>
-      useEjectedExport({ volumes: mounted, lastKey: null }, { current: target }, store),
+      useEjectedExport({ volumes: mounted, lastKey: null }, { current: target }, false, store),
     { initialProps: { mounted: [stick('A'), stick('B')] } },
   )
   act(() => {

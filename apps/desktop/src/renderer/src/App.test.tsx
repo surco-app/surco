@@ -5890,16 +5890,24 @@ describe('App USB export', () => {
     )
   })
 
-  // The sticks are only watched with rekordbox or the window there, and this DJ has neither once
-  // it is closed.
-  it('forgets that the stick can be ejected once it is out, with no rekordbox', async () => {
+  const SAVED: UsbExportEvent = {
+    type: 'finished',
+    outcome: 'done',
+    tracks: 1,
+    failed: 0,
+    ms: 1000,
+    syncFiles: true,
+  }
+
+  // An export to the stick A in course, with its window open, on a machine with that program only.
+  async function exporting(program: 'rekordbox' | 'engine') {
     const feed: {
       volumes?: (l: UsbVolumeList) => void
       event?: (e: UsbExportEvent) => void
     } = {}
     setApi({
       dj: djReads({
-        engine: {
+        [program]: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
           tree: vi
             .fn<ProgramReads['tree']>()
@@ -5933,28 +5941,50 @@ describe('App USB export', () => {
       usbExport: async () => ({ ok: true }),
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
     fireEvent.click(await screen.findByTestId('source-tree-export-usb'))
     fireEvent.click(await screen.findByTestId('check-node-7'))
     await waitFor(() => expect(screen.getByTestId('usb-export')).toBeEnabled())
     fireEvent.click(screen.getByTestId('usb-export'))
-    act(() => feed.event?.({ type: 'started', tracks: [], targetName: 'A', startedAt: 0 }))
-    fireEvent.click(await screen.findByTestId('usb-background'))
-    await waitFor(() => expect(screen.queryByTestId('usb-export-modal')).toBeNull())
-    act(() =>
-      feed.event?.({
-        type: 'finished',
-        outcome: 'done',
-        tracks: 1,
-        failed: 0,
-        ms: 1000,
-        syncFiles: true,
-      }),
+    await act(async () =>
+      feed.event?.({ type: 'started', tracks: [], targetName: 'Stick A', startedAt: 0 }),
     )
+    const closed = () => waitFor(() => expect(screen.queryByTestId('usb-export-modal')).toBeNull())
+    return {
+      event: (e: UsbExportEvent) => act(() => feed.event?.(e)),
+      plugged: (...volumes: UsbVolume[]) => act(() => feed.volumes?.({ volumes, lastKey: null })),
+      toBackground: async () => {
+        fireEvent.click(await screen.findByTestId('usb-background'))
+        await closed()
+      },
+      closed,
+    }
+  }
+
+  // The sticks are only watched with rekordbox or the window there, and this DJ has neither once
+  // it is closed.
+  it('forgets that the stick can be ejected once it is out, with no rekordbox', async () => {
+    const { event, plugged, toBackground } = await exporting('engine')
+    await toBackground()
+    event(SAVED)
     expect(screen.getByTestId('usb-ended')).toBeInTheDocument()
-    act(() => feed.volumes?.({ volumes: [], lastKey: null }))
+    plugged()
     expect(screen.queryByTestId('usb-ended')).toBeNull()
   })
+
+  // The window tells the DJ to eject. Forgotten as he does, it turned into a chooser with Export
+  // off for good.
+  it('keeps the result on screen when the stick comes out with its window open', async () => {
+    const { event, plugged, closed } = await exporting('engine')
+    event(SAVED)
+    expect(await screen.findByTestId('usb-done')).toBeInTheDocument()
+    plugged()
+    expect(screen.getByTestId('usb-done')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('usb-close'))
+    await closed()
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+  })
+
 })
 
 describe('App source rail', () => {

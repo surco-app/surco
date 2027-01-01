@@ -2182,7 +2182,7 @@ export default function App(): React.JSX.Element {
     usbModal !== null || usbRunning,
   )
   const usbTargetRef = useRef<string | null>(null)
-  useEjectedExport(usbVolumes, usbTargetRef)
+  useEjectedExport(usbVolumes, usbTargetRef, usbModal !== null)
   // Asked for a new export after one that ended unseen, it starts again at the chooser.
   const openUsbExport = useCallback(
     (preselect: string | null = null, source: UsbProgram = 'rekordbox') => {
