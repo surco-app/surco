@@ -15,7 +15,7 @@ import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSect
 import { ActionLineContext, type ActionLineStore, createActionLineStore } from '../lib/actionLine'
 import { clearActionUndo } from '../lib/actionUndo'
 import { resetCueSession } from '../lib/cueSession'
-import { REKORDBOX_QUEUE_WORDS } from '../lib/rekordboxQueueText'
+import { type QueueNotice, REKORDBOX_QUEUE_WORDS } from '../lib/rekordboxQueueText'
 import {
   dispatchRun,
   endReviewRun,
@@ -46,6 +46,7 @@ const READ: TrackCues = {
 let line: ActionLineStore
 let askToQuit: (question: QuitAsk) => void = () => {}
 let asked: (CueProgram | undefined)[]
+let notices: QueueNotice[]
 const onDiscard = vi.fn()
 const quitAnswer = vi.fn()
 const escaped = vi.fn()
@@ -53,6 +54,7 @@ const escaped = vi.fn()
 beforeEach(() => {
   line = createActionLineStore()
   asked = []
+  notices = []
   onDiscard.mockReset()
   quitAnswer.mockReset()
   escaped.mockReset()
@@ -85,7 +87,7 @@ const pillOf = (
             changes: 0,
             items: waits ? [{ key: 'track:/m/a.wav', label: 'a', parts: [{ kind: 'cues' }] }] : [],
           },
-          notices: [],
+          notices,
           onCloseNotice: vi.fn(),
           onGoToCue: vi.fn(),
           busy: false,
@@ -226,6 +228,23 @@ describe('the cue editor at full window says what the toolbar it covers would', 
       expect(screen.getByTestId('queue-menu')).toHaveClass('bottom-full', 'left-0')
     },
   )
+
+  // Refused, the change is no longer waiting, and the toolbar that would say so is covered.
+  it.each([
+    ['its heading', () => {}],
+    ['the foot of a review', review],
+  ])('in %s, what the program did not take with nothing left waiting', async (_name, start) => {
+    notices = [{ key: 'refused', tone: 'bad', text: 'Not saved in rekordbox', rows: [] }]
+    start()
+    mount()
+    await editor()
+    act(() => showQueue(false))
+    const pill = screen.getByTestId('queue-pill')
+    expect(screen.getByTestId('maximized-bar')).toContainElement(pill)
+    expect(pill).toHaveAttribute('data-tone', 'bad')
+    fireEvent.click(pill)
+    expect(screen.getByTestId('rekordbox-queue-notice')).toHaveTextContent('Not saved in rekordbox')
+  })
 
   // The run has moved on and its next track is not here yet. The one left has no beats to edit,
   // so the section had its own heading over the one of the run, and its queue came and went.
