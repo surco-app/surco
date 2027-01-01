@@ -24,7 +24,9 @@ describe('a second write that breaks inside one hold', () => {
   // It copied the half written file before writing over it.
   it('keeps the first copy of a file nobody put back', () => {
     const first = library(...broken('/copies/first'))
-    expect(after(first, library(...broken('/copies/second')))).toEqual({ [path]: '/copies/first' })
+    expect(copiesAfter(first, library(...broken('/copies/second')))).toEqual({
+      [path]: '/copies/first',
+    })
   })
 
   it('takes the second copy once the file was put back, which holds what was done since', () => {
@@ -40,13 +42,15 @@ describe('a second write that breaks inside one hold', () => {
   it('keeps the first copy when the disk did not say how the file was left', () => {
     const first = library({ path, copy: '/copies/first', left: { [path]: null } })
     writeFileSync(path, 'who knows')
-    expect(after(first, library(...broken('/copies/second')))).toEqual({ [path]: '/copies/first' })
+    expect(copiesAfter(first, library(...broken('/copies/second')))).toEqual({
+      [path]: '/copies/first',
+    })
   })
 
   it('keeps what else the first write left broken', () => {
     const other = join(dir, 'b.crate')
     writeFileSync(other, 'half')
-    expect(after(library(...broken('/1/a')), library(...broken('/2/b', other)))).toEqual({
+    expect(copiesAfter(library(...broken('/1/a')), library(...broken('/2/b', other)))).toEqual({
       [path]: '/1/a',
       [other]: '/2/b',
     })
@@ -58,12 +62,14 @@ describe('a second write that breaks inside one hold', () => {
     writeFileSync(other, 'half')
     const first = library(...broken('/1/a'))
     writeFileSync(path, 'put back and worked on')
-    expect(after(first, library(...broken('/2/b', other)))).toEqual({ [other]: '/2/b' })
+    expect(copiesAfter(first, library(...broken('/2/b', other)))).toEqual({ [other]: '/2/b' })
   })
 
   // The second write backed it up as if it had always been there.
   it('still takes out a file that the first write left where there was none', () => {
-    expect(after(library(...toMoveOut([path])), library(...broken('/copies/second')))).toEqual({
+    expect(
+      copiesAfter(library(...toMoveOut([path])), library(...broken('/copies/second'))),
+    ).toEqual({
       [path]: null,
     })
   })
