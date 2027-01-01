@@ -119,10 +119,10 @@ function PartButton({
       type="button"
       data-testid={`vinyl-key-${part.key}`}
       onClick={onPress}
-      className={`${KEY_BUTTON} relative min-w-0`}
+      className={`${KEY_BUTTON} relative min-w-15`}
     >
       <kbd className={KEY_NAME}>{part.key}</kbd>
-      <span ref={name} className="min-w-4 truncate">
+      <span ref={name} className="truncate">
         {part.name}
       </span>
       <Tooltip label={part.name} showIf={() => isCut(name.current)} />
