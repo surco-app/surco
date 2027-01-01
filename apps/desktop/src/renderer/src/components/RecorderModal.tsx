@@ -18,6 +18,7 @@ import { RecorderInputMenu } from './RecorderInputMenu'
 import { RecorderMeter } from './RecorderMeter'
 import { RecorderWave } from './RecorderWave'
 import { Tooltip } from './Tooltip'
+import { useFocusHandBack } from './useFocusTrap'
 import { ICON_BUTTON } from './vinylLabelStyles'
 
 // The file is always written like this, whatever the input brings (native/surco-rec).
@@ -47,6 +48,18 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
   useEffect(() => {
     if (wrong) line.announce(wrong)
   }, [wrong, line])
+  useEffect(() => {
+    if (phase === 'recording') line.announce(tr('recorder.recording'))
+  }, [phase, line, tr])
+  useEffect(() => {
+    if (clipped) line.announce(tr('recorder.clipped'))
+  }, [clipped, line, tr])
+
+  // The mark of a clip and the button of the permission go once they have done their job. Not to
+  // the button that stops, which a second Return would press.
+  const { onFocus, onBlur, handBack } = useFocusHandBack(content)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: they are what takes a control away
+  useLayoutEffect(() => handBack(), [clipped, problem, handBack])
 
   const taking = phase === 'recording' || phase === 'paused'
   const pauseLabel = tr(phase === 'paused' ? 'recorder.resume' : 'recorder.pause')
@@ -67,9 +80,12 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
       <ModalHeader id="recorder-title" title={tr('recorder.title')}>
         <ModalCloseButton testid="recorder-close" onClose={onClose} />
       </ModalHeader>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: it only follows the focus of what it holds */}
       <div
         ref={content}
         tabIndex={-1}
+        onFocus={onFocus}
+        onBlur={onBlur}
         className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-none"
       >
         <div className="flex h-12 shrink-0 items-center gap-3">

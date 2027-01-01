@@ -223,6 +223,35 @@ describe('what it tells', () => {
     set({ clipped: false })
     expect(screen.queryByTestId('recorder-clipped')).toBeNull()
   })
+
+  // Not to the button that stops, where a second Return would end the recording.
+  it('keeps the keyboard in the window when the mark it cleared goes', async () => {
+    await open({ phase: 'recording', clipped: true })
+    screen.getByTestId('recorder-clipped').focus()
+    set({ clipped: false })
+    expect(document.activeElement).not.toBe(document.body)
+    expect(screen.getByTestId('recorder-modal')).toContainElement(
+      document.activeElement as HTMLElement,
+    )
+    expect(screen.getByTestId('recorder-toggle')).not.toHaveFocus()
+  })
+
+  it('says out loud that it records and that it clips', async () => {
+    await open()
+    const said = () => line.getState().announcements.at(-1)?.text
+    set({ phase: 'recording' })
+    expect(said()).toBe('Grabando')
+    set({ clipped: true })
+    expect(said()).toBe('Satura')
+    set({ clipped: false })
+    set({ clipped: true })
+    expect(
+      line
+        .getState()
+        .announcements.slice(-2)
+        .map((a) => a.text),
+    ).toEqual(['Satura', 'Satura'])
+  })
 })
 
 describe('what goes wrong', () => {
