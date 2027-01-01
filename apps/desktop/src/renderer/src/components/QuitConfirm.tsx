@@ -92,7 +92,8 @@ export function QuitConfirm({
           ...(trackOf(path) ?? { title: label, artist: '' }),
         }))
     // Main's count of unsaved cues is only what this page reported, so with no draft left,
-    // nothing running, no recording and no music playing, quitting loses nothing and there is nothing to ask.
+    // nothing running, no recording and no music playing, quitting loses nothing and there is
+    // nothing to ask.
     const losesNothing = (ask: QuitAsk, tracks: Question['tracks']): boolean =>
       tracks.length === 0 && ask.running === 0 && !ask.exporting && !ask.recording && !ask.playing
     return window.api.quit.onAsk((ask) => {
