@@ -43,6 +43,9 @@ vi.mock('electron', () => ({
   },
 }))
 
+const releaseMediaFile = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('./mediaStreams', () => ({ releaseMediaFile }))
+
 // A surco-rec with one input, silent and for ever listening. It records nothing but says it did.
 const FAKE_REC = `
 const say = (o) => console.log(JSON.stringify(o))
@@ -137,6 +140,24 @@ describe('registerRecorderIpc', () => {
     const { recording } = recorder.state()
     expect(recording?.path).toMatch(/\.wav$/)
     expect(allowMedia).toHaveBeenCalledWith(recording?.path)
+    await recorder.close()
+  })
+
+  // Surco may have been playing it a moment ago, and Windows moves no file that is open.
+  it('lets go of a recording before it goes to the trash', async () => {
+    const { recorder, call } = setup()
+    await call('recorder:open')
+    await listening()
+    await call('recorder:start')
+    await call('recorder:stop')
+    const path = recorder.state().recording?.path
+    let released: unknown[] = []
+    electron.trashItem.mockImplementationOnce(async () => {
+      released = releaseMediaFile.mock.calls.flat()
+    })
+    await call('recorder:discard')
+    expect(electron.trashItem).toHaveBeenCalledExactlyOnceWith(path)
+    expect(released).toEqual([path])
     await recorder.close()
   })
 

@@ -4,6 +4,7 @@ import { BrowserWindow, ipcMain, shell, systemPreferences } from 'electron'
 import log from 'electron-log/main'
 import type { RecorderOptions } from '../shared/recorder'
 import type { KeepAwake } from './keepAwake'
+import { releaseMediaFile } from './mediaStreams'
 import { createRecorder, type Recorder } from './recorder'
 
 const PRIVACY: Partial<Record<NodeJS.Platform, string>> = {
@@ -56,7 +57,10 @@ export function registerRecorderIpc(opts: {
     saveOptions: opts.saveOptions,
     folder: opts.folder,
     unsettledFile: join(opts.userData, 'recordings.json'),
-    trash: (path) => shell.trashItem(path),
+    trash: async (path) => {
+      await releaseMediaFile(path)
+      await shell.trashItem(path)
+    },
     keepAwake: opts.keepAwake,
     sendState: (state) => {
       // It is listened to before it is in the list.
