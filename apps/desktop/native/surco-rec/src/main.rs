@@ -85,6 +85,15 @@ fn config_at(
                 c.sample_format() == own.sample_format(),
             )
         })
+        // macOS adds up here the channels of every stream of the device, and listens to the first.
+        .map(|c| {
+            SupportedStreamConfig::new(
+                c.channels().min(own.channels()),
+                rate,
+                *c.buffer_size(),
+                c.sample_format(),
+            )
+        })
 }
 
 // At the fastest rates some devices leave channels out, and the DJ could be recording one of them.
@@ -716,6 +725,15 @@ mod tests {
         assert_eq!(at(96_000), Some((12, 96_000)));
         assert_eq!(at(192_000), Some((8, 192_000)));
         assert_eq!(at(176_400), None);
+    }
+
+    // macOS adds up the channels of every stream of a device, and listens to one.
+    #[test]
+    fn listens_at_another_rate_to_no_more_channels_than_at_its_own() {
+        let all = configs(&[(4, 44_100, 96_000)]);
+        let config = config_at(&own(2), &all, 96_000).unwrap();
+        assert_eq!((config.channels(), config.sample_rate()), (2, 96_000));
+        assert!(offered(&own(2), &all).contains(&96_000));
     }
 
     #[test]
