@@ -75,7 +75,7 @@ export function RecorderWave({
     <div
       ref={box}
       aria-hidden="true"
-      className="relative w-full shrink-0 overflow-hidden rounded-lg bg-[var(--color-field)]"
+      className="relative w-full shrink-0 overflow-hidden rounded-lg bg-[var(--color-spectrum-floor)]"
       style={{ height }}
     >
       <canvas

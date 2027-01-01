@@ -122,7 +122,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Contar con el teclado, una tecla por cada cosa. Lo que se cuenta va con fondo `strip` y su tecla delante, y lo que corrige o deshace es una palabra sin caja. Lo contado se dibuja en `fg` | Las teclas de la ventana | `components/VinylLabelModal.tsx` |
 | Elegir la entrada de la que se graba, cada par con su nivel en vivo | `RecorderInputMenu` | `components/RecorderInputMenu.tsx` |
 | El nivel en vivo de un canal, en decibelios y en acento. Se pinta con `useLevels`, sin volver a dibujar la ventana | `RecorderMeter` | `components/RecorderMeter.tsx` |
-| La onda de lo que se está grabando, que entra por la derecha y en pausa se queda en `fg-faint` | `RecorderWave` | `components/RecorderWave.tsx` |
+| La onda de lo que se está grabando, que entra por la derecha y en pausa se queda en `fg-faint`. Su fondo es `spectrum-floor`, el del espectro, porque `field` en claro es el blanco de la ventana y vacía no se vería | `RecorderWave` | `components/RecorderWave.tsx` |
 | Un botón que cambia de palabra al pulsarlo, como Grabar y Parar. Las dos comparten celda y mide siempre lo que la más larga | El botón principal de la ventana | `components/RecorderModal.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
