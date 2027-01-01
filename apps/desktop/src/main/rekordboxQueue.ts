@@ -697,6 +697,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
               },
             ],
           }
+        if (op?.kind === 'cues' && !o.applied)
+          return {
+            ...o,
+            notices: o.notices.map((n) => ('track' in n ? { ...n, path: op.path } : n)),
+          }
         return o
       })
       for (const o of outcomes) {

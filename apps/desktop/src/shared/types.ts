@@ -1583,6 +1583,8 @@ export type RekordboxQueueNotice =
         | 'repoint-occupied'
         | 'repoint-turned-down'
       track: string
+      // The file whose cues were turned down, since two tracks may share a title.
+      path?: string
     }
   | {
       code:

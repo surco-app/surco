@@ -1412,6 +1412,30 @@ describe('cues in the queue', () => {
     expect(q.cuesOp('999')).toBeUndefined()
   })
 
+  // Two tracks may share a title, and the window asks by the file which save was turned down.
+  it('says the file of the cues that were turned down, and only of those', async () => {
+    const q = createRekordboxQueue(
+      deps({
+        applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => ({
+          ok: true,
+          wrote: true,
+          outcomes: ops.map(({ id }) => ({
+            id,
+            applied: id === 'in',
+            notices: [{ code: id === 'in' ? 'cues-slot-dropped' : 'cues-changed', track: 'a' }],
+          })),
+        })),
+      }),
+    )
+    q.enqueue([cues('in', [1000]), cues('out', [2000], { contentId: '104', path: '/m/b.wav' })])
+    expect(await q.apply(async () => true)).toMatchObject({
+      notices: [
+        { code: 'cues-slot-dropped', track: 'a' },
+        { code: 'cues-changed', track: 'a', path: '/m/b.wav' },
+      ],
+    })
+  })
+
   it('forgets the queued cues of a track once they are dropped, since Undo takes the save back', () => {
     const q = createRekordboxQueue(deps())
     q.enqueue([cues('c1', [1000])])

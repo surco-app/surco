@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { RekordboxQueueApplied } from '../../../shared/types'
+import type { RekordboxQueueApplied, RekordboxQueueNotice } from '../../../shared/types'
 import { hearQueueAnswer } from './hearQueueAnswer'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -28,7 +28,6 @@ function hearing() {
   const answer = hearQueueAnswer({
     contentId: 'serato:/m/a.wav',
     path: '/m/a.wav',
-    label: 'Alpha',
   })
   return { say: (a: RekordboxQueueApplied) => say(a), answer }
 }
@@ -49,8 +48,21 @@ it.each([applied(['/m/b.wav']), applied([], 'write-failed'), { refused: 'write-f
 it('tells it turned down when a later notice names the track', () => {
   const { say, answer } = hearing()
   say(applied(['/m/a.wav']))
-  say({ ...applied([]), notices: [{ code: 'cues-changed', track: 'Alpha' }] })
+  say({ ...applied([]), notices: [{ code: 'cues-changed', track: 'Alpha', path: '/m/a.wav' }] })
   expect(answer()).toBe('turnedDown')
+})
+
+// Said of a save that went in, or of another file with the same title: the cues are in the program,
+// and the DJ would mark them again.
+it.each<RekordboxQueueNotice>([
+  { code: 'cues-calls-dropped', track: 'Alpha', calls: [1] },
+  { code: 'tags-changed', track: 'Alpha' },
+  { code: 'cues-changed', track: 'Alpha', path: '/m/other.wav' },
+])('keeps that the save went in when what comes after turns down no cues of it', (notice) => {
+  const { say, answer } = hearing()
+  say(applied(['/m/a.wav']))
+  say({ ...applied([]), notices: [notice] })
+  expect(answer()).toBe('written')
 })
 
 // It may be of a save asked for before this one.
