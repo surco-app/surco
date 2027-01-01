@@ -2021,6 +2021,7 @@
     "keyTaken": "{{key}} already belongs to {{name}}",
     "partName": "Name of the part",
     "newPart": "Part {{n}}",
+    "rowCount": "Number of row {{n}}",
     "rowPart": "Part {{n}}",
     "removeRow": "Remove row {{n}}",
     "barLess": "One bar less",

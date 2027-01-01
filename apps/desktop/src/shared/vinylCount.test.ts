@@ -9,6 +9,8 @@ import {
   normalizeVinylBlock,
   normalizeVinylParts,
   normalizeVinylRows,
+  parseBlocks,
+  typedBlocks,
 } from './vinylCount'
 
 describe('blockLabel', () => {
@@ -31,7 +33,34 @@ describe('blockLabel', () => {
   })
 })
 
+describe('parseBlocks', () => {
+  it('reads back what it offers to edit, whatever the DJ counts in', () => {
+    for (const block of [4, 16, 32] as const)
+      for (const beats of [4, 64, 84, 192, 220])
+        expect(parseBlocks(typedBlocks(beats, block), block)).toBe(beats)
+  })
+
+  it('takes the bars left over after a plus, raised or not', () => {
+    expect(['30', ' 5+1 ', '5⁺¹', '0+2'].map((t) => parseBlocks(t, 16))).toEqual([480, 84, 84, 8])
+  })
+
+  // Lines are joined by typing their total. Read as bars, 14+4 would be 15 without a word.
+  it('does not take a sum of blocks for bars', () => {
+    expect(['14+4', '14+16'].map((t) => parseBlocks(t, 16))).toEqual([null, null])
+  })
+
+  it('takes nothing that leaves the line without beats', () => {
+    expect(['', '0', '-3', 'B', '5+'].map((t) => parseBlocks(t, 16))).toEqual(Array(5).fill(null))
+  })
+})
+
 describe('countReducer', () => {
+  it('puts a line at the count typed, and takes it back with undo', () => {
+    const typed = count(B, { type: 'set', index: 0, beats: 480 })
+    expect(typed.rows).toEqual([{ part: 'Base', beats: 480 }])
+    expect(countReducer(typed, { type: 'undo' }).rows).toEqual([{ part: 'Base', beats: 16 }])
+  })
+
   const B: CountAction = { type: 'stroke', part: 'Base', block: 16 }
   const R: CountAction = { type: 'stroke', part: 'Rollo', block: 16 }
   const count = (...actions: CountAction[]): CountState => actions.reduce(countReducer, EMPTY_COUNT)

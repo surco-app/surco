@@ -2021,6 +2021,7 @@
     "keyTaken": "{{key}} は {{name}} で使用中です",
     "partName": "パートの名前",
     "newPart": "パート{{n}}",
+    "rowCount": "{{n}}行目の数字",
     "rowPart": "パート{{n}}",
     "removeRow": "{{n}}行目を削除",
     "barLess": "1小節減らす",

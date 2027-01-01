@@ -2021,6 +2021,7 @@
     "keyTaken": "La {{key}} ya es de {{name}}",
     "partName": "Nombre de la parte",
     "newPart": "Parte {{n}}",
+    "rowCount": "Número de la fila {{n}}",
     "rowPart": "Parte {{n}}",
     "removeRow": "Quitar la fila {{n}}",
     "barLess": "Un compás menos",

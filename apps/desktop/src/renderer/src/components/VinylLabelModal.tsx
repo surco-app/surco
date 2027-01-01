@@ -15,6 +15,8 @@ import {
   countReducer,
   EMPTY_COUNT,
   keyNameOf,
+  parseBlocks,
+  typedBlocks,
   type VinylBlock,
   type VinylPart,
 } from '../../../shared/vinylCount'
@@ -115,6 +117,53 @@ function Strokes({
         </span>
       ))}
     </span>
+  )
+}
+
+// How many blocks a line has, to type over: two lines are often joined once the record is counted.
+function RowCount({
+  testid,
+  label,
+  beats,
+  block,
+  onCount,
+  onDone,
+}: {
+  testid: string
+  label: string
+  beats: number
+  block: VinylBlock
+  onCount: (beats: number) => void
+  onDone: () => void
+}): React.JSX.Element {
+  const [draft, setDraft] = useState<string | null>(null)
+  const dropped = useRef(false)
+  return (
+    <input
+      data-testid={testid}
+      aria-label={label}
+      value={draft ?? blockLabel(beats, block)}
+      onFocus={(e) => {
+        dropped.current = false
+        const field = e.currentTarget
+        setDraft(typedBlocks(beats, block))
+        // Once the field shows what can be typed.
+        requestAnimationFrame(() => document.activeElement === field && field.select())
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+        e.preventDefault()
+        dropped.current = e.key === 'Escape'
+        onDone()
+      }}
+      onBlur={() => {
+        const next = dropped.current || draft === null ? null : parseBlocks(draft, block)
+        if (next && next !== beats) onCount(next)
+        setDraft(null)
+      }}
+      className="-ml-2 h-7 w-[72px] shrink-0 rounded-md border border-transparent bg-transparent pl-[7px] font-semibold tabular-nums group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus:bg-[var(--color-field-rest)]"
+    />
   )
 }
 
@@ -545,9 +594,14 @@ export function VinylLabelModal({
                     data-testid="vinyl-row"
                     className="group flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
                   >
-                    <span className="w-16 shrink-0 font-semibold whitespace-nowrap tabular-nums">
-                      {blockLabel(r.beats, block)}
-                    </span>
+                    <RowCount
+                      testid={`vinyl-count-${i}`}
+                      label={tr('vinylLabel.rowCount', { n: i + 1 })}
+                      beats={r.beats}
+                      block={block}
+                      onCount={(beats) => correct({ type: 'set', index: i, beats })}
+                      onDone={() => contentRef.current?.focus()}
+                    />
                     <span className="-ml-2 w-40 shrink-0">
                       <Select
                         bare
