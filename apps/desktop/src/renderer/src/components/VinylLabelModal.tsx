@@ -65,6 +65,7 @@ import {
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { isCut } from './ActionLine'
 import { FailureNote } from './FailureNote'
+import { LabelLook } from './LabelLook'
 import { LabelPrinterPicker } from './LabelPrinterPicker'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -752,12 +753,20 @@ export function VinylLabelModal({
                 block={block}
                 format={format}
                 own={own}
-                font={font}
                 onSave={onSave}
                 onParts={saveParts}
                 onRename={rename}
                 onProblem={(text) => (text ? say(text) : clear())}
-              />
+              >
+                <LabelPrinterPicker
+                  printers={printers}
+                  printer={printer}
+                  busy={printing === 'busy'}
+                  finding={finding}
+                  onSave={onSave}
+                  onFind={look}
+                />
+              </VinylFormatPane>
             </div>
             <ScrollFade testid="vinyl-format-more" show={formatBelow} />
           </div>
@@ -958,15 +967,7 @@ export function VinylLabelModal({
         <div className="flex min-h-0 flex-col">
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
             <LabelPreview label={preview} printer={printer} font={font} onMove={moveText} />
-            <LabelPrinterPicker
-              printers={printers}
-              printer={printer}
-              copies={copies}
-              busy={printing === 'busy'}
-              finding={finding}
-              onSave={onSave}
-              onFind={look}
-            />
+            <LabelLook font={font} copies={copies} onSave={onSave} />
           </div>
           <ScrollFade testid="vinyl-side-more" show={moreBelow} />
         </div>

@@ -655,6 +655,7 @@ describe('the printers of a DJ', () => {
     size: { across: 12, along: 40 },
   }
   const pick = async (menu: string, name: RegExp) => {
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
     fireEvent.click(screen.getByTestId(menu))
     await act(async () => fireEvent.click(screen.getByRole('option', { name })))
   }
@@ -726,7 +727,7 @@ describe('the printers of a DJ', () => {
 
   it('does not offer a Bluetooth printer where there is no Bluetooth', () => {
     vi.mocked(hasBluetooth).mockReturnValue(false)
-    open({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
+    openFormat({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
     expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Otra impresora')
     vi.mocked(hasBluetooth).mockReturnValue(true)
   })
@@ -770,8 +771,9 @@ describe('the printers of a DJ', () => {
 })
 
 describe('how the label is set', () => {
-  it('keeps the font, size, weight and spacing, and prints with them', async () => {
-    openFormat({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+  // Beside the sheet: it is on seeing a second label that a DJ makes the text smaller.
+  it('keeps the font, size, weight and spacing set while counting, and prints with them', async () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
     await act(async () => {})
     fireEvent.click(screen.getByTestId('vinyl-font-family'))
     fireEvent.click(screen.getByRole('option', { name: 'Futura' }))
@@ -783,6 +785,15 @@ describe('how the label is set', () => {
     expect(screen.getByTestId('vinyl-spacing')).toHaveTextContent('-0,6')
     await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
     expect(vi.mocked(printLabel).mock.calls[0][3]).toEqual(font)
+  })
+
+  // A letter typed to find a font is not a part going by.
+  it('counts nothing while a font is being looked for', async () => {
+    open()
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('vinyl-font-family'))
+    press('b', document.activeElement ?? document.body)
+    expect(screen.queryAllByTestId('vinyl-row')).toHaveLength(0)
   })
 
   // Settings that come from another computer, or a font since removed.

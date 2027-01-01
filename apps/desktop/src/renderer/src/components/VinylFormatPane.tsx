@@ -2,7 +2,6 @@ import { GripVertical, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LABEL_FONT_SIZE, LABEL_FONT_SPACING, type LabelFont } from '../../../shared/labelFont'
 import type { Settings } from '../../../shared/types'
 import {
   keyNameOf,
@@ -23,10 +22,7 @@ import {
 } from '../../../shared/vinylFormat'
 import { useLatest } from '../hooks/useLatest'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
-import { computerFonts } from '../lib/vinylLabelPrint'
-import { CountStepper } from './CountStepper'
 import { SegmentedControl } from './SegmentedControl'
-import { Select } from './Select'
 import { ICON_BUTTON, ROW_TOOLS, VINYL_FIELD } from './vinylLabelStyles'
 
 const CAPTION = 'mb-1.5 block truncate text-xs text-fg-muted'
@@ -39,14 +35,14 @@ export const sampleRows = (rows: VinylRow[], parts: VinylPart[]): VinylRow[] =>
     ? rows.slice(0, SHOWN)
     : [192, 64, 128].map((beats, i) => ({ part: parts[i % parts.length].name, beats }))
 
-// Everything a DJ sets once: how the count is written and set, what a stroke is worth and their parts.
+// Everything a DJ sets once: how the count is written, what a stroke is worth and their parts.
 export function VinylFormatPane({
   rows,
   parts,
   block,
   format,
   own,
-  font,
+  children,
   onSave,
   onParts,
   onRename,
@@ -57,7 +53,8 @@ export function VinylFormatPane({
   block: VinylBlock
   format: VinylFormatId
   own: VinylFormat
-  font: LabelFont
+  // What prints the label, which is set once as well.
+  children: React.ReactNode
   onSave: (patch: Partial<Settings>) => void
   onParts: (parts: VinylPart[]) => void
   onRename: (at: number, name: string) => void
@@ -196,7 +193,6 @@ export function VinylFormatPane({
           </label>
         </div>
       )}
-      <FontControls font={font} onChange={(labelFont) => onSave({ labelFont })} />
       <div className="mt-6 grid grid-cols-2 gap-x-3">
         <div>
           <p className={CAPTION}>{tr('vinylLabel.parts')}</p>
@@ -311,102 +307,10 @@ export function VinylFormatPane({
             labelFor={(v) => v}
             label={tr('vinylLabel.block')}
           />
+          <div className="mt-6">{children}</div>
         </div>
       </div>
     </>
-  )
-}
-
-// How the label is set. The preview beside it shows each change as it is made.
-function FontControls({
-  font,
-  onChange,
-}: {
-  font: LabelFont
-  onChange: (font: LabelFont) => void
-}): React.JSX.Element {
-  const { t: tr, i18n } = useTranslation()
-  const [families, setFamilies] = useState<string[]>([])
-  useEffect(() => {
-    let here = true
-    computerFonts().then(
-      (found) => here && setFamilies(found),
-      (error) => console.error('[vinylLabel] no fonts read', error),
-    )
-    return () => {
-      here = false
-    }
-  }, [])
-  const offered =
-    font.family && !families.includes(font.family) ? [font.family, ...families] : families
-  const tenths = Math.round(font.spacing * 10)
-  return (
-    <div data-testid="vinyl-font" className="mt-6 grid grid-cols-4 gap-x-3">
-      <div>
-        <p className={CAPTION}>{tr('vinylLabel.font')}</p>
-        <Select
-          fullWidth
-          label={tr('vinylLabel.font')}
-          testid="vinyl-font-family"
-          value={font.family}
-          options={[
-            { value: '', label: 'HarmonyOS Sans' },
-            ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
-          ]}
-          onChange={(family) => onChange({ ...font, family })}
-        />
-      </div>
-      <div>
-        <p className={CAPTION}>{tr('vinylLabel.weight')}</p>
-        <SegmentedControl
-          fill
-          snug
-          options={['normal', 'bold'] as const}
-          value={font.bold ? 'bold' : 'normal'}
-          onChange={(v) => onChange({ ...font, bold: v === 'bold' })}
-          testidPrefix="vinyl-font-weight"
-          labelFor={(v) => tr(`vinylLabel.${v}`)}
-          label={tr('vinylLabel.weight')}
-        />
-      </div>
-      <div className="text-sm">
-        <p className={CAPTION}>{tr('vinylLabel.fontSize')}</p>
-        <span className="flex h-8 items-center">
-          <CountStepper
-            value={font.size}
-            {...LABEL_FONT_SIZE}
-            onChange={(size) => onChange({ ...font, size })}
-            labels={{ fewer: tr('vinylLabel.fontSmaller'), more: tr('vinylLabel.fontBigger') }}
-            testids={{
-              fewer: 'vinyl-font-smaller',
-              value: 'vinyl-font-size',
-              more: 'vinyl-font-bigger',
-            }}
-          />
-        </span>
-      </div>
-      <div className="text-sm">
-        <p className={CAPTION}>{tr('vinylLabel.spacing')}</p>
-        <span className="flex h-8 items-center">
-          <CountStepper
-            value={tenths}
-            shown={new Intl.NumberFormat(i18n.language, {
-              minimumFractionDigits: 1,
-              signDisplay: 'negative',
-            }).format(tenths / 10)}
-            min={LABEL_FONT_SPACING.min * 10}
-            max={LABEL_FONT_SPACING.max * 10}
-            onChange={(next) => onChange({ ...font, spacing: next / 10 })}
-            labels={{ fewer: tr('vinylLabel.linesCloser'), more: tr('vinylLabel.linesApart') }}
-            testids={{
-              fewer: 'vinyl-spacing-less',
-              value: 'vinyl-spacing',
-              more: 'vinyl-spacing-more',
-            }}
-          />
-        </span>
-      </div>
-    </div>
   )
 }
 
