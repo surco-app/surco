@@ -46,6 +46,28 @@ const { TABS, ROW_OF } = (() => {
   return { TABS: tabs, ROW_OF: rowOf }
 })()
 
+// A stick nobody has to plug in: one that is empty and one another program filled, and what a plan
+// over them warns of. Nothing is ever copied, since the export button is never pressed.
+const STICKS = {
+  lastKey: null,
+  volumes: [
+    { uuid: 'AUDIT-1', name: 'USB', mountPoint: '/Volumes/USB', filesystem: 'fat32', partitionScheme: 'mbr', totalBytes: 64e9, freeBytes: 41.7e9, holder: { by: 'empty', at: null }, remembered: null, stickPlaylists: null },
+    { uuid: 'AUDIT-2', name: 'KINGSTON DATATRAVELER', mountPoint: '/Volumes/KINGSTON DATATRAVELER', filesystem: 'exfat', partitionScheme: 'gpt', totalBytes: 1024e9, freeBytes: 873.4e9, holder: { by: 'rekordbox', at: Date.UTC(2026, 10, 24) }, remembered: null, stickPlaylists: null },
+  ],
+}
+const STICK_TRACKS = ['A very long title for a track that is being copied to the stick right now', 'Pray', 'Strings of Life', 'Energy Flash'].map(
+  (title, i) => ({ id: `${i}`, title, artist: 'Rhythim Is Rhythim', size: 31e6, onStick: i === 1, separator: false, cover: null, wave: null }),
+)
+const STICK_PLAN = {
+  tracks: STICK_TRACKS,
+  trackCount: 1284,
+  newCount: 1037,
+  newBytes: 38.4e9,
+  keptCount: 247,
+  removedSinceLast: 12,
+  warnings: [{ kind: 'exfat' }, { kind: 'gpt' }, { kind: 'sourcesUnreachable', volume: 'Public', tracks: 18 }],
+}
+
 // Runs in the page. Returns one finding per fault, named by the nearest data-testid.
 // Gaps and overlaps are told of the settings alone: elsewhere rows touch, headers stay over a list
 // and menus open over it by design.
@@ -340,6 +362,12 @@ async function main() {
   }
   const command = (id) =>
     app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows()[0].webContents.send('menu:command', id), id)
+  const resize = () =>
+    app.evaluate(({ BrowserWindow }, [w, h]) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win.webContents.setZoomFactor(1)
+      win.setContentSize(w, h)
+    }, size)
   const shut = async () => {
     for (let i = 0; i < 3 && (await page.locator('[role="dialog"], [data-testid$="-backdrop"]').count()) > 0; i++) {
       await page.keyboard.press('Escape')
@@ -362,6 +390,54 @@ async function main() {
     await page.evaluate(() => document.querySelector('[data-testid="audit-planted"]').remove())
     for (const kind of ['text-wraps', 'row-wraps'])
       if (!kinds.includes(kind)) throw new Error(`the audit no longer sees a planted ${kind}`)
+  }
+  // What the app shows by itself at launch: the first run and the news after an update. Each is
+  // decided from the stored settings, so those are set and the page loaded again.
+  const launched = async (patch, selector) => {
+    await page.evaluate((p) => window.api.saveSettings(p), { language: lang, ...patch })
+    await page.reload()
+    await page.waitForSelector(selector)
+    await page.waitForTimeout(200)
+  }
+  const launch = async () => {
+    await attempt('onboarding', async () => {
+      await launched({ hasSeenOnboarding: false }, '[data-testid="onboarding-next"]')
+      const steps = await page.locator('[data-testid^="onboarding-step-dot-"]').count()
+      for (let i = 1; i <= steps; i++) {
+        await record(`onboarding-${i}`)
+        if (i < steps) await page.click('[data-testid="onboarding-next"]')
+      }
+    })
+    await attempt('whats-new', async () => {
+      await launched({ hasSeenOnboarding: true, lastSeenChangelogVersion: '1.55.0' }, '[data-testid="whats-new-close"]')
+      await record('whats-new')
+    })
+  }
+  // Every menu that opens from a button of the editor. Opening one changes nothing.
+  const menus = async (surface) => {
+    const buttons = await page.evaluate(() => {
+      const found = []
+      for (const b of document.querySelectorAll('button[aria-haspopup]')) {
+        const inEditor = b.closest('[data-testid="editor-scroll"]') || b.dataset.testid?.startsWith('process-')
+        if (!inEditor || b.disabled || !b.checkVisibility({ visibilityProperty: true })) continue
+        const id = b.dataset.testid ?? b.getAttribute('aria-label') ?? 'menu'
+        if (found.includes(id)) continue
+        b.dataset.auditMenu = id
+        found.push(id)
+      }
+      return found
+    })
+    if (buttons.length === 0) throw new Error('no menus in the editor')
+    for (const id of buttons)
+      await attempt(`${surface}-${id}`, async () => {
+        const button = page.locator(`[data-audit-menu="${id}"]`).first()
+        await button.scrollIntoViewIfNeeded()
+        await button.click()
+        await page.waitForFunction((x) => document.querySelector(`[data-audit-menu="${x}"]`)?.getAttribute('aria-expanded') === 'true', id, { timeout: 2000 })
+        await record(`${surface}-${id}`)
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(80)
+      })
   }
   // Every section of the editor open and its form at the top. Clicked in the page: a header
   // that the opening of another one moved is still the same header.
@@ -398,6 +474,7 @@ async function main() {
     await page.waitForTimeout(300)
     await unfold()
     await record('editor')
+    await attempt('menu', () => menus('menu'))
     await attempt('filters', async () => {
       await page.click('[data-testid="quality-filter-trigger"]')
       const sections = await page.$$eval('[data-testid^="quality-filter-section-"]', (els) =>
@@ -432,6 +509,7 @@ async function main() {
     await page.waitForTimeout(300)
     await unfold()
     await record('editor-several')
+    await attempt('menu-several', () => menus('menu-several'))
   }
   const comparison = async () => {
     const own = page.locator('[data-testid="track-row"]', { hasText: tracks.d1.title }).first()
@@ -456,6 +534,13 @@ async function main() {
     await page.waitForTimeout(300)
     await unfold()
     await record('editor-library')
+    await attempt('menu-library', () => menus('menu-library'))
+    await attempt('move-to', async () => {
+      await command('move-to')
+      await page.waitForSelector('[data-testid="move-to"]')
+      await record('move-to')
+    })
+    await shut()
     // Several tracks whose artwork differs, which the loaded list has none of.
     await page.keyboard.press('Meta+a')
     await page.waitForTimeout(400)
@@ -473,6 +558,41 @@ async function main() {
       await page.waitForTimeout(400)
       if ((await page.locator('[role="dialog"]').count()) === before) throw new Error('nothing opened')
       await record('session')
+      await page.click('[data-testid="session-wizard-duration-custom"]')
+      await record('session-custom')
+      await page.click('[data-testid="session-wizard-next"]')
+      await page.locator('[data-testid^="session-wizard-role-"]').first().click()
+      await record('session-sources')
+      await page.click('[data-testid="session-wizard-next"]')
+      await page.waitForSelector('[data-testid="session-wizard-build"]')
+      await record('session-character')
+    })
+    await shut()
+    await attempt('lost-files', async () => {
+      await command('lost-files')
+      await page.waitForSelector('[data-testid^="lost-files-row-"]')
+      await record('lost-files')
+    })
+    await shut()
+    await attempt('usb', async () => {
+      await page.click('[data-testid="source-tree-export-usb"]')
+      await page.click('[data-testid="usb-volume-pick-AUDIT-2"]')
+      await page.locator('[data-testid^="check-node-"]').first().click()
+      await page.waitForSelector('[data-testid="usb-warning-exfat"]')
+      await record('usb')
+      const tell = (...events) =>
+        app.evaluate(({ BrowserWindow }, list) => {
+          for (const e of list) BrowserWindow.getAllWindows()[0].webContents.send('usb:event', e)
+        }, events)
+      await tell(
+        { type: 'started', tracks: STICK_TRACKS, targetName: 'KINGSTON DATATRAVELER', startedAt: Date.now() - 60000 },
+        { type: 'track', index: 1, state: 'kept' },
+        { type: 'progress', index: 0, bytes: 12e6 },
+      )
+      await record('usb-copying')
+      await tell({ type: 'finished', outcome: 'done', tracks: 1284, failed: 3, ms: 754000, syncFiles: true })
+      await record('usb-done')
+      await page.click('[data-testid="usb-close"]')
     })
     await shut()
     await attempt('help', async () => {
@@ -497,6 +617,23 @@ async function main() {
 
   try {
     await page.waitForSelector('[data-testid="open-settings"]', { timeout: 20000 })
+    await app.evaluate(
+      ({ ipcMain }, [sticks, plan]) => {
+        for (const [channel, answer] of [['usb:volumes', sticks], ['usb:plan', { ok: true, plan }]]) {
+          ipcMain.removeHandler(channel)
+          ipcMain.handle(channel, () => answer)
+        }
+        // Refused, so that a click gone wrong can never write to a stick that is plugged in.
+        ipcMain.removeHandler('usb:export')
+        ipcMain.handle('usb:export', () => ({ ok: false, reason: 'unsupported' }))
+      },
+      [STICKS, STICK_PLAN],
+    )
+    for (size of SIZES) {
+      await resize()
+      for (lang of LANGUAGES) await launch()
+    }
+    await launched({ hasSeenOnboarding: true, lastSeenChangelogVersion: '99.0.0' }, '[data-testid="open-settings"]')
     await app.evaluate(({ BrowserWindow }, p) => {
       const win = BrowserWindow.getAllWindows()[0]
       win.webContents.setAudioMuted(true)
@@ -505,11 +642,7 @@ async function main() {
     await page.waitForSelector('[data-testid="track-row"]', { timeout: 20000 })
     await selfCheck()
     for (size of SIZES) {
-      await app.evaluate(({ BrowserWindow }, [w, h]) => {
-        const win = BrowserWindow.getAllWindows()[0]
-        win.webContents.setZoomFactor(1)
-        win.setContentSize(w, h)
-      }, size)
+      await resize()
       for (lang of LANGUAGES) {
         const started = Date.now()
         await attempt('settings', settings)
