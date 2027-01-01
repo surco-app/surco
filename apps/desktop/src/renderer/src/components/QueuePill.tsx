@@ -167,6 +167,8 @@ function QueuePart({
   // comes that is the button shown.
   const [closed, setClosed] = useState(false)
   const closable = onCloseProgram !== undefined
+  // Asked again with every change of what waits or was refused: the DJ may have closed it by hand.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
   useEffect(() => {
     if (!closable) return
     let live = true
@@ -179,7 +181,7 @@ function QueuePart({
     return () => {
       live = false
     }
-  }, [closable, isOpen])
+  }, [closable, isOpen, state, notices])
   const closes =
     closable && !state.halted && !state.unplugged && (stillOpen || !closed) ? onCloseProgram : null
   const go = closes ?? onApplyNow

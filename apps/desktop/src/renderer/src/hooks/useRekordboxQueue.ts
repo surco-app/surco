@@ -260,6 +260,8 @@ export function useRekordboxQueue(
   const closeProgram = useCallback(async () => {
     setBusy(true)
     setStillOpen(false)
+    // Closed by hand since its menu was drawn, there is nothing to close and only the write is left.
+    if (!(await source.isOpen().catch(() => true))) return applyNow()
     askedToClose.current = true
     const closed = (await source.quit?.().catch(() => false)) ?? false
     setBusy(false)
@@ -268,7 +270,7 @@ export function useRekordboxQueue(
       staysOpen()
     }
     return closed
-  }, [staysOpen, source])
+  }, [applyNow, staysOpen, source])
 
   const discard = useCallback(async () => {
     const paths = state.items.flatMap((i) =>

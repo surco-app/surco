@@ -46,6 +46,7 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
   const api = installApi({
     dj: djReads({
       rekordbox: {
+        running: async () => true,
         cueQueue: vi.fn<ProgramReads['cueQueue']>(async () => WAITING),
         onCueQueueChanged: (cb) => {
           changed = cb
@@ -413,6 +414,18 @@ describe('useRekordboxQueue', () => {
     act(() => applied(LANDED))
     expect(line.say).not.toHaveBeenCalled()
     expect(line.announce).toHaveBeenCalledWith('Done in rekordbox · 1 track')
+  })
+
+  // rekordbox was closed by hand with the menu open, and its write refused: closing it again
+  // answers true, the menu goes and nothing was written.
+  it('writes what waits when the program it is asked to close is closed already', async () => {
+    const applyCueQueue = vi.fn<ProgramReads['applyCueQueue']>(async () => LANDED)
+    const { hook, api, line } = setup({ applyCueQueue, running: async () => false })
+    await act(async () => expect(await hook.result.current.closeProgram?.()).toBe(true))
+    expect(api.dj.quitProgram).not.toHaveBeenCalled()
+    expect(applyCueQueue).toHaveBeenCalledOnce()
+    expect(line.say).toHaveBeenCalledWith(done('Done in rekordbox · 1 track'))
+    expect(hook.result.current.busy).toBe(false)
   })
 
   // The DJ kept it playing. What waits goes on waiting, and the menu has to say why.

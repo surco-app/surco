@@ -394,6 +394,23 @@ describe('QueuePill', () => {
     expect(queue.onApplyNow).toHaveBeenCalledOnce()
   })
 
+  // rekordbox closed by hand with the menu open: Close now would close nothing and write nothing.
+  it.each([
+    ['its write is refused', { notices: [REFUSED] }],
+    ['what waits changes', { state: { ...STATE, changes: 2 } }],
+  ])('offers to write once the program closed by hand and %s', async (_when, change) => {
+    const isOpen = vi.fn(async () => true)
+    const queue = { ...queueOf(STATE), onCloseProgram: vi.fn(async () => true), isOpen }
+    const { rerender } = render(<QueuePill queues={[queue]} />)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    await settled()
+    expect(screen.getByTestId('rekordbox-queue-close-program')).toBeInTheDocument()
+    isOpen.mockResolvedValue(false)
+    rerender(<QueuePill queues={[{ ...queue, ...change }]} />)
+    await settled()
+    expect(screen.getByTestId('rekordbox-queue-apply')).toBeInTheDocument()
+  })
+
   it('writes from the menu a queue on hold, which closing the program does not move', async () => {
     closable({}, { ...STATE, halted: true })
     await settled()
