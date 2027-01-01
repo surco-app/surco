@@ -1,6 +1,8 @@
+import { type LabelFont, TIGHT_SPACING } from '../../../shared/labelFont'
 import {
   DEFAULT_PRINTER,
   type LabelPrinter,
+  type LabelSpot,
   SYSTEM_EDGE_MM,
   SYSTEM_PRINTER_ID,
   usualSizes,
@@ -8,7 +10,6 @@ import {
 import {
   type LabelRoom,
   layLabel,
-  SMALLEST,
   splitLabel,
   type VinylLabelText,
 } from '../../../shared/vinylFormat'
@@ -53,26 +54,57 @@ export function labelPages({ id, dpi, head, size }: LabelPrinter): LabelPage[] {
 
 // Tried on paper on 01/01/2027 against a label made in the Niimbot app with HarmonyOS Sans 12
 // and line spacing −0.7: 34 dots of type and of line, and the text tight to the corner.
-const TYPE = 34
+const TYPE = 34 / 12
 const LEFT = 12
 const TOP = 5
 const RIGHT = 8
 // The raised bars of the font itself are too small to read on the turntable.
-const RAISED = { type: 22, up: 11 }
+const RAISED = { type: 22 / 34, up: 11 / 34 }
 
 const FAMILY = 'HarmonyOS Sans'
-const font = (size: number): string => `400 ${size}px "${FAMILY}", system-ui, sans-serif`
+
+interface Type {
+  // The height of the type and of a line, in units.
+  size: number
+  line: number
+  css: (size: number) => string
+}
+
+function typeOf({ family, size, bold, spacing }: LabelFont): Type {
+  const own = family ? `"${family.replace(/["\\]/g, '\\$&')}", ` : ''
+  return {
+    size: size * TYPE,
+    line: size * TYPE + (spacing - TIGHT_SPACING) * UNITS,
+    css: (px) => `${bold ? 700 : 400} ${px}px ${own}"${FAMILY}", system-ui, sans-serif`,
+  }
+}
 
 let loading: Promise<void> | null = null
 export function loadLabelFont(): Promise<void> {
-  loading ??= new FontFace(FAMILY, 'url("./fonts/HarmonyOS_Sans_Regular.ttf")').load().then(
-    (face) => void document.fonts.add(face),
+  const face = (file: string, weight: string): Promise<FontFace> =>
+    new FontFace(FAMILY, `url("./fonts/HarmonyOS_Sans_${file}.ttf")`, { weight }).load()
+  loading ??= Promise.all([face('Regular', '400'), face('Bold', '700')]).then(
+    (faces) => {
+      for (const one of faces) document.fonts.add(one)
+    },
     (error) => {
       loading = null
       throw error
     },
   )
   return loading
+}
+
+// The fonts of the computer, by family. None when it does not say.
+export async function computerFonts(): Promise<string[]> {
+  const { queryLocalFonts } = window as unknown as {
+    queryLocalFonts?: () => Promise<{ family: string }[]>
+  }
+  const fonts = (await queryLocalFonts?.()) ?? []
+  // The ones that start with a dot are the system's own, which no program offers.
+  const families = new Set(fonts.map((f) => f.family).filter((f) => f && !f.startsWith('.')))
+  families.delete(FAMILY)
+  return [...families].sort((a, b) => a.localeCompare(b))
 }
 
 export function labelPieces(line: string): { text: string; raised: boolean }[] {
@@ -86,20 +118,24 @@ export function labelPieces(line: string): { text: string; raised: boolean }[] {
     )
 }
 
-function widthOf(ctx: CanvasRenderingContext2D, piece: { text: string; raised: boolean }): number {
-  ctx.font = font(piece.raised ? RAISED.type : TYPE)
+function widthOf(
+  ctx: CanvasRenderingContext2D,
+  piece: { text: string; raised: boolean },
+  type: Type,
+): number {
+  ctx.font = type.css(piece.raised ? type.size * RAISED.type : type.size)
   return ctx.measureText(piece.text).width
 }
 
 const measureOn =
-  (ctx: CanvasRenderingContext2D) =>
+  (ctx: CanvasRenderingContext2D, type: Type) =>
   (text: string): number =>
-    labelPieces(text).reduce((sum, p) => sum + widthOf(ctx, p), 0)
+    labelPieces(text).reduce((sum, p) => sum + widthOf(ctx, p, type), 0)
 
-const roomOf = (page: LabelPage): LabelRoom => ({
+const roomOf = (page: LabelPage, type: Type): LabelRoom => ({
   width: page.width - LEFT - RIGHT,
   height: page.height - TOP,
-  line: TYPE,
+  line: type.line,
 })
 
 export interface LabelSheets {
@@ -108,53 +144,98 @@ export interface LabelSheets {
   labels: VinylLabelText[]
 }
 
-// Read whichever way can be read: on a narrow roll one label would do in type nobody sees. When
-// both can, the one that takes fewer labels, then the bigger type, and standing when it makes no
-// difference.
+// The way that keeps the type nearest to the size chosen, as on a narrow roll, where one of them
+// leaves it too small to read. Then the one that takes fewer labels, and standing if both are equal.
 export function betterReading<T extends { labels: VinylLabelText[]; scale: number }>(
   standing: T,
   lying: T,
 ): T {
-  const fewer = standing.labels.length - lying.labels.length
-  const bothRead = Math.min(standing.scale, lying.scale) >= SMALLEST
-  if (bothRead && fewer !== 0) return fewer > 0 ? lying : standing
-  return lying.scale > standing.scale ? lying : standing
+  if (lying.scale !== standing.scale) return lying.scale > standing.scale ? lying : standing
+  return lying.labels.length < standing.labels.length ? lying : standing
 }
 
 export function labelSheets(
   ctx: CanvasRenderingContext2D,
   label: VinylLabelText,
   printer: LabelPrinter,
+  font: LabelFont,
 ): LabelSheets {
-  const measure = measureOn(ctx)
+  const type = typeOf(font)
+  const measure = measureOn(ctx, type)
   const [standing, lying] = labelPages(printer).map((page) => {
-    const room = roomOf(page)
+    const room = roomOf(page, type)
     const labels = splitLabel(label, measure, room)
     return { page, labels, scale: Math.min(...labels.map((l) => layLabel(l, measure, room).scale)) }
   })
   return betterReading(standing, lying)
 }
 
-export function drawLabel(
+export interface LabelBlock {
+  lines: string[]
+  scale: number
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+// As near to where it was dragged as the label lets it: moving the text neither cuts it nor makes
+// it smaller, so a longer count slides back towards the corner.
+export function keepInside(
+  spot: { x: number; y: number },
+  block: { width: number; height: number },
+  page: LabelPage,
+): { x: number; y: number } {
+  const clamp = (at: number, most: number): number => Math.min(Math.max(0, at), most)
+  return {
+    x: clamp(spot.x, Math.max(LEFT, page.width - RIGHT - block.width)),
+    y: clamp(spot.y, Math.max(TOP, page.height - block.height)),
+  }
+}
+
+export const spotUnits = (spot: LabelSpot | undefined): { x: number; y: number } =>
+  spot ? { x: spot.x * UNITS, y: spot.y * UNITS } : { x: LEFT, y: TOP }
+
+export const unitsSpot = ({ x, y }: { x: number; y: number }): LabelSpot => ({
+  x: x / UNITS,
+  y: y / UNITS,
+})
+
+// Where the text goes on the label and how big.
+export function labelBlock(
   ctx: CanvasRenderingContext2D,
   label: VinylLabelText,
   page: LabelPage,
+  font: LabelFont,
+  spot: LabelSpot | undefined,
+): LabelBlock {
+  const type = typeOf(font)
+  const measure = measureOn(ctx, type)
+  const { lines, scale } = layLabel(label, measure, roomOf(page, type))
+  const width = Math.max(0, ...lines.map((line) => measure(line.trimEnd()))) * scale
+  const height = lines.length * type.line * scale
+  return { lines, scale, width, height, ...keepInside(spotUnits(spot), { width, height }, page) }
+}
+
+export function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  { lines, scale, x: left, y: top }: LabelBlock,
+  font: LabelFont,
 ): void {
-  const { lines, scale } = layLabel(label, measureOn(ctx), roomOf(page))
-  const pieces = lines.map(labelPieces)
+  const type = typeOf(font)
   ctx.save()
   ctx.fillStyle = '#000'
   ctx.textBaseline = 'alphabetic'
-  ctx.translate(LEFT, TOP)
+  ctx.translate(left, top)
   ctx.scale(scale, scale)
-  ctx.font = font(TYPE)
+  ctx.font = type.css(type.size)
   const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = ctx.measureText('B')
-  const baseline = (TYPE - up - down) / 2 + up
-  pieces.forEach((line, i) => {
+  const baseline = (type.line - up - down) / 2 + up
+  lines.map(labelPieces).forEach((line, i) => {
     let x = 0
     for (const p of line) {
-      const width = widthOf(ctx, p)
-      ctx.fillText(p.text, x, i * TYPE + baseline - (p.raised ? RAISED.up : 0))
+      const width = widthOf(ctx, p, type)
+      ctx.fillText(p.text, x, i * type.line + baseline - (p.raised ? type.size * RAISED.up : 0))
       x += width
     }
   })
@@ -168,9 +249,13 @@ function newCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D
   return { canvas, ctx }
 }
 
-function labelBitmaps(label: VinylLabelText, printer: LabelPrinter): HTMLCanvasElement[] {
-  const { page, labels } = labelSheets(newCanvas().ctx, label, printer)
-  return labels.map((one) => labelBitmap(one, page, printer))
+function labelBitmaps(
+  label: VinylLabelText,
+  printer: LabelPrinter,
+  font: LabelFont,
+): HTMLCanvasElement[] {
+  const { page, labels } = labelSheets(newCanvas().ctx, label, printer, font)
+  return labels.map((one) => labelBitmap(one, page, printer, font))
 }
 
 // Always as wide as the head: a label read on its side goes to the printer lying down.
@@ -178,6 +263,7 @@ function labelBitmap(
   label: VinylLabelText,
   page: LabelPage,
   printer: LabelPrinter,
+  font: LabelFont,
 ): HTMLCanvasElement {
   const { canvas, ctx } = newCanvas()
   const dots = dotsPerMm(printer.dpi) / UNITS
@@ -191,7 +277,7 @@ function labelBitmap(
     ctx.rotate(-Math.PI / 2)
   }
   ctx.scale(dots, dots)
-  drawLabel(ctx, label, page)
+  drawLabel(ctx, labelBlock(ctx, label, page, font, printer.spot), font)
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
   // The encoder prints every dot that is not pure white, the soft edges of the type included.
   for (let i = 0; i < image.data.length; i += 4)
@@ -309,9 +395,10 @@ export async function printLabel(
   label: VinylLabelText,
   printer: LabelPrinter,
   copies: number,
+  font: LabelFont,
 ): Promise<boolean> {
   await loadLabelFont()
-  const bitmaps = labelBitmaps(label, printer)
+  const bitmaps = labelBitmaps(label, printer, font)
   if (printer.id === SYSTEM_PRINTER_ID)
     return window.api.printLabelPages(
       inSets(

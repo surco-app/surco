@@ -7,6 +7,12 @@ export interface LabelSize {
   along: number
 }
 
+// Where the text starts, in millimetres from the corner of what can be printed.
+export interface LabelSpot {
+  x: number
+  y: number
+}
+
 export interface LabelPrinter {
   // The name it goes by over Bluetooth, or how that name begins.
   id: string
@@ -15,6 +21,10 @@ export interface LabelPrinter {
   // Dots of the print head, 0 when it reaches the whole label.
   head: number
   size: LabelSize
+  // Where the DJ dragged the text to on this roll.
+  spot?: LabelSpot
+  // Nobody has printed on it or found it yet, whatever has been set for it meanwhile.
+  guess?: true
 }
 
 export const SYSTEM_PRINTER_ID = 'system'
@@ -84,17 +94,40 @@ export const sameSize = (a: LabelSize, b: LabelSize): boolean =>
 export const validLabelSide = (mm: unknown): mm is number =>
   typeof mm === 'number' && mm >= MIN_LABEL_MM && mm <= MAX_LABEL_MM
 
+const normalizeSpot = (value: unknown): { spot?: LabelSpot } => {
+  const { x, y } = (value ?? {}) as Record<string, unknown>
+  const inside = (mm: unknown): mm is number =>
+    typeof mm === 'number' && mm >= 0 && mm <= MAX_LABEL_MM
+  return inside(x) && inside(y) ? { spot: { x, y } } : {}
+}
+
 export function normalizeLabelPrinters(value: unknown): LabelPrinter[] | undefined {
   if (!Array.isArray(value)) return undefined
   const printers: LabelPrinter[] = []
   for (const entry of value) {
-    const { id, model, dpi, head, size: roll } = (entry ?? {}) as Record<string, unknown>
+    const {
+      id,
+      model,
+      dpi,
+      head,
+      size: roll,
+      spot,
+      guess,
+    } = (entry ?? {}) as Record<string, unknown>
     const { across, along } = (roll ?? {}) as Record<string, unknown>
     if (typeof id !== 'string' || !id || typeof model !== 'string') continue
     if (typeof dpi !== 'number' || !(dpi > 0) || typeof head !== 'number' || !(head >= 0)) continue
     if (!validLabelSide(across) || !validLabelSide(along)) continue
     if (printers.some((p) => p.id === id)) continue
-    printers.push({ id, model, dpi, head, size: { across, along } })
+    printers.push({
+      id,
+      model,
+      dpi,
+      head,
+      size: { across, along },
+      ...normalizeSpot(spot),
+      ...(guess === true ? { guess } : {}),
+    })
   }
   return printers.length > 0 ? printers : undefined
 }

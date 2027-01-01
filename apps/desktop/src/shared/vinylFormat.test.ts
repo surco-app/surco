@@ -35,16 +35,20 @@ describe('vinylLabelText', () => {
 })
 
 describe('splitLabel', () => {
-  // The roll of the B1 at the type it is printed with: 11 lines at 12, 12 at 11 and 13 at 10.
+  // The roll of the B1 at the type it is printed with.
   const room = { width: 220, height: 379, line: 34 }
   const measure = (text: string) => text.length * 17
   const lines = (n: number, text = '4. BAJA') => ({ entries: Array(n).fill(text), run: false })
-  const split = (label: VinylLabelText) =>
-    splitLabel(label, measure, room).map((l) => l.entries.length)
+  const split = (label: VinylLabelText, line = room.line) =>
+    splitLabel(label, measure, { ...room, line }).map((l) => l.entries.length)
 
-  it('makes the type smaller down to 10, and only then takes another label', () => {
-    expect([11, 12, 13].map((n) => split(lines(n)))).toEqual([[11], [12], [13]])
-    expect(split(lines(14))).toEqual([11, 3])
+  // The size is the DJ's: shrunk to save a label, it was no longer the one they had set.
+  it('takes another label at the size chosen, and one again when a smaller one is', () => {
+    expect(split(lines(11))).toEqual([11])
+    expect(split(lines(12))).toEqual([11, 1])
+    const atTen = (34 * 10) / 12
+    expect(split(lines(12), atTen)).toEqual([12])
+    expect(split(lines(14), atTen)).toEqual([13, 1])
   })
 
   // At its usual size again, now that there is room, and with what was there where it was.

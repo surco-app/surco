@@ -2074,7 +2074,19 @@
     "finding": "Cercant…",
     "otherSize": "Una altra mida…",
     "across": "Amplada en mil·límetres",
-    "along": "Alçada en mil·límetres"
+    "along": "Alçada en mil·límetres",
+    "font": "Lletra",
+    "fontSize": "Mida",
+    "weight": "Gruix",
+    "normal": "Normal",
+    "bold": "Negreta",
+    "spacing": "Interlineat",
+    "fontSmaller": "Lletra més petita",
+    "fontBigger": "Lletra més gran",
+    "linesCloser": "Línies més juntes",
+    "linesApart": "Línies més separades",
+    "moveText": "Arrossega per moure. Doble clic per tornar a la cantonada",
+    "movePart": "Moure {{name}}"
   },
   "splitSide": {
     "title": "Separar en pistes",

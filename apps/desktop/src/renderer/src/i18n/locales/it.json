@@ -2074,7 +2074,19 @@
     "finding": "Ricerca…",
     "otherSize": "Altra misura…",
     "across": "Larghezza in millimetri",
-    "along": "Altezza in millimetri"
+    "along": "Altezza in millimetri",
+    "font": "Carattere",
+    "fontSize": "Corpo",
+    "weight": "Spessore",
+    "normal": "Normale",
+    "bold": "Grassetto",
+    "spacing": "Interlinea",
+    "fontSmaller": "Testo più piccolo",
+    "fontBigger": "Testo più grande",
+    "linesCloser": "Righe più vicine",
+    "linesApart": "Righe più distanti",
+    "moveText": "Trascina per spostare. Doppio clic per tornare all’angolo",
+    "movePart": "Sposta {{name}}"
   },
   "splitSide": {
     "title": "Dividi in brani",

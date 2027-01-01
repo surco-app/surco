@@ -2074,7 +2074,19 @@
     "finding": "Suche…",
     "otherSize": "Andere Größe…",
     "across": "Breite in Millimetern",
-    "along": "Höhe in Millimetern"
+    "along": "Höhe in Millimetern",
+    "font": "Schrift",
+    "fontSize": "Größe",
+    "weight": "Stärke",
+    "normal": "Normal",
+    "bold": "Fett",
+    "spacing": "Abstand",
+    "fontSmaller": "Kleinere Schrift",
+    "fontBigger": "Größere Schrift",
+    "linesCloser": "Zeilen enger",
+    "linesApart": "Zeilen weiter",
+    "moveText": "Ziehen zum Verschieben. Doppelklick zurück in die Ecke",
+    "movePart": "{{name}} verschieben"
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

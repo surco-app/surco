@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LABEL_FONT } from '../../../shared/labelFont'
 import { DEFAULT_PRINTER, type LabelPrinter } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
@@ -15,6 +16,7 @@ vi.mock('../lib/vinylLabelPrint', async (original) => ({
   loadLabelFont: async () => {},
   printLabel: vi.fn(async () => true),
   findPrinter: vi.fn(),
+  computerFonts: async () => ['Futura', 'Helvetica'],
   hasBluetooth: vi.fn(() => true),
 }))
 
@@ -142,6 +144,7 @@ describe('VinylLabelModal', () => {
   it('leaves the keys to the field being written', () => {
     openFormat()
     press('b', screen.getByTestId('vinyl-part-name-0'))
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
     expect(label()).toBe('')
   })
 
@@ -560,8 +563,9 @@ describe('printing the label', () => {
     await act(async () => fireEvent.click(button()))
     expect(printLabel).toHaveBeenCalledExactlyOnceWith(
       { entries: ['12. BASE', '5⁺¹. BAJA'], run: false },
-      DEFAULT_PRINTER,
+      { ...DEFAULT_PRINTER, guess: true },
       1,
+      DEFAULT_LABEL_FONT,
     )
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
@@ -617,6 +621,29 @@ describe('the printers of a DJ', () => {
     expect(saved.labelPrinter).toBe(SMALL.id)
     expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Niimbot D110 M')
     expect(screen.getByTestId('vinyl-size')).toHaveTextContent('12 × 40 mm')
+  })
+
+  it('keeps a roll changed while the first label was printing', async () => {
+    let end = (): void => {}
+    vi.mocked(printLabel).mockReturnValueOnce(new Promise((done) => (end = () => done(true))))
+    open({ vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    fireEvent.click(screen.getByTestId('vinyl-print'))
+    await pick('vinyl-size', /40 × 30/)
+    await act(async () => end())
+    expect(saved.labelPrinters?.[0]).toMatchObject({ size: { across: 40, along: 30 } })
+    expect(saved.labelPrinters?.[0].guess).toBeUndefined()
+  })
+
+  // Set before anything was printed, the B1 of the DJ was left out of the search as already known.
+  it('still finds the printer it guessed after its roll was set, and keeps that roll', async () => {
+    vi.mocked(findPrinter).mockResolvedValueOnce({ ...DEFAULT_PRINTER, id: 'B1-G228060517' })
+    open()
+    await pick('vinyl-size', /40 × 30/)
+    await pick('vinyl-printer', /Buscar/)
+    expect(findPrinter).toHaveBeenLastCalledWith([])
+    expect(saved.labelPrinters?.map((p) => p.id)).toEqual(['B1-G228060517', 'system'])
+    expect(saved.labelPrinters?.[0].size).toEqual({ across: 40, along: 30 })
+    expect(saved.labelPrinters?.[0].guess).toBeUndefined()
   })
 
   it('keeps the roll of each printer when going from one to the other', async () => {
@@ -692,5 +719,132 @@ describe('the printers of a DJ', () => {
     await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
     expect(screen.getByTestId('vinyl-print')).toHaveAttribute('aria-busy', 'false')
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
+  })
+})
+
+describe('how the label is set', () => {
+  it('keeps the font, size, weight and spacing, and prints with them', async () => {
+    openFormat({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('vinyl-font-family'))
+    fireEvent.click(screen.getByRole('option', { name: 'Futura' }))
+    fireEvent.click(screen.getByTestId('vinyl-font-weight-bold'))
+    fireEvent.click(screen.getByTestId('vinyl-font-bigger'))
+    fireEvent.click(screen.getByTestId('vinyl-spacing-more'))
+    const font = { family: 'Futura', size: 13, bold: true, spacing: -0.6 }
+    expect(saved.labelFont).toEqual(font)
+    expect(screen.getByTestId('vinyl-spacing')).toHaveTextContent('-0,6')
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    expect(vi.mocked(printLabel).mock.calls[0][3]).toEqual(font)
+  })
+
+  // Settings that come from another computer, or a font since removed.
+  it('still names a font this computer does not have', async () => {
+    openFormat({
+      vinylParts: PARTS,
+      labelFont: { family: 'Gotham', size: 12, bold: false, spacing: -0.7 },
+    })
+    await act(async () => {})
+    expect(screen.getByTestId('vinyl-font-family')).toHaveTextContent('Gotham')
+  })
+
+  it('shows a made-up record while nothing is counted, and only there', () => {
+    openFormat()
+    expect(label()).toBe('12. BASE\n4. ROLLO\n8. BAJA')
+    expect(screen.getByTestId('vinyl-print')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
+    expect(label()).toBe('')
+  })
+})
+
+describe('the order of the parts', () => {
+  const names = (): (string | null)[] =>
+    screen.getAllByTestId(/^vinyl-part-name-/).map((el) => (el as HTMLInputElement).value)
+
+  it('follows the one dragged by its grip, and so do the keys to count with', () => {
+    openFormat()
+    fireEvent.mouseDown(screen.getByTestId('vinyl-part-grip-2'))
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' }
+    fireEvent.dragStart(screen.getByTestId('vinyl-part-2'), { dataTransfer })
+    fireEvent.dragOver(screen.getByTestId('vinyl-part-0'))
+    fireEvent.drop(screen.getByTestId('vinyl-part-0'))
+    expect(names()).toEqual(['Baja', 'Base', 'Rollo'])
+    expect(saved.vinylParts).toEqual([PARTS[2], PARTS[0], PARTS[1]])
+  })
+
+  it('changes with the arrows too, with the grip still in hand', () => {
+    openFormat()
+    screen.getByTestId('vinyl-part-grip-0').focus()
+    press('ArrowDown', screen.getByTestId('vinyl-part-grip-0'))
+    expect(names()).toEqual(['Rollo', 'Base', 'Baja'])
+    expect(screen.getByTestId('vinyl-part-grip-1')).toHaveFocus()
+    press('ArrowUp', screen.getByTestId('vinyl-part-grip-1'))
+    press('ArrowUp', screen.getByTestId('vinyl-part-grip-0'))
+    expect(names()).toEqual(['Base', 'Rollo', 'Baja'])
+  })
+})
+
+describe('where the text goes', () => {
+  // jsdom has no canvas: every letter as wide as half the type. Nor PointerEvent: a mouse event
+  // carries the same.
+  beforeEach(() => {
+    vi.stubGlobal('PointerEvent', window.MouseEvent)
+    const ctx = {
+      font: '',
+      measureText(text: string) {
+        const width = (text.length * Number(/([\d.]+)px/.exec(this.font)?.[1])) / 2
+        return { width, fontBoundingBoxAscent: 0, fontBoundingBoxDescent: 0 }
+      },
+    }
+    const nothing = (): void => {}
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      new Proxy(ctx, { get: (on, name) => Reflect.get(on, name) ?? nothing }) as never,
+    )
+    Element.prototype.setPointerCapture = nothing
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  const counted = { vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] }
+  const drag = (x: number, y: number): void => {
+    const paper = screen.getByTestId('vinyl-paper')
+    fireEvent.pointerDown(paper, { button: 0, clientX: 20, clientY: 20 })
+    fireEvent.pointerMove(paper, { clientX: 20 + x, clientY: 20 + y })
+    fireEvent.pointerUp(paper)
+  }
+  const spot = () => saved.labelPrinters?.[0].spot
+
+  it('is where the DJ drags it, and the label is printed there', async () => {
+    open(counted)
+    await act(async () => {})
+    drag(0, 79)
+    expect(screen.getByTestId('vinyl-frame')).toHaveFocus()
+    // The label is 50 mm tall and the preview 317 pixels: 79 are about 12 mm.
+    expect(spot()?.y).toBeGreaterThan(12)
+    expect(spot()?.y).toBeLessThan(14)
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    expect(vi.mocked(printLabel).mock.calls[0][1].spot).toEqual(spot())
+  })
+
+  it('does not move with a click, and goes back to the corner with two', async () => {
+    open(counted)
+    await act(async () => {})
+    drag(1, 1)
+    expect(saved.labelPrinters).toBeUndefined()
+    drag(0, 79)
+    expect(spot()).toBeDefined()
+    fireEvent.doubleClick(screen.getByTestId('vinyl-paper'))
+    expect(spot()).toBeUndefined()
+  })
+
+  // The down arrow is also the key of a part.
+  it('moves with the arrows without counting a stroke', async () => {
+    open(counted)
+    await act(async () => {})
+    press('ArrowDown', screen.getByTestId('vinyl-frame'))
+    expect(spot()?.y).toBeCloseTo(5 / 8 + 0.5)
+    expect(label()).toBe('4. BASE')
   })
 })

@@ -2074,7 +2074,19 @@
     "finding": "Looking…",
     "otherSize": "Another size…",
     "across": "Width in millimetres",
-    "along": "Height in millimetres"
+    "along": "Height in millimetres",
+    "font": "Font",
+    "fontSize": "Size",
+    "weight": "Weight",
+    "normal": "Regular",
+    "bold": "Bold",
+    "spacing": "Line spacing",
+    "fontSmaller": "Smaller type",
+    "fontBigger": "Bigger type",
+    "linesCloser": "Lines closer",
+    "linesApart": "Lines further apart",
+    "moveText": "Drag to move. Double-click to go back to the corner",
+    "movePart": "Move {{name}}"
   },
   "splitSide": {
     "title": "Split into tracks",

@@ -96,11 +96,9 @@ export function layLabel(
   return best
 }
 
-// From 12 points down to 10. Any smaller is not read on the turntable.
-export const SMALLEST = 10 / 12
-
-// The labels the count takes. When it does not fit on one even in small type it goes on in
-// another, each filled at the usual size before the next, so what was written stays where it was.
+// The labels the count takes at the size the DJ chose: what does not fit goes on in another, each
+// filled before the next, so what was written stays where it was. The type is never made smaller
+// to save a label, which is for the DJ to decide.
 export function splitLabel(
   label: VinylLabelText,
   measure: (text: string) => number,
@@ -110,7 +108,7 @@ export function splitLabel(
   const scaleOf = (some: string[]): number => layLabel({ entries: some, run }, measure, room).scale
   // What a part alone on a label gets: more labels do not make a long name fit better.
   const usual = Math.min(1, ...entries.map((entry) => scaleOf([entry])))
-  if (scaleOf(entries) >= Math.min(SMALLEST, usual)) return [label]
+  if (scaleOf(entries) >= usual) return [label]
   return entries
     .reduce<string[][]>((labels, entry) => {
       const last = labels.length - 1

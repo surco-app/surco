@@ -1,7 +1,8 @@
-import { X } from 'lucide-react'
+import { GripVertical, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LABEL_FONT_SIZE, LABEL_FONT_SPACING, type LabelFont } from '../../../shared/labelFont'
 import type { Settings } from '../../../shared/types'
 import {
   keyNameOf,
@@ -22,20 +23,30 @@ import {
 } from '../../../shared/vinylFormat'
 import { useLatest } from '../hooks/useLatest'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
+import { computerFonts } from '../lib/vinylLabelPrint'
+import { CountStepper } from './CountStepper'
 import { SegmentedControl } from './SegmentedControl'
+import { Select } from './Select'
 import { ICON_BUTTON, ROW_TOOLS, VINYL_FIELD } from './vinylLabelStyles'
 
 const CAPTION = 'mb-1.5 block truncate text-xs text-fg-muted'
 // Enough of the count to see how it is written, and no more than the card holds.
 const SHOWN = 3
 
-// Everything a DJ sets once: how the count is written, what a stroke is worth and their parts.
+// The record being counted when it says enough, or one made up with the DJ's own parts.
+export const sampleRows = (rows: VinylRow[], parts: VinylPart[]): VinylRow[] =>
+  rows.length >= SHOWN
+    ? rows.slice(0, SHOWN)
+    : [192, 64, 128].map((beats, i) => ({ part: parts[i % parts.length].name, beats }))
+
+// Everything a DJ sets once: how the count is written and set, what a stroke is worth and their parts.
 export function VinylFormatPane({
   rows,
   parts,
   block,
   format,
   own,
+  font,
   onSave,
   onParts,
   onRename,
@@ -46,6 +57,7 @@ export function VinylFormatPane({
   block: VinylBlock
   format: VinylFormatId
   own: VinylFormat
+  font: LabelFont
   onSave: (patch: Partial<Settings>) => void
   onParts: (parts: VinylPart[]) => void
   onRename: (at: number, name: string) => void
@@ -55,11 +67,7 @@ export function VinylFormatPane({
   const saveOwn = (patch: Partial<VinylFormat>): void =>
     onSave({ vinylOwnFormat: { ...own, ...patch } })
 
-  // The record being counted when it says enough, or one made up with the DJ's own parts.
-  const sample =
-    rows.length >= SHOWN
-      ? rows.slice(0, SHOWN)
-      : [192, 64, 128].map((beats, i) => ({ part: parts[i % parts.length].name, beats }))
+  const sample = sampleRows(rows, parts)
 
   const lastName = useRef<HTMLInputElement>(null)
   const added = useRef(false)
@@ -71,6 +79,21 @@ export function VinylFormatPane({
     }
     added.current = false
   }, [parts.length])
+
+  const move = (from: number, to: number): void => {
+    if (to < 0 || to >= parts.length || to === from) return
+    const next = [...parts]
+    next.splice(to, 0, ...next.splice(from, 1))
+    onParts(next)
+  }
+  const grips = useRef<(HTMLButtonElement | null)[]>([])
+  // Armed from the grip, as in Settings → Fields, so the fields of the row still select text.
+  const [dragged, setDragged] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
+  const dropped = (): void => {
+    setDragged(null)
+    setOver(null)
+  }
 
   const freeKey = [...'123456789'].find((k) => parts.every((p) => p.key !== k)) ?? '0'
   // A part is known by its name, so two alike would count as one.
@@ -173,7 +196,8 @@ export function VinylFormatPane({
           </label>
         </div>
       )}
-      <div className="mt-6 w-72">
+      <FontControls font={font} onChange={(labelFont) => onSave({ labelFont })} />
+      <div className="mt-6 w-78">
         <p className={CAPTION}>{tr('vinylLabel.block')}</p>
         <SegmentedControl
           fill
@@ -187,11 +211,50 @@ export function VinylFormatPane({
         />
         <p className={CAPTION}>{tr('vinylLabel.parts')}</p>
         {parts.map((p, i) => (
+          // biome-ignore lint/a11y/noStaticElementInteractions: dragging is for the pointer, the grip moves the part with the arrows
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: its key and its name are what is edited here
             key={i}
-            className="group mb-2 flex items-center gap-2"
+            data-testid={`vinyl-part-${i}`}
+            draggable={dragged === i}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', p.name)
+            }}
+            onDragOver={(e) => {
+              if (dragged === null) return
+              e.preventDefault()
+              setOver(i)
+            }}
+            onDragLeave={() => setOver((at) => (at === i ? null : at))}
+            onDrop={(e) => {
+              e.preventDefault()
+              if (dragged !== null) move(dragged, i)
+              dropped()
+            }}
+            onDragEnd={dropped}
+            onMouseUp={dropped}
+            className={`group mb-2 flex items-center gap-2 rounded-lg ${dragged === i ? 'opacity-40' : ''} ${over === i && dragged !== i ? '[&_input]:border-[var(--color-accent)]' : ''}`}
           >
+            <button
+              type="button"
+              ref={(el) => {
+                grips.current[i] = el
+              }}
+              data-testid={`vinyl-part-grip-${i}`}
+              aria-label={tr('vinylLabel.movePart', { name: p.name })}
+              onMouseDown={() => setDragged(i)}
+              onKeyDown={(e) => {
+                const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : i
+                if (to === i) return
+                e.preventDefault()
+                move(i, to)
+                grips.current[to]?.focus()
+              }}
+              className="press -mr-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center rounded-md text-fg-dim hover:text-fg-muted"
+            >
+              <GripVertical className="h-4 w-4" aria-hidden="true" />
+            </button>
             <input
               data-testid={`vinyl-part-key-${i}`}
               readOnly
@@ -248,6 +311,102 @@ export function VinylFormatPane({
         </button>
       </div>
     </>
+  )
+}
+
+// How the label is set. The preview beside it shows each change as it is made.
+function FontControls({
+  font,
+  onChange,
+}: {
+  font: LabelFont
+  onChange: (font: LabelFont) => void
+}): React.JSX.Element {
+  const { t: tr, i18n } = useTranslation()
+  const [families, setFamilies] = useState<string[]>([])
+  useEffect(() => {
+    let here = true
+    computerFonts().then(
+      (found) => here && setFamilies(found),
+      (error) => console.error('[vinylLabel] no fonts read', error),
+    )
+    return () => {
+      here = false
+    }
+  }, [])
+  const offered =
+    font.family && !families.includes(font.family) ? [font.family, ...families] : families
+  const tenths = Math.round(font.spacing * 10)
+  return (
+    <div
+      data-testid="vinyl-font"
+      className="mt-6 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-x-6"
+    >
+      <div>
+        <p className={CAPTION}>{tr('vinylLabel.font')}</p>
+        <Select
+          fullWidth
+          label={tr('vinylLabel.font')}
+          testid="vinyl-font-family"
+          value={font.family}
+          options={[
+            { value: '', label: 'HarmonyOS Sans' },
+            ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
+          ]}
+          onChange={(family) => onChange({ ...font, family })}
+        />
+      </div>
+      <div>
+        <p className={CAPTION}>{tr('vinylLabel.weight')}</p>
+        <SegmentedControl
+          fill
+          snug
+          options={['normal', 'bold'] as const}
+          value={font.bold ? 'bold' : 'normal'}
+          onChange={(v) => onChange({ ...font, bold: v === 'bold' })}
+          testidPrefix="vinyl-font-weight"
+          labelFor={(v) => tr(`vinylLabel.${v}`)}
+          label={tr('vinylLabel.weight')}
+        />
+      </div>
+      <div className="text-sm">
+        <p className={CAPTION}>{tr('vinylLabel.fontSize')}</p>
+        <span className="flex h-8 items-center">
+          <CountStepper
+            value={font.size}
+            {...LABEL_FONT_SIZE}
+            onChange={(size) => onChange({ ...font, size })}
+            labels={{ fewer: tr('vinylLabel.fontSmaller'), more: tr('vinylLabel.fontBigger') }}
+            testids={{
+              fewer: 'vinyl-font-smaller',
+              value: 'vinyl-font-size',
+              more: 'vinyl-font-bigger',
+            }}
+          />
+        </span>
+      </div>
+      <div className="text-sm">
+        <p className={CAPTION}>{tr('vinylLabel.spacing')}</p>
+        <span className="flex h-8 items-center">
+          <CountStepper
+            value={tenths}
+            shown={new Intl.NumberFormat(i18n.language, {
+              minimumFractionDigits: 1,
+              signDisplay: 'negative',
+            }).format(tenths / 10)}
+            min={LABEL_FONT_SPACING.min * 10}
+            max={LABEL_FONT_SPACING.max * 10}
+            onChange={(next) => onChange({ ...font, spacing: next / 10 })}
+            labels={{ fewer: tr('vinylLabel.linesCloser'), more: tr('vinylLabel.linesApart') }}
+            testids={{
+              fewer: 'vinyl-spacing-less',
+              value: 'vinyl-spacing',
+              more: 'vinyl-spacing-more',
+            }}
+          />
+        </span>
+      </div>
+    </div>
   )
 }
 

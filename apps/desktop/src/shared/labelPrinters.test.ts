@@ -12,6 +12,8 @@ describe('normalizeLabelPrinters', () => {
   it('reads back each printer with its roll, and drops one it could not print with', () => {
     const small = { ...DEFAULT_PRINTER, id: 'D110_M-G1', size: { across: 12, along: 40 } }
     expect(normalizeLabelPrinters([DEFAULT_PRINTER, small])).toEqual([DEFAULT_PRINTER, small])
+    const guess = { ...DEFAULT_PRINTER, guess: true }
+    expect(normalizeLabelPrinters([guess])).toEqual([guess])
     expect(
       normalizeLabelPrinters([
         small,
@@ -36,6 +38,15 @@ describe('isLabelPrinterName', () => {
   it('is not taken in by the rest of the gear of a DJ', () => {
     for (const name of ['DDJ-200', 'DDJ-FLX4', 'LG webOS TV', 'iPhone', 'B1', ''])
       expect(isLabelPrinterName(name)).toBe(false)
+  })
+})
+
+describe('the place of the text on a roll', () => {
+  it('is kept with its printer, and left out when it is not on a label', () => {
+    const at = (spot: unknown) => normalizeLabelPrinters([{ ...DEFAULT_PRINTER, spot }])?.[0]
+    expect(at({ x: 3, y: 10.5 })?.spot).toEqual({ x: 3, y: 10.5 })
+    expect(at({ x: -3, y: 10 })).toEqual(DEFAULT_PRINTER)
+    expect(at({ x: '3', y: 10 })).toEqual(DEFAULT_PRINTER)
   })
 })
 
