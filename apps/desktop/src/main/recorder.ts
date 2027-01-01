@@ -275,6 +275,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   }
 
   const listen = async (id: string): Promise<void> => {
+    // Listening again begins by closing the process there is, which is the one recording.
+    if (take) return
     const mine = turn
     await hush()
     if (mine !== turn) return
@@ -369,6 +371,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         return set({ problem: 'write' })
       }
       heard = null
+      // An opening still waiting for something must not go on over the recording.
+      turn++
       let end = (): void => {}
       const ended = new Promise<void>((resolve) => {
         end = resolve

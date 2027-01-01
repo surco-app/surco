@@ -77,7 +77,16 @@ function setup(over: Partial<RecorderDeps> = {}) {
     awake: 0,
     moves: 0,
     deaf: false,
+    list: (child: FakeProcess): void => {
+      child.say('devices', { devices: world.inputs })
+      child.exit()
+    },
+    listen: (child: FakeProcess, id: string): void => {
+      const input = world.inputs.find((i) => i.id === id)
+      child.say('listening', { channels: input?.channels, rate: input?.rate })
+    },
   }
+  const warned: string[] = []
   const listening: FakeProcess[] = []
   const states: RecorderState[] = []
   const levels: RecorderLevels[] = []
@@ -87,14 +96,10 @@ function setup(over: Partial<RecorderDeps> = {}) {
     run: (args) => {
       const child = new FakeProcess(args, world.deaf && args[0] !== 'list')
       if (args[0] === 'list') {
-        setImmediate(() => {
-          child.say('devices', { devices: world.inputs })
-          child.exit()
-        })
+        setImmediate(() => world.list(child))
       } else {
         listening.push(child)
-        const input = world.inputs.find((i) => i.id === args[2])
-        child.say('listening', { channels: input?.channels, rate: input?.rate })
+        world.listen(child, args[2])
       }
       return child as unknown as RecorderProcess
     },
@@ -123,7 +128,7 @@ function setup(over: Partial<RecorderDeps> = {}) {
     },
     sendState: (s) => states.push(s),
     sendLevels: (l) => levels.push(l),
-    warn: () => {},
+    warn: (message) => warned.push(message),
     ...over,
   }
   const recorder = createRecorder(deps)
@@ -141,6 +146,7 @@ function setup(over: Partial<RecorderDeps> = {}) {
     states,
     levels,
     trashed,
+    warned,
     child,
     peaks,
     open: async () => {
@@ -261,6 +267,31 @@ describe('opening', () => {
     expect(recorder.state().phase).toBe('off')
   })
 
+  // The recorder window and the foot of the vinyl label can both open it at once. The second
+  // one used to close the process that had just started to record, and nothing ended it then.
+  it('leaves a recording alone when a second opening was still waiting for the permission', async () => {
+    const gives: ((granted: boolean) => void)[] = []
+    const s = setup({ askPermission: () => new Promise((r) => gives.push(r)) })
+    const ready = s.world.listen
+    s.world.listen = () => {}
+    const first = s.recorder.open()
+    gives[0](true)
+    await first
+    const second = s.recorder.open()
+    ready(s.child(), 'mixer')
+    await settle()
+    const path = await s.record()
+    gives[1](true)
+    await second
+    await settle()
+    expect(s.listening).toHaveLength(1)
+    expect(s.child().closing).toBe(false)
+    const stopping = s.recorder.finish()
+    await s.stopped('asked', path)
+    await stopping
+    expect(s.recorder.state()).toMatchObject({ phase: 'done', recording: { path } })
+  })
+
   it('says the device is gone when it is unplugged while listening', async () => {
     const { recorder, open, child } = setup()
     await open()
@@ -356,6 +387,19 @@ describe('recording', () => {
     await stopped('asked', path)
     expect(child().exited).toBe(true)
     expect(recorder.state().phase).toBe('done')
+  })
+
+  it('goes on listening after the recording when the window was opened again meanwhile', async () => {
+    const { recorder, open, record, stopped, child, listening } = setup()
+    await open()
+    const path = await record()
+    await recorder.close()
+    await recorder.open()
+    await stopped('asked', path)
+    expect(child().closing).toBe(false)
+    expect(listening).toHaveLength(1)
+    await recorder.keep('Side')
+    expect(recorder.state().phase).toBe('listening')
   })
 
   it('stops listening when the window closes with no recording', async () => {
