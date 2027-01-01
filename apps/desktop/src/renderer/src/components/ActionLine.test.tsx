@@ -53,6 +53,25 @@ const openMenu = (): HTMLElement => {
 }
 
 describe('ActionLine', () => {
+  // Beside the counts of a run, in a bar full of pills, there is no room for its word.
+  it('has an icon for an undo beside counts, and still says what it does', () => {
+    const counts = [
+      { count: 2, text: '2 failed', grade: 'bad' as const, run: vi.fn(), testid: 'c' },
+    ]
+    render(<ActionLine store={store} />)
+    act(() => {
+      store.say({ text: '9 converted', tone: 'done', counts, action: { ...undo(), icon: 'undo' } })
+    })
+    const button = screen.getByTestId('action-line-action')
+    expect(within(button).getByTestId('action-line-undo-icon')).toBeInTheDocument()
+    expect(button).toHaveAccessibleName('Undo')
+    act(
+      () =>
+        void store.say({ text: '2 removed', tone: 'done', action: { ...undo(), icon: 'undo' } }),
+    )
+    expect(screen.queryByTestId('action-line-undo-icon')).toBeNull()
+  })
+
   it('draws nothing with nothing to say, so the bar is as it was', () => {
     const { container } = render(<ActionLine store={store} />)
     expect(container).toBeEmptyDOMElement()

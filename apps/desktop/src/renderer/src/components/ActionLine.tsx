@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Copy, type LucideIcon, TriangleAlert, X } from 'lucide-react'
+import { Check, CircleAlert, Copy, type LucideIcon, TriangleAlert, Undo2, X } from 'lucide-react'
 import type React from 'react'
 import {
   useCallback,
@@ -318,6 +318,7 @@ function Line({
           {message.action && (
             <ActionButton
               action={message.action}
+              beside={!!message.counts}
               onRun={() => {
                 // First, while what the message holds for its action is still held.
                 message.action?.run()
@@ -328,7 +329,11 @@ function Line({
           {closable && <CloseButton onClose={() => store.leave(message.id)} />}
           {/* On the whole message, so the keyboard reaches a cut text through its action. */}
           <Tooltip
-            label={wholeText(message, text)}
+            label={[
+              wholeText(message, text),
+              // Its word may be folded into an icon, and the message has the one tooltip.
+              ...(message.counts && message.action?.icon ? [text(message.action.label)] : []),
+            ].join(' · ')}
             showIf={() => isCut(textRef.current) || areFolded(rootRef.current)}
           />
         </Surface>
@@ -341,20 +346,32 @@ function ActionButton({
   action,
   onRun,
   inMenu = false,
+  beside = false,
 }: {
   action: LineAction
   onRun: () => void
   inMenu?: boolean
+  // With counts at its left.
+  beside?: boolean
 }): React.JSX.Element {
   const text = useLineText()
+  const folds = beside && action.icon === 'undo'
   return (
     <button
       type="button"
       data-testid="action-line-action"
+      aria-label={folds ? text(action.label) : undefined}
       onClick={onRun}
       className={inMenu ? `${SECONDARY_BUTTON_SMALL} shrink-0 whitespace-nowrap` : LINE_ACTION}
     >
-      {text(action.label)}
+      {folds && (
+        <Undo2
+          data-testid="action-line-undo-icon"
+          className="hidden h-3.5 w-3.5 @max-[18rem]/line:block"
+          aria-hidden="true"
+        />
+      )}
+      <span className={folds ? '@max-[18rem]/line:hidden' : undefined}>{text(action.label)}</span>
     </button>
   )
 }

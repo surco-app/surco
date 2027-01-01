@@ -1077,7 +1077,7 @@ export default function App(): React.JSX.Element {
         tone: 'done',
         ...over,
         testid,
-        action: { label: UNDO_LABEL, run: onUndo },
+        action: { label: UNDO_LABEL, icon: 'undo', run: onUndo },
       }),
     [lineStore],
   )
