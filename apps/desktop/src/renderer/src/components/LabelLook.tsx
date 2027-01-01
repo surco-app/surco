@@ -78,7 +78,7 @@ export function LabelLook({
           aria-pressed={fit}
           aria-disabled={fitting === null || undefined}
           onClick={() => fitting !== null && onSave({ vinylFit: !fit })}
-          className={`${ICON_BUTTON} ml-auto aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
+          className={`${ICON_BUTTON} -mr-1.5 ml-auto aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
         >
           <Scaling className="h-3.5 w-3.5" aria-hidden="true" />
           <Tooltip label={tr('vinylLabel.fit')} />
@@ -137,7 +137,7 @@ export function LabelLook({
 function Row({ name, children }: { name: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <div className="flex items-center justify-between gap-2 text-sm">
-      <span className="truncate text-xs text-fg-muted">{name}</span>
+      <span className="-mr-1.5 truncate text-xs text-fg-muted">{name}</span>
       {children}
     </div>
   )
