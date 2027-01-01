@@ -2018,6 +2018,7 @@
     "addPart": "Afegeix una part",
     "removePart": "Treu {{name}}",
     "partKey": "Tecla de {{name}}",
+    "keyTaken": "La {{key}} ja és de {{name}}",
     "partName": "Nom de la part",
     "newPart": "Part {{n}}",
     "rowPart": "Part {{n}}",

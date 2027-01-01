@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { Settings } from '../../../shared/types'
 import {
   blockLabel,
+  type CountAction,
   countReducer,
   EMPTY_COUNT,
   keyNameOf,
@@ -27,6 +28,7 @@ import {
   printProblem,
 } from '../lib/vinylLabelPrint'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
+import { isCut } from './ActionLine'
 import { FailureNote } from './FailureNote'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -50,22 +52,81 @@ const FIELD =
 // The label stands on its short side: 30 mm wide and 50 tall.
 const LABEL = { width: 190, height: 317 }
 
-// The strokes as on paper, in fives so they are counted at a glance, and a short one for each bar
-// left over.
-function Strokes({ beats, block }: { beats: number; block: VinylBlock }): React.JSX.Element {
-  const whole = Math.floor(beats / block)
-  const bars = (beats % block) / 4
+// Past this many they no longer fit at their usual width.
+const ROOMY = 40
+const strokesOf = (beats: number, block: VinylBlock): { whole: number; bars: number } => ({
+  whole: Math.floor(beats / block),
+  bars: (beats % block) / 4,
+})
+const fitsRoomy = (beats: number, block: VinylBlock): boolean => {
+  const { whole, bars } = strokesOf(beats, block)
+  return whole + bars <= ROOMY
+}
+
+// The strokes as on paper, in fives so they are counted at a glance, and the bars left over in a
+// group of their own, short. One line too long closes them up in every line, so the longer part is
+// always the longer line.
+function Strokes({
+  beats,
+  block,
+  dense,
+}: {
+  beats: number
+  block: VinylBlock
+  dense: boolean
+}): React.JSX.Element {
+  const { whole, bars } = strokesOf(beats, block)
+  const fives = Array.from({ length: Math.ceil(whole / 5) }, (_, i) => Math.min(5, whole - i * 5))
   return (
-    <span aria-hidden="true" className="flex h-5 min-w-0 flex-1 items-end gap-1 overflow-hidden">
-      {Array.from({ length: whole + bars }, (_, i) => (
+    <span
+      aria-hidden="true"
+      data-testid="vinyl-strokes"
+      data-dense={dense}
+      className={`flex h-5 min-w-0 flex-1 items-end overflow-hidden ${dense ? 'gap-[3px]' : 'gap-3'}`}
+    >
+      {[...fives, ...(bars ? [bars] : [])].map((count, g) => (
         <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: a stroke is its place in the line
-          key={i}
-          data-testid="vinyl-stroke"
-          className={`w-0.5 shrink-0 rounded-full bg-[var(--color-fg)] ${i < whole ? 'h-5' : 'h-2'} ${i > 0 && i % 5 === 0 ? 'ml-2' : ''}`}
-        />
+          // biome-ignore lint/suspicious/noArrayIndexKey: a group is its place in the line
+          key={g}
+          data-testid="vinyl-stroke-group"
+          className={`flex shrink-0 items-end ${dense ? 'gap-px' : 'gap-1'}`}
+        >
+          {Array.from({ length: count }, (_, i) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: a stroke is its place in the group
+              key={i}
+              data-testid="vinyl-stroke"
+              className={`rounded-full bg-[var(--color-fg)] ${dense ? 'w-px' : 'w-0.5'} ${g < fives.length ? 'h-5' : 'h-2'}`}
+            />
+          ))}
+        </span>
       ))}
     </span>
+  )
+}
+
+// A part to press. With many of them the names give way, never the keys.
+function PartButton({
+  part,
+  onPress,
+}: {
+  part: VinylPart
+  onPress: () => void
+}): React.JSX.Element {
+  const name = useRef<HTMLSpanElement>(null)
+  return (
+    <button
+      type="button"
+      data-testid={`vinyl-key-${part.key}`}
+      onClick={onPress}
+      className={`${KEY_BUTTON} relative min-w-15`}
+    >
+      <kbd className={KEY_NAME}>{part.key}</kbd>
+      <span ref={name} className="truncate">
+        {part.name}
+      </span>
+      <Tooltip label={part.name} showIf={() => isCut(name.current)} />
+    </button>
   )
 }
 
@@ -181,6 +242,18 @@ export function VinylLabelModal({
     if (onItsWay) void follow.current(onItsWay)
   }, [follow])
 
+  // The sheet follows the pen, and stays where it is when a line further up is put right.
+  const writing = useRef(false)
+  const write = (action: CountAction): void => {
+    writing.current = true
+    clear()
+    dispatch(action)
+  }
+  const correct = (action: CountAction): void => {
+    writing.current = false
+    dispatch(action)
+  }
+
   const contentRef = useRef<HTMLDivElement>(null)
   // The focus would start on the close button, and the Return of a new line would press it.
   useLayoutEffect(() => contentRef.current?.focus(), [])
@@ -191,12 +264,11 @@ export function VinylLabelModal({
     const part = parts.find((p) => p.key === keyNameOf(e.key))
     if (e.key === 'Enter' && pressesOnSpace(focused)) return
     if (e.repeat && (part || e.key === 'Enter' || e.key === '+')) return
-    if (part) dispatch({ type: 'stroke', part: part.name, block })
-    else if (e.key === 'Enter') dispatch({ type: 'line' })
-    else if (e.key === '+') dispatch({ type: 'bar' })
-    else if (e.key === 'Backspace') dispatch({ type: 'undo' })
+    if (part) write({ type: 'stroke', part: part.name, block })
+    else if (e.key === 'Enter') write({ type: 'line' })
+    else if (e.key === '+') write({ type: 'bar' })
+    else if (e.key === 'Backspace') write({ type: 'undo' })
     else return
-    clear()
     e.preventDefault()
   })
   useEffect(() => {
@@ -204,15 +276,45 @@ export function VinylLabelModal({
     window.addEventListener('keydown', listener)
     return () => window.removeEventListener('keydown', listener)
   }, [onKey])
+  // A button clicked with the mouse would keep the focus and take the next Return for itself: one
+  // more bar, or one more label off the roll.
+  useEffect(() => {
+    const clicked = (e: MouseEvent): void => {
+      // Not while the menu of a part is open, which has the focus on its option.
+      if (
+        e.detail > 0 &&
+        document.activeElement?.matches('button:not([aria-expanded="true"], [role])')
+      )
+        contentRef.current?.focus()
+    }
+    window.addEventListener('click', clicked)
+    return () => window.removeEventListener('click', clicked)
+  }, [])
 
   const { ref: sideRef, moreBelow } = useScrollAffordance([parts.length])
 
   const listRef = useRef<HTMLDivElement>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new line is what moves the sheet
-  useEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
-  }, [rows.length, newLine])
+  const opening = useRef(true)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is written is what moves the sheet
+  useLayoutEffect(() => {
+    const sheet = listRef.current
+    if (sheet && (opening.current || writing.current)) sheet.scrollTop = sheet.scrollHeight
+    opening.current = false
+    writing.current = false
+  }, [rows, newLine])
 
+  const lastName = useRef<HTMLInputElement>(null)
+  const added = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one part more is what there is to name
+  useEffect(() => {
+    if (added.current) {
+      lastName.current?.focus()
+      lastName.current?.select()
+    }
+    added.current = false
+  }, [parts.length])
+
+  const dense = rows.some((r) => !fitsRoomy(r.beats, block))
   const lines = rows.map((r) => `${blockLabel(r.beats, block)}. ${r.part.toUpperCase()}`)
   const print = (): void => {
     if (onItsWay) return
@@ -256,52 +358,52 @@ export function VinylLabelModal({
       >
         <div className="flex min-h-0 flex-col">
           <div className="flex shrink-0 flex-wrap items-center gap-2 pb-4">
-            {parts.map((p) => (
+            <div className="flex min-w-0 max-w-full gap-2">
+              {parts.map((p) => (
+                <PartButton
+                  key={p.key}
+                  part={p}
+                  onPress={() => write({ type: 'stroke', part: p.name, block })}
+                />
+              ))}
+            </div>
+            <div className="flex shrink-0 gap-2">
               <button
-                key={p.key}
                 type="button"
-                data-testid={`vinyl-key-${p.key}`}
-                onClick={() => dispatch({ type: 'stroke', part: p.name, block })}
-                className={KEY_BUTTON}
+                data-testid="vinyl-key-bar"
+                disabled={rows.length === 0 || newLine}
+                onClick={() => write({ type: 'bar' })}
+                className={ACTION_BUTTON}
               >
-                <kbd className={KEY_NAME}>{p.key}</kbd>
-                {p.name}
+                <kbd className={ACTION_KEY}>+</kbd>
+                {tr('vinylLabel.bar')}
               </button>
-            ))}
-            <button
-              type="button"
-              data-testid="vinyl-key-bar"
-              disabled={rows.length === 0 || newLine}
-              onClick={() => dispatch({ type: 'bar' })}
-              className={ACTION_BUTTON}
-            >
-              <kbd className={ACTION_KEY}>+</kbd>
-              {tr('vinylLabel.bar')}
-            </button>
-            <button
-              type="button"
-              data-testid="vinyl-key-line"
-              disabled={rows.length === 0 || newLine}
-              onClick={() => dispatch({ type: 'line' })}
-              className={ACTION_BUTTON}
-            >
-              <kbd className={ACTION_KEY}>{tr('vinylLabel.enter')}</kbd>
-              {tr('vinylLabel.line')}
-            </button>
-            <button
-              type="button"
-              data-testid="vinyl-key-undo"
-              disabled={past.length === 0}
-              onClick={() => dispatch({ type: 'undo' })}
-              className={ACTION_BUTTON}
-            >
-              <kbd className={ACTION_KEY}>⌫</kbd>
-              {tr('vinylLabel.undo')}
-            </button>
+              <button
+                type="button"
+                data-testid="vinyl-key-line"
+                disabled={rows.length === 0 || newLine}
+                onClick={() => write({ type: 'line' })}
+                className={ACTION_BUTTON}
+              >
+                <kbd className={ACTION_KEY}>{tr('vinylLabel.enter')}</kbd>
+                {tr('vinylLabel.line')}
+              </button>
+              <button
+                type="button"
+                data-testid="vinyl-key-undo"
+                disabled={past.length === 0}
+                onClick={() => write({ type: 'undo' })}
+                className={ACTION_BUTTON}
+              >
+                <kbd className={ACTION_KEY}>⌫</kbd>
+                {tr('vinylLabel.undo')}
+              </button>
+            </div>
           </div>
           <div className="shrink-0 border-t border-[var(--color-line)]" />
           <div
             ref={listRef}
+            data-testid="vinyl-sheet"
             // The scrollbar goes out into the gap between columns, so the rows end where their
             // top line does.
             className="-mr-[9px] min-h-0 flex-1 overflow-y-auto"
@@ -320,10 +422,10 @@ export function VinylLabelModal({
                   data-testid="vinyl-row"
                   className="group flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
                 >
-                  <span className="w-16 shrink-0 font-semibold tabular-nums">
+                  <span className="w-16 shrink-0 font-semibold whitespace-nowrap tabular-nums">
                     {blockLabel(r.beats, block)}
                   </span>
-                  <span className="-ml-2 w-32 shrink-0">
+                  <span className="-ml-2 w-40 shrink-0">
                     <Select
                       bare
                       portal
@@ -332,16 +434,16 @@ export function VinylLabelModal({
                       options={names.map((name) => ({ value: name, label: name }))}
                       label={tr('vinylLabel.rowPart', { n: i + 1 })}
                       testid={`vinyl-row-part-${i}`}
-                      onChange={(part) => dispatch({ type: 'part', index: i, part })}
+                      onChange={(part) => correct({ type: 'part', index: i, part })}
                     />
                   </span>
-                  <Strokes beats={r.beats} block={block} />
+                  <Strokes beats={r.beats} block={block} dense={dense} />
                   <span className={ROW_TOOLS}>
                     <button
                       type="button"
                       data-testid={`vinyl-less-${i}`}
                       disabled={r.beats <= 4}
-                      onClick={() => dispatch({ type: 'step', index: i, bars: -1 })}
+                      onClick={() => correct({ type: 'step', index: i, bars: -1 })}
                       aria-label={tr('vinylLabel.barLess')}
                       className={ICON_BUTTON}
                     >
@@ -351,7 +453,7 @@ export function VinylLabelModal({
                     <button
                       type="button"
                       data-testid={`vinyl-more-${i}`}
-                      onClick={() => dispatch({ type: 'step', index: i, bars: 1 })}
+                      onClick={() => correct({ type: 'step', index: i, bars: 1 })}
                       aria-label={tr('vinylLabel.barMore')}
                       className={ICON_BUTTON}
                     >
@@ -361,7 +463,7 @@ export function VinylLabelModal({
                     <button
                       type="button"
                       data-testid={`vinyl-remove-${i}`}
-                      onClick={() => dispatch({ type: 'remove', index: i })}
+                      onClick={() => correct({ type: 'remove', index: i })}
                       aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
                       className={ICON_BUTTON}
                     >
@@ -415,13 +517,19 @@ export function VinylLabelModal({
                     const key = keyNameOf(e.key)
                     if (!key || e.metaKey || e.ctrlKey || e.altKey) return
                     e.preventDefault()
-                    if (parts.some((other) => other.key === key)) return
+                    const owner = parts.find((other) => other.key === key)
+                    clear()
+                    if (owner) {
+                      if (owner !== p) say(tr('vinylLabel.keyTaken', { key, name: owner.name }))
+                      return
+                    }
                     saveParts(parts.map((old, at) => (at === i ? { ...old, key } : old)))
                   }}
                   className={`${FIELD} w-9 shrink-0 px-0 text-center font-semibold`}
                 />
                 <span className="relative min-w-0 flex-1">
                   <input
+                    ref={i === parts.length - 1 ? lastName : undefined}
                     data-testid={`vinyl-part-name-${i}`}
                     maxLength={16}
                     value={p.name}
@@ -458,7 +566,10 @@ export function VinylLabelModal({
               type="button"
               data-testid="vinyl-part-add"
               disabled={parts.length >= MAX_VINYL_PARTS}
-              onClick={() => saveParts([...parts, { key: freeKey, name: freeName() }])}
+              onClick={() => {
+                added.current = true
+                saveParts([...parts, { key: freeKey, name: freeName() }])
+              }}
               className={`${SECONDARY_BUTTON_SMALL} -ml-3 self-start`}
             >
               {tr('vinylLabel.addPart')}
@@ -482,7 +593,7 @@ export function VinylLabelModal({
           {tr('vinylLabel.restart')}
         </button>
         <div className="flex min-w-0 flex-1 justify-end text-xs">
-          {failure && <FailureNote testid="vinyl-print-problem" text={failure} />}
+          {failure && <FailureNote testid="vinyl-problem" text={failure} />}
         </div>
         <button
           type="button"

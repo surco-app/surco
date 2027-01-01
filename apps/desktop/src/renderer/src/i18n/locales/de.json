@@ -2018,6 +2018,7 @@
     "addPart": "Teil hinzufügen",
     "removePart": "{{name}} entfernen",
     "partKey": "Taste für {{name}}",
+    "keyTaken": "{{key}} gehört schon zu {{name}}",
     "partName": "Name des Teils",
     "newPart": "Teil {{n}}",
     "rowPart": "Teil {{n}}",
