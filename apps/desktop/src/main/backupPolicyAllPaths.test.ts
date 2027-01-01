@@ -95,7 +95,12 @@ describe('a format change under the backup policy', () => {
   // original is left, neither on its path nor in Copias.
   it('leaves nothing under never once the self-check says everything matches', async () => {
     const { input, output } = pair()
-    const store = createSurcoTrash(mkdtempSync(join(tmpdir(), 'surco-allpaths-trash-')))
+    // Room of its own: the store keeps nothing on a disk short of space, as this one may be.
+    const store = createSurcoTrash(
+      mkdtempSync(join(tmpdir(), 'surco-allpaths-trash-')),
+      {},
+      async () => Number.MAX_SAFE_INTEGER,
+    )
     configureBackupStore(store, () => 'never')
     await removeRenamedOriginal(input, output)
     expect(existsSync(input)).toBe(false)
