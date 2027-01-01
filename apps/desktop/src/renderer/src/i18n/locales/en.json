@@ -4079,7 +4079,8 @@
       "missing-file": "file not found",
       "streaming": "streaming track",
       "skipped": "baken does not take it"
-    }
+    },
+    "seeResult": "See export"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} track waits for you to close rekordbox",

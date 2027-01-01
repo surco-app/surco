@@ -4079,7 +4079,8 @@
       "missing-file": "il file non si trova",
       "streaming": "è in streaming",
       "skipped": "baken non lo accetta"
-    }
+    },
+    "seeResult": "Vedi esportazione"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} brano aspetta che chiudi rekordbox",

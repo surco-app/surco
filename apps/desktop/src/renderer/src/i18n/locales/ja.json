@@ -4079,7 +4079,8 @@
       "missing-file": "ファイルが見つかりません",
       "streaming": "ストリーミングのトラック",
       "skipped": "baken が対応していません"
-    }
+    },
+    "seeResult": "結果を見る"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} トラックが rekordbox の終了を待っています",

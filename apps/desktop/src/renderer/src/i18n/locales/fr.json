@@ -4079,7 +4079,8 @@
       "missing-file": "fichier introuvable",
       "streaming": "morceau en streaming",
       "skipped": "baken ne la prend pas"
-    }
+    },
+    "seeResult": "Voir l’export"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} morceau attend que tu fermes rekordbox",

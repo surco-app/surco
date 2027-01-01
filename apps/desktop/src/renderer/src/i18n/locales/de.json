@@ -4079,7 +4079,8 @@
       "missing-file": "Datei nicht gefunden",
       "streaming": "Streaming-Track",
       "skipped": "wird vom Export nicht unterstützt"
-    }
+    },
+    "seeResult": "Export ansehen"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} Track wartet, bis du rekordbox schließt",

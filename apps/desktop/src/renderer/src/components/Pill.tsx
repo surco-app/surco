@@ -1,7 +1,9 @@
 import { X } from 'lucide-react'
 import type React from 'react'
+import { useRef } from 'react'
 import { usePillMenu } from '../hooks/usePillMenu'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
+import { isCut } from './ActionLine'
 import { Tooltip } from './Tooltip'
 
 // The words of a pill go where the bar is narrow, and at any width once another pill stands at
@@ -41,6 +43,17 @@ export function PillClose({
       <X className="h-3 w-3" aria-hidden="true" />
       <Tooltip label={label} />
     </button>
+  )
+}
+
+// What its menu says, in one line and whole in its tooltip.
+export function PillSentence({ text }: { text: string }): React.JSX.Element {
+  const ref = useRef<HTMLParagraphElement>(null)
+  return (
+    <p ref={ref} className="truncate px-1.5 py-0.5 font-semibold text-fg">
+      {text}
+      <Tooltip label={text} showIf={() => isCut(ref.current)} />
+    </p>
   )
 }
 

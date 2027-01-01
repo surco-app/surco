@@ -25,9 +25,9 @@ function setup({ offers = [] as UsbVolume[], hidden = false } = {}) {
   const line = createActionLineStore()
   const store = createUsbExportStore()
   const on = { onOpen: vi.fn(), onExport: vi.fn(), onDismissOffers: vi.fn() }
-  const pill = (isHidden: boolean) => (
+  const pill = (isHidden: boolean, sticks = offers) => (
     <ActionLineContext value={line}>
-      <UsbExportPill hidden={isHidden} offers={offers} store={store} {...on} />
+      <UsbExportPill hidden={isHidden} offers={sticks} store={store} {...on} />
     </ActionLineContext>
   )
   const { rerender } = render(pill(hidden))
@@ -35,6 +35,7 @@ function setup({ offers = [] as UsbVolume[], hidden = false } = {}) {
   return {
     ...on,
     show: (isHidden: boolean) => rerender(pill(isHidden)),
+    plug: (...sticks: UsbVolume[]) => rerender(pill(hidden, sticks)),
     start: () => send({ type: 'started', tracks: [], targetName: 'Stick A', startedAt: 0 }),
     send,
     heard: () => line.getState().announcements.map((a) => a.text),
@@ -51,11 +52,62 @@ describe('UsbExportPill', () => {
     const { onExport, onDismissOffers, heard } = setup({ offers: [STICK] })
     expect(screen.getByTestId('usb-connected-face')).toHaveAccessibleName('USB Stick B connected')
     expect(heard()).toEqual(['USB Stick B connected'])
-    fireEvent.click(screen.getByTestId('usb-connected-face'))
     fireEvent.click(screen.getByTestId('usb-connected-export'))
-    expect(onExport.mock.calls).toEqual([['B'], ['B']])
+    expect(onExport).toHaveBeenCalledExactlyOnceWith('B')
     fireEvent.click(screen.getByTestId('usb-connected-close'))
     expect(onDismissOffers).toHaveBeenCalledOnce()
+  })
+
+  // In the narrow bar, or with another pill at its right, only its icon is left: without this the
+  // one way to put it away was to pull the stick out.
+  it('exports and is put away from its menu too, each stick on its own', () => {
+    const { onExport, onDismissOffers } = setup({
+      offers: [STICK, { uuid: 'C', name: 'Stick C' } as UsbVolume],
+    })
+    fireEvent.click(screen.getByTestId('usb-connected-face'))
+    expect(onExport).not.toHaveBeenCalled()
+    expect(screen.getByTestId('usb-connected-menu')).toHaveTextContent('USB Stick B connected')
+    for (const button of screen.getAllByTestId('usb-menu-export')) fireEvent.click(button)
+    expect(onExport.mock.calls).toEqual([['B'], ['C']])
+    fireEvent.click(screen.getByTestId('usb-menu-dismiss'))
+    expect(onDismissOffers).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('usb-connected-menu')).toBeNull()
+  })
+
+  // The stick of before is out or about to be. Kept, its result would hide the one to fill now.
+  it('offers the next stick in place of an export that ended well', () => {
+    const { start, send, plug, heard } = setup()
+    start()
+    send(DONE)
+    plug(STICK)
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+    expect(screen.getByTestId('usb-connected')).toBeInTheDocument()
+    expect(heard().at(-1)).toBe('USB Stick B connected')
+    plug()
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+  })
+
+  // What went wrong is not lost for it, and the stick is not taken for one nobody saw.
+  it.each([
+    ['bad', FAILED],
+    ['warn', { ...DONE, failed: 2 } as UsbExportEvent],
+  ])('offers the next stick in the menu of an export that ended %s', (tone, event) => {
+    const { start, send, plug, heard, onOpen, onExport } = setup()
+    start()
+    send(event)
+    const before = heard()
+    plug(STICK)
+    expect(screen.getByTestId('usb-ended')).toHaveAttribute('data-tone', tone)
+    expect(screen.getByTestId('usb-ended-face')).toHaveAccessibleName(
+      `${before[0]} · USB Stick B connected`,
+    )
+    expect(heard()).toEqual([...before, 'USB Stick B connected'])
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    expect(onOpen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('usb-menu-export'))
+    expect(onExport).toHaveBeenCalledExactlyOnceWith('B')
+    fireEvent.click(screen.getByTestId('usb-menu-result'))
+    expect(onOpen).toHaveBeenCalledOnce()
   })
 
   it('says it can be ejected once it is done, and opens the result', () => {

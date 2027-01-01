@@ -4,10 +4,18 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UsbVolume } from '../../../shared/types'
 import { useActionLine } from '../lib/actionLine'
-import { exportCounts, formatSpan, isRunning } from '../lib/usbExport'
+import { endedWell, exportCounts, formatSpan, isRunning } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
 import { Mark } from './ActionLine'
-import { PILL_ACTION, PILL_WORDS, Pill, PillClose } from './Pill'
+import {
+  PILL_ACTION,
+  PILL_MENU_MAIN,
+  PILL_MENU_SECOND,
+  PILL_WORDS,
+  Pill,
+  PillClose,
+  PillSentence,
+} from './Pill'
 import { Tooltip } from './Tooltip'
 
 // The USB export with its window closed: how far it is, how it ended and, with none, the stick
@@ -36,23 +44,32 @@ export function UsbExportPill({
   const total = useUsbExportState((s) => exportCounts(s).total, store)
   const result = useUsbExportState((s) => (s.phase === 'done' ? s.result : null), store)
   const reason = useUsbExportState((s) => (s.phase === 'error' ? s.reason : null), store)
+  const wentWell = useUsbExportState(endedWell, store)
   const offer = offers.at(-1)
   const offered = offers.map(({ name }) => tr('usbExport.connected', { name })).join(' · ')
-  const ended = reason
-    ? tr(`usbExport.errors.${reason}`)
-    : result &&
-      [
-        tr('usbExport.progress.done', { count: result.tracks, time: formatSpan(result.ms, tr) }),
-        result.failed > 0 && tr('usbExport.progress.failedCount', { count: result.failed }),
-        !result.syncFiles && tr('usbExport.errors.sync-files'),
-      ]
-        .filter(Boolean)
-        .join(' ')
-  const said = ended || offered
+  // The next stick takes the place of an export that ended well, and only of that one.
+  const over = wentWell && offer !== undefined
+  useEffect(() => {
+    if (over) store.dispatch({ type: 'reset' })
+  }, [over, store])
+  const ended =
+    !over &&
+    (reason
+      ? [tr(`usbExport.errors.${reason}`)]
+      : result &&
+        [
+          tr('usbExport.progress.done', { count: result.tracks, time: formatSpan(result.ms, tr) }),
+          result.failed > 0 && tr('usbExport.progress.failedCount', { count: result.failed }),
+          !result.syncFiles && tr('usbExport.errors.sync-files'),
+        ].filter((text) => text !== false))
+  const said = ended ? ended.join(' ') : ''
   const silent = hidden || running
   useEffect(() => {
     if (said && !silent) line.announce(said)
   }, [said, silent, line])
+  useEffect(() => {
+    if (offered && !silent) line.announce(offered)
+  }, [offered, silent, line])
   if (hidden) return null
   if (running) {
     const label = tr('usbExport.pill', { done, total })
@@ -77,14 +94,67 @@ export function UsbExportPill({
       </button>
     )
   }
+  // Each stick with its own button, and one to put them all away.
+  const offerMenu = (close: () => void): React.ReactNode =>
+    offers.map(({ uuid, name }, i) => (
+      <section key={uuid} className="py-2 first:pt-0 last:pb-0">
+        <PillSentence text={tr('usbExport.connected', { name })} />
+        <div className="mt-2 flex justify-end gap-2">
+          {i === offers.length - 1 && (
+            <button
+              type="button"
+              data-testid="usb-menu-dismiss"
+              onClick={() => {
+                close()
+                onDismissOffers()
+              }}
+              className={PILL_MENU_SECOND}
+            >
+              {tr('newTracks.decline')}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="usb-menu-export"
+            onClick={() => onExport(uuid)}
+            className={PILL_MENU_MAIN}
+          >
+            {tr('usbExport.connectedAction')}
+          </button>
+        </div>
+      </section>
+    ))
   if (ended) {
-    const tone = reason ? 'bad' : result?.failed || !result?.syncFiles ? 'warn' : undefined
+    const tone = reason ? 'bad' : wentWell ? undefined : 'warn'
     return (
       <Pill
         testid="usb-ended"
         tone={tone}
-        said={ended}
-        onPress={onOpen}
+        said={[said, offered].filter(Boolean).join(' · ')}
+        {...(offer
+          ? {
+              menu: (close: () => void) => (
+                <>
+                  <section className="py-2 first:pt-0">
+                    {ended.map((text) => (
+                      <PillSentence key={text} text={text} />
+                    ))}
+                    <div className="mt-2 flex justify-end">
+                      <button
+                        type="button"
+                        data-testid="usb-menu-result"
+                        onClick={onOpen}
+                        className={PILL_MENU_SECOND}
+                      >
+                        {tr('usbExport.seeResult')}
+                      </button>
+                    </div>
+                  </section>
+                  {offerMenu(close)}
+                </>
+              ),
+            }
+          : { onPress: onOpen })}
         actions={
           <PillClose
             testid="usb-ended-close"
@@ -107,7 +177,7 @@ export function UsbExportPill({
     <Pill
       testid="usb-connected"
       said={offered}
-      onPress={() => onExport(offer.uuid)}
+      menu={offerMenu}
       actions={
         <>
           <button

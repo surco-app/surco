@@ -4079,7 +4079,8 @@
       "missing-file": "no es troba el fitxer",
       "streaming": "és de streaming",
       "skipped": "baken no l'accepta"
-    }
+    },
+    "seeResult": "Veure exportació"
   },
   "rekordboxQueue": {
     "pillTracks_one": "{{count}} pista espera que tanquis rekordbox",

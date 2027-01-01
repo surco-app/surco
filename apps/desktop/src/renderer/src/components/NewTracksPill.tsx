@@ -4,7 +4,6 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PendingNew } from '../hooks/useTrackLibrary'
 import { useActionLine } from '../lib/actionLine'
-import { isCut } from './ActionLine'
 import {
   PILL_ACTION,
   PILL_FIGURE,
@@ -13,8 +12,8 @@ import {
   PILL_WORDS,
   Pill,
   PillClose,
+  PillSentence,
 } from './Pill'
-import { Tooltip } from './Tooltip'
 
 // The root is a raw OS path, backslashed on Windows.
 const folderOf = (root: string): string => root.split(/[/\\]/).pop() || root
@@ -68,7 +67,7 @@ export function NewTracksPill({
       menu={() => (
         <div>
           {sentences.map(({ root, text }) => (
-            <Sentence key={root} text={text} />
+            <PillSentence key={root} text={text} />
           ))}
           <div className="mt-2 flex justify-end gap-2">
             <button
@@ -99,15 +98,5 @@ export function NewTracksPill({
         </span>
       </span>
     </Pill>
-  )
-}
-
-function Sentence({ text }: { text: string }): React.JSX.Element {
-  const ref = useRef<HTMLParagraphElement>(null)
-  return (
-    <p ref={ref} className="truncate px-1.5 py-0.5 font-semibold text-fg">
-      {text}
-      <Tooltip label={text} showIf={() => isCut(ref.current)} />
-    </p>
   )
 }
