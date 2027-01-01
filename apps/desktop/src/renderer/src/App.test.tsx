@@ -1234,8 +1234,10 @@ describe('App Engine DJ cues', () => {
     openEngine({
       lostFiles: {
         list,
+        listIdle: () => new Promise(() => {}),
         searchBefore,
         search: async () => null,
+        choose: async () => null,
         repair: async () => ({}),
         remove: async () => [],
       },
@@ -1256,6 +1258,57 @@ describe('App Engine DJ cues', () => {
     await waitFor(() => expect(searchBefore).toHaveBeenCalledWith('engine', ['engine:12']))
   })
 
+  // Counted with the DJ away, so the menu says how many there are before anyone asks.
+  it('says how many tracks have no file before the filter is chosen', async () => {
+    const gone = (id: string, path: string) => ({
+      contentId: `engine:${id}`,
+      title: 't',
+      artist: 'x',
+      path,
+    })
+    const list = vi.fn<Api['lostFiles']['list']>(async () => ({ tracks: [], away: 0 }))
+    openEngine({
+      lostFiles: {
+        list,
+        listIdle: async () => ({
+          tracks: [gone('12', '/m/b.wav'), gone('13', '/m/elsewhere.wav')],
+          away: 0,
+        }),
+        searchBefore: vi.fn(),
+        search: vi.fn(),
+        choose: async () => null,
+        repair: vi.fn(),
+        remove: vi.fn(),
+      },
+    })
+    await openFriday()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    await waitFor(() =>
+      expect(screen.getByTestId('quality-filter-lostFiles')).toHaveTextContent(/1$/),
+    )
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  // With the drive out nothing was looked at, and a 0 would say that no file is missing.
+  it('gives no number while the files are on a drive that is not there', async () => {
+    openEngine({
+      lostFiles: {
+        list: vi.fn(),
+        listIdle: async () => ({ tracks: [], away: 9 }),
+        searchBefore: vi.fn(),
+        search: vi.fn(),
+        choose: async () => null,
+        repair: vi.fn(),
+        remove: vi.fn(),
+      },
+    })
+    await openFriday()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    expect(screen.getByTestId('quality-filter-lostFiles')).toHaveTextContent(/–$/)
+  })
+
   // It cannot be undone, so one track asks too, unlike taking it out of a playlist.
   it('deletes a track with no file from the library only once confirmed, and says when it stayed', async () => {
     const lost = { contentId: 'engine:12', title: 'Lost', artist: 'x', path: '/m/b.wav' }
@@ -1264,8 +1317,10 @@ describe('App Engine DJ cues', () => {
     openEngine({
       lostFiles: {
         list: async () => ({ tracks, away: 0, removable: true }),
+        listIdle: () => new Promise(() => {}),
         searchBefore: async () => ({ matches: {} }),
         search: async () => null,
+        choose: async () => null,
         repair: async () => ({}),
         remove,
       },
@@ -6660,8 +6715,10 @@ describe('App source rail', () => {
       Object.assign(window.api, {
         lostFiles: {
           list,
+          listIdle: () => new Promise(() => {}),
           searchBefore: vi.fn(),
           search: vi.fn(),
+          choose: async () => null,
           repair: vi.fn(),
           remove: vi.fn(),
         },

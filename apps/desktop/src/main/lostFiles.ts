@@ -22,6 +22,7 @@ export interface LostFilesDeps {
   taken: () => string[]
   canWrite: (program: DjProgram) => boolean
   canRemove: (program: DjProgram) => boolean
+  whenIdle: () => Promise<void>
   // What Surco keeps by file goes with the track.
   follow: (moves: FileMove[]) => void
   durationOf: (path: string) => Promise<number | null>
@@ -49,12 +50,15 @@ type Whereabouts = 'here' | 'gone' | 'away'
 
 // Asked folder by folder, never file by file: a library on a NAS pays about 340 ms per 100
 // stats, over a minute for 20,000 tracks, and one listing answers for a whole folder.
-async function whereabouts(paths: string[]): Promise<(path: string) => Whereabouts> {
+async function whereabouts(
+  paths: string[],
+  whenIdle?: () => Promise<void>,
+): Promise<(path: string) => Whereabouts> {
   const held = new Map<string, Whereabouts | Set<string>>()
   const list = async (folder: string): Promise<void> => {
     // In the queue of the stats: listings of a share that does not answer would take
     // every libuv thread and stop the rest of the app's file access.
-    // Ahead of the rest, since the DJ is waiting for this list.
+    // Ahead of the rest when the DJ is waiting for this list.
     await inDiskQueue(
       folder,
       async () => {
@@ -66,10 +70,16 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
           held.set(folder, missing ? 'gone' : 'away')
         }
       },
-      { urgent: true },
+      { urgent: !whenIdle },
     )
   }
-  await eachOf([...new Set(paths.map((p) => dirname(p)))], list)
+  const folders = [...new Set(paths.map((p) => dirname(p)))]
+  if (!whenIdle) await eachOf(folders, list)
+  else
+    for (const folder of folders) {
+      await whenIdle()
+      await list(folder)
+    }
   return (path) => {
     const names = held.get(dirname(path))
     if (!(names instanceof Set)) return names ?? 'away'
@@ -115,6 +125,14 @@ export function createLostFiles(deps: LostFilesDeps) {
   // one the list did not read counts as away, and the repair looks at its own files anyway.
   const seen = new Map<DjProgram, (path: string) => Whereabouts>()
 
+  const split = (
+    rows: WithPath[],
+    at: (path: string) => Whereabouts,
+  ): { lost: WithPath[]; away: number } => ({
+    lost: rows.filter((r) => at(r.path) === 'gone'),
+    away: rows.filter((r) => at(r.path) === 'away').length,
+  })
+
   const lostOf = async (
     program: DjProgram,
     known?: (path: string) => Whereabouts,
@@ -122,11 +140,7 @@ export function createLostFiles(deps: LostFilesDeps) {
     const rows = (await deps.collection(program)).filter(withPath)
     const at = known ?? (await whereabouts(rows.map((r) => r.path)))
     seen.set(program, at)
-    return {
-      rows,
-      lost: rows.filter((r) => at(r.path) === 'gone'),
-      away: rows.filter((r) => at(r.path) === 'away').length,
-    }
+    return { rows, ...split(rows, at) }
   }
 
   const sameSong = async (track: WithPath, file: string): Promise<boolean> => {
@@ -222,25 +236,40 @@ export function createLostFiles(deps: LostFilesDeps) {
     }
   }
 
+  const listOf = (
+    program: DjProgram,
+    { lost, away }: { lost: WithPath[]; away: number },
+  ): LostFiles => {
+    const waiting = deps.waiting(program)
+    return {
+      tracks: lost.map(
+        ({ contentId, path, title, artist, durationSec }): LostTrack => ({
+          contentId,
+          path,
+          title,
+          artist,
+          ...(durationSec !== undefined && { durationSec }),
+          ...(waiting.has(path) && { waiting: true }),
+        }),
+      ),
+      away,
+      ...(!deps.canWrite(program) && { readOnly: true as const }),
+      ...(deps.canWrite(program) && deps.canRemove(program) && { removable: true as const }),
+    }
+  }
+
   return {
-    async list(program: DjProgram): Promise<LostFiles> {
-      const { lost, away } = await lostOf(program)
-      const waiting = deps.waiting(program)
-      return {
-        tracks: lost.map(
-          ({ contentId, path, title, artist, durationSec }): LostTrack => ({
-            contentId,
-            path,
-            title,
-            artist,
-            ...(durationSec !== undefined && { durationSec }),
-            ...(waiting.has(path) && { waiting: true }),
-          }),
-        ),
-        away,
-        ...(!deps.canWrite(program) && { readOnly: true as const }),
-        ...(deps.canWrite(program) && deps.canRemove(program) && { removable: true as const }),
-      }
+    list: async (program: DjProgram): Promise<LostFiles> => listOf(program, await lostOf(program)),
+
+    // Apart from `seen`: it can end after a list the DJ opened, with folders read before it.
+    async listIdle(program: DjProgram): Promise<LostFiles> {
+      await deps.whenIdle()
+      const rows = (await deps.collection(program)).filter(withPath)
+      const at = await whereabouts(
+        rows.map((r) => r.path),
+        deps.whenIdle,
+      )
+      return listOf(program, split(rows, at))
     },
 
     // What was found before stays for the tracks not asked for now, so the DJ can look for the
@@ -278,6 +307,35 @@ export function createLostFiles(deps: LostFilesDeps) {
             ([id, m]) => m.state !== 'none' || there.has(folderOf.get(id) ?? ''),
           ),
         ),
+      }
+    },
+
+    // The DJ knows which file it is, so its name and tags are not asked. A length that does not
+    // match is told and not refused: the cues would sit at the times of the old audio.
+    async choose(program: DjProgram, id: string, file: string): Promise<LostMatch> {
+      const turn = takeTurn(program)
+      const moves = new Map(found.get(program))
+      moves.delete(id)
+      found.set(program, moves)
+      const { rows, lost } = await lostOf(program, seen.get(program))
+      const track = lost.find((t) => t.contentId === id)
+      if (!track) return { state: 'none' }
+      const lostIds = new Set(lost.map((t) => t.contentId))
+      const played = [
+        ...rows.filter((r) => !lostIds.has(r.contentId)).map((r) => r.path),
+        ...[...moves.values()].map((m) => m.to),
+        ...deps.taken(),
+      ].map(spelled)
+      if (played.includes(spelled(file))) return { state: 'used' }
+      const length = await deps.durationOf(file).catch(() => null)
+      if (length === null) return { state: 'unread' }
+      if (lastSearch.get(program) === turn)
+        found.set(program, new Map(moves).set(id, { from: track.path, to: file }))
+      const was = track.durationSec
+      return {
+        state: 'found',
+        path: file,
+        ...(was && Math.abs(length - was) > LENGTH_SLACK_SEC && { otherLengthSec: length }),
       }
     },
 

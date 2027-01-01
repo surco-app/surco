@@ -240,7 +240,7 @@ export function FormatDestinationMenu({
             role="menuitemcheckbox"
             aria-checked={clearAfter}
             onClick={onToggleClearAfter}
-            className={SPLIT_ITEM}
+            className={`${SPLIT_ITEM} gap-2 whitespace-nowrap`}
           >
             {tr('settings.clearListAfterConvert')}
             <Check

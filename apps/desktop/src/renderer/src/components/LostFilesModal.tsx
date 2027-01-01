@@ -7,6 +7,7 @@ import type { LostMatch, LostRepair, LostSearch, LostTrack } from '../../../shar
 import { useLatest } from '../hooks/useLatest'
 import { useLostFiles } from '../hooks/useLostFiles'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
+import { formatTime } from '../lib/duration'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
@@ -24,6 +25,7 @@ const WHY = {
   different: 'lostFiles.different',
   used: 'lostFiles.used',
   none: 'lostFiles.notFound',
+  unread: 'lostFiles.fileUnread',
 } as const
 
 // The folder gives way first: the name is what tells one file from another.
@@ -44,7 +46,7 @@ const folderOf = (path: string): string =>
 export function LostFilesModal({ program, ids, onClose }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
-  const [busy, setBusy] = useState<'searching' | 'repairing' | null>(null)
+  const [busy, setBusy] = useState<'searching' | 'choosing' | 'repairing' | null>(null)
   const [matches, setMatches] = useState<Record<string, LostMatch> | null>(null)
   const [outcomes, setOutcomes] = useState<Record<string, LostRepair>>({})
   const [broke, setBroke] = useState(false)
@@ -66,7 +68,10 @@ export function LostFilesModal({ program, ids, onClose }: Props): React.JSX.Elem
   const unfound = tracks.filter((t) => foundPath(t) === null && !t.waiting)
   const repaired = Object.values(outcomes).filter((o) => o === 'repaired').length
 
-  const run = async (kind: 'searching' | 'repairing', work: () => Promise<void>): Promise<void> => {
+  const run = async (
+    kind: 'searching' | 'choosing' | 'repairing',
+    work: () => Promise<void>,
+  ): Promise<void> => {
     setBusy(kind)
     setBroke(false)
     setUnread(null)
@@ -95,6 +100,16 @@ export function LostFilesModal({ program, ids, onClose }: Props): React.JSX.Elem
       })
       setUnread(result.unread ?? null)
     })
+  // A renamed file is never found by its name. Only with one track in the window: a file cannot
+  // be the one of several.
+  const alone = tracks.length === 1 && !tracks[0].waiting ? tracks[0].contentId : null
+  const choose = (id: string): Promise<void> =>
+    run('choosing', async () => {
+      const match = await window.api.lostFiles.choose(program, id)
+      if (!match) return
+      setOutcomes({})
+      setMatches((was) => ({ ...was, [id]: match }))
+    })
   // The files are often still in the folder they were, one folder deeper: looked at before the
   // DJ is asked for another.
   const lookedBefore = useRef(false)
@@ -117,6 +132,15 @@ export function LostFilesModal({ program, ids, onClose }: Props): React.JSX.Elem
       void queryClient.invalidateQueries({ queryKey: ['source-collection', program] })
     })
 
+  const otherLength = (t: LostTrack): string | null => {
+    const match = matches?.[t.contentId]
+    return match?.state === 'found' && match.otherLengthSec && t.durationSec
+      ? tr('lostFiles.otherLength', {
+          length: formatTime(match.otherLengthSec),
+          was: formatTime(t.durationSec),
+        })
+      : null
+  }
   const stateOf = (t: LostTrack): string | null => {
     if (t.waiting || outcomes[t.contentId] === 'waiting')
       return tr('notices.appliesLater', { program: LIBRARY_NAME[program] })
@@ -218,7 +242,9 @@ export function LostFilesModal({ program, ids, onClose }: Props): React.JSX.Elem
                           className={path === null ? 'text-fg-dim' : 'text-fg'}
                         />
                       </div>
-                      {path ? (
+                      {path && otherLength(t) ? (
+                        <span className="shrink-0 text-xs text-warn">{otherLength(t)}</span>
+                      ) : path ? (
                         <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-good" />
                       ) : (
                         state && <span className="shrink-0 text-xs text-fg-dim">{state}</span>
@@ -244,6 +270,17 @@ export function LostFilesModal({ program, ids, onClose }: Props): React.JSX.Elem
               ? tr('editor.cues.traktor.noCollection')
               : repaired > 0 && tr('lostFiles.repaired', { count: repaired })}
         </span>
+        {alone !== null && (
+          <button
+            type="button"
+            data-testid="lost-files-choose"
+            disabled={busy !== null || readOnly}
+            onClick={() => void choose(alone)}
+            className={SECONDARY_BUTTON}
+          >
+            {tr('lostFiles.choose')}
+          </button>
+        )}
         <button
           type="button"
           data-testid="lost-files-search"

@@ -24,8 +24,10 @@ function open(lists: LostFiles[], api: Partial<LostFilesApi> = {}, ids?: string[
   const list = vi.fn(async () => (lists.length > 1 ? lists.shift() : lists[0]) as LostFiles)
   const lostFiles: LostFilesApi = {
     list,
+    listIdle: () => new Promise(() => {}),
     searchBefore: async () => ({ matches: {} }),
     search: async () => null,
+    choose: async () => null,
     repair: async () => ({}),
     remove: async () => [],
     ...api,
@@ -115,6 +117,36 @@ describe('LostFilesModal', () => {
     await waitFor(() =>
       expect(screen.getByTestId('lost-files-row-1')).toHaveTextContent('No se ha podido reparar'),
     )
+  })
+
+  it('takes the file the DJ picks for one track, and warns when it is not as long', async () => {
+    const choose = vi.fn<LostFilesApi['choose']>(async () => ({
+      state: 'found',
+      path: '/new/renamed.mp3',
+      otherLengthSec: 242,
+    }))
+    const repair = vi.fn(async () => ({ 1: 'repaired' as const }))
+    open(
+      [{ tracks: [track('1', { durationSec: 300 }), track('2')], away: 0 }],
+      { choose, repair },
+      ['1'],
+    )
+    await screen.findByTestId('lost-files-row-1')
+    fireEvent.click(screen.getByTestId('lost-files-choose'))
+    await waitFor(() =>
+      expect(screen.getByTestId('lost-files-row-1')).toHaveTextContent('Dura 4:02, antes 5:00'),
+    )
+    expect(screen.getByTestId('lost-files-row-1')).toHaveTextContent('/new/renamed.mp3')
+    expect(choose).toHaveBeenCalledWith('engine', '1')
+    fireEvent.click(screen.getByTestId('lost-files-repair'))
+    await waitFor(() => expect(repair).toHaveBeenCalledWith('engine', ['1']))
+  })
+
+  // One file cannot be the one of many tracks.
+  it('offers to pick a file only for a track on its own', async () => {
+    open([{ tracks: [track('1'), track('2')], away: 0 }])
+    await screen.findByTestId('lost-files-row-1')
+    expect(screen.queryByTestId('lost-files-choose')).toBeNull()
   })
 
   it('keeps the list when no folder is picked', async () => {

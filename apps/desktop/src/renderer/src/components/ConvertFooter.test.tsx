@@ -1664,9 +1664,9 @@ describe('ConvertFooter selection split button', () => {
   // ends in what to do about it, and cut to one line that was the part that went.
   it('cuts the count of the tracks left out, never an explanation', () => {
     const { rerender } = render(plan({ leftOut: '2 fuera' }))
-    expect(screen.getByText('2 fuera')).toHaveAttribute('title', '2 fuera')
+    expect(hoverTooltip(screen.getByText('2 fuera'))).toBe('2 fuera')
     rerender(plan({ leftOut: 'Mixed. Separate them to convert.', leftOutWraps: true }))
-    expect(screen.getByText('Mixed. Separate them to convert.')).not.toHaveAttribute('title')
+    expect(hoverTooltip(screen.getByText('Mixed. Separate them to convert.'))).toBeNull()
   })
 
   // A format or destination can be what leaves every track out ("Same as source" over

@@ -35,7 +35,7 @@ import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { errorWithKey } from '../../shared/errorKeys'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
 import type { GridReviewEntry } from '../../shared/gridReview'
-import type { LostTrack } from '../../shared/lostFiles'
+import type { LostFiles, LostTrack } from '../../shared/lostFiles'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
@@ -176,7 +176,7 @@ import { useLibraryCopyVerdicts } from './hooks/useLibraryCopyVerdicts'
 import { useLibraryHeld } from './hooks/useLibraryHeld'
 import { useListNavigation } from './hooks/useListNavigation'
 import { useListReviewNotice } from './hooks/useListReviewNotice'
-import { useLostFiles } from './hooks/useLostFiles'
+import { useLostFiles, useLostFilesIdle } from './hooks/useLostFiles'
 import {
   type MatchingAction,
   type MatchingEdit,
@@ -8167,18 +8167,25 @@ export default function App(): React.JSX.Element {
   })
   const showsLost = sourceProgram !== null && filterSelection.attention === 'lostFiles'
   const lostRead = useLostFiles(sourceProgram, showsLost)
+  const lostIdle = useLostFilesIdle(sourceProgram)
   // A streaming track has no path: a playlist of only those misses no file.
   const filesUnplugged =
     filesAway && (browser.entries?.some((e) => !e.separator && e.path) ?? false)
-  const lostTracks = useMemo(() => {
+  const lostHere = (read: LostFiles | undefined): LostTrack[] | undefined => {
     // The entries of a playlist on its way are not known yet, and all the library is not them.
-    if (!lostRead.data || (browser.playlist && !browser.entries)) return undefined
-    return lostInView(
-      lostRead.data.tracks,
-      browser.playlist ? (browser.entries ?? null) : null,
-      search,
-    )
-  }, [lostRead.data, browser.playlist, browser.entries, search])
+    if (!read || (browser.playlist && !browser.entries)) return undefined
+    return lostInView(read.tracks, browser.playlist ? (browser.entries ?? null) : null, search)
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lostHere reads only the rest
+  const lostTracks = useMemo(
+    () => lostHere(lostRead.data),
+    [lostRead.data, browser.playlist, browser.entries, search],
+  )
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lostHere reads only the rest
+  const lostCount = useMemo(
+    () => (lostTracks ?? lostHere(lostIdle))?.length,
+    [lostTracks, lostIdle, browser.playlist, browser.entries, search],
+  )
   const [pasteTracklist, setPasteTracklist] = useState<PasteTracklistOpening | null>(null)
   const openPasteTracklist = useStableCallback((node: SourceNode, create: boolean) =>
     setPasteTracklist({ node, create }),
@@ -10389,7 +10396,7 @@ export default function App(): React.JSX.Element {
                                   }
                                 : undefined
                             }
-                            lostCount={lostTracks?.length}
+                            lostCount={lostCount}
                             formatTally={formatTally}
                             filterFacets={filterFacets}
                             sortBy={sortBy}

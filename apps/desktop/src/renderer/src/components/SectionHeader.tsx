@@ -109,6 +109,8 @@ const SUMMARY_TONE = {
   change: 'text-[var(--color-accent)]',
 } as const
 
+const FOLDED_NARROW_HIDDEN = '@max-[230px]:hidden'
+
 const STATUS_LINE = 'flex w-max items-center gap-x-4'
 // The fold button's type, which the status inherits beside the title. If the button's text
 // classes change, this changes with them.
@@ -119,19 +121,21 @@ export function SectionHelp({
   help,
   textId,
   focusable = true,
+  className = '',
 }: {
   help: string
   // For whoever is described by the sentence.
   textId?: string
   // A stop of its own, for when no other control is described by it.
   focusable?: boolean
+  className?: string
 }): React.JSX.Element {
   return (
     <span
       data-testid="section-help"
       role="note"
       tabIndex={focusable ? 0 : undefined}
-      className="relative flex h-5 w-5 shrink-0 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
+      className={`relative flex h-5 w-5 shrink-0 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted ${className}`}
     >
       <Info className="h-3 w-3" aria-hidden="true" />
       {/* The sentence is the note's content for a screen reader, and the
@@ -240,6 +244,10 @@ export function SectionHeader({
   // Folded, the sections read as a column of verdicts, so one with no maximize button leaves
   // its place empty and they all end on the same line.
   const keepsMaximizePlace = inStrip && !maximizable && !right && ((!open && !!summary) || !!state)
+  // In the narrowest editor a folded strip has room for its title and its verdict only. What
+  // explains or enlarges the section comes back when it is opened. Nothing passes `right`
+  // folded, so its whole group goes.
+  const openOnly = inStrip && !open && !isMaximized ? FOLDED_NARROW_HIDDEN : ''
   const toggle = (): void => {
     if (open && leadRef.current) holdStripOnFold(leadRef.current)
     onToggle()
@@ -300,7 +308,7 @@ export function SectionHeader({
   return (
     <SectionStrip>
       {isMaximized && topBar && createPortal(<MaximizedBarSlot program={barProgram} />, topBar)}
-      <div className={statusAction && !summaryNode ? undefined : '@container'}>
+      <div className={statusAction && open ? undefined : '@container'}>
         {/* With a state, everything is on one row for the state to shrink against. It stands
         before the actions, so its coming moves none of them. The narrowest editor closes the
         gaps, or the longest titles were cut beside a lone mark. */}
@@ -393,6 +401,7 @@ export function SectionHeader({
                   help={help}
                   textId={helpDescription ? undefined : helpId}
                   focusable={helpDescription !== undefined}
+                  className={openOnly}
                 />
               )}
             </div>
@@ -437,8 +446,8 @@ export function SectionHeader({
           <div
             className={
               waitsForState
-                ? 'contents'
-                : `flex shrink-0 items-center ${statusAction && !summaryNode ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'} ${inStrip ? 'h-6' : 'min-h-6'}`
+                ? `contents ${openOnly}`
+                : `flex shrink-0 items-center ${statusAction && !summaryNode ? 'gap-x-3' : 'gap-x-1.5 @[230px]:gap-x-3'} ${inStrip ? 'h-6' : 'min-h-6'} ${openOnly}`
             }
           >
             {helpDescription && (

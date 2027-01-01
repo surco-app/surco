@@ -16,3 +16,18 @@ export function useLostFiles(
     refetchOnWindowFocus: false,
   })
 }
+
+// The same read left for when the DJ is away, once for each program: enough for the number
+// beside the filter, which is read again for real when it is chosen.
+export function useLostFilesIdle(program: DjProgram | null): LostFiles | undefined {
+  const { data } = useQuery({
+    queryKey: ['lost-files', program, 'idle'],
+    queryFn: () => window.api.lostFiles.listIdle(program as DjProgram),
+    enabled: program !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
+  // With the drive out nothing was looked at, and a 0 would say that no file is missing.
+  return data && data.tracks.length === 0 && data.away > 0 ? undefined : data
+}

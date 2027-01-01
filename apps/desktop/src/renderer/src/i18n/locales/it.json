@@ -153,7 +153,10 @@
     "deleteMessage": "Si perdono anche i loro cue e i loro posti nelle playlist. Non si può annullare.",
     "deleteConfirm": "Elimina",
     "notDeleted_one": "Impossibile eliminare {{count}} brano",
-    "notDeleted_other": "Impossibile eliminare {{count}} brani"
+    "notDeleted_other": "Impossibile eliminare {{count}} brani",
+    "choose": "Scegli file…",
+    "otherLength": "Dura {{length}}, prima {{was}}",
+    "fileUnread": "File illeggibile"
   },
   "pasteTracklist": {
     "title": "Incolla tracklist in «{{name}}»",

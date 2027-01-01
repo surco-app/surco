@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
 import {
+  LOST_FILES_CHOOSE,
   LOST_FILES_LIST,
+  LOST_FILES_LIST_IDLE,
   LOST_FILES_REMOVE,
   LOST_FILES_REPAIR,
   LOST_FILES_SEARCH,
@@ -22,17 +24,23 @@ function handler(channel: string): (...args: unknown[]) => unknown {
 function register(folder: string | null, step: RemovalStep | undefined = undefined) {
   const files = {
     list: vi.fn(),
+    listIdle: vi.fn(),
     search: vi.fn(),
     searchBefore: vi.fn(),
+    choose: vi.fn(),
     folderNear: vi.fn(async () => '/near'),
     repair: vi.fn(),
     remove: vi.fn(async () => ['1']),
   }
   const pick = vi.fn(async () => folder)
-  registerLostFilesIpc(files as unknown as LostFilesFinder, pick, async (_e, _program, run) =>
-    run(step),
+  const pickFile = vi.fn(async () => folder)
+  registerLostFilesIpc(
+    files as unknown as LostFilesFinder,
+    pick,
+    async (_e, _program, run) => run(step),
+    pickFile,
   )
-  return { ...files, pick }
+  return { ...files, pick, pickFile }
 }
 
 describe('registerLostFilesIpc', () => {
@@ -46,9 +54,22 @@ describe('registerLostFilesIpc', () => {
     expect(none.search).not.toHaveBeenCalled()
   })
 
+  it('gives the track the file picked, and nothing when none was', async () => {
+    const picked = register('/new/a.mp3')
+    await handler(LOST_FILES_CHOOSE)({}, 'engine', '1')
+    expect(picked.pickFile).toHaveBeenCalledWith('/near')
+    expect(picked.choose).toHaveBeenCalledWith('engine', '1', '/new/a.mp3')
+    const none = register(null)
+    expect(await handler(LOST_FILES_CHOOSE)({}, 'engine', '1')).toBeNull()
+    expect(none.choose).not.toHaveBeenCalled()
+  })
+
   it('takes only known programs and track ids', () => {
     const files = register('/new')
     expect(() => handler(LOST_FILES_LIST)({}, 'appleMusic')).toThrow()
+    expect(() => handler(LOST_FILES_LIST_IDLE)({}, 'appleMusic')).toThrow()
+    handler(LOST_FILES_LIST_IDLE)({}, 'engine')
+    expect(files.listIdle).toHaveBeenCalledWith('engine')
     handler(LOST_FILES_REPAIR)({}, 'engine', ['1', 7, null])
     expect(files.repair).toHaveBeenCalledWith('engine', ['1'])
     handler(LOST_FILES_REPAIR)({}, 'engine', 'x')

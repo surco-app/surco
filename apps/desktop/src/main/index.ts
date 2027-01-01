@@ -178,6 +178,7 @@ import {
 import { engineEdit } from './enginePlaylistEditIpc'
 import { engineDatabasePath } from './enginePlaylists'
 import { engineRead } from './enginePlaylistsIpc'
+import { AUDIO_EXTS } from './expand'
 import { collectionExporters, registerExportIpc } from './exportIpc'
 import { registerFeedbackIpc } from './feedback'
 import {
@@ -3197,6 +3198,7 @@ function registerIpc(): void {
       taken: pendingLibraryTargets,
       canWrite: (program) => program !== 'traktor' || traktorWritePath() !== '',
       canRemove: canRemoveFrom,
+      whenIdle: whenFillIdle,
       follow: (moves) => {
         let moved = false
         for (const { from, to } of moves) {
@@ -3263,6 +3265,15 @@ function registerIpc(): void {
             : undefined,
         ),
       )
+    },
+    async (startAt) => {
+      const { canceled, filePaths } = await dialog.showOpenDialog({
+        title: createMenuT(menuLocale())('dialogLostFiles'),
+        ...(startAt !== undefined && { defaultPath: startAt }),
+        filters: [{ name: 'Audio', extensions: [...AUDIO_EXTS].map((ext) => ext.slice(1)) }],
+        properties: ['openFile'],
+      })
+      return canceled ? null : (filePaths[0] ?? null)
     },
   )
   const transfer = registerTransferIpc({

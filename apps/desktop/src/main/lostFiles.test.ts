@@ -53,6 +53,7 @@ function lost(rows: CollectionTrack[], deps: Partial<LostFilesDeps> = {}) {
     taken: () => [],
     canWrite: () => true,
     canRemove: () => false,
+    whenIdle: async () => {},
     follow: () => {},
     durationOf: async () => 300.4,
     tagsOf: async () => ({ title: '', artist: '' }),
@@ -544,5 +545,88 @@ describe('taking out of the library the tracks whose file is gone', () => {
   it('does not offer it while the library has nowhere to be written', async () => {
     const { files } = lost([], { canRemove: () => true, canWrite: () => false })
     expect(await files.list('traktor')).not.toHaveProperty('removable')
+  })
+})
+
+describe('counting them while the DJ is away', () => {
+  // A NAS answers a listing at a time: one asked for while the DJ works holds up their covers.
+  it('asks for one folder at a time and for none while the DJ is back', async () => {
+    let back: () => void = () => {}
+    const turns = [Promise.resolve(), Promise.resolve(), new Promise<void>((r) => (back = r))]
+    const { files } = lost(
+      ['a', 'b', 'c'].map((f) => track(f, join(SLOW_SHARE, f, 'gone.mp3'))),
+      { whenIdle: () => turns.shift() ?? Promise.resolve() },
+    )
+    slow.read = 0
+    const counting = files.listIdle('engine')
+    await vi.waitFor(() => expect(slow.read).toBe(1))
+    await new Promise((done) => setTimeout(done, 40))
+    expect(slow.read).toBe(1)
+    back()
+    expect((await counting).tracks).toHaveLength(3)
+  })
+
+  // It may end long after the DJ opened the list, with folders read before it was.
+  it('leaves what the list just shown knows of the disk alone', async () => {
+    const file = join(dir, 'music', 'late.mp3')
+    put('music', 'other.mp3')
+    let last: () => void = () => {}
+    const turns = [Promise.resolve(), new Promise<void>((r) => (last = r))]
+    const { files } = lost([track('1', file)], {
+      whenIdle: () => turns.shift() ?? Promise.resolve(),
+    })
+    const counting = files.listIdle('engine')
+    expect((await files.list('engine')).tracks).toHaveLength(1)
+    put('music', 'late.mp3')
+    last()
+    expect((await counting).tracks).toHaveLength(0)
+    put('found', 'late.mp3')
+    const { matches } = await files.search('engine', join(dir, 'found'))
+    expect(matches).toHaveProperty('1')
+  })
+})
+
+// A renamed file is never found by its name: the DJ says which one it is.
+describe('giving a track the file the DJ picked', () => {
+  it('repairs it with a file of another name', async () => {
+    const picked = put('new', 'renamed.mp3')
+    const { files, library } = lost([track('1', join(dir, 'old', 'song.mp3'))])
+    expect(await files.choose('engine', '1', picked)).toEqual({ state: 'found', path: picked })
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'repaired' })
+    expect(library.rows[0].path).toBe(picked)
+  })
+
+  // Its cues sit at the times of the old audio: the DJ decides, knowing it.
+  it('says how long the file is when the lengths do not match, and still takes it', async () => {
+    const picked = put('new', 'renamed.mp3')
+    const { files } = lost([track('1', join(dir, 'old', 'song.mp3'))], {
+      durationOf: async () => 242,
+    })
+    expect(await files.choose('engine', '1', picked)).toEqual({
+      state: 'found',
+      path: picked,
+      otherLengthSec: 242,
+    })
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'repaired' })
+  })
+
+  it('refuses a file another track plays and one that is no audio', async () => {
+    const used = put('new', 'used.mp3')
+    const broken = put('new', 'broken.mp3')
+    const { files } = lost([track('1', join(dir, 'old', 'song.mp3')), track('2', used)], {
+      durationOf: async (path) => (path === broken ? null : 300),
+    })
+    expect(await files.choose('engine', '1', used)).toEqual({ state: 'used' })
+    expect(await files.choose('engine', '1', broken)).toEqual({ state: 'unread' })
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+  })
+
+  it('takes back the file picked before when the new one will not do', async () => {
+    const good = put('new', 'renamed.mp3')
+    const used = put('new', 'used.mp3')
+    const { files } = lost([track('1', join(dir, 'old', 'song.mp3')), track('2', used)])
+    await files.choose('engine', '1', good)
+    await files.choose('engine', '1', used)
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
   })
 })

@@ -153,7 +153,10 @@
     "deleteMessage": "Auch ihre Cues und ihre Plätze in Playlists gehen verloren. Das lässt sich nicht rückgängig machen.",
     "deleteConfirm": "Löschen",
     "notDeleted_one": "{{count}} Track konnte nicht gelöscht werden",
-    "notDeleted_other": "{{count}} Tracks konnten nicht gelöscht werden"
+    "notDeleted_other": "{{count}} Tracks konnten nicht gelöscht werden",
+    "choose": "Datei wählen…",
+    "otherLength": "Dauert {{length}}, vorher {{was}}",
+    "fileUnread": "Datei nicht lesbar"
   },
   "pasteTracklist": {
     "title": "Tracklist in „{{name}}“ einfügen",

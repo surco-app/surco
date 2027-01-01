@@ -5621,7 +5621,9 @@ carpeta…» busca solo lo que falta, se abre en la carpeta de antes o en la má
 encontrado. La ventana se puede cerrar mientras busca, no mientras repara. La búsqueda solo da por bueno
 un archivo con el mismo nombre y extensión y la misma duración, con un segundo de margen, si es el
 único, si no lo usa otra pista y si sus etiquetas no dicen otro título y otro artista a la vez. Las
-demás dicen por qué se quedan. «Reparar» cambia la ruta por la cola del programa (`programQueues`), que hace la
+demás dicen por qué se quedan. Con una sola pista, «Elegir archivo…» le da el que se indique aunque se llame de otra
+forma (`choose`): dice las dos duraciones si no coinciden, porque los cues quedarían en los tiempos del audio de antes, y no
+acepta uno que ya use otra pista ni uno ilegible. «Reparar» cambia la ruta por la cola del programa (`programQueues`), que hace la
 copia de seguridad antes, espera si el programa está abierto y conserva cues, rejilla y playlists. Una
 pista solo se da por reparada tras releer la biblioteca. «Lista de preparación» y Matching
 siguen a la pista reparada. Si no se pudo leer parte de la carpeta, no empareja nada y dice cuál. Con un
@@ -5633,7 +5635,9 @@ Serato y VirtualDJ, y con una copia de una colección real de rekordbox (2.443 p
 **Filtro «Sin archivo»** (v1.62.0). En «Audio y cues», solo en las pestañas de los programas DJ. Cambia la lista por las
 pistas de la playlist abierta cuyo archivo no está, con la ruta donde estaba (`LostFilesList.tsx`,
 `lostFilesView.ts`). No son filas de la lista, porque sin archivo no hay nada que oír, analizar ni convertir. El
-buscador también las filtra. Su cifra es «–» hasta que se elige, porque contarlas lee la biblioteca entera.
+buscador también las filtra. Su cifra sale sola: contarlas lee la biblioteca entera, así que se hace una vez por
+programa con Surco en segundo plano o un minuto sin tocar el Mac y sin nada sonando (`listIdle`). Hasta entonces, y con el disco
+sin conectar, es «–». Al elegir el filtro se vuelven a leer.
 El clic derecho repara la pista o las seleccionadas y, en una playlist editable, las quita de ella. «Reparar…»,
 arriba, va con todas las que se ven.
 

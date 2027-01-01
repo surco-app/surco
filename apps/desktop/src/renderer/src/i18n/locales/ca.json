@@ -153,7 +153,10 @@
     "deleteMessage": "També se’n van els seus cues i els seus llocs a les playlists. No es pot desfer.",
     "deleteConfirm": "Elimina",
     "notDeleted_one": "No s’ha pogut eliminar {{count}} pista",
-    "notDeleted_other": "No s’han pogut eliminar {{count}} pistes"
+    "notDeleted_other": "No s’han pogut eliminar {{count}} pistes",
+    "choose": "Tria un fitxer…",
+    "otherLength": "Dura {{length}}, abans {{was}}",
+    "fileUnread": "Fitxer il·legible"
   },
   "pasteTracklist": {
     "title": "Enganxar la tracklist a «{{name}}»",
