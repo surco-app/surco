@@ -231,11 +231,12 @@ export const Toolbar = memo(function Toolbar({
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               {/* Auto-match on, token missing: name the gap inline so it reads without a
-                hover — the tooltip alone was the invisible dead end this fixes. */}
+                hover — the tooltip alone was the invisible dead end this fixes. Folded, the
+                dot says it: with every pill in the bar the words left the line no room. */}
               {!matching && needsToken && (
                 <>
                   <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warn" />
-                  <span>{tr('header.addToken')}</span>
+                  <span className="@max-[77rem]:sr-only">{tr('header.addToken')}</span>
                 </>
               )}
               {(matching || !needsToken) && (
