@@ -203,7 +203,7 @@ function QueuePart({
       className="py-2 first:pt-0 last:pb-0"
     >
       <h2 id={titleId} className="mb-1 px-1.5 text-xs font-semibold text-fg">
-        {title}
+        <Cut>{title}</Cut>
       </h2>
       {notices.map((notice) => (
         <Notice

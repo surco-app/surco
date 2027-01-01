@@ -4615,9 +4615,9 @@
       "fileTaken": "Un altro brano di {{program}} ha già questo file",
       "restNotSaved": "Il resto non è stato salvato",
       "backupRetry": "Senza copia. Si riprova alla chiusura",
-      "noBackup": "Surco non è riuscito a farne prima la copia",
+      "noBackup": "Prima non si è potuta copiare",
       "readOnly": "La sua libreria è di sola lettura",
-      "cannotRead": "Ora Surco non riesce a leggere la sua libreria",
+      "cannotRead": "Ora Surco non legge la sua libreria",
       "asItWas": "La sua libreria è rimasta com'era"
     },
     "notSaved": "Modifiche non salvate in {{program}}",

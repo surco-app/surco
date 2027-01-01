@@ -4620,7 +4620,7 @@
       "cannotRead": "Surco ne peut pas lire sa bibliothèque",
       "asItWas": "Sa bibliothèque est restée telle quelle"
     },
-    "notSaved": "Modifications non enregistrées dans {{program}}",
+    "notSaved": "Non enregistré dans {{program}}",
     "notUpdated": "{{program}} n’a pas été mis à jour"
   },
   "rekordboxAwaiting": {

@@ -4615,9 +4615,9 @@
       "fileTaken": "Outra faixa do {{program}} já tem esse arquivo",
       "restNotSaved": "O resto não pôde ser salvo",
       "backupRetry": "Sem backup. Nova tentativa ao fechar",
-      "noBackup": "O Surco não conseguiu fazer o backup antes",
+      "noBackup": "Não deu para fazer o backup antes",
       "readOnly": "A biblioteca é somente leitura",
-      "cannotRead": "O Surco não consegue ler a biblioteca agora",
+      "cannotRead": "O Surco não lê a biblioteca agora",
       "asItWas": "A biblioteca continua como estava"
     },
     "notSaved": "Alterações não salvas no {{program}}",

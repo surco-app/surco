@@ -4620,7 +4620,7 @@
       "cannotRead": "現在ライブラリを読み取れません",
       "asItWas": "ライブラリは元のままです"
     },
-    "notSaved": "{{program}} に保存できなかった変更があります",
+    "notSaved": "{{program}} に未保存の変更があります",
     "notUpdated": "{{program}} は更新されませんでした"
   },
   "rekordboxAwaiting": {

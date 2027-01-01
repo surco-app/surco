@@ -4613,14 +4613,14 @@
       "lengthUnfit": "{{program}} kann seine Länge nicht übernehmen",
       "songTakenGone": "{{program}} hatte schon einen Song dafür",
       "fileTaken": "Ein anderer Track in {{program}} hat diese Datei",
-      "restNotSaved": "Der Rest konnte nicht gespeichert werden",
+      "restNotSaved": "Der Rest wurde nicht gespeichert",
       "backupRetry": "Ohne Sicherung. Beim Schließen erneut",
       "noBackup": "Surco konnte es vorher nicht sichern",
       "readOnly": "Die Bibliothek ist schreibgeschützt",
-      "cannotRead": "Surco kann die Bibliothek gerade nicht lesen",
+      "cannotRead": "Die Bibliothek ist gerade nicht lesbar",
       "asItWas": "Die Bibliothek ist unverändert"
     },
-    "notSaved": "Änderungen nicht in {{program}} gespeichert",
+    "notSaved": "In {{program}} nicht gespeichert",
     "notUpdated": "{{program}} wurde nicht aktualisiert"
   },
   "rekordboxAwaiting": {
