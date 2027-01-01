@@ -144,7 +144,7 @@ export async function saveAcceptedMarks(
   const answers = new Map(
     draftsToSave()
       .filter((r) => ids.has(r.contentId))
-      .map((r) => [r.contentId, hearQueueAnswer(r.contentId, r.path)]),
+      .map((r) => [r.contentId, hearQueueAnswer(r)]),
   )
   let done: CueDraftsSaved | null = null
   let taken: boolean[] = []

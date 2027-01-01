@@ -146,7 +146,7 @@ export async function saveCueDrafts(
       .filter(
         (r) => r.relocated || (isAnswered(r.contentId) && markOnceSavedOf(sent.get(r.contentId))),
       )
-      .map((r) => [r.contentId, hearQueueAnswer(r.contentId, r.path)]),
+      .map((r) => [r.contentId, hearQueueAnswer(r)]),
   )
   let wroteOver = (_written: string[]) => {}
   const saved = await askToApply(programs)

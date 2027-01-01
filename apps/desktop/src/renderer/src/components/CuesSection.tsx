@@ -2446,7 +2446,7 @@ function Editing({
       ? markHandGrids(asked, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
       : asked
     saveEcho.expectSave(sent)
-    const hear = answered ? hearQueueAnswer(cue.contentId, cue.path) : null
+    const hear = answered ? hearQueueAnswer(cue) : null
     let wroteOver = (_written: string[]) => {}
     const result = await askToApply(programsOfSave(sent))
       .then(() => {
@@ -2662,7 +2662,7 @@ function Editing({
       cues: draft.cues.map(({ ms, kind }) => ({ ms, kind })),
     }
     const underReview = reviewing && reviewDecided === undefined ? reviewing : null
-    const hear = hearQueueAnswer(cue.contentId, cue.path)
+    const hear = hearQueueAnswer(cue)
     const saved = await saveDraft(draft)
     // rekordbox refuses some saves with a notice and no error, so the DJ's save counts only
     // once the track reads as saved, or the save waits. Unread, it counts unless the program turned
@@ -2996,7 +2996,7 @@ function Editing({
     // Until its entry in To review tells the grid saved here, the track does not read as that
     // entry says, and it must not be retired for it.
     const entryTold = surcoSavesGrid(fittedOn)
-    const hear = hearQueueAnswer(cue.contentId, cue.path)
+    const hear = hearQueueAnswer(cue)
     // What follows the write can fail too, and is then a save that failed: left to throw,
     // the editor stayed saving for good, with no Save and no undo.
     const saved = await saveDraft(shown, false, !accepted).catch((error) => {
@@ -3546,7 +3546,7 @@ function Editing({
         ]),
       )
       const twins = await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId)))
-      for (const r of mine) answers.set(r.contentId, hearQueueAnswer(r.contentId, r.path))
+      for (const r of mine) answers.set(r.contentId, hearQueueAnswer(r))
       await send([...mine, ...twins], draft, true, waiting)
       // The program refuses some saves with a notice and no error, as it does the DJ's own save
       // of one track, so each track of the lot counts only once it reads as saved, or unread, unless
