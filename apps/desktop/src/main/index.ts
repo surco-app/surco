@@ -56,7 +56,7 @@ import { isDonationUrl } from '../shared/donate'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
-import { storesOf } from '../shared/recovery'
+import { holdOf, storesOf } from '../shared/recovery'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import { smartPlaylistIds } from '../shared/smartList'
@@ -2483,8 +2483,7 @@ function registerIpc(): void {
       currentLibraryStatus((await shownRootLibraries()).serato.length > 0),
   )
 
-  const heldBy = (program: DjProgram): boolean =>
-    programQueues[program].queue.state().halted === true
+  const heldBy = (program: DjProgram) => holdOf(programQueues[program].queue.state())
   const hostFor = (win: BrowserWindow | null, sender: WebContents): LibraryHost => ({
     ensureClosed: (program, reason) => ensureClosed(program, win, reason),
     showBlockedDialog: (program) => {
@@ -2496,6 +2495,7 @@ function registerIpc(): void {
       if (reported && !sender.isDestroyed()) sender.send(DJ_SYNC_ISSUE, { program, value: issue })
     },
     held: heldBy,
+    hold: (program, broke) => programQueues[program].queue.hold(broke),
     provisional: provisionalCues,
     rekordboxWitnessed: verifyRegistry.rekordboxWritten,
     review: {
@@ -2909,7 +2909,7 @@ function registerIpc(): void {
           musicPathKey,
         ),
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
-      engineHeld: () => heldBy('engine'),
+      engineHeld: () => heldBy('engine') !== undefined,
       // The library folder is read at add time (not captured with the job) so a queue of
       // conversions follows a mid-run settings change; addToEngineLibrary serializes the
       // database writes itself, so no limiter is needed here.

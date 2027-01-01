@@ -1,5 +1,14 @@
 // @vitest-environment jsdom
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { app, type WebContents } from 'electron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +41,7 @@ import { createRekordboxQueue, type RekordboxQueue } from '../../main/rekordboxQ
 import type { BatchResult, QueueOp } from '../../main/rekordboxQueueOps'
 import { createSessionBackup } from '../../main/rekordboxSessionBackup'
 import { applySeratoBatch } from '../../main/seratoBatch'
+import { isSeratoRunning } from '../../main/seratoProcess'
 import { repointSerato } from '../../main/seratoRepoint'
 import { saveSettings } from '../../main/settings'
 import { entryStates, type NmlPatch } from '../../main/traktorNml'
@@ -39,8 +49,10 @@ import { bootVolumeName, syncCollection } from '../../main/traktorNmlLibrary'
 import { type QueuedNmlPatch, syncQueuedPatches } from '../../main/traktorPatchQueue'
 import { applyVirtualdjBatch } from '../../main/virtualdjBatch'
 import { virtualdjDriveRoots } from '../../main/virtualdjLibrary'
+import { isVirtualdjRunning } from '../../main/virtualdjProcess'
 import { repointVirtualdjTracks } from '../../main/virtualdjTrackWrite'
 import { DJ_PROGRAMS, type DjProgram } from '../../shared/djProgram'
+import { holdOf } from '../../shared/recovery'
 import type { RekordboxSyncIssue, Settings } from '../../shared/types'
 import { makeTrack, scenarioDir } from '../fixtures'
 import { TEST_LIBRARIES } from './libraries'
@@ -215,7 +227,8 @@ async function bench(program: DjProgram, held: boolean): Promise<Bench> {
       throw new Error('said that the program was open')
     },
     reportIssue: (of, issue) => told.push([of, issue]),
-    held: (of) => of === program && own.state().halted === true,
+    held: (of) => (of === program ? holdOf(own.state()) : undefined),
+    hold: (_of, broke) => own.hold(broke),
     provisional: { add: () => {} },
     review: { add: () => {}, list: () => [] },
     rekordboxWitnessed: () => {},
@@ -345,7 +358,8 @@ describe.each(DJ_PROGRAMS)('a library of %s on hold', (program) => {
         expect(own.state().items).toHaveLength(1)
         return
       }
-      expect(b.told).toEqual([[program, ON_HOLD]])
+      const own = program === 'traktor' ? b.traktorQueue : b.queue
+      expect(b.told).toEqual([[program, { ...ON_HOLD, hold: holdOf(own.state()) }]])
       expect(answer).toEqual(
         writer === 'tag sync'
           ? { outcome: 'failed' }
@@ -392,10 +406,62 @@ describe.each(DJ_PROGRAMS)('a library of %s on hold', (program) => {
       reason: 'write-unknown',
     })
     expect(restore).not.toHaveBeenCalled()
-    expect(b.told).toEqual([[program, ON_HOLD]])
+    expect(b.told).toEqual([[program, { ...ON_HOLD, hold: b.host.held(program) }]])
     const free = await bench(program, false)
     expect(await restoreUnlessHeld(free.host, program, restore)).toEqual({ ok: true })
   })
+})
+
+// From the first of its files written, the disk takes nothing more: nor the undo.
+function freezesAfterTheFirst(program: 'serato' | 'virtualdj', folder: string): () => void {
+  const before = JSON.stringify(everything(folder))
+  const all = () =>
+    readdirSync(folder, { withFileTypes: true, recursive: true })
+      .map((entry) => ({ path: join(entry.parentPath, entry.name), dir: entry.isDirectory() }))
+      .concat({ path: folder, dir: true })
+  vi.mocked(program === 'serato' ? isSeratoRunning : isVirtualdjRunning).mockImplementation(
+    async () => {
+      if (JSON.stringify(everything(folder)) !== before)
+        for (const { path, dir } of all()) chmodSync(path, dir ? 0o555 : 0o444)
+      return false
+    },
+  )
+  return () => {
+    for (const { path, dir } of all()) chmodSync(path, dir ? 0o755 : 0o644)
+    vi.mocked(program === 'serato' ? isSeratoRunning : isVirtualdjRunning).mockImplementation(open)
+  }
+}
+
+// Serato and VirtualDJ write several files, and these two do not go through their queue.
+describe.each(['serato', 'virtualdj'] as const)('a write of %s that breaks half way', (program) => {
+  it.each(['duplicates', 'removal'] as const)(
+    'leaves the library on hold after a %s, with the copies that put it back',
+    async (writer) => {
+      const b = await bench(program, false)
+      const folder = program === 'serato' ? b.library : join(b.library, 'MyLists')
+      if (program === 'virtualdj')
+        cpSync(join(folder, 'List.vdjfolder'), join(folder, 'Another.vdjfolder'))
+      const before = everything(folder)
+      const thaw = freezesAfterTheFirst(program, folder)
+      try {
+        await WRITERS[writer](b, program)
+      } finally {
+        thaw()
+      }
+      expect(everything(folder)).not.toEqual(before)
+      const hold = holdOf(b.queue.state())
+      expect(hold?.waits).toBe(false)
+      expect(b.told).toEqual([[program, { ...ON_HOLD, hold }]])
+      for (const { path, copies } of hold?.broke.flatMap((s) => s.files) ?? []) {
+        rmSync(path, { recursive: true, force: true })
+        if (copies[0].path) cpSync(copies[0].path, path, { recursive: true })
+      }
+      expect(everything(folder)).toEqual(before)
+      b.told.length = 0
+      expect(await WRITERS.duplicates(b, program)).toEqual(['failed'])
+      expect(b.told).toEqual([[program, { ...ON_HOLD, hold }]])
+    },
+  )
 })
 
 // The review says that the repair waits, as with the program open.

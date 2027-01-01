@@ -43,6 +43,7 @@ import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
 import { PREPARE_ID, type PreparedTrack, samePrepared } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
+import { holdOf } from '../../shared/recovery'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import { blockRefs } from '../../shared/separatorRefs'
 import {
@@ -78,7 +79,6 @@ import type {
   QueuedCreate,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
-  RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
   ReleaseTrack,
@@ -2118,14 +2118,12 @@ export default function App(): React.JSX.Element {
     noteSessionCreated,
   )
   const held = useMemo(() => {
-    const of = ({ broke, items }: RekordboxQueueState) =>
-      broke && { broke, waits: items.length > 0 }
     return {
-      rekordbox: of(rekordboxQueue.state),
-      engine: of(engineCueQueue.state),
-      traktor: of(traktorCueQueue.state),
-      serato: of(seratoCueQueue.state),
-      virtualdj: of(virtualdjCueQueue.state),
+      rekordbox: holdOf(rekordboxQueue.state),
+      engine: holdOf(engineCueQueue.state),
+      traktor: holdOf(traktorCueQueue.state),
+      serato: holdOf(seratoCueQueue.state),
+      virtualdj: holdOf(virtualdjCueQueue.state),
     }
   }, [
     rekordboxQueue.state,

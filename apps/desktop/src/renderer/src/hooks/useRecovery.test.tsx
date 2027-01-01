@@ -86,6 +86,13 @@ describe('useRecovery', () => {
   })
 
   // Nothing waits in the pill, so there is no Apply now to press once the files are back.
+  it('asks only for Discard when who tells it says that nothing waits', () => {
+    const { open, kept } = mount()
+    act(() => announceUnknown('serato', { broke: [COPY], waits: false }))
+    expect(open).toHaveBeenCalledExactlyOnceWith('serato', { broke: [COPY], waits: false })
+    expect(kept.mock.calls[0][0].whole).not.toContain('Apply now')
+  })
+
   it('asks only for Discard when a change is turned down by a hold with nothing waiting', () => {
     const { open, hook, kept } = mount()
     hook.rerender({ held: { rekordbox: { broke: [COPY], waits: false } } })

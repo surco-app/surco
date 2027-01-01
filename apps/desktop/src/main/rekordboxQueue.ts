@@ -166,6 +166,8 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   busy: () => boolean
   settled: () => Promise<void>
   apply: (ensureClosed: () => Promise<boolean>, opts?: { manual?: boolean }) => Promise<QueueApply>
+  // A write that did not go through the queue left the library neither saved nor undone.
+  hold: (broke: LeftStore[]) => Promise<void>
   applyNew: (ops: QueueOp[], ensureClosed: () => Promise<boolean>) => Promise<QueueApply>
   // Even at rest, odd from the moment a flush may write until it settled.
   flushGeneration: () => number
@@ -969,6 +971,15 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         })
       chain = next.catch(() => undefined)
       return next
+    },
+    async hold(broke) {
+      const at = here()
+      let q = queueFor(at)
+      if (!q) {
+        q = { repoints: [], ops: [], collection: at || undefined }
+        file.queues.push(q)
+      }
+      await holdFor(q, broke)
     },
     async applyNew(ops, ensureClosed) {
       for (const op of ops) beingWritten.add(op.id)

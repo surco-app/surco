@@ -18,6 +18,8 @@ const listeners = new Set<Listener>()
 // A write that could be neither saved nor undone.
 export interface UnknownWrite {
   broke: BrokenStore[]
+  // Whether its queue keeps anything, when who tells it knows.
+  waits?: boolean
   // Its queue answers, which does so again each time the program closes while it is on hold.
   queue?: true
   // The DJ asked for it.

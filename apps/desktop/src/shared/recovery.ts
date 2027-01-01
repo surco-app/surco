@@ -29,3 +29,11 @@ export interface Hold {
   broke: BrokenStore[]
   waits: boolean
 }
+
+export const holdOf = ({
+  broke,
+  items,
+}: {
+  broke?: BrokenStore[]
+  items: unknown[]
+}): Hold | undefined => broke && { broke, waits: items.length > 0 }

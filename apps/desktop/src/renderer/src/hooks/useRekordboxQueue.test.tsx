@@ -583,15 +583,13 @@ describe('useRekordboxQueue', () => {
   it('tells a write turned down by the hold as the failure of the library, with its own steps', async () => {
     const files = [{ path: '/rb/master.db', copies: [{ path: '/copies/master.db', at: 1 }] }]
     const broke: BrokenStore[] = [{ store: 'library', files }]
-    const { hook, line, issue } = setup({
-      cueQueue: async () => ({ tracks: 0, changes: 0, items: [], halted: true, broke }),
-    })
-    await waitFor(() => expect(hook.result.current.state.halted).toBe(true))
+    const { hook, line, issue } = setup()
     const unknown = vi.fn()
     const stop = onUnknown(unknown)
-    act(() => issue({ blocked: 'write-unknown', ambiguous: [] }))
+    // Before the state of its queue, which is another message.
+    act(() => issue({ blocked: 'write-unknown', ambiguous: [], hold: { broke, waits: false } }))
     stop()
-    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', { broke })
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', { broke, waits: false })
     expect(hook.result.current.notices).toEqual([])
     expect(line.announce).not.toHaveBeenCalled()
   })

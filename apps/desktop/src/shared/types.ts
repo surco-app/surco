@@ -10,7 +10,7 @@ import type { EditorSectionPref } from './editorSections'
 import type { ErrorKey } from './errorKeys'
 import type { EditableGrid } from './gridEdit'
 import type { CommentMode } from './phraseCount'
-import type { BrokenStore } from './recovery'
+import type { BrokenStore, Hold } from './recovery'
 import type { ReplaceShift } from './replaceShift'
 import type { SessionWizardSettings } from './sessionTypes'
 import type { Chord } from './shortcuts'
@@ -2042,6 +2042,8 @@ export interface DockIconFrames {
 export interface RekordboxSyncIssue {
   // write-unknown: an earlier write left the library on hold, and this one was not tried.
   blocked?: 'backup-failed' | 'read-only' | 'unreadable' | 'write-failed' | 'write-unknown'
+  // What the library is on hold for, which the window may not have heard yet.
+  hold?: Hold
   ambiguous: string[]
   // Tracks whose row Engine DJ's own database refused to change; the others were written.
   turnedDown?: string[]

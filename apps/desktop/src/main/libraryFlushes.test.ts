@@ -6,6 +6,8 @@ import Database from 'better-sqlite3-multiple-ciphers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityEvent, LibraryHold } from '../shared/types'
 
+const ON_HOLD = { broke: [], waits: true }
+
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }))
 
 const READS = vi.hoisted(() => ({ readFile: vi.fn(), stat: vi.fn() }))
@@ -228,7 +230,8 @@ function host(overrides: Partial<Closers & LibraryHost> = {}) {
     ensureClosed: (program) => byProgram[program](),
     showBlockedDialog: vi.fn(),
     reportIssue: vi.fn(),
-    held: () => false,
+    held: () => undefined,
+    hold: async () => {},
     provisional: { add: vi.fn() },
     review: { add: vi.fn(), list: () => [] },
     rekordboxWitnessed: vi.fn(),
@@ -714,7 +717,7 @@ describe('rekordbox writes while the queue is held after a write left the collec
   const held = () =>
     host({
       ensureRekordboxClosed: vi.fn(async () => true),
-      held: (program) => program === 'rekordbox',
+      held: (program) => (program === 'rekordbox' ? ON_HOLD : undefined),
     })
 
   it('keeps the conversion run in the queue instead of repointing, so master.db.surco-backup stays the good copy', async () => {
@@ -2935,7 +2938,8 @@ function recordingHost() {
     reportIssue: (program) => {
       if (SYNC_ISSUE_PROGRAMS.has(program)) channels.push(program)
     },
-    held: () => false,
+    held: () => undefined,
+    hold: async () => {},
     provisional: { add: () => {} },
     review: { add: () => {}, list: () => [] },
     rekordboxWitnessed: () => {},
@@ -4316,7 +4320,7 @@ describe('flushConversionBatch with a replacement a library did not follow', () 
   it('names nothing for rekordbox while the collection is held, because the held run moves it later', async () => {
     await replacing(async () => {
       const outcome = await flushConversionBatch(
-        host({ held: (program) => program === 'rekordbox' }),
+        host({ held: (program) => (program === 'rekordbox' ? ON_HOLD : undefined) }),
         sessions,
         {
           rekordbox: quiet(),

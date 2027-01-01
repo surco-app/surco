@@ -165,6 +165,7 @@ import { normalizeImportFields } from '../shared/defaults'
 import type { DjApi } from '../shared/djApi'
 import { DJ_PROGRAMS, type DjProgram, type WritableProgram } from '../shared/djProgram'
 import { resolveJobFormat } from '../shared/format'
+import { holdOf } from '../shared/recovery'
 import { keepsOwnFormat } from '../shared/trackOrigin'
 import type {
   FormatSetting,
@@ -589,7 +590,8 @@ function libraryHost(errors: string[]): LibraryHost {
       if (SYNC_ISSUE_PROGRAMS.has(program))
         errors.push(`${program}:sync-issue: ${JSON.stringify(issue)}`)
     },
-    held: (program) => queuesNow()[program].state().halted === true,
+    held: (program) => holdOf(queuesNow()[program].state()),
+    hold: (program, broke) => queuesNow()[program].hold(broke),
     provisional: { add: () => {} },
     review: { add: () => {}, list: () => [] },
     rekordboxWitnessed: () => {},

@@ -126,8 +126,6 @@ export function useRekordboxQueue(
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
   const [state, setState] = useState<RekordboxQueueState>(NOTHING)
-  const brokeNow = useRef(state.broke)
-  brokeNow.current = state.broke
   const [notices, setNotices] = useState<QueueNotice[]>([])
   const [busy, setBusy] = useState(false)
   const [unmet, setUnmet] = useState<'open' | 'waiting' | null>(null)
@@ -266,9 +264,7 @@ export function useRekordboxQueue(
     () =>
       source.onIssue((issue) => {
         if (issue.blocked === 'write-unknown')
-          announceUnknown(source.program, {
-            broke: brokeNow.current ?? unknownStores(source.program),
-          })
+          announceUnknown(source.program, issue.hold ?? { broke: unknownStores(source.program) })
         else tell(issueNotices(tr, issue, source.words))
       }),
     [source, tell, tr],
