@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
@@ -17,6 +18,7 @@ import type { KeepAwake } from './keepAwake'
 import {
   createUnsettledLog,
   EXT,
+  isEmptyRecording,
   newRecordingPath,
   readRecordingLength,
   recordingName,
@@ -202,6 +204,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   // The last one told to leave. It puts the device back at its own rate on its way out.
   let leaving: Promise<void> = Promise.resolve()
   let take: Take | null = null
+  // Files asked for in a folder that did not take them.
+  let late: string[] = []
   // Whether a window is showing the recorder.
   let wanted = false
   // Opening, choosing and closing wait for things in between, and the last one wins.
@@ -246,6 +250,21 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       unsettled.drop(path)
     } catch (err) {
       deps.warn(`recording still listed: ${err}`)
+    }
+  }
+
+  // A disk that answers once surco-rec has gone can still make the file it was asked for, with
+  // nothing in it. Looked for only after another recording has begun there: the disk is back.
+  const clearLate = async (began: string): Promise<void> => {
+    const here = late.filter((path) => dirname(path) === dirname(began))
+    late = late.filter((path) => !here.includes(path))
+    for (const path of here) {
+      if (unsettled.list().some((r) => r.path === path)) continue
+      try {
+        if (await isEmptyRecording(path)) await unlink(path)
+      } catch (err) {
+        deps.warn(`empty recording not deleted: ${err}`)
+      }
     }
   }
 
@@ -367,6 +386,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         // Listed already, unless it waited for this or it is not where it was going to be.
         if (take.waits || e.path !== take.path) remember(cutShort(e.path, e.rate))
         if (!take.waits && e.path !== take.path) forget(take.path)
+        void clearLate(e.path)
+        if (elsewhere) late.push(take.path)
         take.waits = false
         take.path = e.path
         take.begun = true

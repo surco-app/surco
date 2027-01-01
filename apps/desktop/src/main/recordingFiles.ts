@@ -8,6 +8,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { sanitizeOutputName } from '../shared/outputName'
 import type { Recording } from '../shared/recorder'
@@ -49,6 +50,12 @@ const DS64_DATA_AT = 28
 const RATE_AT = 60
 const DATA_AT = 76
 const FRAME_BYTES = 6
+
+// A header and no sound, or not even that.
+export async function isEmptyRecording(path: string): Promise<boolean> {
+  const at = await stat(path).catch(() => null)
+  return at?.isFile() === true && at.size <= HEADER
+}
 
 export function readRecordingLength(path: string): { rate: number; seconds: number } | null {
   const head = Buffer.alloc(HEADER)

@@ -1156,6 +1156,54 @@ describe('the options', () => {
       expect(recorded()).toEqual([path])
     })
 
+    // surco-rec was gone by the time the disk answered, and could not take back what it had asked
+    // for. Nothing looks at the folder until it has just proved that it is there.
+    describe('once it answers again', () => {
+      const comeBack = async (left: (path: string) => void) => {
+        const disk = join(dir, 'disk')
+        mkdirSync(disk)
+        const s = setup({}, { folder: disk })
+        vi.setSystemTime(new Date(2027, 0, 1, 9, 5, 7))
+        await s.open()
+        await s.recorder.start()
+        vi.useRealTimers()
+        await settle()
+        const { path, spare } = record(s.child())
+        s.child().say('recording', { path: spare, rate: 44_100 })
+        await settle()
+        await s.stopped('asked', spare)
+        await s.recorder.close()
+        left(path)
+        await s.recorder.keep('Kept')
+        expect(existsSync(path)).toBe(true)
+        await s.open()
+        await s.record()
+        return path
+      }
+
+      it('loses the empty file that came too late', async () => {
+        const path = await comeBack((p) => writeFileSync(p, header(44_100, 0)))
+        await vi.waitFor(() => expect(existsSync(path)).toBe(false))
+      })
+
+      it('keeps one that has any sound', async () => {
+        const path = await comeBack((p) =>
+          writeFileSync(p, Buffer.concat([header(44_100, 0), Buffer.alloc(6)])),
+        )
+        await settle()
+        expect(existsSync(path)).toBe(true)
+      })
+
+      it('keeps one that is still waiting to be kept or discarded', async () => {
+        const path = await comeBack((p) => {
+          writeFileSync(p, header(44_100, 0))
+          writeFileSync(join(dir, 'recordings.json'), JSON.stringify([{ path: p }]))
+        })
+        await settle()
+        expect(existsSync(path)).toBe(true)
+      })
+    })
+
     it('is the usual one when that is the one picked', async () => {
       const { recorder } = setup()
       await recorder.setOptions({ folder: MUSIC })
