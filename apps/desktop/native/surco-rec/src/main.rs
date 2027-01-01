@@ -1068,6 +1068,16 @@ mod tests {
         assert_eq!(clock.missing(at_ms(60_020.0), 480, true), 480);
     }
 
+    // A clock that runs a little slow all night must not end up as silence at the first overload.
+    #[test]
+    fn does_not_add_up_the_trembling_of_blocks_long_gone() {
+        let mut clock = Clock::new(48_000);
+        for ms in [0.0, 15.0, 25.0] {
+            clock.missing(at_ms(ms), 480, false);
+        }
+        assert_eq!(clock.missing(at_ms(35.0), 480, true), 0);
+    }
+
     fn line(slots: usize) -> (Inlet, Feed) {
         let (samples, consumer) = rtrb::RingBuffer::new(slots);
         let gaps = Arc::new(Gaps::default());
