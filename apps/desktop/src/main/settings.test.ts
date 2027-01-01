@@ -187,6 +187,21 @@ describe('the way a DJ counts a record', () => {
     expect(getSettings()).toMatchObject(desk)
   })
 
+  // The mixer is on one desk, and its id means nothing on another computer.
+  it('does not take the input it records from to another computer', () => {
+    expect(LOCAL_KEYS).toContain('recorderInput')
+    saveSettings({ recorderInput: 'coreaudio:mixer' })
+    saveSettings({ theme: 'dark' })
+    replaceSettings({ recorderInput: 'wasapi:other' })
+    expect(getSettings().recorderInput).toBe('coreaudio:mixer')
+  })
+
+  // A settings.json edited by hand, or written by a version that kept something else there.
+  it('takes no input that is not an id', () => {
+    saveSettings({ recorderInput: 3 } as unknown as Partial<Settings>)
+    expect(getSettings().recorderInput).toBeUndefined()
+  })
+
   it('is still there the next time Surco opens', () => {
     const parts = [
       { key: 'I', name: 'Intro' },

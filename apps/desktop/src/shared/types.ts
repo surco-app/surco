@@ -317,6 +317,8 @@ export interface Settings {
   labelPrinter?: string
   labelCopies?: number
   labelFont?: LabelFont
+  // The audio input chosen the last time to record from, by its id: two can share a name.
+  recorderInput?: string
   // The last record counted, so closing the window does not lose it.
   vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean

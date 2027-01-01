@@ -269,6 +269,7 @@ export const LOCAL_KEYS = [
   // The printers of one desk, like its sound outputs.
   'labelPrinters',
   'labelPrinter',
+  'recorderInput',
   'completeCuesOnClose',
   'hasSeenOnboarding',
   'conversionCount',
@@ -487,6 +488,8 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     labelFont: normalizeLabelFont(patch.labelFont ?? base.labelFont),
     labelCopies: normalizeLabelCopies(patch.labelCopies ?? base.labelCopies),
     labelPrinter: typeof patch.labelPrinter === 'string' ? patch.labelPrinter : base.labelPrinter,
+    recorderInput:
+      typeof patch.recorderInput === 'string' ? patch.recorderInput : base.recorderInput,
     vinylLastCount: normalizeVinylRows(patch.vinylLastCount ?? base.vinylLastCount),
     cuePhrasesShown: (patch.cuePhrasesShown ?? base.cuePhrasesShown) !== false,
     cuePhrasesAuto: (patch.cuePhrasesAuto ?? base.cuePhrasesAuto) === true,
@@ -718,6 +721,7 @@ const MACHINE_STATE_KEYS = [
   'headphones',
   'labelPrinters',
   'labelPrinter',
+  'recorderInput',
   'donateNudgeMilestone',
 ] as const satisfies readonly (keyof Settings)[]
 
