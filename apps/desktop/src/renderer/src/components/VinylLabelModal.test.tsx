@@ -150,12 +150,16 @@ describe('VinylLabelModal', () => {
   })
 
   // In the footer, beside Print, nobody found it.
-  it('offers another record under the last line, once there is one', () => {
+  // At the end of the sheet they went out of sight with a long count.
+  it('keeps another record and the comparison in view, for when there is a count', () => {
     open()
-    expect(screen.queryByTestId('vinyl-restart')).toBeNull()
-    press('b r')
-    const last = screen.getAllByTestId('vinyl-row')[1]
-    expect(last.nextElementSibling).toContainElement(screen.getByTestId('vinyl-restart'))
+    const actions = ['vinyl-restart', 'vinyl-compare'].map((id) => screen.getByTestId(id))
+    for (const action of actions) {
+      expect(screen.getByTestId('vinyl-sheet')).not.toContainElement(action)
+      expect(action).toBeDisabled()
+    }
+    press('b')
+    for (const action of actions) expect(action).toBeEnabled()
   })
 
   it('leaves the keys to the field being written', () => {
@@ -677,7 +681,8 @@ describe('the printers of a DJ', () => {
     size: { across: 12, along: 40 },
   }
   const pick = async (menu: string, name: RegExp) => {
-    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+    const settings = screen.queryByTestId('vinyl-tab-format')
+    if (settings) fireEvent.click(settings)
     fireEvent.click(screen.getByTestId(menu))
     await act(async () => fireEvent.click(screen.getByRole('option', { name })))
   }

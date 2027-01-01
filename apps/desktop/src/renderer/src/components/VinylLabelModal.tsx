@@ -2,11 +2,13 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Disc3,
   ListPlus,
   Loader2,
   Merge,
   Minus,
   Plus,
+  Settings as SettingsIcon,
   Split,
   X,
 } from 'lucide-react'
@@ -72,12 +74,11 @@ import { LabelPrinterPicker } from './LabelPrinterPicker'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { ScrollFade } from './ScrollFade'
-import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 import { CompareButton, type ComparedTrack, CompareStrip } from './VinylCompare'
 import { sampleRows, VinylFormatPane } from './VinylFormatPane'
-import { ICON_BUTTON, ROW_TOOLS } from './vinylLabelStyles'
+import { BAR_BUTTON, ICON_BUTTON, ROW_TOOLS } from './vinylLabelStyles'
 
 const KEY_BUTTON =
   'press flex h-8 items-center gap-2 rounded-lg bg-[var(--color-strip)] px-3 text-sm whitespace-nowrap hover:bg-[var(--color-hover)]'
@@ -780,23 +781,7 @@ export function VinylLabelModal({
       className="flex h-[736px] w-[920px] max-w-[94vw] flex-col rounded-2xl bg-[var(--color-panel)] p-6"
     >
       <ModalHeader id="vinyl-title" title={tr('vinylLabel.title')}>
-        <div className="flex items-center gap-4">
-          <SegmentedControl
-            compact
-            options={['count', 'format'] as const}
-            value={tab}
-            onChange={(next) => {
-              clear()
-              opening.current = true
-              setTab(next)
-              contentRef.current?.focus()
-            }}
-            testidPrefix="vinyl-tab"
-            labelFor={(v) => tr(`vinylLabel.tab.${v}`)}
-            label={tr('vinylLabel.title')}
-          />
-          <ModalCloseButton testid="vinyl-close" onClose={onClose} />
-        </div>
+        <ModalCloseButton testid="vinyl-close" onClose={onClose} />
       </ModalHeader>
       <div
         ref={contentRef}
@@ -1026,22 +1011,6 @@ export function VinylLabelModal({
                   className="h-10 border-b border-[var(--color-line)]"
                 />
               )}
-              {rows.length > 0 && (
-                <div className="my-2 -ml-3 flex">
-                  <button
-                    type="button"
-                    data-testid="vinyl-restart"
-                    onClick={() => {
-                      write({ type: 'restart' })
-                      void compare(null)
-                    }}
-                    className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
-                  >
-                    {tr('vinylLabel.restart')}
-                  </button>
-                  <CompareButton tracks={tracks} onPick={(track) => void compare(track)} />
-                </div>
-              )}
             </div>
             {compared && rows.length > 0 && (
               <CompareStrip
@@ -1055,6 +1024,27 @@ export function VinylLabelModal({
                 onClose={() => void compare(null)}
               />
             )}
+            {/* Out of the sheet, so a long count does not take them out of sight. */}
+            <div className="-mb-2 flex shrink-0 gap-2 border-t border-[var(--color-line)] pt-2">
+              <button
+                type="button"
+                data-testid="vinyl-restart"
+                disabled={rows.length === 0}
+                onClick={() => {
+                  write({ type: 'restart' })
+                  void compare(null)
+                }}
+                className={`${BAR_BUTTON} -ml-3`}
+              >
+                <Disc3 className="h-4 w-4" aria-hidden="true" />
+                {tr('vinylLabel.restart')}
+              </button>
+              <CompareButton
+                tracks={tracks}
+                disabled={rows.length === 0}
+                onPick={(track) => void compare(track)}
+              />
+            </div>
           </div>
         )}
         <div className="flex min-h-0 flex-col">
@@ -1080,6 +1070,24 @@ export function VinylLabelModal({
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
+        <button
+          type="button"
+          data-testid={tab === 'count' ? 'vinyl-tab-format' : 'vinyl-tab-count'}
+          onClick={() => {
+            clear()
+            opening.current = true
+            setTab(tab === 'count' ? 'format' : 'count')
+            contentRef.current?.focus()
+          }}
+          className={`${BAR_BUTTON} -ml-3 shrink-0`}
+        >
+          {tab === 'count' ? (
+            <SettingsIcon className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          )}
+          {tr(tab === 'count' ? 'vinylLabel.tab.format' : 'vinylLabel.tab.count')}
+        </button>
         <div className="flex min-w-0 flex-1 justify-end text-xs">
           {failure && <FailureNote testid="vinyl-problem" text={failure} />}
         </div>

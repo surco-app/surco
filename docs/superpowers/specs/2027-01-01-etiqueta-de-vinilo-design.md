@@ -112,7 +112,7 @@ Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artif
 
 ### Comparar con una pista
 
-Debajo de la última línea, junto a «Contar otro disco». Se elige una pista de la lista, la seleccionada primero, o un archivo. Surco la escucha y dice una de estas cosas:
+En una barra fija al pie de la hoja, junto a «Contar otro disco», para que una cuenta larga no las esconda. Se elige una pista de la lista, la seleccionada primero, o un archivo. Surco la escucha y dice una de estas cosas:
 
 - **Coincide.**
 - **N líneas distintas**, con «Poner 7» en la fila que no cuadra.
