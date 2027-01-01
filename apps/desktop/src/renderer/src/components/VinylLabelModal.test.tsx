@@ -179,15 +179,26 @@ describe('the parts of a DJ', () => {
 describe('the strokes of a line', () => {
   const groups = () => screen.getAllByTestId('vinyl-stroke-group').map((g) => g.childElementCount)
 
-  // Mixed with the fives, 4 blocks and 3 bars read as a five and a two.
-  it('keeps the spare bars apart from the fives', () => {
+  // Mixed with the whole blocks, 4 of them and 3 bars would read as 7.
+  it('keeps the spare bars apart from the whole blocks', () => {
     open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 4 * 16 + 12 }] })
     expect(groups()).toEqual([4, 3])
   })
 
-  it('counts whole blocks in fives', () => {
-    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 12 * 16 }] })
-    expect(groups()).toEqual([5, 5, 2])
+  // Music goes in fours, so a group is a phrase: in fives no change of part falls on its edge.
+  it('groups the strokes in fours', () => {
+    open({ vinylLastCount: [{ part: 'Base', beats: 12 * 16 }] })
+    expect(groups()).toEqual([4, 4, 4])
+  })
+
+  it('draws the same count again in blocks of 32', () => {
+    open({ vinylLastCount: [{ part: 'Base', beats: 12 * 16 }], vinylBlock: 32 })
+    expect(groups()).toEqual([4, 2])
+  })
+
+  it('groups the bars left over in fours too', () => {
+    open({ vinylLastCount: [{ part: 'Base', beats: 32 + 20 }], vinylBlock: 32 })
+    expect(groups()).toEqual([1, 4, 1])
   })
 
   // Closed up on its own, the longest line would be drawn shorter than the one before it.

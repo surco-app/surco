@@ -74,9 +74,11 @@ const fitsRoomy = (beats: number, block: VinylBlock): boolean => {
   return whole + bars <= ROOMY
 }
 
-// The strokes as on paper, in fives so they are counted at a glance, and the bars left over in a
-// group of their own, short. One line too long closes them up in every line, so the longer part is
-// always the longer line.
+const inFours = (count: number): number[] =>
+  Array.from({ length: Math.ceil(count / 4) }, (_, i) => Math.min(4, count - i * 4))
+
+// The strokes in fours, as the music goes, and the bars left over in groups of their own, short.
+// One line too long closes them up in every line, so the longer part is always the longer line.
 function Strokes({
   beats,
   block,
@@ -87,7 +89,7 @@ function Strokes({
   dense: boolean
 }): React.JSX.Element {
   const { whole, bars } = strokesOf(beats, block)
-  const fives = Array.from({ length: Math.ceil(whole / 5) }, (_, i) => Math.min(5, whole - i * 5))
+  const blocks = inFours(whole)
   return (
     <span
       aria-hidden="true"
@@ -95,7 +97,7 @@ function Strokes({
       data-dense={dense}
       className={`flex h-5 min-w-0 flex-1 items-end overflow-hidden ${dense ? 'gap-[3px]' : 'gap-3'}`}
     >
-      {[...fives, ...(bars ? [bars] : [])].map((count, g) => (
+      {[...blocks, ...inFours(bars)].map((count, g) => (
         <span
           // biome-ignore lint/suspicious/noArrayIndexKey: a group is its place in the line
           key={g}
@@ -107,7 +109,7 @@ function Strokes({
               // biome-ignore lint/suspicious/noArrayIndexKey: a stroke is its place in the group
               key={i}
               data-testid="vinyl-stroke"
-              className={`rounded-full bg-[var(--color-fg)] ${dense ? 'w-px' : 'w-0.5'} ${g < fives.length ? 'h-5' : 'h-2'}`}
+              className={`rounded-full bg-[var(--color-fg)] ${dense ? 'w-px' : 'w-0.5'} ${g < blocks.length ? 'h-5' : 'h-2'}`}
             />
           ))}
         </span>
