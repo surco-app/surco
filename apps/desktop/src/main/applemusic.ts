@@ -1235,9 +1235,10 @@ export async function musicFileEntries(
   launch: boolean,
   run: typeof runOsascript = runOsascript,
   keyOf?: (path: string) => string,
-  like?: FileLike,
+  like?: FileLike | FileLike[],
   signal?: AbortSignal,
 ): Promise<MusicFileLookup> {
+  const likes = like ? [like].flat() : []
   const stoppable = signal ? { signal } : {}
   try {
     if (
@@ -1252,7 +1253,7 @@ export async function musicFileEntries(
       if (!launch && out.trim() === MUSIC_CLOSED) throw new MusicClosedError()
       return out
     }
-    const bounded = { ...stoppable, ...(like && { timeout: LIKE_LOOKUP_TIMEOUT_MS }) }
+    const bounded = { ...stoppable, ...(likes.length > 0 && { timeout: LIKE_LOOKUP_TIMEOUT_MS }) }
     const titles = new Set(candidates.map((c) => nameKey(c.title)))
     const namesOut = await ask(buildFileNamesScript(), {
       maxBuffer: 64 * 1024 * 1024,
@@ -1263,14 +1264,11 @@ export async function musicFileEntries(
     })
     if (namesOut === null) return { consulted: true, entries: {} }
     const all = parseFileNames(namesOut)
-    const liked = like
-      ? new Set(
-          parseLikeFile(
-            await ask(buildFileFactsScript(), { maxBuffer: 64 * 1024 * 1024, ...bounded }),
-            like,
-          ),
-        )
-      : new Set<string>()
+    const facts =
+      likes.length > 0
+        ? await ask(buildFileFactsScript(), { maxBuffer: 64 * 1024 * 1024, ...bounded })
+        : ''
+    const liked = new Set(likes.flatMap((file) => parseLikeFile(facts, file)))
     const names = all.filter((r) => titles.has(nameKey(r.name)) || liked.has(r.persistentId))
     if (names.length === 0) return { consulted: true, entries: {} }
     const byPid = new Map(names.map(({ name, ...entry }) => [entry.persistentId, entry]))
@@ -1287,7 +1285,7 @@ export async function musicFileEntries(
       consulted: true,
       entries: entriesForPaths(
         located,
-        [...candidates.map((c) => c.path), ...(like ? [like.path] : [])],
+        [...candidates.map((c) => c.path), ...likes.map((file) => file.path)],
         keyOf,
       ),
     }
@@ -1477,30 +1475,66 @@ export async function oneMusicLookup<T>(
 // library has titles and no locations, an 'unverified' at best that the trash throws away, and
 // read anyway it parsed the whole library on the main thread and every file's tags each time.
 // A file Music could not answer for reads as not played.
+// A file with no title is looked for by its file name, the name Music gives it, and then by
+// its length and size in case it was renamed there: every location takes far longer to read
+// than the trash waits, so that read only kept Music busy. The questions go from the surest to
+// the widest and each keeps what it found: one that fails, or is cut when the time is up, must
+// not send away a file Music was already seen playing, nor hold Music for the next trash.
 export function musicListsFiles(
   paths: string[],
   titlesOf: (path: string) => Promise<string[]>,
   run: typeof runOsascript = runOsascript,
   keyOf?: (path: string) => string,
   mediaFolder: () => Promise<string | undefined> = appleMusicMediaFolder,
+  likeOf: (path: string) => Promise<Omit<FileLike, 'path'> | null> = async () => null,
+  withinMs = 4_500,
 ): Promise<boolean[]> {
+  const deadline = Date.now() + withinMs
   const facts = closedMusicFacts(() => null, mediaFolder)
-  return oneMusicLookup(
-    (lookup) =>
-      Promise.all(
-        paths.map(
-          async (path) =>
-            (await musicMayHoldFile(
-              path,
-              () => titlesOf(path),
-              facts.of(path),
-              lookup,
-              keyOf,
-            ).catch((): LibraryHold => false)) === 'listed',
-        ),
-      ),
-    run,
-  )
+  return oneMusicLookup(async (lookup) => {
+    if ((await lookup(buildMusicRunningScript())).trim() !== 'true')
+      return Promise.all(paths.map(async (path) => (await facts.of(path)()).inMediaFolder))
+    const listed = new Set<string>()
+    const stop = new AbortController()
+    const ask = async (candidates: { path: string; title: string }[], likes: FileLike[] = []) => {
+      if (stop.signal.aborted || candidates.length + likes.length === 0) return
+      const { entries } = await musicFileEntries(
+        candidates,
+        false,
+        lookup,
+        keyOf,
+        likes,
+        stop.signal,
+      ).catch(() => ({ entries: {} }))
+      for (const path of Object.keys(entries)) listed.add(path)
+    }
+    const questions = async (): Promise<void> => {
+      const titles = await Promise.all(paths.map((path) => titlesOf(path).catch(() => null)))
+      await ask(paths.flatMap((path, i) => (titles[i] ?? []).map((title) => ({ path, title }))))
+      // Null is a file whose tags could not be read, not one without a title.
+      const untitled = paths.filter((_, i) => titles[i]?.length === 0)
+      await ask(untitled.map((path) => ({ path, title: basename(path, extname(path)) })))
+      const likes = await Promise.all(
+        untitled
+          .filter((path) => !listed.has(path) && !stop.signal.aborted)
+          .map(async (path) => {
+            const like = await likeOf(path).catch(() => null)
+            return like ? [{ path, ...like }] : []
+          }),
+      )
+      await ask([], likes.flat())
+    }
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([
+      questions(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, Math.max(0, deadline - Date.now()))
+      }),
+    ])
+    clearTimeout(timer)
+    stop.abort()
+    return paths.map((path) => listed.has(path))
+  }, run).catch(() => paths.map(() => false))
 }
 
 export async function musicEntryForFile(

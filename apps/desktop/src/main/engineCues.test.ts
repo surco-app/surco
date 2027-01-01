@@ -7,7 +7,12 @@ import { cueGridDrift } from '../shared/cueGrid'
 import { buildEngineDatabase, loadSqlJs } from './engine'
 import { encodeLoops } from './engineBlobs'
 import { engineRowCues, readEngineTrackCues } from './engineCues'
-import { analysedTrack, type EnginePerformanceRow } from './enginePerformanceFixture'
+import {
+  analysedTrack,
+  type EnginePerformanceRow,
+  MAIN_CUE_TAIL,
+  quickCuesBlob,
+} from './enginePerformanceFixture'
 import { openEngineDb } from './enginePlaylists'
 import { type EngineFixture, writeEngineLibraryFixture } from './enginePlaylistsFixture'
 
@@ -227,8 +232,14 @@ describe('engineRowCues', () => {
 // without any mark.
 describe('the marks an Engine track holds and the editor does not show', () => {
   const loop = { label: '', start: 1000, end: 9000, startSet: true, endSet: true, argb: 0 }
+  const mainCue = (moved: number) => {
+    const tail = Buffer.from(MAIN_CUE_TAIL)
+    tail[8] = moved
+    return quickCuesBlob([], tail)
+  }
   const left = async (over: Partial<EnginePerformanceRow>) =>
-    read(await library([{ ...analysedTrack(1), ...over }]), 'engine:1')?.marksLeftOut
+    read(await library([{ ...analysedTrack(1), quickCues: mainCue(0), ...over }]), 'engine:1')
+      ?.marksLeftOut
 
   it('tells of a saved loop, and not of the empty slots Engine writes', async () => {
     expect(await left({ loops: encodeLoops([loop]) })).toBe(true)
@@ -236,6 +247,12 @@ describe('the marks an Engine track holds and the editor does not show', () => {
       undefined,
     )
     expect(await left({})).toBe(undefined)
+  })
+
+  // Engine puts a main cue on every track at its first beat and says which ones the DJ moved.
+  it('tells of a main cue the DJ moved, and not of the one Engine puts', async () => {
+    expect(await left({ quickCues: mainCue(1) })).toBe(true)
+    expect(await left({ quickCues: mainCue(0) })).toBe(undefined)
   })
 
   it('tells of cues it could not read', async () => {

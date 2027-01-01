@@ -86,6 +86,8 @@ function marksLeftOut(perf: EnginePerformance, shown: number): boolean {
   if (perf.quickCues && perf.quickCues.length > 4) {
     const cues = inflated(perf.quickCues, decodeQuickCues)
     if (!cues || cues.slots.filter((s) => s.cue).length > shown) return true
+    // After the slots comes the main cue: its sample, whether the DJ moved it, and the first beat.
+    if (cues.tail[8]) return true
   }
   if (!perf.loops?.length) return false
   const loops = decodeLoops(Buffer.from(perf.loops))
