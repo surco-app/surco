@@ -1,4 +1,4 @@
-import { Minus, Plus, TriangleAlert, X } from 'lucide-react'
+import { Check, Loader2, Minus, Plus, TriangleAlert, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,9 +20,18 @@ import {
   type VinylRow,
 } from '../../../shared/vinylCount'
 import { useLatest } from '../hooks/useLatest'
-import { SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
+import {
+  drawLabel,
+  LABEL_DOTS,
+  loadLabelFont,
+  type PrintProblem,
+  printLabel,
+  printProblem,
+} from '../lib/vinylLabelPrint'
 import { TONE } from './CuePhraseBand'
+import { FailureNote } from './FailureNote'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { SegmentedControl } from './SegmentedControl'
@@ -38,7 +47,7 @@ const KEY_AT_REST = 'bg-[var(--color-strip)] hover:bg-[var(--color-hover)]'
 const FIELD =
   'h-8 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 text-sm focus:border-[var(--color-accent)]'
 // The label stands on its short side: 30 mm wide and 50 tall.
-const LABEL = { width: 180, height: 300, text: 156, lines: 280, type: 20 }
+const LABEL = { width: 180, height: 300 }
 
 const clock = (ms: number): string => {
   const seconds = Math.floor(ms / 1000)
@@ -120,6 +129,51 @@ function Running({
           )
         })}
       </div>
+    </>
+  )
+}
+
+// Drawn with the same hand as the printed one, so what is seen is what comes out.
+function LabelPreview({ lines }: { lines: string[] }): React.JSX.Element {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const text = lines.join('\n')
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let here = true
+    loadLabelFont().then(
+      () => here && setReady(true),
+      () => here && setReady(true),
+    )
+    return () => {
+      here = false
+    }
+  }, [])
+  const perDot = LABEL.width / LABEL_DOTS.width
+  const sharp = perDot * window.devicePixelRatio
+  useLayoutEffect(() => {
+    const ctx = canvas.current?.getContext('2d')
+    if (!ctx || !canvas.current || !ready) return
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.current.width, canvas.current.height)
+    ctx.scale(sharp, sharp)
+    if (text) drawLabel(ctx, text.split('\n'))
+  }, [text, ready, sharp])
+  return (
+    <>
+      <canvas
+        ref={canvas}
+        width={Math.round(LABEL_DOTS.width * sharp)}
+        height={Math.round(LABEL_DOTS.height * sharp)}
+        className="absolute left-0"
+        style={{
+          top: ((LABEL_DOTS.paper - LABEL_DOTS.height) / 2) * perDot,
+          width: LABEL.width,
+          height: LABEL_DOTS.height * perDot,
+        }}
+      />
+      <pre data-testid="vinyl-preview" className="sr-only">
+        {text}
+      </pre>
     </>
   )
 }
@@ -219,11 +273,21 @@ export function VinylLabelModal({
     }
 
   const lines = rows.map((r) => `${lengthOf(r, bpm, block)}. ${r.part.toUpperCase()}`)
-  const type = Math.min(
-    LABEL.type,
-    LABEL.lines / Math.max(1, lines.length),
-    LABEL.text / (0.68 * Math.max(1, ...lines.map((l) => l.length))),
-  )
+  const counted = finished && rows.every((r) => beatsOf(r, bpm) !== null)
+  const [printing, setPrinting] = useState<'busy' | 'done' | PrintProblem | null>(null)
+  const print = async (): Promise<void> => {
+    if (printing === 'busy') return
+    setPrinting('busy')
+    try {
+      await printLabel(lines)
+      setPrinting('done')
+      setTimeout(() => setPrinting((now) => (now === 'done' ? null : now)), 2000)
+    } catch (error) {
+      console.error('[vinylLabel] print failed', error)
+      setPrinting(await printProblem(error))
+    }
+  }
+  const problem = printing === 'busy' || printing === 'done' ? null : printing
   const freeKey = [...'123456789'].find((k) => parts.every((p) => p.key !== k)) ?? '0'
 
   const commitBpm = (): void => {
@@ -412,16 +476,10 @@ export function VinylLabelModal({
         <div className="flex min-h-0 flex-col overflow-y-auto">
           <section
             aria-label={tr('vinylLabel.preview')}
-            className="mx-auto mb-4 shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)] bg-white px-3 py-2.5 text-black"
+            className="relative mx-auto mb-4 box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)] bg-white"
             style={{ width: LABEL.width, height: LABEL.height }}
           >
-            <pre
-              data-testid="vinyl-preview"
-              className="font-sans"
-              style={{ fontSize: type, lineHeight: 1 }}
-            >
-              {lines.join('\n')}
-            </pre>
+            <LabelPreview lines={lines} />
           </section>
           <p className="mb-1.5 text-xs text-fg-dim">{tr('vinylLabel.block')}</p>
           <SegmentedControl
@@ -501,27 +559,56 @@ export function VinylLabelModal({
           </button>
         </div>
       </div>
-      <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center justify-between border-t border-[var(--color-line)] px-6 pt-3">
+      <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
         <button
           type="button"
           data-testid="vinyl-restart"
           disabled={!finished}
           onClick={() => {
             dispatch({ type: 'restart' })
+            setPrinting(null)
             contentRef.current?.focus()
           }}
-          className={`${SECONDARY_BUTTON} -ml-3`}
+          className={`${SECONDARY_BUTTON} -ml-3 shrink-0 whitespace-nowrap`}
         >
           {tr('vinylLabel.restart')}
         </button>
+        <div role="status" className="flex min-w-0 flex-1 justify-end text-xs">
+          {problem && (
+            <FailureNote
+              testid="vinyl-print-problem"
+              text={tr(`vinylLabel.printProblem.${problem}`)}
+            />
+          )}
+        </div>
         <button
           type="button"
           data-testid="vinyl-copy"
           disabled={!finished}
           onClick={() => void copy()}
-          className={`${SECONDARY_BUTTON} -mr-3`}
+          className={`${SECONDARY_BUTTON} relative shrink-0 whitespace-nowrap`}
         >
-          {copied ? '✓' : tr('vinylLabel.copy')}
+          <span className={copied ? 'opacity-0' : ''}>{tr('vinylLabel.copy')}</span>
+          {copied && <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          data-testid="vinyl-print"
+          disabled={!counted}
+          aria-busy={printing === 'busy'}
+          onClick={() => void print()}
+          className={`${PRIMARY_BUTTON} relative shrink-0 whitespace-nowrap`}
+        >
+          <span className={printing && !problem ? 'opacity-0' : ''}>{tr('vinylLabel.print')}</span>
+          {printing === 'busy' && (
+            <Loader2
+              aria-hidden="true"
+              className="absolute inset-0 m-auto h-4 w-4 animate-spin motion-reduce:animate-none"
+            />
+          )}
+          {printing === 'done' && (
+            <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />
+          )}
         </button>
       </div>
     </ModalShell>

@@ -2043,6 +2043,15 @@
       "base": "Base",
       "roll": "Rollo",
       "down": "Baja"
+    },
+    "print": "Imprimir",
+    "printProblem": {
+      "bluetoothOff": "Enciende el Bluetooth del ordenador",
+      "notFound": "No encuentro la B1. Enciéndela y suéltala del móvil",
+      "coverOpen": "La tapa de la B1 está abierta",
+      "noPaper": "La B1 no tiene etiquetas",
+      "lowBattery": "La B1 tiene poca batería",
+      "failed": "No se ha podido imprimir"
     }
   },
   "splitSide": {

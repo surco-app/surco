@@ -2043,6 +2043,15 @@
       "base": "ビート",
       "roll": "ロール",
       "down": "ブレイク"
+    },
+    "print": "印刷",
+    "printProblem": {
+      "bluetoothOff": "パソコンのBluetoothをオンにしてください",
+      "notFound": "B1が見つかりません。電源を入れ、スマホとの接続を切ってください",
+      "coverOpen": "B1のカバーが開いています",
+      "noPaper": "B1のラベルがありません",
+      "lowBattery": "B1のバッテリーが残りわずかです",
+      "failed": "印刷できませんでした"
     }
   },
   "splitSide": {

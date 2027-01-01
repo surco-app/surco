@@ -2043,6 +2043,15 @@
       "base": "Base",
       "roll": "Redoblament",
       "down": "Baixada"
+    },
+    "print": "Imprimeix",
+    "printProblem": {
+      "bluetoothOff": "Activa el Bluetooth de l'ordinador",
+      "notFound": "No trobo la B1. Encén-la i desconnecta-la del mòbil",
+      "coverOpen": "La tapa de la B1 està oberta",
+      "noPaper": "La B1 no té etiquetes",
+      "lowBattery": "La B1 té poca bateria",
+      "failed": "No s'ha pogut imprimir"
     }
   },
   "splitSide": {

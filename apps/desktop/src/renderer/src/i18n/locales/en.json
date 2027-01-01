@@ -2043,6 +2043,15 @@
       "base": "Beat",
       "roll": "Roll",
       "down": "Breakdown"
+    },
+    "print": "Print",
+    "printProblem": {
+      "bluetoothOff": "Turn on your computer's Bluetooth",
+      "notFound": "B1 not found. Turn it on and disconnect it from your phone",
+      "coverOpen": "The B1 cover is open",
+      "noPaper": "The B1 is out of labels",
+      "lowBattery": "The B1 battery is low",
+      "failed": "Could not print"
     }
   },
   "splitSide": {

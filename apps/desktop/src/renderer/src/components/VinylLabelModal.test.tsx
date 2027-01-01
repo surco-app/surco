@@ -5,7 +5,14 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
+import { printLabel } from '../lib/vinylLabelPrint'
 import { VinylLabelModal } from './VinylLabelModal'
+
+vi.mock('../lib/vinylLabelPrint', async (original) => ({
+  ...(await original<typeof import('../lib/vinylLabelPrint')>()),
+  loadLabelFont: async () => {},
+  printLabel: vi.fn(async () => {}),
+}))
 
 const BEAT = 60000 / 128
 const PARTS = [
@@ -52,7 +59,10 @@ beforeEach(async () => {
   saved = {}
   await i18n.changeLanguage('es')
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.mocked(printLabel).mockClear()
+})
 
 describe('VinylLabelModal', () => {
   it('counts a record from the keys pressed while it plays', () => {
@@ -124,5 +134,52 @@ describe('VinylLabelModal', () => {
     fireEvent.click(screen.getByTestId('vinyl-more-0'))
     expect(label()).toBe('4⁺¹. BASE')
     expect(saved.vinylLastCount).toMatchObject([{ beats: 68 }])
+  })
+})
+
+describe('printing the label', () => {
+  const counted = {
+    vinylParts: PARTS,
+    vinylLastCount: [
+      { part: 'Base', ms: null, beats: 192 },
+      { part: 'Baja', ms: null, beats: 84 },
+    ],
+  }
+  const button = (): HTMLElement => screen.getByTestId('vinyl-print')
+
+  it('prints the lines that are on the preview', async () => {
+    open(counted)
+    await act(async () => fireEvent.click(button()))
+    expect(printLabel).toHaveBeenCalledExactlyOnceWith(['12. BASE', '5⁺¹. BAJA'])
+    expect(screen.queryByTestId('vinyl-print-problem')).toBeNull()
+  })
+
+  // Every press is a label off the roll.
+  it('prints one label however many times it is pressed while it works', async () => {
+    let end = (): void => {}
+    vi.mocked(printLabel).mockReturnValueOnce(new Promise((done) => (end = done)))
+    open(counted)
+    fireEvent.click(button())
+    fireEvent.click(button())
+    expect(printLabel).toHaveBeenCalledTimes(1)
+    expect(button()).toHaveAttribute('aria-busy', 'true')
+    await act(async () => end())
+    expect(button()).toHaveAttribute('aria-busy', 'false')
+  })
+
+  it('says why it did not print, and lets go of it on the next try', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(printLabel).mockRejectedValueOnce(Object.assign(new Error('x'), { reasonId: 2 }))
+    open(counted)
+    await act(async () => fireEvent.click(button()))
+    expect(screen.getByTestId('vinyl-print-problem')).toHaveTextContent('La B1 no tiene etiquetas')
+    await act(async () => fireEvent.click(button()))
+    expect(screen.queryByTestId('vinyl-print-problem')).toBeNull()
+  })
+
+  // Without the tempo the lines are minutes, which are no use on the record.
+  it('does not print until every part has its blocks', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', ms: 90000, beats: null }] })
+    expect(button()).toBeDisabled()
   })
 })

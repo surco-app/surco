@@ -2043,6 +2043,15 @@
       "base": "Beat",
       "roll": "Roll",
       "down": "Break"
+    },
+    "print": "Drucken",
+    "printProblem": {
+      "bluetoothOff": "Schalte Bluetooth am Computer ein",
+      "notFound": "B1 nicht gefunden. Schalte ihn ein und trenne ihn vom Handy",
+      "coverOpen": "Die Klappe des B1 ist offen",
+      "noPaper": "Der B1 hat keine Etiketten mehr",
+      "lowBattery": "Der Akku des B1 ist schwach",
+      "failed": "Drucken nicht möglich"
     }
   },
   "splitSide": {

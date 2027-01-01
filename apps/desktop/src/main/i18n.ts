@@ -178,7 +178,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Asistente de configuración…',
     website: 'Sitio web de Surco',
     aboutCredits:
-      'Hecha con cariño por Vicent Gozalbes\nvigosan@gmail.com\n\nGracias a @djotas y a quienes\naportan ideas y feedback.\n\ngetsurco.app',
+      'Hecha con cariño por Vicent Gozalbes\nvigosan@gmail.com\n\nGracias a @djotas y a quienes\naportan ideas y feedback.\n\nEtiquetas de vinilo con HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Buscar actualizaciones…',
     upToDate: 'Ya tienes la última versión de Surco.',
     updatesDevOnly: 'Las actualizaciones solo están disponibles en la app instalada.',
@@ -314,7 +314,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Setup assistant…',
     website: 'Surco website',
     aboutCredits:
-      'Made with care by Vicent Gozalbes\nvigosan@gmail.com\n\nThanks to @djotas and everyone\nwho shares ideas and feedback.\n\ngetsurco.app',
+      'Made with care by Vicent Gozalbes\nvigosan@gmail.com\n\nThanks to @djotas and everyone\nwho shares ideas and feedback.\n\nVinyl labels use HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Check for Updates…',
     upToDate: "You're on the latest version of Surco.",
     updatesDevOnly: 'Updates are only available in the installed app.',
@@ -450,7 +450,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Einrichtungsassistent…',
     website: 'Surco-Website',
     aboutCredits:
-      'Mit Sorgfalt gemacht von Vicent Gozalbes\nvigosan@gmail.com\n\nDanke an @djotas und alle, die Ideen\nund Feedback beisteuern.\n\ngetsurco.app',
+      'Mit Sorgfalt gemacht von Vicent Gozalbes\nvigosan@gmail.com\n\nDanke an @djotas und alle, die Ideen\nund Feedback beisteuern.\n\nVinyl-Etiketten mit HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Nach Updates suchen…',
     upToDate: 'Du hast bereits die neueste Version von Surco.',
     updatesDevOnly: 'Updates sind nur in der installierten App verfügbar.',
@@ -588,7 +588,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Assistant de configuration…',
     website: 'Site web de Surco',
     aboutCredits:
-      'Fait avec soin par Vicent Gozalbes\nvigosan@gmail.com\n\nMerci à @djotas et à toutes les personnes\nqui partagent idées et retours.\n\ngetsurco.app',
+      'Fait avec soin par Vicent Gozalbes\nvigosan@gmail.com\n\nMerci à @djotas et à toutes les personnes\nqui partagent idées et retours.\n\nÉtiquettes de vinyle en HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Rechercher les mises à jour…',
     upToDate: 'Tu as déjà la dernière version de Surco.',
     updatesDevOnly: "Les mises à jour ne sont disponibles que dans l'app installée.",
@@ -727,7 +727,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Assistente de configuração…',
     website: 'Site do Surco',
     aboutCredits:
-      'Feito com carinho por Vicent Gozalbes\nvigosan@gmail.com\n\nObrigado a @djotas e a todos que\ncompartilham ideias e feedback.\n\ngetsurco.app',
+      'Feito com carinho por Vicent Gozalbes\nvigosan@gmail.com\n\nObrigado a @djotas e a todos que\ncompartilham ideias e feedback.\n\nEtiquetas de vinil com HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Buscar atualizações…',
     upToDate: 'Você já tem a versão mais recente do Surco.',
     updatesDevOnly: 'As atualizações só estão disponíveis no app instalado.',
