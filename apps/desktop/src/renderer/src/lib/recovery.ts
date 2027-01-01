@@ -83,7 +83,7 @@ function unsureSteps(program: DjProgram, store: LibraryStore): StepLine[][] {
 // What to do once a write could be neither saved nor undone, of the parts that main says broke.
 export function recoveryOf(
   program: DjProgram,
-  { broke, waits }: Hold,
+  { broke, waits, kept }: Hold,
 ): { title: Said; intro: Said[]; steps: StepLine[][] } {
   const unknown = broke.some((b) => b.unknown)
   const times = broke.flatMap((b) => b.files.flatMap((f) => f.copies.map((c) => c.at)))
@@ -104,7 +104,7 @@ export function recoveryOf(
           ? unsureSteps(program, store)
           : stepsFor(program, files, again),
       ),
-      [{ key: `recovery.step.${waits ? 'finish' : 'finishDiscard'}` }],
+      [{ key: `recovery.step.${waits ? (kept ? 'finishKept' : 'finish') : 'finishDiscard'}` }],
     ],
   }
 }

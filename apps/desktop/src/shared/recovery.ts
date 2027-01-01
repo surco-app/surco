@@ -28,12 +28,16 @@ export const unknownStores = (program: DjProgram): BrokenStore[] =>
 export interface Hold {
   broke: BrokenStore[]
   waits: boolean
+  // All that waits went in already, and only a library put back needs it again.
+  kept?: true
 }
 
 export const holdOf = ({
   broke,
   items,
+  kept,
 }: {
   broke?: BrokenStore[]
+  kept?: true
   items: unknown[]
-}): Hold | undefined => broke && { broke, waits: items.length > 0 }
+}): Hold | undefined => broke && { broke, waits: items.length > 0, ...(kept && { kept }) }

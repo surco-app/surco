@@ -70,7 +70,7 @@ export function virtualdjHeld(roots: VirtualdjRoot[]): (path: string) => boolean
   return (path) => held.has(virtualdjPathKey(path))
 }
 
-function virtualdjListed(roots: VirtualdjRoot[]): (path: string) => boolean {
+export function virtualdjListed(roots: VirtualdjRoot[]): (path: string) => boolean {
   const dir = virtualdjListsDir(roots)
   const listed = new Set(
     (dir ? readVirtualdjLists(dir) : []).flatMap(function paths(n: VirtualdjNode): string[] {

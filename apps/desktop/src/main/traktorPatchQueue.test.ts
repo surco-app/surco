@@ -173,14 +173,6 @@ describe('syncQueuedPatches', () => {
       [{ written: false, reason: 'no-match' }],
     )
   })
-
-  it('takes as written a move that went in while on hold and finds nothing left to do', async () => {
-    const again = [{ ...queuedNmlPatch(patch()), wrote: 4000 }]
-    const sync = async () => ({ written: false, matched: 0, reason: 'no-matches' as const })
-    expect(await syncQueuedPatches('/c.nml', again, sync, 'Macintosh HD')).toEqual([
-      { written: true },
-    ])
-  })
 })
 
 describe('the Traktor queue holding a run', () => {

@@ -4523,6 +4523,8 @@
     "callsNotSaved_other": "{{count}} CALL non enregistrés",
     "cuesMoved_one": "{{count}} cue calé sur la grille de {{program}}",
     "cuesMoved_other": "{{count}} cues calés sur la grille de {{program}}",
+    "cuesNotMoved_one": "Cues de {{count}} morceau non déplacés",
+    "cuesNotMoved_other": "Cues de {{count}} morceaux non déplacés",
     "cuesOffBeats_one": "{{count}} cue loin des temps de {{program}}",
     "cuesOffBeats_other": "{{count}} cues loin des temps de {{program}}",
     "notInLibrary_one": "{{count}} morceau absent de {{program}}",
@@ -4793,6 +4795,7 @@
       "database": "Si c’était la base de données, déplace database.xml ailleurs et mets à sa place une copie de celui du moment de l’échec, dans le dossier virtualdj-backups des données de Surco",
       "lists": "Si c’étaient les listes, déplace le dossier MyLists ailleurs et mets à sa place une copie de celui du moment de l’échec, dans le dossier virtualdj-backups/lists des données de Surco",
       "finish": "Choisis Appliquer maintenant ou Abandonner dans la barre",
+      "finishKept": "Choisis Appliquer maintenant dans la barre si tu as récupéré la bibliothèque, ou Abandonner sinon",
       "finishDiscard": "Choisis Abandonner dans la barre"
     }
   }

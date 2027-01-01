@@ -1582,6 +1582,8 @@ export type RekordboxQueueNotice =
         | 'repoint-unwritable'
         | 'repoint-occupied'
         | 'repoint-turned-down'
+        // It cannot be told whether its cues moved already, so they were left alone.
+        | 'repoint-unsure'
       track: string
       // The file whose cues were turned down, since two tracks may share a title.
       path?: string
@@ -2271,6 +2273,8 @@ export interface RekordboxQueueState {
   halted?: true
   // What the hold is for, there whenever it is.
   broke?: BrokenStore[]
+  // On hold, and all that waits went in already: it goes in again only if the library went back.
+  kept?: true
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true

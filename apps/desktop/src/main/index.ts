@@ -200,6 +200,7 @@ import { underTheOpenCollection } from './gridReviewCollection'
 import { registerGridReviewIpc } from './gridReviewIpc'
 import { createGridReviewStore } from './gridReviewStore'
 import { createHandGridReview } from './handGridReview'
+import { engineRows, rekordboxRows, seratoRows, traktorRows, virtualdjRows } from './heldMoveRows'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from './inplace'
 import { createKeepAwake } from './keepAwake'
@@ -297,9 +298,11 @@ import {
   attachPlaylists,
   beginRekordboxBatch,
   foldRekordboxBatch,
+  REPOINT_MOVES,
   redirectRekordboxRepoint,
   rekordboxBatchOpen,
   rekordboxBatchTargets,
+  SERATO_MOVES,
   stackRepoint,
 } from './rekordboxBatch'
 import { completeOnClose } from './rekordboxCompleteOnClose'
@@ -416,6 +419,7 @@ import {
   discardedRelocations,
   heldTraktorPaths,
   holdInQueue,
+  NML_MOVES,
   type QueuedNmlPatch,
   stackNmlPatch,
   syncQueuedPatches,
@@ -1100,6 +1104,17 @@ const programQueues = {
           broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'rekordbox', value: state }),
         stack: stackRepoint,
         ordered: true,
+        moves: {
+          ...REPOINT_MOVES,
+          looksFirst: true,
+          holds: (at, paths) =>
+            rekordboxRows(at, paths, { realPath: (p: string) => realpathSync(p) }),
+        },
+        onUnsure: (list) =>
+          leaveOutAndTell(
+            'rekordbox',
+            list.map((r) => r.to),
+          ),
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
         onSettled: (ops, outcomes) =>
           answersTakenBack(takeBackUnapplied(ops, outcomes, gridReviewStore)),
@@ -1156,6 +1171,15 @@ const programQueues = {
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'engine', value: state }),
         addsTracks: false,
         stack: stackRepoint,
+        moves: {
+          ...REPOINT_MOVES,
+          holds: (at, paths) => engineRows(at, paths, { realPath: (p: string) => realpathSync(p) }),
+        },
+        onUnsure: (list) =>
+          leaveOutAndTell(
+            'engine',
+            list.map((r) => r.to),
+          ),
         onDiscard: (list) => leaveOutAndTell('engine', discardLeftBehind(list)),
       },
       alwaysWatch: () => autoMarker.waiting('engine'),
@@ -1200,6 +1224,9 @@ const programQueues = {
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'traktor', value: state }),
         addsTracks: false,
         stack: stackNmlPatch,
+        moves: { ...NML_MOVES, holds: traktorRows },
+        onUnsure: (patches) =>
+          leaveOutAndTell('traktor', discardedRelocations(patches, bootVolumeName())),
         onDiscard: (patches) =>
           leaveOutAndTell('traktor', discardedRelocations(patches, bootVolumeName())),
       },
@@ -1245,6 +1272,7 @@ const programQueues = {
         nodeStamps: async () => ({}),
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'serato', value: state }),
         addsTracks: false,
+        moves: { ...SERATO_MOVES, holds: (_, paths) => seratoRows(seratoRoots(), paths) },
         onDiscard: (list) => leaveOutAndTell('serato', discardLeftBehind(list)),
       },
       alwaysWatch: () => autoMarker.waiting('serato'),
@@ -1297,6 +1325,16 @@ const programQueues = {
           broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'virtualdj', value: state }),
         addsTracks: false,
         stack: stackRepoint,
+        moves: {
+          ...REPOINT_MOVES,
+          looksFirst: true,
+          holds: (_, paths) => virtualdjRows(virtualdjRoots(), paths),
+        },
+        onUnsure: (list) =>
+          leaveOutAndTell(
+            'virtualdj',
+            list.map((r) => r.to),
+          ),
         onDiscard: (list) => leaveOutAndTell('virtualdj', discardLeftBehind(list)),
       },
       alwaysWatch: () => autoMarker.waiting('virtualdj'),

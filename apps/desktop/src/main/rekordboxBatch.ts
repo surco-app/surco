@@ -6,8 +6,7 @@
 export interface RekordboxRepoint {
   from: string
   to: string
-  // The bytes of the new file when a library on hold took this move, which then waits on.
-  wrote?: number
+  held?: MoveMark
   // The conversion replaced a library file: `from` is that file, which the libraries hold.
   replaced?: true
   // The replaced file's Serato cues could not be read, so a Serato entry must stay on it.
@@ -44,6 +43,7 @@ export interface RekordboxRepoint {
 import type { ReachProgram } from '../shared/djProgram'
 import type { LibraryPlaylistChoice, RekordboxPlaylistTarget, TagChange } from '../shared/types'
 import type { EngineShift } from './engineRepoint'
+import type { MoveDeps, MoveMark } from './heldMoves'
 import type { RekordboxMeta } from './rekordboxMetadata'
 
 let repoints: RekordboxRepoint[] = []
@@ -130,6 +130,37 @@ export function stackRepoint(
     ...(earlier.names || repoint.names ? { names: stackNames(earlier.names, repoint.names) } : {}),
     ...stars,
   }
+}
+
+// Two moves of one track while its library is on hold (see heldMoves.ts): from the first file to
+// the last, owing what each of them owed.
+function joinRepoint(earlier: RekordboxRepoint, later: RekordboxRepoint): RekordboxRepoint {
+  const { held: _, fromBytes: __, ...move } = { ...earlier, ...stackRepoint(earlier, later) }
+  return {
+    ...move,
+    from: earlier.from,
+    ...(earlier.fromBytes !== undefined && { fromBytes: earlier.fromBytes }),
+  }
+}
+
+type RepointMoves = Omit<MoveDeps<RekordboxRepoint>, 'holds'>
+
+export const REPOINT_MOVES: RepointMoves = {
+  endOf: (r) => r.to,
+  join: joinRepoint,
+  shifts: (r) => !!r.audio?.cueShiftMs || !!r.engineShift?.trimmedMs,
+  still: (r) => ({
+    ...r,
+    ...(r.audio && { audio: { cueShiftMs: 0 } }),
+    ...(r.engineShift && { engineShift: { ...r.engineShift, trimmedMs: 0 } }),
+  }),
+}
+
+// Serato keeps the cues of a file inside it, so its library has none to move.
+export const SERATO_MOVES: RepointMoves = {
+  ...REPOINT_MOVES,
+  shifts: () => false,
+  namesOnly: true,
 }
 
 // Moves a recorded repoint onto the path the file really ended up at, keyed by the path

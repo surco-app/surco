@@ -72,9 +72,12 @@ vi.mock('node:fs/promises', async (original) => {
 vi.mock('../../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
 import { applyEngineCuesBatch } from '../../main/engineCuesWrite'
+import { rekordboxRows, seratoRows, virtualdjRows } from '../../main/heldMoveRows'
+import type { MoveDeps } from '../../main/heldMoves'
 import { libraryBackupRoot } from '../../main/libraryBackups'
 import { repointRekordbox } from '../../main/libraryFlushes'
 import { applyEditOps } from '../../main/playlistEditApply'
+import { REPOINT_MOVES, type RekordboxRepoint, SERATO_MOVES } from '../../main/rekordboxBatch'
 import { openRekordboxDb } from '../../main/rekordboxDb'
 import { applyRekordboxBatch } from '../../main/rekordboxPlaylistWrite'
 import {
@@ -104,7 +107,7 @@ import { tellEdit } from '../../renderer/src/lib/editRefused'
 import { recoveryText } from '../../renderer/src/lib/recovery'
 import { installApi } from '../../renderer/src/test/api'
 import type { DjProgram } from '../../shared/djProgram'
-import { storesOf } from '../../shared/recovery'
+import { holdOf, storesOf } from '../../shared/recovery'
 import type {
   RekordboxPlaylistEdit,
   RekordboxQueueApplied,
@@ -211,6 +214,8 @@ interface Bench {
   undone: Write
   // As a conversion moves it to the file it made.
   repoint?: Repoint
+  moves?: MoveDeps<RekordboxRepoint>
+  cuesAt: (path: string) => number[]
   // A batch in several writes: the first goes in and the second breaks.
   splits?: Write
 }
@@ -224,6 +229,7 @@ function bench(program: DjProgram): Bench {
   const tracks = tracksIn(join(root, 'Music'))
   const settings = TEST_LIBRARIES[program].build({ root, home }, tracks, 'Battery')
   const data = join(root, 'data')
+  const cuesAt = (path: string): number[] => TEST_LIBRARIES[program].storedCuesMs(settings, path)
   const session = createSessionBackup({})
   const shared = { ensureClosed: closed, sessionBackup: (path: string) => session.ensure(path) }
   if (program === 'virtualdj') {
@@ -254,6 +260,12 @@ function bench(program: DjProgram): Bench {
       breaks: broken(library, 1, write),
       undone: undone(library, write),
       repoint,
+      cuesAt,
+      moves: {
+        ...REPOINT_MOVES,
+        looksFirst: true,
+        holds: (_, paths) => virtualdjRows(virtualdjDriveRoots(library, []), paths),
+      },
     }
   }
   if (program === 'serato') {
@@ -282,6 +294,11 @@ function bench(program: DjProgram): Bench {
       breaks: broken(library, 2, write),
       undone: undone(library, write),
       repoint,
+      cuesAt,
+      moves: {
+        ...SERATO_MOVES,
+        holds: (_, paths) => seratoRows([{ dir: library, root: '/' }], paths),
+      },
     }
   }
   if (program === 'rekordbox') {
@@ -346,6 +363,12 @@ function bench(program: DjProgram): Bench {
       breaks: breaksAt('first'),
       undone,
       repoint,
+      cuesAt,
+      moves: {
+        ...REPOINT_MOVES,
+        looksFirst: true,
+        holds: (_, paths) => rekordboxRows(path, paths, { realPath: realpathSync }),
+      },
       splits: breaksAt('last', 1),
     }
   }
@@ -365,7 +388,7 @@ function bench(program: DjProgram): Bench {
     writeFileSync(path, readFileSync(path).subarray(0, 100))
     return { ok: false, reason: 'write-unknown' }
   }
-  return { library: dirname(path), tracks, data, write, breaks, undone: write }
+  return { library: dirname(path), tracks, data, write, breaks, undone: write, cuesAt }
 }
 
 const broken =
@@ -394,7 +417,7 @@ const undone =
 
 // The queue as the app builds it, with the window that hears it: what it tells goes through the
 // notices of main to the hooks that open the dialog.
-function app(program: DjProgram, { library, data, write, repoint }: Bench) {
+function app(program: DjProgram, { library, data, write, repoint, moves }: Bench) {
   mkdirSync(data, { recursive: true })
   installApi({})
   const heard = new Set<(applied: RekordboxQueueApplied) => void>()
@@ -409,6 +432,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
     applyBatch: (_path, ops, ensureClosed, stillQueued) => writes(ops, ensureClosed, stillQueued),
     repoint: (...args) => repoints(...args),
     nodeStamps: async () => ({}),
+    moves,
     onChange: (state) => {
       for (const show of shown) show(structuredClone(state))
     },
@@ -446,13 +470,9 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
         () => {},
         source,
       )
-      const see = useRecovery(
-        line,
-        (of, hold) => opened.push(recoveryText(i18n.t, of, hold)),
-        handle.state.broke
-          ? { [program]: { broke: handle.state.broke, waits: handle.state.items.length > 0 } }
-          : {},
-      )
+      const see = useRecovery(line, (of, hold) => opened.push(recoveryText(i18n.t, of, hold)), {
+        [program]: holdOf(handle.state),
+      })
       return { handle, see }
     },
     {
@@ -759,7 +779,15 @@ describe('following the steps destroys nothing', () => {
         rewritten: () => {},
         seratoOpen: open,
       })
-    const surco = app('serato', { library, tracks, data, write, breaks: write, undone: write })
+    const surco = app('serato', {
+      library,
+      tracks,
+      data,
+      write,
+      breaks: write,
+      undone: write,
+      cuesAt: () => [],
+    })
     surco.using(async (...args) => {
       disk.unplug = () => renameSync(drive, away)
       try {
@@ -1240,7 +1268,14 @@ describe('trying again while the library is on hold', () => {
       surco.queue.dropMany(surco.queue.queuedOps().map((op) => op.id))
       surco.using(write)
       await surco.pressesApply()
-      expect(surco.answers.at(-1)).toMatchObject({ status: 'applied', tracks: 1, notices: [] })
+      if (!goesBack) {
+        // It was all there, so nothing says the library is whole again: only he can.
+        expect(surco.answers.at(-1)).toMatchObject({ status: 'applied', tracks: 0, notices: [] })
+        expect(surco.queue.state().halted).toBe(true)
+        expect(surco.fromThePill()).toContain(i18n.t('recovery.step.finishKept'))
+        surco.queue.discard()
+      } else
+        expect(surco.answers.at(-1)).toMatchObject({ status: 'applied', tracks: 1, notices: [] })
       expect(surco.queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
       // Serato writes its names in UTF-16, and VirtualDJ in UTF-8; the one of rekordbox is encrypted.
       for (const bytes of Object.values(everything(library)).map((b64) =>
@@ -1292,4 +1327,219 @@ describe('trying again while the library is on hold', () => {
     expect(names).toContain('New')
     expect(names).not.toContain('Second')
   }, 30_000)
+})
+
+const BASE_MS = 30_500
+
+function putsCue(program: Kept, library: string, contentId = '60001'): void {
+  if (program === 'rekordbox') {
+    const db = openRekordboxDb(join(library, 'master.db'))
+    db?.pragma('journal_mode = WAL')
+    db?.prepare(
+      "INSERT INTO djmdCue (ID, ContentID, InMsec, OutMsec, Kind, Comment, rb_local_deleted) VALUES ('c', ?, ?, -1, 1, '', 0)",
+    ).run(contentId, BASE_MS)
+    db?.close()
+  } else if (program === 'virtualdj') {
+    const xml = readFileSync(databaseOf(library), 'utf8')
+    writeFileSync(
+      databaseOf(library),
+      xml.replace(
+        '  <Scan ',
+        `  <Poi Pos="${(BASE_MS / 1000).toFixed(6)}" Num="1" Type="cue" Name="A" />\r\n  <Scan `,
+      ),
+    )
+  }
+}
+
+// A track converted again and again: each time the file it is at is rewritten or replaced, and its
+// cues are owed what that one cut from the start.
+function converting(first: string, kinds: readonly ('path' | 'place')[]) {
+  const dir = dirname(first)
+  let at = first
+  let count = 0
+  let cut = 0
+  return {
+    at: () => at,
+    cut: () => cut,
+    next: (): RekordboxRepoint => {
+      const from = at
+      const kind = kinds[count % kinds.length]
+      count += 1
+      const fromBytes = statSync(from).size
+      if (kind === 'path') {
+        at = join(dir, `One ${count}.aiff`)
+        rmSync(from)
+      }
+      writeFileSync(at, 'x'.repeat(100 * count))
+      const ms = [1500, 1000, 700][(count - 1) % 3]
+      cut += ms
+      return {
+        from,
+        to: at,
+        fromBytes,
+        audio: { cueShiftMs: -ms },
+        engineShift: { trimmedMs: ms },
+      }
+    },
+  }
+}
+
+const OUTCOMES = ['clean', 'undone', 'broken'] as const
+interface Turn {
+  outcome: (typeof OUTCOMES)[number]
+  moves: boolean
+  back: boolean
+}
+
+// Every three applies after one that broke. With nothing on hold there is nothing to put back.
+function sequences(length: number, held = true): Turn[][] {
+  if (length === 0) return [[]]
+  return OUTCOMES.flatMap((outcome) =>
+    [false, true].flatMap((moves) =>
+      (held ? [false, true] : [false]).flatMap((back) =>
+        sequences(length - 1, outcome === 'broken' || (held && outcome !== 'clean')).map((rest) => [
+          { outcome, moves, back },
+          ...rest,
+        ]),
+      ),
+    ),
+  )
+}
+
+const said = (turns: Turn[]): string =>
+  turns
+    .map((t) => `${t.back ? 'put back, ' : ''}${t.moves ? 'new move, ' : ''}${t.outcome}`)
+    .join(' / ')
+
+// How a hold ends and what becomes of the moves, whatever the DJ does. Applies shorter than three
+// are in it: each is checked as it ends.
+describe('every sequence of applies while a library is on hold', () => {
+  const KINDS = {
+    renamed: ['path', 'path', 'path'],
+    rewritten: ['place', 'place', 'path'],
+    'renamed and rewritten': ['path', 'place', 'path'],
+  } as const
+  // VirtualDJ keeps its lists apart, and going back takes back only the part that broke: the cues
+  // are in its database.
+  const PARTS = ['rekordbox', 'serato', 'virtualdj', 'the database of virtualdj'] as const
+  type Part = (typeof PARTS)[number]
+  const play = async (part: Part, kinds: keyof typeof KINDS, turns: Turn[]): Promise<void> => {
+    const program = part === 'the database of virtualdj' ? 'virtualdj' : part
+    const made = bench(program)
+    if (part !== program) made.breaks = broken(made.library, 0, made.write)
+    const { library, tracks, data } = made
+    putsCue(program, library)
+    const surco = app(program, made)
+    surco.repointing(made.repoint as Repoint)
+    const track = converting(tracks[0].path, KINDS[kinds])
+    let asides = 0
+    let back = 0
+    const putsBack = (): void => {
+      back = follow(surco.fromThePill(), library, asideOf(data, `aside ${asides++}`), back)
+    }
+    const presses = async (): Promise<QueueApply> => {
+      await surco.pressesApply()
+      return surco.answers.at(-1) as QueueApply
+    }
+    const changes = (name: string): QueueOp[] => {
+      if (part !== program) return [retitle(tracks[1], name)]
+      if (program === 'serato')
+        return [retitle(tracks[1], name), create(`${name} too`), create(name)]
+      return [create(name)]
+    }
+    const arrived = async (): Promise<void> => {
+      const held = await made.moves?.holds(join(library, 'master.db'), [track.at()])
+      expect(held).toMatchObject([{ row: true }])
+      if (program !== 'serato') expect(made.cuesAt(track.at())).toEqual([BASE_MS - track.cut()])
+    }
+    surco.using(made.breaks)
+    await surco.applies(changes('First'))
+    let halted = true
+    let copies = copiesIn(surco.fromThePill(), data)
+    for (const [n, { outcome, moves, back: goesBack }] of turns.entries()) {
+      if (goesBack) putsBack()
+      surco.queue.enqueue(changes(`Turn ${n}`), moves ? [track.next()] : [])
+      surco.using({ clean: made.write, undone: made.undone, broken: made.breaks }[outcome])
+      const answer: QueueApply = halted ? await presses() : await surco.applies()
+      // What a write half made is in the way of the same change asked again. It is turned down, and
+      // only going back gets it in.
+      const notices: unknown[] = answer.status === 'applied' ? answer.notices : []
+      if (!halted || goesBack) expect(notices).toEqual([])
+      halted = outcome === 'broken' || (halted && (outcome !== 'clean' || notices.length > 0))
+      expect(surco.queue.state().halted ?? false).toBe(halted)
+      if (halted) {
+        const text = surco.fromThePill()
+        for (const path of Object.keys(copies)) expect(text).toContain(path)
+        const now = copiesIn(text, data)
+        expect(now).toMatchObject(copies)
+        copies = now
+      } else copies = {}
+      await arrived()
+    }
+    if (halted) putsBack()
+    surco.using(made.write)
+    surco.queue.enqueue(changes('Last'))
+    const last = await presses()
+    expect(last.status === 'applied' ? last.notices : last).toEqual([])
+    expect(surco.queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+    await arrived()
+    cleanup()
+    rmSync(dirname(data), { recursive: true, force: true })
+  }
+
+  const turn = (outcome: Turn['outcome'], moves = false): Turn => ({ outcome, moves, back: false })
+
+  // The move that went in before is all there is to write, and it says nothing of what broke.
+  it.each(PARTS)(
+    'keeps %s on hold when a move went in and what was asked with it did not',
+    async (part) => {
+      await play(part, 'renamed', [turn('broken', true), turn('undone')])
+      await play(part, 'renamed', [turn('undone', true)])
+    },
+    60_000,
+  )
+
+  // Asked again with nothing put back, and then once more after going back to before both.
+  it.each(['rekordbox', 'the database of virtualdj'] as const)(
+    'moves the cues of a track converted twice in %s once for each, whichever state it is in',
+    async (program) => {
+      for (const kinds of ['rewritten', 'renamed and rewritten'] as const)
+        await play(program, kinds, [turn('broken', true), turn('broken', true), turn('broken')])
+    },
+    60_000,
+  )
+
+  it.each(PARTS)(
+    'takes %s to the last file of a track converted twice, with the one between gone',
+    (program) => play(program, 'renamed', [turn('broken', true), turn('broken', true)]),
+    60_000,
+  )
+
+  const RUNS = [
+    ['serato', 'renamed', 3],
+    ['virtualdj', 'renamed and rewritten', 2],
+    ['the database of virtualdj', 'renamed', 2],
+    ['the database of virtualdj', 'rewritten', 2],
+    ['the database of virtualdj', 'renamed and rewritten', 3],
+    // Each opening of its collection takes a tenth of a second to decrypt. SURCO_SEQUENCES=3 goes
+    // through all of them for every row.
+    ['rekordbox', 'renamed', 1],
+    ['rekordbox', 'rewritten', 1],
+    ['rekordbox', 'renamed and rewritten', 1],
+  ] as const
+  it.each(RUNS)(
+    'ends the hold of %s only when it should and leaves a track %s where it has to be, in %i applies',
+    async (program, kinds, length) => {
+      const all = sequences(Number(process.env.SURCO_SEQUENCES ?? length))
+      const wrong: string[] = []
+      for (const turns of all)
+        await play(program, kinds, turns).catch((err: Error) => {
+          cleanup()
+          wrong.push(`${said(turns)}: ${err.message.split('\n').slice(0, 6).join(' ')}`)
+        })
+      if (process.env.SURCO_SEQUENCES) console.log(`COUNT ${program} ${kinds} ${all.length}`)
+      expect(wrong).toEqual([])
+    },
+    3_600_000,
+  )
 })

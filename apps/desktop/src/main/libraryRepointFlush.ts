@@ -16,16 +16,6 @@ export type LibraryRepointResult =
   // broke: of a 'write-unknown', what puts the library back.
   | { written: false; reason: string; broke?: LeftStore[] }
 
-// A move that went in while the library was on hold is asked for again, and finds nothing to do
-// unless the DJ went back to an older copy: it is where it has to be.
-export const inAlready = (
-  list: { wrote?: number }[],
-  results: LibraryRepointResult[],
-): LibraryRepointResult[] =>
-  results.map((r, i) =>
-    !r.written && r.reason === 'no-match' && list[i].wrote !== undefined ? { written: true } : r,
-  )
-
 export interface SkippedRepoint {
   track: string
   reason: string

@@ -946,30 +946,6 @@ describe('a repoint whose audio was rewritten', () => {
     expect(readAfter(dbPath).cueMs).toBe(31939)
   })
 
-  // A file rewritten in place is found under the same path whether or not the row took its move:
-  // one written while the library was on hold waits on, and a second shift would move the cues
-  // the DJ did not go back from.
-  it('does not move the cues twice for a rewrite in place the row already has', async () => {
-    const song = join(audioDir, 'In place.mp3')
-    await writeFile(song, Buffer.alloc(5000))
-    await repointTrack(dbPath, { from: MP3, to: song })
-    await writeFile(song, Buffer.alloc(4000))
-    const move = { from: song, to: song, audio: { cueShiftMs: -51 } }
-    expect(await repointTrack(dbPath, move)).toMatchObject({ written: true })
-    expect(await repointTrack(dbPath, { ...move, wrote: 4000 })).toMatchObject({ written: true })
-    expect(readAfter(dbPath).cueMs).toBe(31949)
-  })
-
-  it('moves them when the DJ went back to a copy from before that rewrite', async () => {
-    const song = join(audioDir, 'In place.mp3')
-    await writeFile(song, Buffer.alloc(5000))
-    await repointTrack(dbPath, { from: MP3, to: song })
-    await writeFile(song, Buffer.alloc(4000))
-    const move = { from: song, to: song, audio: { cueShiftMs: -51 }, wrote: 4000 }
-    expect(await repointTrack(dbPath, move)).toMatchObject({ written: true })
-    expect(readAfter(dbPath).cueMs).toBe(31949)
-  })
-
   // Same test: rekordbox never analysed the converted file on its own, not even with
   // "Analyse track", and kept drawing the old MP3's waveform and grid over the new audio.
   // That is why the cues still LOOKED right while they sounded off. Clearing the analysis

@@ -4523,6 +4523,8 @@
     "callsNotSaved_other": "{{count}} CALLs not saved",
     "cuesMoved_one": "{{count}} cue moved onto {{program}}’s grid",
     "cuesMoved_other": "{{count}} cues moved onto {{program}}’s grid",
+    "cuesNotMoved_one": "Cues of {{count}} track not moved",
+    "cuesNotMoved_other": "Cues of {{count}} tracks not moved",
     "cuesOffBeats_one": "{{count}} cue off {{program}}’s beats",
     "cuesOffBeats_other": "{{count}} cues off {{program}}’s beats",
     "notInLibrary_one": "{{count}} track no longer in {{program}}",
@@ -4793,6 +4795,7 @@
       "database": "If it was the database, move database.xml somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups folder of Surco's data",
       "lists": "If it was the lists, move the MyLists folder somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups/lists folder of Surco's data",
       "finish": "Choose Apply now or Discard in the bar",
+      "finishKept": "Choose Apply now in the bar if you put the library back, or Discard if not",
       "finishDiscard": "Choose Discard in the bar"
     }
   }

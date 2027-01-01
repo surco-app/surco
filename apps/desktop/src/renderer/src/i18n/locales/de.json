@@ -4523,6 +4523,8 @@
     "callsNotSaved_other": "{{count}} CALLs nicht gespeichert",
     "cuesMoved_one": "{{count}} Cue ans {{program}}-Raster gerückt",
     "cuesMoved_other": "{{count}} Cues ans {{program}}-Raster gerückt",
+    "cuesNotMoved_one": "Cues von {{count}} Track nicht verschoben",
+    "cuesNotMoved_other": "Cues von {{count}} Tracks nicht verschoben",
     "cuesOffBeats_one": "{{count}} Cue weit von den Beats in {{program}}",
     "cuesOffBeats_other": "{{count}} Cues weit von den Beats in {{program}}",
     "notInLibrary_one": "{{count}} Track nicht mehr in {{program}}",
@@ -4793,6 +4795,7 @@
       "database": "Wenn es die Datenbank war, verschiebe database.xml woandershin und lege an seine Stelle eine Kopie der vom Zeitpunkt des Fehlers, im Ordner virtualdj-backups in den Surco-Daten",
       "lists": "Wenn es die Listen waren, verschiebe den Ordner MyLists woandershin und lege an seine Stelle eine Kopie des Ordners vom Zeitpunkt des Fehlers, im Ordner virtualdj-backups/lists in den Surco-Daten",
       "finish": "Wähle in der Leiste Jetzt anwenden oder Verwerfen",
+      "finishKept": "Wähle in der Leiste Jetzt anwenden, wenn du die Bibliothek zurückgeholt hast, sonst Verwerfen",
       "finishDiscard": "Wähle in der Leiste Verwerfen"
     }
   }

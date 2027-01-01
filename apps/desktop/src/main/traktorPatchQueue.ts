@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { RekordboxQueueState } from '../shared/types'
-import { inAlready, type LibraryRepointResult } from './libraryRepointFlush'
+import type { MoveDeps, MoveMark } from './heldMoves'
+import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxQueue } from './rekordboxQueue'
 import { entryStates, type NmlPatch, spareEditedEntries } from './traktorNml'
 import type { SyncResult } from './traktorNmlLibrary'
@@ -15,7 +16,7 @@ import { traktorPathOf } from './traktorPlaylists'
 export interface QueuedNmlPatch {
   from: string
   to: string
-  wrote?: number
+  held?: MoveMark
   // The cue tree as base64: JSON has no bytes, and a Uint8Array written as is reads back
   // as an object of numbered keys.
   patch: Omit<NmlPatch, 'cueTree'> & { cueTree?: string }
@@ -24,10 +25,13 @@ export interface QueuedNmlPatch {
   entryState?: string
 }
 
+export const traktorFileKey = (volume: string, dir: string, file: string): string =>
+  [volume, dir, file].map((s) => s.normalize('NFC')).join('\0')
+
 export function queuedNmlPatch(patch: NmlPatch, entryState?: string): QueuedNmlPatch {
   const { cueTree, ...rest } = patch
   return {
-    from: [patch.volume, patch.dir, patch.file].map((s) => s.normalize('NFC')).join('\0'),
+    from: traktorFileKey(patch.volume, patch.dir, patch.file),
     to: patch.outputFile ?? patch.newFile ?? patch.file,
     patch: cueTree ? { ...rest, cueTree: Buffer.from(cueTree).toString('base64') } : rest,
     ...(entryState === undefined ? {} : { entryState }),
@@ -132,13 +136,10 @@ export async function syncQueuedPatches(
           bootVolume,
         ),
   )
-  return inAlready(
-    queued,
-    queued.map(() =>
-      result.written
-        ? { written: true }
-        : { written: false, reason: QUEUE_REASON[result.reason ?? 'write-failed'] },
-    ),
+  return queued.map(() =>
+    result.written
+      ? { written: true }
+      : { written: false, reason: QUEUE_REASON[result.reason ?? 'write-failed'] },
   )
 }
 
@@ -164,4 +165,51 @@ export function stackNmlPatch(earlier: QueuedNmlPatch, later: QueuedNmlPatch): Q
   const onlyTags = Object.keys(later.patch).every((key) => LOCATION_KEYS.has(key))
   if (onlyTags) return { ...earlier, patch: { ...earlier.patch, tags: tags ?? after } }
   return tags ? { ...later, patch: { ...later.patch, tags } } : later
+}
+
+// Two patches of one track while the collection is on hold (see heldMoves.ts): found where the
+// first one looks for it, and left where the second one leaves it.
+function joinNmlPatch(earlier: QueuedNmlPatch, later: QueuedNmlPatch): QueuedNmlPatch {
+  const { held: _, ...stacked } = stackNmlPatch(earlier, later)
+  const { cueTree, ...was } = earlier.patch
+  const { volume, dir, file } = was
+  const then = later.patch
+  const shiftMs = (was.cueShift?.shiftMs ?? 0) + (then.cueShift?.shiftMs ?? 0)
+  const relocates =
+    earlier.patch.relocates && !then.relocates
+      ? {
+          relocates: true as const,
+          outputVolume: then.volume,
+          outputDir: then.dir,
+          outputFile: then.newFile ?? then.file,
+        }
+      : {}
+  return {
+    ...stacked,
+    from: earlier.from,
+    patch: {
+      ...was,
+      // Its cues are where the file had them before the later one moved them.
+      ...(cueTree && !then.cueShift && { cueTree }),
+      ...stacked.patch,
+      ...((was.cueShift || then.cueShift) && {
+        cueShift: { ...was.cueShift, ...then.cueShift, shiftMs },
+      }),
+      ...relocates,
+      volume,
+      dir,
+      file,
+    },
+    ...(earlier.entryState !== undefined && { entryState: earlier.entryState }),
+  }
+}
+
+export const NML_MOVES: Omit<MoveDeps<QueuedNmlPatch>, 'holds'> = {
+  endOf: ({ patch: p }) =>
+    p.relocates
+      ? traktorFileKey(p.outputVolume ?? '', p.outputDir ?? '', p.outputFile ?? '')
+      : traktorFileKey(p.volume, p.dir, p.newFile ?? p.file),
+  join: joinNmlPatch,
+  shifts: (q) => !!q.patch.cueShift?.shiftMs,
+  still: ({ patch: { cueShift: _, ...patch }, ...rest }) => ({ ...rest, patch }),
 }

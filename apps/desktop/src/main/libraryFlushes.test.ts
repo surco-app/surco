@@ -704,16 +704,6 @@ describe('flushConversionBatch with Engine DJ open', () => {
     expect(WRITERS.updateEngineTags).not.toHaveBeenCalled()
   })
 
-  it('takes as written a move that went in while on hold and finds nothing left to do', async () => {
-    WRITERS.repointEngineTracks.mockResolvedValueOnce([
-      { written: false, reason: 'no-match' },
-    ] as never)
-    const again = [{ ...REPOINTS[0], wrote: 4000 }]
-    expect(await repointEngineQueued('/e/Engine Library', again, sessions)).toEqual([
-      { written: true },
-    ])
-  })
-
   it('names Engine DJ being open the way the queue keeps waiting on', async () => {
     WRITERS.repointEngineTracks.mockResolvedValueOnce([
       { written: false, reason: 'engine-running' },
