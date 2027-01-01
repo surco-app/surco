@@ -197,9 +197,10 @@ export const Toolbar = memo(function Toolbar({
               ) : (
                 <Gauge className="h-4 w-4" aria-hidden="true" />
               )}
-              {/* Below 70rem the Lista and Reproductor switch leaves no room for the words: the
-                  sweeps keep their icons, and the words stay in the tooltip and the name. */}
-              <span className="@max-[70rem]:sr-only">{tr('header.analyzeQualityLabel')}</span>
+              {/* Below 74rem the Lista and Reproductor switch and the line of what was done leave no
+                  room for the words: the sweeps keep their icons, and the words stay in the
+                  tooltip and the name. */}
+              <span className="@max-[74rem]:sr-only">{tr('header.analyzeQualityLabel')}</span>
               <Tooltip
                 label={analysisLabel || analyzeName}
                 hint={analysis ? undefined : hintFor('analyze-quality')}
@@ -231,7 +232,7 @@ export const Toolbar = memo(function Toolbar({
                 </>
               )}
               {(matching || !needsToken) && (
-                <span className="@max-[70rem]:sr-only">{tr('header.autoMatchLabel')}</span>
+                <span className="@max-[74rem]:sr-only">{tr('header.autoMatchLabel')}</span>
               )}
               <Tooltip
                 label={matching ? spoken('match') : matchName}
@@ -248,7 +249,7 @@ export const Toolbar = memo(function Toolbar({
               className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
             >
               <SpellCheck className="h-4 w-4" aria-hidden="true" />
-              <span className="@max-[70rem]:sr-only">{tr('header.reviewLabel')}</span>
+              <span className="@max-[74rem]:sr-only">{tr('header.reviewLabel')}</span>
               <Tooltip label={reviewName} hint={hintFor('list-review')} align="end" />
             </button>
           </>
@@ -256,11 +257,8 @@ export const Toolbar = memo(function Toolbar({
       </div>
       {/* Takes only what the two groups leave and tells the bar it is 0 wide, so a message, as
           long as it may be, cannot squeeze a button. Empty, it goes on moving the window. */}
-      <div className="@container/line flex min-w-0 flex-1 justify-end">
-        <div
-          className="mx-2 flex min-w-0"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
+      <div className="@container/line mx-2 flex min-w-0 flex-1 justify-end">
+        <div className="flex min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           {line}
         </div>
       </div>
@@ -284,7 +282,9 @@ export const Toolbar = memo(function Toolbar({
         {usbPill}
         {awaitingPill}
         {queuePill}
-        <div aria-hidden="true" className="w-2" />
+        {/* Below 85rem what the bar says twice gives way here and in the pills, whether or not
+            there is a message, so the line has room for its longest one beside all of them. */}
+        <div aria-hidden="true" className="w-2 @max-[85rem]:hidden" />
         <button
           type="button"
           data-testid="open-palette"
@@ -295,11 +295,11 @@ export const Toolbar = memo(function Toolbar({
         >
           <span>{tr('header.paletteLabel')}</span>
           {hintFor('palette') && (
-            <kbd className="rounded px-[5px] font-sans text-label text-fg-faint">
+            <kbd className="rounded px-[5px] font-sans text-label text-fg-faint @max-[85rem]:hidden">
               {hintFor('palette')}
             </kbd>
           )}
-          <Tooltip label={tr('header.palette')} align="end" />
+          <Tooltip label={tr('header.palette')} hint={hintFor('palette')} align="end" />
         </button>
         {/* Split the command launcher from the app-level views (activity, settings, help)
             so the header reads as three groups (track actions, command, app) instead of one

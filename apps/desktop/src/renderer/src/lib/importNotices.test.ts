@@ -35,6 +35,46 @@ describe('createImportLine', () => {
     expect(line.getState().message?.action).toBeUndefined()
   })
 
+  // «No audio» and «1 skipped, not audio» say the same thing of the same files.
+  it('says once that nothing was audio, as a warning that waits to be closed', () => {
+    const { line, said, text } = setup()
+    said.say('not-audio-skipped', '1 skipped, not audio')
+    said.noAudio('No audio there')
+    expect(text()).toBe('No audio there')
+    expect(line.getState().message?.tone).toBe('warn')
+  })
+
+  // Left there, it would deny the audio that comes in now.
+  it('takes back that nothing was audio when another import starts', () => {
+    const { line, said } = setup()
+    said.noAudio('No audio Surco can read')
+    said.start()
+    expect(line.getState().message).toBeNull()
+  })
+
+  it('starts another import without taking what else the line says', () => {
+    const { line, said, text } = setup()
+    said.noAudio('No audio Surco can read')
+    line.say({ text: '2 left out', tone: 'warn' })
+    said.start()
+    expect(text()).toBe('2 left out')
+  })
+
+  it('takes the count back when it was said somewhere else that nothing was audio', () => {
+    const { line, said } = setup()
+    said.say('not-audio-skipped', '1 skipped, not audio')
+    said.noAudio()
+    expect(line.getState().message).toBeNull()
+  })
+
+  it('leaves alone what the line says of something else when nothing was audio', () => {
+    const { line, said, text } = setup()
+    said.say('duplicates-skipped', '2 already in the list')
+    line.say({ text: '2 tracks removed', tone: 'done' })
+    said.noAudio()
+    expect(text()).toBe('2 tracks removed')
+  })
+
   it('begins again once another message took its place', () => {
     const { line, said, text } = setup()
     said.say('not-audio-skipped', '3 skipped, not audio')

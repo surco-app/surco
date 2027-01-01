@@ -116,11 +116,14 @@ export function OnboardingWizard({
   // the wizard's length is decided by what was found rather than fixed — a user with no DJ
   // software still finishes on the last step, with no empty step and no gap in the count.
   const [djLibraries, setDjLibraries] = useState<DetectedDjLibrary[]>([])
-  const [firstPick] = useState(() =>
-    LIBRARY_PROGRAMS.every(
-      (p) => !settings[DJ_REACH_SETTINGS[p].sync] && !settings[DJ_REACH_SETTINGS[p].add],
+  // On a re-run only a program that came ticked can be unticked: one not found here, or open in
+  // the sidebar with nothing ticked, was never asked about.
+  const [reached] = useState(() =>
+    LIBRARY_PROGRAMS.filter(
+      (p) => settings[DJ_REACH_SETTINGS[p].sync] || settings[DJ_REACH_SETTINGS[p].add],
     ),
   )
+  const firstPick = !again && reached.length === 0
   const [tokenOpen, setTokenOpen] = useState(() => settings.discogsToken !== '')
   // The body keeps one height while a step's own choices grow or shrink what is inside
   // it, so those choices recompute the fade along with the step.
@@ -238,6 +241,7 @@ export function OnboardingWizard({
         ? programChoicePatch(
             djLibraries.filter(reaches).map((l) => l.id),
             { ...settings, ...fields },
+            again ? djLibraries.filter((l) => reached.includes(l.id)).map((l) => l.id) : undefined,
           )
         : {}),
     })

@@ -50,9 +50,9 @@ Pieza nueva, `ActionLine`. Entra en `docs/guia-diseno.md` en el mismo commit que
 
 **Dos excepciones medidas a 1080, aprobadas por Vicent.** En la revisión de pistas una a una, la línea y la pastilla van en la celda izquierda de su barra de abajo, para que el motivo se lea entero, y sus menús se abren hacia arriba. En el editor de cues ampliado, «Sin guardar» y «Descartar cambios» pasan al punto y al icono que ya usan la revisión y el editor plegado, para que quepa el título.
 
-**Aspecto.** Texto `text-xs` en `fg`, sin caja, precedido de ✓ en `good` si algo se hizo o de un triángulo o cuadrado (`GRADE_MARK`) si es aviso o fallo. La acción es una palabra en acento, como `SECONDARY_BUTTON_SMALL`. El texto se corta con puntos suspensivos y se lee entero en su `Tooltip`. La acción nunca se corta.
+**Aspecto.** Rehecho el 31/12, porque sin fondo los mensajes pasaban por un botón más. Maqueta aprobada, «Mensajes que se ven». Cada mensaje tiene su fondo, de 28 px de alto y esquinas de 8. Gris si algo se hizo o no hizo falta nada, ámbar al 18 % (`warn`) si es un aviso y rojo al 20 % (`danger`) si es un fallo. El gris es `panel-2` en oscuro. En claro ese tono casi es el de la barra, así que es `source-selected`, el de lo elegido en la barra lateral. El texto va en `text-section` con peso medio, en `fg`, tras una marca de 14 px, ✓, triángulo o círculo con exclamación, los mismos que llevan las filas y `FailureNote`. Sin marca si no hizo nada. La acción es una palabra en acento seminegrita. En claro es un acento más oscuro, que es el que se lee sobre los tres fondos. Un lote va sobre gris con su ✓ si convirtió alguna, y cada cifra lleva el tinte de su grado, de 22 px de alto en un botón de 28. El texto se corta con puntos suspensivos y se lee entero en su `Tooltip`. La acción y las cifras nunca se cortan.
 
-**Entra** con un fundido de 200 ms, sin desplazamiento. Con movimiento reducido, igual.
+**Entra** una sola vez, con opacidad y escala de 0,94 a 1 en 200 ms desde el lado que queda fijo, el derecho en la barra y el izquierdo al pie de la revisión. Ya ocupa su ancho final, así que nada se mueve. Llega con su tinte cargado, lo aguanta 350 ms y lo suelta en un segundo. El tinte cargado es el 46 % de su tono, el acento si no hizo nada. En oscuro baja hasta donde el texto se sigue leyendo a 4,5:1, el 43 % en acento, el 36 % en verde, el 38 % en ámbar y el 45 % en rojo. Mientras tanto la acción va en `fg`. No vuelve a entrar al cambiar de sitio ni al bajar una cifra. Un fallo que se repite sí, para que Reintentar se note. Con movimiento reducido, solo el fundido.
 
 **Cuánto dura**
 
@@ -116,7 +116,7 @@ Cuando el editor ya enseña la frase en `BatchDoneLine`, la barra no la repite.
 ### Línea de la barra, sin acción
 
 - Lo que vuelve con ⌘Z, `undoneMeta` y `redoneMeta`.
-- Lo que no hizo nada, `titleFormatMissing`, `titleFormatApplied`, `regeneratedNames_zero`, `trimApplied_zero`, `alreadyPrepared`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `reorder.hint`, `notInCollection`, `copyQueuedStays` y `confirm.fillNone`.
+- Lo que no hizo nada, `titleFormatMissing`, `titleFormatApplied`, `regeneratedNames_zero`, `trimApplied_zero`, `alreadyPrepared`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `reorder.hint`, `notInCollection`, `copyQueuedStays` y `confirm.fillNone`. Son avisos `titleFormatMissing`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `notInCollection` y `confirm.fillNone`, porque algo de lo que pediste se quedó fuera. Los demás van sin marca.
 - Añadir a una playlist desde el árbol o el menú, con lo que se quedó fuera (`already`). Si no entró ninguna o alguna es ambigua (`noneAdded`, `ambiguous`) es un aviso y se queda hasta cerrarlo.
 - Al importar, `duplicatesSkipped` y `notAudioSkipped`.
 - Lo que aterriza bien en un programa DJ sin Deshacer, `sources.gone.*`, `trash.restored`, `oldCopyRemoved`.
@@ -153,7 +153,7 @@ Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los
 | `errors.statsImage` | Junto al botón, en Ajustes |
 | `trash.restoreFailed`, `removeFailed` | La fila de esa copia, en Copias. Si viene de un Deshacer, la línea de la barra |
 | `trash.emptyFailed` | La cabecera de Copias |
-| `noAudioFound` | La pantalla vacía si no hay pistas. Si las hay, la línea |
+| `noAudioFound` | La pantalla vacía si no hay pistas. Si las hay, la línea, como aviso y sin contar además los archivos que no son audio |
 
 ### Pastillas de la barra
 

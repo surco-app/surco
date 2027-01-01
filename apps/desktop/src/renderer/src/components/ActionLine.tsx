@@ -1,6 +1,13 @@
-import { Check, Copy, X } from 'lucide-react'
+import { Check, CircleAlert, Copy, type LucideIcon, TriangleAlert, X } from 'lucide-react'
 import type React from 'react'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useMenuEscape } from '../hooks/useMenuEscape'
@@ -9,6 +16,7 @@ import {
   type LineAction,
   type LineCount,
   type LineFailure,
+  type LineMessage,
   type LineText,
   lineDuration,
   wholeText,
@@ -17,11 +25,26 @@ import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { useBehindModal } from '../lib/modalPresence'
-import { GRADE_MARK } from './LoudnessReadout'
 import { Tooltip } from './Tooltip'
 import { returnFocusTo, useFocusHandBack } from './useFocusTrap'
 
 const COPIED_FEEDBACK_MS = 1500
+
+type Tone = 'done' | 'warn' | 'bad'
+
+const MARK: Record<Tone, { Icon: LucideIcon; shape: string; ink: string }> = {
+  done: { Icon: Check, shape: 'check', ink: 'text-good' },
+  warn: { Icon: TriangleAlert, shape: 'triangle', ink: 'text-warn' },
+  bad: { Icon: CircleAlert, shape: 'circle', ink: 'text-danger' },
+}
+
+function Mark({ tone }: { tone: Tone }): React.JSX.Element {
+  const { Icon, shape, ink } = MARK[tone]
+  return <Icon data-shape={shape} className={`h-3.5 w-3.5 shrink-0 ${ink}`} aria-hidden="true" />
+}
+
+const LINE_ACTION =
+  'press line-action flex h-7 shrink-0 items-center rounded-lg px-2.5 font-semibold whitespace-nowrap @max-[18rem]/line:px-1.5 hover:bg-[var(--color-hover)]'
 
 type State = ReturnType<ActionLineStore['getState']>
 
@@ -46,6 +69,55 @@ const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.c
 // line anew on every track and every save, and there it would never leave and always blink.
 const timeLeft = new WeakMap<ActionLineStore, { id: number; left: number }>()
 const drawn = new WeakSet<object>()
+
+// What the line says stands on a ground of its own, which tells how much it matters (index.css).
+// Mounted once for each thing said, so it arrives once and from the end that stays put.
+function Surface({
+  said,
+  tone,
+  up,
+  testid,
+  fixed = false,
+  children,
+}: {
+  said: { id: number }
+  tone: Tone | 'plain'
+  up: boolean
+  testid: string | undefined
+  fixed?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [isNew] = useState(() => !drawn.has(said))
+  const ref = useRef<HTMLDivElement>(null)
+  // A failure that happens again is drawn in place, so its button keeps the focus, and arrives
+  // again. An animation only starts over once it has been gone for a layout.
+  const arrived = useRef(said.id)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || arrived.current === said.id) return
+    arrived.current = said.id
+    el.removeAttribute('data-new')
+    void el.offsetWidth
+    el.setAttribute('data-new', 'true')
+  }, [said.id])
+  // A message that loses one of its counts is another object and still the same one.
+  useEffect(() => {
+    drawn.add(said)
+  }, [said])
+  return (
+    <div
+      ref={ref}
+      data-testid={testid}
+      data-tone={tone}
+      data-new={isNew || undefined}
+      className={`line-surface flex h-7 items-center rounded-lg text-section font-medium ${
+        fixed ? 'shrink-0' : 'min-w-0'
+      } ${up ? 'origin-left' : 'origin-right'}`}
+    >
+      {children}
+    </div>
+  )
+}
 
 // The last thing done, said in one line, and whatever failed until it is seen. It is as wide
 // as its place lets it be: the text gives way, the actions never do.
@@ -175,18 +247,6 @@ function Line({
       timeLeft.set(store, { id: passing, left: left - (Date.now() - started) })
     }
   }, [passing, duration, paused, store])
-  // By id, as a message that loses one of its counts is still the same one.
-  const [before] = useState<number[]>(() =>
-    [message, newest]
-      .filter((said) => said != null)
-      .filter((said) => drawn.has(said))
-      .map(({ id }) => id),
-  )
-  useEffect(() => {
-    for (const said of [message, newest]) if (said) drawn.add(said)
-  }, [message, newest])
-  const fadeOf = ({ id }: { id: number }): string => (before.includes(id) ? '' : 'animate-overlay')
-
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only learns that the line is being read; every control in it is a real button.
     <div
@@ -205,44 +265,54 @@ function Line({
         onBlur(e)
         readFocus()
       }}
-      className="relative flex min-w-0 items-center text-xs text-fg"
+      className="relative flex min-w-0 items-center gap-1.5 text-fg"
     >
       {newest && (
         <Failures
           store={store}
           failures={failures}
           shrunk={message !== null}
-          fade={fadeOf(newest)}
           up={up}
           markRef={markRef}
           onToggled={readAgain}
           onClosed={goHome}
-        />
-      )}
-      {message ? (
-        <div
-          key={message.id}
-          data-testid={message.testid}
-          className={`${fadeOf(message)} flex min-w-0 items-center`}
         >
-          {message.tone === 'done' && (
-            <Check className="mr-1.5 h-3 w-3 shrink-0 text-good" aria-hidden="true" />
-          )}
-          {message.tone === 'warn' && (
-            <span
-              className={`mr-1.5 shrink-0 ${GRADE_MARK.warn.className}`}
-              data-shape={GRADE_MARK.warn.shape}
-              aria-hidden="true"
+          {newest.action && (
+            <ActionButton
+              action={newest.action}
+              onRun={() => {
+                newest.action?.run()
+                goHome()
+              }}
             />
           )}
-          <span ref={textRef} className="min-w-0 truncate">
-            {words}
+          <CloseButton onClose={() => store.close(newest.key)} />
+        </Failures>
+      )}
+      {message && (
+        <Surface
+          key={message.id}
+          said={message}
+          tone={message.tone}
+          up={up}
+          testid={message.testid}
+        >
+          <span
+            className={`flex min-w-0 items-center gap-1.5 pl-2.5 ${
+              message.counts ? 'pr-1.5' : ''
+            } ${dropsBelow(message, !!newest)}`}
+          >
+            {message.tone !== 'plain' && <Mark tone={message.tone} />}
+            <span ref={textRef} className="truncate">
+              {words}
+            </span>
           </span>
+          {!message.counts && !message.action && !closable && <span className="w-2.5 shrink-0" />}
           {message.counts?.map((count) => (
             <CountButton
               key={count.testid}
               {...count}
-              alone={message.counts?.length === 1 && !message.action}
+              beside={(message.counts?.length ?? 0) - (message.action ? 0 : 1)}
             />
           ))}
           {message.action && (
@@ -261,22 +331,7 @@ function Line({
             label={wholeText(message, text)}
             showIf={() => isCut(textRef.current) || areFolded(rootRef.current)}
           />
-        </div>
-      ) : (
-        newest && (
-          <>
-            {newest.action && (
-              <ActionButton
-                action={newest.action}
-                onRun={() => {
-                  newest.action?.run()
-                  goHome()
-                }}
-              />
-            )}
-            <CloseButton onClose={() => store.close(newest.key)} />
-          </>
-        )
+        </Surface>
       )}
     </div>
   )
@@ -285,9 +340,11 @@ function Line({
 function ActionButton({
   action,
   onRun,
+  inMenu = false,
 }: {
   action: LineAction
   onRun: () => void
+  inMenu?: boolean
 }): React.JSX.Element {
   const text = useLineText()
   return (
@@ -295,23 +352,40 @@ function ActionButton({
       type="button"
       data-testid="action-line-action"
       onClick={onRun}
-      className={`${SECONDARY_BUTTON_SMALL} shrink-0 whitespace-nowrap`}
+      className={inMenu ? `${SECONDARY_BUTTON_SMALL} shrink-0 whitespace-nowrap` : LINE_ACTION}
     >
       {text(action.label)}
     </button>
   )
 }
 
-// Folded below the room the longest of the eight languages takes, and one count with no action
-// beside it needs less.
+// Where the text of a run goes whole, as what is left of its room would cut its figure: «1…» for
+// 128. By what stands beside it, in the longest of the eight languages.
+function dropsBelow({ counts = [], action }: LineMessage, failed: boolean): string {
+  if (counts.length === 3 && action)
+    return failed ? '@max-[23rem]/line:hidden' : '@max-[20.5rem]/line:hidden'
+  if (counts.length === 2 && action)
+    return failed ? '@max-[19.5rem]/line:hidden' : '@max-[17rem]/line:hidden'
+  return counts.length === 3 && failed ? '@max-[15.5rem]/line:hidden' : ''
+}
+
+// Where the counts are left with their mark and figure: below the room the longest of the eight
+// languages takes with its words, by how many controls stand beside the count.
+const FOLD = [
+  { words: '@max-[17.5rem]/line:hidden', figure: 'hidden @max-[17.5rem]/line:inline' },
+  { words: '@max-[27rem]/line:hidden', figure: 'hidden @max-[27rem]/line:inline' },
+  { words: '@max-[35.5rem]/line:hidden', figure: 'hidden @max-[35.5rem]/line:inline' },
+  { words: '@max-[41rem]/line:hidden', figure: 'hidden @max-[41rem]/line:inline' },
+]
+
 function CountButton({
   count,
   text,
   grade,
   run,
   testid,
-  alone,
-}: LineCount & { alone: boolean }): React.JSX.Element {
+  beside,
+}: LineCount & { beside: number }): React.JSX.Element {
   const read = useLineText()
   const words = read(text)
   return (
@@ -320,24 +394,23 @@ function CountButton({
       data-testid={testid}
       aria-label={words}
       onClick={run}
-      className="press ml-1 flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-1.5 whitespace-nowrap tabular-nums hover:bg-[var(--color-hover)]"
+      // Three counts, an action and a failure at the foot of a review: a chip apart is all there is.
+      className={`press flex h-7 shrink-0 items-center rounded-lg px-[3px] whitespace-nowrap tabular-nums ${
+        beside === 3 ? '@max-[18rem]/line:px-px' : ''
+      }`}
     >
       <span
-        className={`shrink-0 ${GRADE_MARK[grade].className}`}
-        data-shape={GRADE_MARK[grade].shape}
-        aria-hidden="true"
-      />
-      <span
-        data-count-words=""
-        className={alone ? '@max-[17rem]/line:hidden' : '@max-[26rem]/line:hidden'}
+        data-testid="action-line-count"
+        data-tone={grade}
+        className="line-count flex h-[22px] items-center gap-1 rounded-md px-1.5 @max-[18rem]/line:gap-0.5 @max-[18rem]/line:px-1"
       >
-        {words}
-      </span>
-      <span
-        aria-hidden="true"
-        className={alone ? 'hidden @max-[17rem]/line:inline' : 'hidden @max-[26rem]/line:inline'}
-      >
-        {count}
+        <Mark tone={grade} />
+        <span data-count-words="" className={FOLD[beside].words}>
+          {words}
+        </span>
+        <span aria-hidden="true" className={FOLD[beside].figure}>
+          {count}
+        </span>
       </span>
     </button>
   )
@@ -364,20 +437,21 @@ function Failures({
   store,
   failures,
   shrunk,
-  fade,
   up,
   markRef,
   onToggled,
   onClosed,
+  children,
 }: {
   store: ActionLineStore
-  failures: LineFailure[]
+  failures: State['failures']
   shrunk: boolean
-  fade: string
   up: boolean
   markRef: React.RefObject<HTMLButtonElement | null>
   onToggled: () => void
   onClosed: () => void
+  // What the last one offers while it has the line to itself.
+  children: React.ReactNode
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const text = useLineText()
@@ -411,35 +485,36 @@ function Failures({
   const name = shrunk && count > 1 ? tr('header.failures', { count }) : words
   return (
     <>
-      <button
-        ref={markRef}
-        type="button"
-        data-testid="action-line-failure"
-        aria-expanded={open}
-        aria-label={shrunk ? name : undefined}
-        onClick={() => setOpen((v) => !v)}
-        className={`press flex h-7 items-center gap-1.5 rounded-lg px-2 hover:bg-[var(--color-hover)] ${
-          shrunk ? 'shrink-0' : 'min-w-0'
-        }`}
+      <Surface
+        key={newest.key}
+        said={newest}
+        tone="bad"
+        up={up}
+        testid="action-line-failed"
+        fixed={shrunk}
       >
-        <span
-          className={`shrink-0 ${GRADE_MARK.bad.className}`}
-          data-shape={GRADE_MARK.bad.shape}
-          aria-hidden="true"
-        />
-        {count > 1 && <span className="shrink-0 tabular-nums">{count}</span>}
-        {!shrunk && (
-          <span
-            key={newest.key}
-            ref={textRef}
-            data-testid={newest.testid}
-            className={`${fade} min-w-0 truncate`}
-          >
-            {words}
-          </span>
-        )}
-        <Tooltip label={name} showIf={() => shrunk || isCut(textRef.current)} />
-      </button>
+        <button
+          ref={markRef}
+          type="button"
+          data-testid="action-line-failure"
+          aria-expanded={open}
+          aria-label={shrunk ? name : undefined}
+          onClick={() => setOpen((v) => !v)}
+          className={`press flex h-7 min-w-0 items-center gap-1.5 rounded-lg hover:bg-[var(--color-hover)] ${
+            shrunk ? 'px-[7px]' : 'pl-2.5'
+          }`}
+        >
+          <Mark tone="bad" />
+          {count > 1 && <span className="shrink-0 tabular-nums">{count}</span>}
+          {!shrunk && (
+            <span ref={textRef} data-testid={newest.testid} className="min-w-0 truncate">
+              {words}
+            </span>
+          )}
+          <Tooltip label={name} showIf={() => shrunk || isCut(textRef.current)} />
+        </button>
+        {!shrunk && children}
+      </Surface>
       {open && (
         <div
           ref={menuRef}
@@ -447,7 +522,7 @@ function Failures({
           data-bare={keyed}
           style={{ zIndex: LAYER.overlay }}
           // Hung from the end of the line that stays put when the mark shrinks or grows.
-          className={`${MENU_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 origin-bottom-left' : 'top-full right-0 mt-1.5 origin-top-right'} max-h-[60vh] w-80 divide-y divide-[var(--color-line)] overflow-auto`}
+          className={`${MENU_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 origin-bottom-left' : 'top-full right-0 mt-1.5 origin-top-right'} max-h-[60vh] w-80 text-xs divide-y divide-[var(--color-line)] overflow-auto`}
         >
           {[...failures].reverse().map((failure) => (
             <FailureRow
@@ -495,7 +570,9 @@ function FailureRow({
       )}
       {/* Pulled back by the button's own padding, so its word starts under the text. */}
       <div className="-ml-3 flex items-center">
-        {failure.action && <ActionButton action={failure.action} onRun={failure.action.run} />}
+        {failure.action && (
+          <ActionButton action={failure.action} onRun={failure.action.run} inMenu />
+        )}
         <button
           type="button"
           data-testid="action-line-copy"

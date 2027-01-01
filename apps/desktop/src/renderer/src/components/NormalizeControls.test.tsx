@@ -390,6 +390,6 @@ describe('NormalizeControls hidden hints', () => {
 describe('NormalizeControls group name', () => {
   it('names the mode picker after the normalization it sets', () => {
     render(<NormalizeControls value={loudness} onChange={() => {}} />)
-    expect(screen.getByRole('group', { name: 'Loudness normalization' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Match loudness' })).toBeInTheDocument()
   })
 })

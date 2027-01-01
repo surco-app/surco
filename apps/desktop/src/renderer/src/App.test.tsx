@@ -2412,6 +2412,41 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('Tina Cousins - Pray'))
     await inLine('Copied without 1 track that is not on disk')
+    // Pasted unread, the set would be one track short: it waits to be closed.
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
+  })
+
+  // Left there, it would say that the whole copy the DJ is about to paste lacks a track.
+  it('takes the warning of a copy back when another copy starts', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    const pray = { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' }
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValueOnce([pray, { path: null, separator: false, meta: {} }])
+            .mockResolvedValue([pray]),
+          collection: vi
+            .fn<ProgramReads['collection']>()
+            .mockResolvedValue([
+              { contentId: 'engine:11', path: '/m/a.wav', artist: 'Tina Cousins', title: 'Pray' },
+            ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    const copy = async () => {
+      fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+      fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    }
+    await copy()
+    await inLine('Copied without 1 track that is not on disk')
+    await copy()
+    await waitFor(() => expect(copyText).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId('action-line')).toBeNull()
   })
 
   // Copying nothing would wipe what the DJ had on the clipboard and still claim it worked.
@@ -2432,6 +2467,7 @@ describe('App Engine DJ cues', () => {
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
     await inLine('No track of this playlist is on disk')
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
     expect(copyText).not.toHaveBeenCalled()
   })
 
@@ -8740,9 +8776,34 @@ describe('App source playlists', () => {
       await waitFor(() => expect(figure()).toHaveTextContent('1'))
       dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
       await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
+      expect(lineMessage('rekordbox-edit-notice')).toHaveAttribute('data-tone', 'warn')
       expect(figure()).toHaveTextContent('1')
       expect(add).not.toHaveBeenCalled()
       expect(notices()).toHaveLength(0)
+    })
+
+    // One press asked for both: the added one is seen in the list, the one left out nowhere.
+    it('keeps telling of the file the library does not have when another one gets in', async () => {
+      const { store } = finderFile('')
+      await open(store, { getPathForFile: vi.fn((file: File) => `/m/${file.name}`) })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'b.wav'), new File([''], 'x.wav')]))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
+      expect(lineMessage('rekordbox-edit-notice')).toHaveAttribute('data-tone', 'warn')
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+    })
+
+    it('stops telling of a file left out once the next drop gets in', async () => {
+      const { store } = finderFile('')
+      await open(store, { getPathForFile: vi.fn((file: File) => `/m/${file.name}`) })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
+      dropOnPrepare(fakeDataTransfer([new File([''], 'b.wav')]))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      await waitFor(() => expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull())
     })
 
     it('lets in a Finder file the library has', async () => {
@@ -18337,7 +18398,9 @@ describe('App import skeleton', () => {
     expandPaths.mockResolvedValue([])
     fireEvent.click(screen.getByTestId('add-files'))
     await inLine(i18n.t('notices.noAudioFound'), 'import-notice')
-    expect(lineMessage('import-notice').querySelector('svg')).toBeNull()
+    // The DJ asked for those files and got none: it waits to be closed.
+    expect(lineMessage('import-notice')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('action-line-close')).toBeInTheDocument()
     expect(screen.queryByTestId('empty-no-audio')).toBeNull()
   })
 
@@ -19911,7 +19974,26 @@ describe('App non-audio notice', () => {
       dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
     })
 
-    await inLine(i18n.t('notices.notAudioSkipped', { count: 1 }), 'import-notice')
+    expect(await screen.findByTestId('empty-no-audio')).toHaveTextContent(
+      i18n.t('notices.noAudioFound'),
+    )
+    // Counting it in the bar as well would say the same twice.
+    expect(screen.queryByTestId('import-notice')).toBeNull()
+  })
+
+  it('says once in the line that nothing dropped on the list was audio', async () => {
+    notAudioApi()
+    await renderApp()
+    fireEvent.drop(await screen.findByTestId('empty-dropzone'), {
+      dataTransfer: fakeDataTransfer([new File([''], 'a.wav')]),
+    })
+    await screen.findByTestId('track-row')
+    fireEvent.drop(screen.getByTestId('sidebar'), {
+      dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
+    })
+    await waitFor(() =>
+      expect(lineMessage('import-notice').textContent).toBe(i18n.t('notices.noAudioFound')),
+    )
   })
 
   // Said together, the text file of the drop would read as one of the files just opened.
@@ -22150,6 +22232,8 @@ describe('App multi-select convert', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[2])
     fireEvent.click(await screen.findByTestId('process-btn'))
     await screen.findByTestId('batch-failed-count')
+    // Nothing was converted, so there is nothing to put a ✓ on.
+    expect(lineMessage('batch-summary')).toHaveAttribute('data-tone', 'plain')
     const [first, second] = processTrack.mock.calls as unknown as [{ id: string }][]
     for (const [job] of [first, second])
       act(() => push(job.id, { status: 'ok', checks: [], job: 'j1', seq: 1 }))
@@ -22203,6 +22287,8 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     const said = lineMessage('batch-summary')
     expect(said).toHaveTextContent(i18n.t('header.batchConverted', { count: 2 }))
+    // What went well keeps its ✓: the one that failed says so on its own count.
+    expect(said).toHaveAttribute('data-tone', 'done')
     expect(within(said).getByTestId('batch-failed-count')).toBeInTheDocument()
     fireEvent.click(within(said).getByTestId('action-line-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
@@ -28975,6 +29061,30 @@ describe('App metadata undo', () => {
     fireEvent.click(screen.getByTestId('list-actions-more'))
     fireEvent.click(screen.getByTestId('fill-all'))
     await inLine(i18n.t('confirm.fillNone'))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
+  })
+
+  it('stops saying that no file name has tags once one gives them', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/01.wav'])
+        .mockResolvedValueOnce(['/music/Ann - Alpha.wav']),
+      readTags: vi.fn().mockResolvedValue({}),
+    })
+    await renderApp()
+    await addOneTrack()
+    const fillAll = () => {
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      fireEvent.click(screen.getByTestId('fill-all'))
+    }
+    fillAll()
+    await inLine(i18n.t('confirm.fillNone'))
+    fireEvent.click(screen.getByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fillAll()
+    await inLine(i18n.t('notices.updatedMeta', { count: 1 }))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
   })
 
   // It was a toast that said how many it would look at and left long before the last one.
@@ -34875,6 +34985,8 @@ describe('App title format over a selection', () => {
     await act(async () => {})
 
     await inLine(i18n.t('notices.titleFormatApplied', { count: 2 }))
+    // Already as asked, so nothing was left out and nothing has to be closed.
+    expect(lineMessage()).toHaveAttribute('data-tone', 'plain')
     expect(await titles()).toEqual(['(1) Alpha', '(2) Bravo'])
   })
 
@@ -34889,6 +35001,23 @@ describe('App title format over a selection', () => {
     await inLine(
       i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 2 }),
     )
+    expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
+  })
+
+  it('stops naming the empty field once a title gets the format', async () => {
+    await loadBoth('({trackNumber}) {title}', {
+      '/music/a.wav': { title: 'Alpha', artist: 'Ann', trackNumber: '1' },
+      '/music/b.wav': { title: 'Bravo', artist: 'Bob' },
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    applyFromPalette()
+    await inLine(
+      i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 1 }),
+    )
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    applyFromPalette()
+    await inLine(i18n.t('notices.titleFormatted', { count: 1 }))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
   })
 
   // A partial pass must not celebrate as a full one: the DJ needs to know some rows stayed.

@@ -24,6 +24,8 @@ afterEach(() => {
 
 const pass = (ms: number): void => act(() => void vi.advanceTimersByTime(ms))
 const undo = (run = vi.fn()) => ({ label: 'Undo', run })
+const shapeIn = (el: HTMLElement): string | undefined =>
+  el.querySelector<HTMLElement>('[data-shape]')?.dataset.shape
 // A browser says the release of the Tab key to the control it took the focus to.
 const tabTo = (el: HTMLElement): void => {
   fireEvent.keyDown(document.activeElement as Element, { key: 'Tab' })
@@ -194,8 +196,7 @@ describe('ActionLine', () => {
       from.unmount()
       return render(<ActionLine store={store} />)
     }
-    const fades = (text: string): boolean =>
-      screen.getByText(text).closest('.animate-overlay') !== null
+    const arrives = (text: string): boolean => screen.getByText(text).closest('[data-new]') !== null
 
     it('a message goes on with the time it had left', () => {
       const first = render(<ActionLine store={store} />)
@@ -210,24 +211,92 @@ describe('ActionLine', () => {
       expect(store.getState().message).toBeNull()
     })
 
-    it('what was already on screen does not fade in again, and what comes next does', () => {
+    it('what was already on screen does not arrive again, and what comes next does', () => {
       const first = render(<ActionLine store={store} />)
       act(() => void store.say({ text: 'short', tone: 'plain' }))
-      expect(fades('short')).toBe(true)
-      // Passing over it draws the line again and must not cut the fade short.
+      expect(arrives('short')).toBe(true)
+      // Passing over it draws the line again and must not cut the arrival short.
       fireEvent.pointerEnter(screen.getByTestId('action-line'))
-      expect(fades('short')).toBe(true)
+      expect(arrives('short')).toBe(true)
       const second = move(first)
-      expect(fades('short')).toBe(false)
+      expect(arrives('short')).toBe(false)
       act(() => void store.say({ text: 'next', tone: 'plain' }))
-      expect(fades('next')).toBe(true)
+      expect(arrives('next')).toBe(true)
       act(() => {
         store.leave(store.getState().message?.id ?? 0)
         store.fail({ key: 'f', text: 'it broke' })
       })
-      expect(fades('it broke')).toBe(true)
+      expect(arrives('it broke')).toBe(true)
       move(second)
-      expect(fades('it broke')).toBe(false)
+      expect(arrives('it broke')).toBe(false)
+    })
+
+    it('a count that went down does not make its message arrive again', () => {
+      const first = render(<ActionLine store={store} />)
+      const count = { count: 2, text: '2 failed', grade: 'bad' as const, run: vi.fn() }
+      act(
+        () =>
+          void store.say({ text: 'run', tone: 'done', counts: [{ ...count, testid: 'failed' }] }),
+      )
+      const drawn = screen.getByText('run')
+      act(() => store.recount('failed', 1, '1 failed'))
+      expect(screen.getByText('run')).toBe(drawn)
+      move(first)
+      expect(arrives('run')).toBe(false)
+    })
+
+    it('a warning that comes back once what covered it has gone does not arrive twice', () => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({ text: 'removed', tone: 'done', action: undo(), onlyWayBack: true })
+        store.arrive({ text: 'left out', tone: 'warn' })
+        store.leave(store.getState().message?.id ?? 0)
+      })
+      expect(arrives('left out')).toBe(true)
+      act(() => void store.say({ text: 'other', tone: 'plain' }))
+      act(() => store.leave(store.getState().message?.id ?? 0))
+      expect(arrives('left out')).toBe(false)
+    })
+
+    // Tried again with the same end, a still line would read as a button that does nothing.
+    it('a failure that happens again arrives again and keeps the focus on its button', () => {
+      const first = render(<ActionLine store={store} />)
+      const again = (): void =>
+        store.fail({ key: 'a', text: 'it broke', action: { label: 'Retry', run: again } })
+      act(again)
+      move(first)
+      expect(arrives('it broke')).toBe(false)
+      const retry = screen.getByTestId('action-line-action')
+      act(() => retry.focus())
+      fireEvent.click(retry)
+      expect(arrives('it broke')).toBe(true)
+      expect(screen.getByTestId('action-line-action')).toBe(retry)
+      expect(retry).toHaveFocus()
+    })
+
+    // The mark that starts the animation is already there, so it has to go for it to run again.
+    it('a failure that happens twice where it arrived arrives both times', () => {
+      render(<ActionLine store={store} />)
+      act(() => store.fail({ key: 'a', text: 'it broke' }))
+      const seen = new MutationObserver(() => {})
+      seen.observe(screen.getByTestId('action-line-failed'), { attributeFilter: ['data-new'] })
+      act(() => store.fail({ key: 'a', text: 'it broke' }))
+      expect(seen.takeRecords()).toHaveLength(2)
+      expect(arrives('it broke')).toBe(true)
+      seen.disconnect()
+    })
+
+    it('a failure arrives over the one before, and not when a message gives it the line back', () => {
+      render(<ActionLine store={store} />)
+      act(() => store.fail({ key: 'a', text: 'first broke' }))
+      const ground = screen.getByTestId('action-line-failed')
+      act(() => store.fail({ key: 'b', text: 'second broke' }))
+      expect(screen.getByTestId('action-line-failed')).not.toBe(ground)
+      expect(arrives('second broke')).toBe(true)
+      const second = screen.getByTestId('action-line-failed')
+      act(() => void store.say({ text: 'removed', tone: 'plain' }))
+      act(() => store.leave(store.getState().message?.id ?? 0))
+      expect(screen.getByTestId('action-line-failed')).toBe(second)
     })
   })
 
@@ -271,6 +340,29 @@ describe('ActionLine', () => {
       expect(screen.getByTestId('skipped')).toBeInTheDocument()
     })
 
+    // One failed track among fourteen must not make the whole run read as a failure.
+    it('keep their grade to themselves, on a message that says what went well', () => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.say({
+          text: '12 converted',
+          tone: 'done',
+          testid: 'run',
+          counts: [
+            { ...skipped, run: vi.fn() },
+            { ...failed, run: vi.fn() },
+          ],
+        })
+      })
+      const run = screen.getByTestId('run')
+      expect(run).toHaveAttribute('data-tone', 'done')
+      expect(shapeIn(run)).toBe('check')
+      const tint = (id: string) =>
+        within(screen.getByTestId(id)).getByTestId('action-line-count').dataset.tone
+      expect(tint('skipped')).toBe('warn')
+      expect(tint('failed')).toBe('bad')
+    })
+
     it('are told apart by the shape of their mark and read whole when only that is drawn', () => {
       render(<ActionLine store={store} />)
       act(() => {
@@ -283,10 +375,8 @@ describe('ActionLine', () => {
           ],
         })
       })
-      const shape = (id: string) =>
-        screen.getByTestId(id).querySelector('[data-shape]')?.getAttribute('data-shape')
-      expect(shape('skipped')).toBe('triangle')
-      expect(shape('failed')).toBe('square')
+      expect(shapeIn(screen.getByTestId('skipped'))).toBe('triangle')
+      expect(shapeIn(screen.getByTestId('failed'))).toBe('circle')
       expect(screen.getByTestId('failed')).toHaveAccessibleName('1 failed')
     })
 
@@ -359,6 +449,34 @@ describe('ActionLine', () => {
       fireEvent.click(screen.getByTestId('action-line-close'))
       expect(screen.queryByTestId('action-line')).toBeNull()
     })
+  })
+
+  // The owner took a warning for one more button of the bar: tone and shape tell it at a glance,
+  // and a message that did nothing claims neither.
+  it.each([
+    ['done', 'check'],
+    ['warn', 'triangle'],
+    ['plain', undefined],
+  ] as const)('a %s message has the ground and the mark of its tone', (tone, shape) => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'said', tone, testid: 'said' }))
+    expect(screen.getByTestId('said')).toHaveAttribute('data-tone', tone)
+    expect(shapeIn(screen.getByTestId('said'))).toBe(shape)
+  })
+
+  it('a failure keeps its red to itself beside a message that went well', () => {
+    render(<ActionLine store={store} />)
+    act(() => store.fail({ key: 'f', text: 'it broke' }))
+    const ground = screen.getByTestId('action-line-failed')
+    expect(ground).toHaveAttribute('data-tone', 'bad')
+    expect(shapeIn(ground)).toBe('circle')
+    expect(ground).toContainElement(screen.getByTestId('action-line-close'))
+    act(() => void store.say({ text: 'removed', tone: 'done', testid: 'said', action: undo() }))
+    expect(screen.getByTestId('action-line-failed')).toHaveAttribute('data-tone', 'bad')
+    expect(screen.getByTestId('action-line-failed')).not.toContainElement(
+      screen.getByTestId('said'),
+    )
+    expect(screen.getByTestId('said')).toHaveAttribute('data-tone', 'done')
   })
 
   it('a failure shrinks to its mark and leaves the action pressable', () => {

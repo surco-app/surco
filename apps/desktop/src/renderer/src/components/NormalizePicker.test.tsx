@@ -415,7 +415,7 @@ describe('NormalizePicker detail row', () => {
   it('has one row of buttons and only figures and boxes under it', () => {
     mount(streaming)
     expect(screen.getAllByRole('group')).toEqual([
-      screen.getByRole('group', { name: 'Loudness normalization' }),
+      screen.getByRole('group', { name: 'Match loudness' }),
     ])
     expect(within(screen.getByTestId('normalize-detail')).queryAllByRole('button')).toEqual([])
   })

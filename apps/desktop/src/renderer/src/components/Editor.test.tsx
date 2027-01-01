@@ -11282,7 +11282,7 @@ describe('Editor maximized section motion', () => {
 })
 
 describe('Editor section strips', () => {
-  // A lone "Audio" over Loudness normalization, right under Audio quality, read as a stray
+  // A lone "Audio" over Match loudness, right under Audio quality, read as a stray
   // word: the strips already part the sections and each title says what it does.
   it('puts nothing but the sections in the column, with no label over a group of them', () => {
     renderEditor({ id: 'a' })

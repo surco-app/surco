@@ -772,6 +772,125 @@ textarea {
   animation: overlay-in var(--duration-state) var(--ease-standard);
 }
 
+/* What the line of the bar says stands on a ground of its own (ActionLine): grey for what went
+   well or did nothing, amber for what was left out, red for a failure. On the light bar panel-2 is
+   almost the bar itself, so there it is the grey of the sidebar's choice. The dark hover is
+   panel-2 as well, so under the pointer it is a step of the ink. */
+.line-surface {
+  --rest: var(--color-panel-2);
+  --count-ground: var(--color-panel-2);
+  --line-action: var(--color-accent);
+  --line-action-hover: var(--color-accent-hover);
+  --color-hover: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  background-color: var(--rest);
+}
+
+/* The tint a message arrives with, 46% of its tone. In dark each stops where its text would
+   fall under 4.5:1. */
+:root .line-surface[data-tone="plain"] {
+  --tone: var(--color-accent);
+  --peak: 43%;
+}
+
+:root .line-surface[data-tone="done"] {
+  --tone: var(--color-good);
+  --peak: 36%;
+}
+
+:root .line-surface[data-tone="warn"] {
+  --tone: var(--color-warn);
+  --peak: 38%;
+}
+
+:root .line-surface[data-tone="bad"] {
+  --tone: var(--color-danger);
+  --peak: 45%;
+}
+
+/* The light accent reads 3.3:1 on the red and 3.9:1 on the grey: a step towards the ink. */
+:root[data-theme="light"] .line-surface[data-tone] {
+  --rest: var(--color-source-selected);
+  --count-ground: transparent;
+  --peak: 46%;
+  --line-action: color-mix(in srgb, var(--color-accent-hover) 75%, var(--color-fg));
+  --line-action-hover: var(--line-action);
+}
+
+:root[data-theme] .line-surface[data-tone="warn"] {
+  --rest: color-mix(in srgb, var(--color-warn) 18%, transparent);
+}
+
+:root[data-theme] .line-surface[data-tone="bad"] {
+  --rest: color-mix(in srgb, var(--color-danger) 20%, transparent);
+}
+
+.line-action {
+  color: var(--line-action);
+}
+
+.line-action:hover {
+  color: var(--line-action-hover);
+}
+
+/* It arrives with its tint at its strongest, holds it while it is found and lets it go. The
+   action is written in the ink meanwhile: the accent does not read on a strong tint. */
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes line-wash {
+  0%,
+  25% {
+    background-color: color-mix(in srgb, var(--tone) var(--peak), transparent);
+  }
+}
+
+@keyframes line-ink {
+  0%,
+  25% {
+    color: var(--color-fg);
+  }
+}
+
+.line-surface[data-new] {
+  animation:
+    line-in var(--duration-state) var(--ease-standard),
+    line-wash 1.4s var(--ease-standard);
+}
+
+.line-surface[data-new] .line-action {
+  animation: line-ink 1.4s var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-surface[data-new] {
+    animation: overlay-in var(--duration-state) var(--ease-standard);
+  }
+
+  .line-surface[data-new] .line-action {
+    animation: none;
+  }
+}
+
+.line-count[data-tone="warn"] {
+  background-color: color-mix(in srgb, var(--color-warn) 18%, var(--count-ground));
+}
+
+.line-count[data-tone="bad"] {
+  background-color: color-mix(in srgb, var(--color-danger) 20%, var(--count-ground));
+}
+
+button:hover > .line-count[data-tone="warn"] {
+  background-color: color-mix(in srgb, var(--color-warn) 26%, var(--count-ground));
+}
+
+button:hover > .line-count[data-tone="bad"] {
+  background-color: color-mix(in srgb, var(--color-danger) 28%, var(--count-ground));
+}
+
 .sidebar-peek {
   transform: translateX(-100%);
   box-shadow: none;

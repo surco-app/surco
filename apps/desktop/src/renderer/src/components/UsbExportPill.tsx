@@ -25,11 +25,15 @@ export function UsbExportPill({
     <button
       type="button"
       data-testid="usb-export-progress"
+      aria-label={label}
       onClick={onOpen}
       className="press flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-[var(--color-accent)] tabular-nums hover:bg-[var(--color-hover)]"
     >
       <Usb size={14} aria-hidden="true" />
-      {label}
+      <span className="@max-[85rem]:hidden">{label}</span>
+      <span aria-hidden="true" className="hidden @max-[85rem]:inline">
+        {done}/{total}
+      </span>
     </button>
   )
 }

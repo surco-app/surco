@@ -230,6 +230,27 @@ describe('actionLine', () => {
     })
   })
 
+  // Nobody asked for it at that moment, so the DJ may not have read what was left out.
+  it.each(['done', 'plain'] as const)(
+    'reads aloud what arrives on its own as %s and leaves a standing warning on the line',
+    (tone) => {
+      const store = createActionLineStore()
+      const onGone = vi.fn()
+      store.say({ text: 'two were left out', tone: 'warn', onGone })
+      store.arrive({ text: 'done in rekordbox', tone })()
+      expect(store.getState().message?.text).toBe('two were left out')
+      expect(onGone).not.toHaveBeenCalled()
+      expect(store.getState().announcements.map((a) => a.text)).toEqual(['done in rekordbox'])
+    },
+  )
+
+  it('answers what the DJ does over a standing warning', () => {
+    const store = createActionLineStore()
+    store.say({ text: 'two were left out', tone: 'warn' })
+    store.say({ text: 'removed 1', tone: 'done' })
+    expect(store.getState().message?.text).toBe('removed 1')
+  })
+
   it('shows what arrives on its own like any other result when ⌘Z reaches the step as well', () => {
     const store = createActionLineStore()
     store.say({ text: 'removed 1', tone: 'done', action: { label: 'Undo', run: () => {} } })

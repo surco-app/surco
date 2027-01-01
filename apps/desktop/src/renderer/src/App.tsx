@@ -1666,8 +1666,9 @@ export default function App(): React.JSX.Element {
     const text = tr('notices.noAudioFound')
     if (emptyScreenRef.current) {
       setNoAudioHere(true)
+      importLine.noAudio()
       lineStore.announce(text)
-    } else importLine.say('no-audio-found', text)
+    } else importLine.noAudio(text)
   }
   // The track collection (import pipeline, write paths, removal) lives in the hook;
   // App supplies the per-track registry cleanup and the auto-match opt-in, which is
@@ -3384,7 +3385,7 @@ export default function App(): React.JSX.Element {
       // Leads the text so a cancelled run cannot be mistaken for one that finished on its own
       // and skipped tracks for some other reason.
       text: cancelled ? `${tr('header.batchCancelled')} · ${done}` : done,
-      tone: left.length > 0 || cancelled ? 'plain' : 'done',
+      tone: converted === 0 || cancelled ? 'plain' : 'done',
       counts: left.length > 0 ? left : undefined,
       testid: 'batch-summary',
     }
@@ -8076,12 +8077,13 @@ export default function App(): React.JSX.Element {
       const track = loaded.get(ref.paths[0].normalize('NFC'))
       titles.set(path, track ? noticeTitle(track) : baseName(path))
     }
-    if (missing > 0) {
-      const prefix = SOURCE_PROGRAMS[program].edit?.messagePrefix ?? 'sources.edit.'
-      toastReporter.reportNotice(tr(`${prefix}notInCollection`, { count: missing }))
-    }
     if (tracks.length > 0)
       await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
+    // Last, so of one drop the line keeps what was left out: what went in is seen in the list.
+    if (missing > 0) {
+      const prefix = SOURCE_PROGRAMS[program].edit?.messagePrefix ?? 'sources.edit.'
+      toastReporter.reportNotice(tr(`${prefix}notInCollection`, { count: missing }), 'warn')
+    }
   })
   const savePrepare = useStableCallback(async (program: DjProgram, name: string) => {
     // A pick the collection no longer has goes into no playlist, so it stays: taking it out
@@ -9104,6 +9106,7 @@ export default function App(): React.JSX.Element {
               count: targets.length,
             })
           : tr('notices.titleFormatApplied', { count: targets.length }),
+        missingFields.length > 0 ? 'warn' : 'plain',
       )
       return
     }
@@ -9233,11 +9236,14 @@ export default function App(): React.JSX.Element {
   // last wins: a long set still being read neither holds up the next copy nor lands on the
   // clipboard after it.
   const lastTracklistCopy = useRef(0)
+  const takeCopyWarningBack = useRef<(() => void) | undefined>(undefined)
   const tracklistCopyReads = useRef<AbortController | null>(null)
   const copyTracklist = useStableCallback(async (node: SourceNode) => {
     const source = browser.source
     if (!source) return
     const copy = ++lastTracklistCopy.current
+    // A whole copy says nothing, so this would go on standing over it.
+    takeCopyWarningBack.current?.()
     tracklistCopyReads.current?.abort()
     const reads = new AbortController()
     tracklistCopyReads.current = reads
@@ -9256,11 +9262,15 @@ export default function App(): React.JSX.Element {
       )
       if (copy !== lastTracklistCopy.current) return
       if (!text) {
-        sayResult(tr('notices.tracklistNotOnDisk'))
+        takeCopyWarningBack.current = sayResult(tr('notices.tracklistNotOnDisk'), 'warn')
         return
       }
       await window.api.copyText(text)
-      if (skipped) sayResult(tr('notices.copiedTracklistWithout', { count: skipped }))
+      if (skipped)
+        takeCopyWarningBack.current = sayResult(
+          tr('notices.copiedTracklistWithout', { count: skipped }),
+          'warn',
+        )
     } catch {
       if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
     }

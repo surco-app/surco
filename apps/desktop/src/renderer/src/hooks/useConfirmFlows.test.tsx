@@ -40,7 +40,7 @@ function setup(
     settings?: Settings | null
     deriveTracks?: ReturnType<typeof vi.fn<(patches: unknown[]) => void>>
     onTrashKept?: ReturnType<typeof vi.fn<(kept: KeptFile[], line: string) => void>>
-    sayResult?: ReturnType<typeof vi.fn<(message: string) => void>>
+    sayResult?: ReturnType<typeof vi.fn<(message: string, tone?: 'warn') => void>>
     onTrimDropped?: ReturnType<typeof vi.fn<(id: string) => void>>
     onTrimBaked?: ReturnType<typeof vi.fn<(id: string, trim: TrimRange) => void>>
     refreshLength?: ReturnType<typeof vi.fn<(id: string, path: string) => void>>
@@ -99,7 +99,8 @@ describe('useConfirmFlows scope wording', () => {
     flows.askFillAll(all)
     expect(opened).toHaveLength(0)
     expect(deriveTracks).not.toHaveBeenCalled()
-    expect(sayResult).toHaveBeenCalledWith('No file name matches a known pattern')
+    // The DJ asked for tags and got none, so it is a warning.
+    expect(sayResult).toHaveBeenCalledWith('No file name matches a known pattern', 'warn')
   })
 })
 

@@ -71,7 +71,7 @@ function sizing(el: HTMLElement): string[] {
 }
 
 describe('Toolbar', () => {
-  // Below 70rem the sweeps show only their icons: a running sweep that grew its button pushed
+  // Below 74rem the sweeps show only their icons: a running sweep that grew its button pushed
   // the next one and the review button along the title bar the moment it started and back
   // when it ended. Running only recolours the button.
   it.each([
@@ -430,6 +430,14 @@ describe('Toolbar', () => {
     expect(palette).toHaveAccessibleName(i18n.t('header.palette'))
     expect(palette).toHaveTextContent(i18n.t('header.paletteLabel'))
     expect(palette).toHaveTextContent('⌘K')
+  })
+
+  // A narrow bar has no room for the chord beside the word, and this is where it is learnt then.
+  it('shows the chord of the palette in its tooltip too', () => {
+    renderBar({ hintFor: (id) => (id === 'palette' ? '⌘K' : '') })
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    fireEvent.focus(screen.getByTestId('open-palette'))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('⌘K')
   })
 
   // The button already sits on the bar; a frame around it and around its chord boxed in what

@@ -109,7 +109,7 @@ const SUMMARY_TONE = {
   change: 'text-[var(--color-accent)]',
 } as const
 
-const FOLDED_NARROW_HIDDEN = '@max-[230px]:hidden'
+const NARROW_HIDDEN = '@max-[230px]:hidden'
 
 const STATUS_LINE = 'flex w-max items-center gap-x-4'
 // The fold button's type, which the status inherits beside the title. If the button's text
@@ -247,7 +247,10 @@ export function SectionHeader({
   // In the narrowest editor a folded strip has room for its title and its verdict only. What
   // explains or enlarges the section comes back when it is opened. Nothing passes `right`
   // folded, so its whole group goes.
-  const openOnly = inStrip && !open && !isMaximized ? FOLDED_NARROW_HIDDEN : ''
+  const narrow = inStrip && !isMaximized
+  const openOnly = narrow && !open ? NARROW_HIDDEN : ''
+  // Open with tools of its own, they and the ⓘ together would cut the title.
+  const helpRoomOnly = narrow && (!open || right) ? NARROW_HIDDEN : ''
   const toggle = (): void => {
     if (open && leadRef.current) holdStripOnFold(leadRef.current)
     onToggle()
@@ -401,7 +404,7 @@ export function SectionHeader({
                   help={help}
                   textId={helpDescription ? undefined : helpId}
                   focusable={helpDescription !== undefined}
-                  className={openOnly}
+                  className={helpRoomOnly}
                 />
               )}
             </div>

@@ -83,6 +83,8 @@ const NOT_A_RESPONSE = [
   'empty-disc-in',
   'empty-copy-in',
   'result-new',
+  'line-wash',
+  'line-ink',
   'allow-discrete',
   '--progress',
   'marquee-dist',
