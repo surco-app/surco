@@ -152,8 +152,11 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let turn = 0
   // What each channel has brought since the last look, until a pair is settled on.
   let heard: { peaks: number[]; ticks: number } | null = null
+  // The highest the chosen pair has brought since it is listened to. A recording counts its own.
+  let highest = 0
 
   const set = (patch: Partial<RecorderState>): void => {
+    if (patch.pair !== undefined || patch.phase === 'listening') highest = 0
     state = { ...state, ...patch }
     deps.sendState(state)
   }
@@ -238,15 +241,22 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 
   const onLevels = (peaks: number[], frames: number, clips: number): void => {
     if (take?.broken) endFromFile(take, 'write')
+    const loudest = Math.max(0, ...peaks.slice(state.pair * 2, state.pair * 2 + 2))
     if (take) {
       take.moved()
       take.frames = frames
       take.clips = clips
-      if (state.phase === 'recording')
-        take.peak = Math.max(take.peak, ...peaks.slice(state.pair * 2, state.pair * 2 + 2))
+      if (state.phase === 'recording') take.peak = Math.max(take.peak, loudest)
       if (clips > take.seenClips && !state.clipped) set({ clipped: true })
-    } else if (state.phase === 'listening') hear(peaks)
-    deps.sendLevels({ peaks, seconds: take ? frames / take.rate : 0 })
+    } else if (state.phase === 'listening') {
+      highest = Math.max(highest, loudest)
+      hear(peaks)
+    }
+    deps.sendLevels({
+      peaks,
+      peak: take ? take.peak : highest,
+      seconds: take ? frames / take.rate : 0,
+    })
   }
 
   const onError = (kind: string, message: string): void => {

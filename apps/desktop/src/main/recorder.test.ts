@@ -512,7 +512,45 @@ describe('recording', () => {
       child().say('levels', { peaks: peaks([0, 0.5]), frames: 2205 * i, clips: 0 })
     await settle()
     expect(states).toHaveLength(before)
-    expect(levels[levels.length - 1]).toEqual({ peaks: peaks([0, 0.5]), seconds: 1 })
+    expect(levels[levels.length - 1]).toEqual({ peaks: peaks([0, 0.5]), peak: 0.5, seconds: 1 })
+  })
+
+  // Counted here and not in the page, which starts from nothing each time its window opens.
+  it('tells the highest peak of the chosen pair, from the moment it is listened to', async () => {
+    const { recorder, open, child, peaks, levels } = setup()
+    await open()
+    await recorder.choose('mixer', 1)
+    const hear = async (...loud: [number, number][]): Promise<number> => {
+      child().say('levels', { peaks: peaks(...loud), frames: 0, clips: 0 })
+      await settle()
+      return levels[levels.length - 1].peak
+    }
+    expect(await hear([0, 0.9], [2, 0.4], [3, 0.6])).toBe(0.6)
+    expect(await hear([2, 0.1])).toBe(0.6)
+    await recorder.choose('mixer', 2)
+    expect(await hear([2, 0.5], [4, 0.2])).toBe(0.2)
+  })
+
+  it('counts the highest peak of a recording from its start, and leaves out what sounds in a pause', async () => {
+    const { recorder, open, record, stopped, child, peaks, levels } = setup()
+    const hear = async (peak: number): Promise<number> => {
+      child().say('levels', { peaks: peaks([0, peak]), frames: 1, clips: 0 })
+      await settle()
+      return levels[levels.length - 1].peak
+    }
+    await open()
+    expect(await hear(0.9)).toBe(0.9)
+    const path = await record()
+    expect(await hear(0.3)).toBe(0.3)
+    recorder.pause()
+    expect(await hear(0.8)).toBe(0.3)
+    recorder.resume()
+    await recorder.close()
+    await recorder.open()
+    expect(await hear(0.1)).toBe(0.3)
+    await stopped('asked', path)
+    await recorder.discard()
+    expect(await hear(0.05)).toBe(0.05)
   })
 
   it('keeps the clip mark until it is pressed, and sets it again on the next clip', async () => {

@@ -43,6 +43,8 @@ export interface RecorderState {
 export interface RecorderLevels {
   // One per channel of the device, not only those of the chosen pair.
   peaks: number[]
+  // The highest of the chosen pair since it is listened to or its recording began.
+  peak: number
   seconds: number
 }
 
