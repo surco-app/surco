@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, sep } from 'node:path'
 import type { BrokenFile, BrokenStore } from '../shared/recovery'
 
 // Null when the disk does not answer, which is not the same as the file not being there.
@@ -80,6 +80,9 @@ export function keepCopiesOf(hold: () => BrokenStore[]): void {
 }
 
 const held = (): BrokenFile[] => [...holds].flatMap((hold) => hold()).flatMap(({ files }) => files)
+
+export const holdsCopyIn = (folder: string): boolean =>
+  held().some(({ copy }) => copy?.startsWith(folder + sep))
 
 // For the programs with one copy per file, which the next write replaces.
 export const keepsCopyOf = (path: string): boolean =>

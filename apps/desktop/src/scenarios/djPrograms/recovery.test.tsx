@@ -657,6 +657,28 @@ describe('following the steps destroys nothing', () => {
 })
 
 describe('a second write that breaks inside one hold', () => {
+  // The DJ may put the library back days later, with Surco in use meanwhile.
+  it.each(['serato', 'virtualdj'] as const)(
+    'finds the copy of %s the steps name, however many were made after it',
+    async (program) => {
+      const { library, tracks, data, before, surco, write } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      const another = (name: string): QueueOp =>
+        program === 'serato' ? retitle(tracks[0], name) : create(name)
+      for (let n = 0; n < 25; n++) await write([another(`After ${n}`)], closed, () => true)
+      follow(surco.opened[0], library, data)
+      const found = everything(library)
+      for (const [name, bytes] of Object.entries(before)) expect(found[name], name).toBe(bytes)
+      // Once it is off hold its copy is one more of them.
+      surco.queue.discard()
+      for (let n = 0; n < 25; n++) await write([another(`Later ${n}`)], closed, () => true)
+      const copies = join(data, program === 'serato' ? 'serato-backups' : 'virtualdj-backups/lists')
+      expect(readdirSync(copies)).toHaveLength(20)
+    },
+  )
+
   const PROGRAMS = ['rekordbox', 'serato', 'virtualdj'] as const
 
   // Its own copy is of the library the first one left half written.

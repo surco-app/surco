@@ -14,7 +14,7 @@ import log from 'electron-log/main'
 import type { BrokenStore } from '../shared/recovery'
 import { concat } from '../shared/serato'
 import { makeDir, removeMadeDirs } from './madeDirs'
-import { toMoveOut, toPutBack } from './recoveryFiles'
+import { holdsCopyIn, toMoveOut, toPutBack } from './recoveryFiles'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 
 export interface FileStamp {
@@ -222,6 +222,7 @@ export function takeRotatedBackups<R>(
   }
   const older = readdirSync(deps.backupDir)
     .filter((name) => name !== basename(folder) && !spared.includes(name))
+    .filter((name) => !holdsCopyIn(join(deps.backupDir, name)))
     .sort()
   for (const old of older.slice(0, Math.max(0, older.length + 1 - kept)))
     rmSync(join(deps.backupDir, old), { recursive: true, force: true })
