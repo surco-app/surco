@@ -1,5 +1,6 @@
 import type { WantedCue } from '../shared/cueRules'
 import type { CommentMode } from '../shared/phraseCount'
+import type { BrokenStore, LibraryStore } from '../shared/recovery'
 import type {
   PlaylistAddReport,
   RekordboxEditRefusal,
@@ -143,6 +144,10 @@ export type BatchResult =
       reason: RekordboxEditRefusal
       written?: OpOutcome[]
       stamped?: Record<string, OwnStamp>
+      // Of a 'write-unknown', what it may have left half done and how to put it back.
+      broke?: BrokenStore[]
+      // What the same batch wrote whole before it failed.
+      sound?: LibraryStore[]
     }
 
 const EDIT_RANK: Record<RekordboxPlaylistEdit['kind'], number> = {

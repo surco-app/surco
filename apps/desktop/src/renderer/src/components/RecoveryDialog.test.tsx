@@ -13,7 +13,7 @@ const open = () => {
   const copyText = vi.fn(async () => {})
   installApi({ copyText })
   const onClose = vi.fn()
-  render(<RecoveryDialog program="rekordbox" about="library" onClose={onClose} />)
+  render(<RecoveryDialog program="rekordbox" broke={[]} onClose={onClose} />)
   return { copyText, onClose }
 }
 
@@ -32,7 +32,7 @@ it('says the steps one under another, in the order they have to be done', () => 
 it('copies the whole of it and says so on its button', async () => {
   const { copyText } = open()
   fireEvent.click(screen.getByTestId('recovery-copy'))
-  expect(copyText).toHaveBeenCalledExactlyOnceWith(recoveryText(i18n.t, 'rekordbox', 'library'))
+  expect(copyText).toHaveBeenCalledExactlyOnceWith(recoveryText(i18n.t, 'rekordbox', []))
   expect(await screen.findByTestId('recovery-copied')).toBeInTheDocument()
 })
 

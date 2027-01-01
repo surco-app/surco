@@ -313,7 +313,21 @@ describe('saving an edited beat grid to rekordbox', () => {
           },
         }),
       )
-      expect(result).toEqual({ ok: false, reason: 'write-unknown' })
+      // The collection itself went back: putting its copy in place would only ask for more.
+      expect(result).toEqual({
+        ok: false,
+        reason: 'write-unknown',
+        broke: [
+          {
+            store: 'library',
+            steps: [dat, dat.replace(/DAT$/, 'EXT')].map((to) => ({
+              do: 'file',
+              from: backupOf(to, 'backup'),
+              to,
+            })),
+          },
+        ],
+      })
     } finally {
       chmodSync(folder, 0o755)
     }

@@ -493,7 +493,19 @@ describe('editRekordboxPlaylist', () => {
         },
       }),
     )
-    expect(result).toEqual({ applied: false, reason: 'write-unknown' })
+    expect(result).toMatchObject({
+      applied: false,
+      reason: 'write-unknown',
+      broke: [
+        {
+          store: 'library',
+          steps: [
+            { do: 'aside', paths: [`${path}-wal`, `${path}-shm`] },
+            { do: 'file', from: backupOf(path, 'backup'), to: path },
+          ],
+        },
+      ],
+    })
   })
 
   it('creates a playlist in the database and its node in the XML', async () => {
@@ -1335,7 +1347,7 @@ describe('applyRekordboxBatch', () => {
           },
         }),
       )
-      expect(first).toEqual({ ok: false, reason: 'write-unknown' })
+      expect(first).toMatchObject({ ok: false, reason: 'write-unknown' })
       expect(linkRows(path, '3000').map((r) => r.ContentID)).toEqual(['102', '110'])
       expect(await applyRekordboxBatch(path, [again], deps())).toMatchObject({
         ok: true,

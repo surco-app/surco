@@ -1,0 +1,575 @@
+// @vitest-environment jsdom
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { basename, dirname, join, relative } from 'node:path'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import type React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// From the moment it is armed, a library takes `lets` more files put in place and then nothing, as
+// a disk that goes away half way: neither the rest of the write nor its undo gets through. With a
+// half, the next one is written beside its place and stays there.
+const disk = vi.hoisted(() => ({
+  library: '',
+  lets: Number.POSITIVE_INFINITY,
+  gate(name: string, args: unknown[]): void {
+    const moves = name.startsWith('rename') || name.startsWith('copyFile')
+    const path = String(args[moves ? 1 : 0])
+    if (!this.library || !path.startsWith(this.library)) return
+    const renames = name.startsWith('rename')
+    if (this.lets <= 0 || (renames && this.lets < 1)) {
+      this.lets = 0
+      throw Object.assign(new Error('disk gone'), { code: 'EIO' })
+    }
+    if (renames) this.lets--
+  },
+}))
+
+vi.mock('electron', async () => (await import('../electronFake')).electronFake())
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  const gated = Object.fromEntries(
+    (['renameSync', 'copyFileSync', 'writeFileSync', 'rmSync'] as const).map((name) => [
+      name,
+      (...args: unknown[]) => {
+        disk.gate(name, args)
+        return (fs[name] as (...a: unknown[]) => unknown)(...args)
+      },
+    ]),
+  )
+  return { ...fs, ...gated }
+})
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  const gated = Object.fromEntries(
+    (['rename', 'copyFile', 'writeFile'] as const).map((name) => [
+      name,
+      async (...args: unknown[]) => {
+        disk.gate(name, args)
+        return (fs[name] as (...a: unknown[]) => unknown)(...args)
+      },
+    ]),
+  )
+  return { ...fs, ...gated }
+})
+vi.mock('../../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+
+import { applyEngineCuesBatch } from '../../main/engineCuesWrite'
+import { libraryBackupRoot } from '../../main/libraryBackups'
+import { applyEditOps } from '../../main/playlistEditApply'
+import { openRekordboxDb } from '../../main/rekordboxDb'
+import { applyRekordboxBatch } from '../../main/rekordboxPlaylistWrite'
+import {
+  createRekordboxQueue,
+  fileStore,
+  type QueueApply,
+  type QueueDeps,
+} from '../../main/rekordboxQueue'
+import { appliedNotice, pressedNotice } from '../../main/rekordboxQueueIpc'
+import type { BatchResult, EditOp, QueueOp, TagsOp } from '../../main/rekordboxQueueOps'
+import { createSessionBackup } from '../../main/rekordboxSessionBackup'
+import { applySeratoBatch } from '../../main/seratoBatch'
+import { applyTraktorBatch } from '../../main/traktorCuesWrite'
+import { applyVirtualdjBatch } from '../../main/virtualdjBatch'
+import { virtualdjDriveRoots } from '../../main/virtualdjLibrary'
+import { useRecovery } from '../../renderer/src/hooks/useRecovery'
+import {
+  PROGRAM_QUEUES,
+  type QueueSource,
+  useRekordboxQueue,
+} from '../../renderer/src/hooks/useRekordboxQueue'
+import i18n from '../../renderer/src/i18n'
+import { createActionLineStore, type FailureTold } from '../../renderer/src/lib/actionLine'
+import { tellEdit } from '../../renderer/src/lib/editRefused'
+import { recoveryText } from '../../renderer/src/lib/recovery'
+import { installApi } from '../../renderer/src/test/api'
+import type { DjProgram } from '../../shared/djProgram'
+import { storesOf } from '../../shared/recovery'
+import type {
+  RekordboxPlaylistEdit,
+  RekordboxQueueApplied,
+  RekordboxQueueState,
+} from '../../shared/types'
+import { scenarioDir } from '../fixtures'
+import { TEST_LIBRARIES } from './libraries'
+import type { BatteryTrack } from './testLibrary'
+
+afterEach(() => {
+  cleanup()
+  disk.library = ''
+  disk.lets = Number.POSITIVE_INFINITY
+})
+
+const gone = (library: string, lets: number): void => {
+  disk.library = library
+  disk.lets = lets
+}
+const back = (): void => gone('', Number.POSITIVE_INFINITY)
+
+// Every file with its bytes and every folder, as the DJ would find it.
+function everything(dir: string): Record<string, string> {
+  const found: Record<string, string> = {}
+  for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    const path = join(entry.parentPath, entry.name)
+    found[relative(dir, path)] = entry.isDirectory() ? 'folder' : readFileSync(path, 'base64')
+  }
+  return found
+}
+
+function tracksIn(dir: string): BatteryTrack[] {
+  mkdirSync(dir, { recursive: true })
+  return ['One', 'Two'].map((title) => {
+    const path = join(dir, `${title}.mp3`)
+    writeFileSync(path, 'audio')
+    return { format: 'mp3' as const, path, title, artist: 'Surco', durationSec: 8 }
+  })
+}
+
+const create = (name: string): EditOp => ({
+  id: `create ${name}`,
+  kind: 'edit',
+  edit: { kind: 'create', parentId: 'root', name, folder: false } satisfies RekordboxPlaylistEdit,
+  stamps: {},
+  label: name,
+})
+const retitle = (track: BatteryTrack, title: string): TagsOp => ({
+  id: `title ${title}`,
+  kind: 'tags',
+  path: track.path,
+  label: track.title,
+  fields: { tsng: title },
+})
+
+type Write = (
+  ops: QueueOp[],
+  ensureClosed: () => Promise<boolean>,
+  stillQueued: (id: string) => boolean,
+) => Promise<BatchResult>
+
+interface Bench {
+  // The folder the program reads.
+  library: string
+  tracks: BatteryTrack[]
+  data: string
+  // The write as it is in the app, and one that leaves the library neither saved nor undone.
+  write: Write
+  breaks: Write
+}
+
+const closed = async (): Promise<boolean> => true
+const open = async (): Promise<boolean> => false
+
+function bench(program: DjProgram): Bench {
+  const root = realpathSync(scenarioDir(`recovery-${program}`))
+  const home = join(root, 'home')
+  const tracks = tracksIn(join(root, 'Music'))
+  const settings = TEST_LIBRARIES[program].build({ root, home }, tracks, 'Battery')
+  const data = join(root, 'data')
+  const session = createSessionBackup({})
+  const shared = { ensureClosed: closed, sessionBackup: (path: string) => session.ensure(path) }
+  if (program === 'virtualdj') {
+    const library = settings.virtualdjLibraryDir as string
+    // A folder of lists the DJ emptied is one too, and no file of it goes into a copy.
+    mkdirSync(join(library, 'MyLists', 'Emptied'))
+    const write: Write = (ops, ensureClosed, stillQueued) =>
+      applyVirtualdjBatch(ops, {
+        roots: () => virtualdjDriveRoots(library, []),
+        volumes: join(root, 'Volumes'),
+        backupDir: join(data, 'virtualdj-backups'),
+        ensureClosed,
+        stillQueued,
+        virtualdjOpen: open,
+      })
+    return { library, tracks, data, write, breaks: broken(library, 1, write) }
+  }
+  if (program === 'serato') {
+    const library = join(home, 'Music', '_Serato_')
+    const write: Write = (ops, ensureClosed, stillQueued) =>
+      applySeratoBatch(ops, {
+        roots: () => [{ dir: library, root: '/' }],
+        volumes: join(root, 'Volumes'),
+        backupDir: join(data, 'serato-backups'),
+        ensureClosed,
+        stillQueued,
+        rewritten: () => {},
+        seratoOpen: open,
+      })
+    return { library, tracks, data, write, breaks: broken(library, 2, write) }
+  }
+  if (program === 'rekordbox') {
+    const path = settings.rekordboxDbPath as string
+    const library = dirname(path)
+    const write: Write = (ops, _closed, stillQueued) =>
+      applyRekordboxBatch(path, ops, { ...shared, stillQueued, realPath: realpathSync })
+    // A reader left open keeps the commit from going in, once the XML is already the new one.
+    const breaks: Write = async (ops, _closed, stillQueued) => {
+      const reader = openRekordboxDb(path, { readonly: true })
+      try {
+        return await applyRekordboxBatch(path, ops, {
+          ...shared,
+          stillQueued,
+          realPath: realpathSync,
+          onWrite: () => {
+            reader?.exec('BEGIN')
+            reader?.prepare('SELECT count(*) FROM djmdPlaylist').get()
+            gone(library, 1)
+          },
+          onRollback: () => {
+            throw new Error('disk gone')
+          },
+        })
+      } finally {
+        reader?.close()
+        back()
+      }
+    }
+    return { library, tracks, data, write, breaks }
+  }
+  const path =
+    program === 'traktor'
+      ? (settings.traktorNmlPath as string)
+      : join(settings.engineLibraryDir as string, 'Database2', 'm.db')
+  const write: Write = (ops) =>
+    program === 'traktor'
+      ? applyTraktorBatch(path, ops, { ensureClosed: closed, session })
+      : applyEngineCuesBatch(settings.engineLibraryDir as string, ops, shared)
+  // These two writers put the whole file in place at once and have nothing to undo, so none of
+  // them answers this today: the damage is made here, over the file their real write left.
+  const breaks: Write = async (ops, ensureClosed, stillQueued) => {
+    const result = await write(ops, ensureClosed, stillQueued)
+    if (!result.ok || !result.wrote) return result
+    writeFileSync(path, readFileSync(path).subarray(0, 100))
+    return { ok: false, reason: 'write-unknown' }
+  }
+  return { library: dirname(path), tracks, data, write, breaks }
+}
+
+const broken =
+  (library: string, lets: number, write: Write): Write =>
+  async (...args) => {
+    gone(library, lets)
+    try {
+      return await write(...args)
+    } finally {
+      back()
+    }
+  }
+
+// The queue as the app builds it, with the window that hears it: what it tells goes through the
+// notices of main to the hooks that open the dialog.
+function app(program: DjProgram, { library, data, write }: Bench) {
+  mkdirSync(data, { recursive: true })
+  installApi({})
+  const heard = new Set<(applied: RekordboxQueueApplied) => void>()
+  const shown = new Set<(state: RekordboxQueueState) => void>()
+  let writes = write
+  const queue = createRekordboxQueue({
+    store: fileStore(join(data, 'queue.json')),
+    collection: () => library,
+    stores: storesOf(program),
+    applyBatch: (_path, ops, ensureClosed, stillQueued) => writes(ops, ensureClosed, stillQueued),
+    repoint: async () => [],
+    nodeStamps: async () => ({}),
+    onChange: (state) => {
+      for (const show of shown) show(structuredClone(state))
+    },
+    ...(program === 'rekordbox' ? { ordered: true as const } : { addsTracks: false }),
+  } satisfies QueueDeps)
+  const source: QueueSource = {
+    ...PROGRAM_QUEUES[program].source,
+    read: async () => structuredClone(queue.state()),
+    onChanged: (cb) => {
+      shown.add(cb)
+      return () => shown.delete(cb)
+    },
+    onApplied: (cb) => {
+      heard.add(cb)
+      return () => heard.delete(cb)
+    },
+    ready: async () => {},
+    onIssue: () => () => {},
+    applyNow: async () => pressedNotice(await queue.apply(closed, { manual: true })),
+  }
+  const opened: string[] = []
+  const told: FailureTold[] = []
+  const line = createActionLineStore((failure) => told.push(failure))
+  const client = new QueryClient()
+  const hook = renderHook(
+    () => {
+      const handle = useRekordboxQueue(
+        line,
+        () => {},
+        () => {},
+        source,
+      )
+      const see = useRecovery(
+        line,
+        (of, broke) => opened.push(recoveryText(i18n.t, of, broke)),
+        handle.state.halted ? { [program]: handle.state.broke } : {},
+      )
+      return { handle, see }
+    },
+    {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  )
+  return {
+    queue,
+    opened,
+    told,
+    line,
+    hook,
+    using: (next: Write) => {
+      writes = next
+    },
+    // As the program closing does.
+    applies: async (ops: QueueOp[] = []): Promise<QueueApply> => {
+      if (ops.length > 0) queue.enqueue(ops)
+      let result: QueueApply = { status: 'empty' }
+      await act(async () => {
+        result = await queue.apply(closed)
+        const notice = appliedNotice(result)
+        if (notice) for (const hear of heard) hear(notice)
+      })
+      return result
+    },
+    // As a list edited in the window does.
+    edits: async (op: EditOp): Promise<void> => {
+      await act(async () => {
+        const [result] = await applyEditOps({ isRunning: open, queue }, [op])
+        tellEdit(program, result)
+      })
+    },
+    pressesApply: async (): Promise<void> => {
+      await act(async () => {
+        await hook.result.current.handle.applyNow()
+      })
+    },
+    fromThePill: (): string => {
+      act(() => hook.result.current.see(program))
+      return opened.at(-1) as string
+    },
+  }
+}
+
+function copyOver(from: string, to: string): void {
+  for (const entry of readdirSync(from, { withFileTypes: true }))
+    cpSync(join(from, entry.name), join(to, entry.name), { recursive: true })
+}
+
+// Does with the files what each line says, and nothing it does not.
+function follow(text: string, library: string, aside: string): string[] {
+  const steps = text.split('\n').flatMap((line) => line.match(/^\d+\. (.*)$/)?.slice(1) ?? [])
+  const last = steps.pop()
+  expect(last).toContain('Apply now')
+  for (const step of steps) {
+    const said = (shape: RegExp): string[] | undefined => step.match(shape)?.slice(1)
+    const moved = said(/^Move (.+) and (.+) out of (?:its|their) folder$/)
+    const file = said(/^Replace (.+) with the copy (\/.+)$/)
+    const oneCopy = said(/^Replace (.+) with the copy (.+\.surco-backup), in Settings/)
+    const folder = said(/^Delete (.+) and put the folder (.+) in its place$/)
+    const inside = said(/^Copy everything in (.+) to (.+), replacing what has the same name$/)
+    const leftover = said(/^Delete (.+), if still there$/)
+    if (moved) {
+      for (const name of moved) {
+        const path = name.startsWith('/') ? name : join(library, name)
+        if (existsSync(path)) renameSync(path, join(aside, basename(path)))
+      }
+    } else if (file) copyFileSync(file[1], file[0])
+    else if (oneCopy) {
+      const copies = readdirSync(libraryBackupRoot(), { recursive: true, encoding: 'utf8' })
+        .filter((name) => basename(name) === oneCopy[1] && name.startsWith(basename(library)))
+        .map((name) => join(libraryBackupRoot(), name))
+      expect(copies).toHaveLength(1)
+      copyFileSync(copies[0], join(library, oneCopy[0]))
+    } else if (folder) {
+      rmSync(folder[0], { recursive: true })
+      cpSync(folder[1], folder[0], { recursive: true })
+    } else if (inside) copyOver(inside[0], inside[1])
+    else if (leftover)
+      for (const path of leftover[0].split(', ')) rmSync(path, { recursive: true, force: true })
+    else throw new Error(`nobody could do this: ${step}`)
+  }
+  return steps
+}
+
+const databaseOf = (library: string): string => join(library, 'database.xml')
+const listsOf = (library: string): string => join(library, 'MyLists')
+
+describe('the steps of VirtualDJ, which keeps its lists apart from its database', () => {
+  const start = () => {
+    const made = bench('virtualdj')
+    return { ...made, app: app('virtualdj', made), noWrite: broken(made.library, 0, made.write) }
+  }
+
+  // A list edited while the database is on hold is turned down with nothing tried.
+  it('stay on the database when a list edited afterwards is turned down by the hold', async () => {
+    const { app, library, tracks, noWrite } = start()
+    app.using(noWrite)
+    await app.applies([retitle(tracks[0], 'Held')])
+    expect(app.opened).toHaveLength(1)
+    await app.edits(create('Later'))
+    for (const text of [app.opened[0], app.told.at(-1)?.whole, app.fromThePill()]) {
+      expect(text).toContain(databaseOf(library))
+      expect(text).not.toContain('MyLists')
+    }
+  })
+
+  // The queue writes lists too, and it is the one that answers.
+  it('are those of the lists when the queue fails at them', async () => {
+    const { app, library, breaks } = start()
+    app.using(breaks)
+    await app.applies([create('New')])
+    for (const text of [app.opened[0], app.told[0].whole, app.fromThePill()]) {
+      expect(text).toContain(listsOf(library))
+      expect(text).not.toContain('database.xml')
+    }
+  })
+
+  // An edit writes the whole queue with it, its database first.
+  it('are those of the database when a list is edited and what waited is what fails', async () => {
+    const { app, library, tracks, noWrite } = start()
+    app.queue.enqueue([retitle(tracks[0], 'Waiting')])
+    app.using(noWrite)
+    await app.edits(create('New'))
+    expect(app.opened).toHaveLength(1)
+    for (const text of [app.opened[0], app.told[0].whole, app.fromThePill()]) {
+      expect(text).toContain(databaseOf(library))
+      expect(text).not.toContain('MyLists')
+    }
+  })
+
+  it('are the same after Surco is opened again', async () => {
+    const made = start()
+    made.app.using(made.breaks)
+    await made.app.applies([create('New')])
+    cleanup()
+    const again = app('virtualdj', made)
+    await act(async () => {})
+    expect(again.opened).toEqual([])
+    expect(again.fromThePill()).toBe(made.app.opened[0])
+  })
+
+  // Surco 1.62 and before kept only that it was on hold.
+  it('give both copies and say which one is needed when an earlier version left the hold', async () => {
+    const made = start()
+    made.app.using(made.breaks)
+    await made.app.applies([create('New')])
+    cleanup()
+    const path = join(made.data, 'queue.json')
+    const file = JSON.parse(readFileSync(path, 'utf8'))
+    for (const queue of file.queues) delete queue.broke
+    writeFileSync(path, JSON.stringify(file))
+    const again = app('virtualdj', made)
+    await act(async () => {})
+    const text = again.fromThePill()
+    expect(text).toContain(i18n.t('recovery.unsure'))
+    expect(text).toContain('database.xml')
+    expect(text).toContain('MyLists')
+  })
+
+  // The DJ presses Apply now without putting anything back, and it is the database that fails.
+  it('add those of a second part that breaks inside one hold', async () => {
+    const { app, library, tracks, breaks, noWrite } = start()
+    app.using(breaks)
+    await app.applies([create('New')])
+    app.queue.enqueue([retitle(tracks[0], 'Waiting')])
+    app.using(noWrite)
+    await app.pressesApply()
+    expect(app.opened).toHaveLength(2)
+    expect(app.opened[1]).toContain(databaseOf(library))
+    expect(app.opened[1]).toContain(listsOf(library))
+  })
+
+  // Going back to the copy of before the hold would undo what that write has just put in.
+  it('let go of the database once a later try writes it, though the lists then fail', async () => {
+    const { app, library, tracks, write, noWrite } = start()
+    app.using(noWrite)
+    await app.applies([retitle(tracks[0], 'Waiting'), create('New')])
+    expect(app.opened[0]).toContain(databaseOf(library))
+    app.using(broken(library, 2, write))
+    await app.pressesApply()
+    expect(app.opened).toHaveLength(2)
+    expect(app.opened[1]).toContain(listsOf(library))
+    expect(app.opened[1]).not.toContain('database.xml')
+  })
+})
+
+const CHANGES: Record<DjProgram, (tracks: BatteryTrack[]) => QueueOp[]> = {
+  rekordbox: () => [create('New')],
+  traktor: () => [create('New')],
+  engine: () => [create('New')],
+  serato: ([one]) => [retitle(one, 'Renamed'), create('New'), create('Other')],
+  virtualdj: () => [create('New')],
+}
+
+const halfWritten = async (program: DjProgram, ops: (tracks: BatteryTrack[]) => QueueOp[]) => {
+  const made = bench(program)
+  const before = everything(made.library)
+  const surco = app(program, made)
+  surco.using(made.breaks)
+  const result = await surco.applies(ops(made.tracks))
+  expect(result).toMatchObject({ status: 'refused', reason: 'write-unknown' })
+  expect(everything(made.library)).not.toEqual(before)
+  return { ...made, before, surco }
+}
+
+describe('doing what the dialog says', () => {
+  it.each(Object.entries(CHANGES) as [DjProgram, (typeof CHANGES)[DjProgram]][])(
+    'leaves the library of %s as it was before the write, and Apply now works after',
+    async (program, ops) => {
+      const { library, data, before, surco, write } = await halfWritten(program, ops)
+      const aside = join(data, 'aside')
+      mkdirSync(aside)
+      follow(surco.opened[0], library, aside)
+      expect(everything(library)).toEqual(before)
+      surco.using(write)
+      await surco.pressesApply()
+      expect(surco.queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+      expect(surco.line.getState().failures).toEqual([])
+      expect(everything(library)).not.toEqual(before)
+    },
+    // rekordbox's commit waits five seconds for the reader that keeps it out.
+    20_000,
+  )
+
+  it('leaves the database of VirtualDJ as it was, with nothing of the write beside it', async () => {
+    const made = bench('virtualdj')
+    const before = everything(made.library)
+    const surco = app('virtualdj', made)
+    surco.using(broken(made.library, 0.5, made.write))
+    await surco.applies([retitle(made.tracks[0], 'Renamed')])
+    expect(everything(made.library)).not.toEqual(before)
+    follow(surco.opened[0], made.library, made.data)
+    expect(everything(made.library)).toEqual(before)
+    surco.using(made.write)
+    await surco.pressesApply()
+    expect(readFileSync(databaseOf(made.library), 'utf8')).toContain('Renamed')
+  })
+
+  // Removals, tag changes and duplicates go to these libraries without the queue, and leave a
+  // newer copy of a library already half written.
+  it.each(['serato', 'virtualdj'] as const)(
+    'goes back to the copy of that write in %s, though a later one left a newer copy',
+    async (program) => {
+      const { library, data, before, surco, write } = await halfWritten(program, CHANGES[program])
+      await write([create('By another way')], closed, () => true)
+      follow(surco.opened[0], library, data)
+      const found = everything(library)
+      for (const [name, bytes] of Object.entries(before)) expect(found[name], name).toBe(bytes)
+    },
+  )
+})

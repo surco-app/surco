@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import type { SharedFlow } from '../../../shared/cueFlowPackage'
 import type { DjProgram } from '../../../shared/djProgram'
+import type { BrokenStore } from '../../../shared/recovery'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
-import type { RecoveryAbout } from '../lib/recovery'
 import type { SettingsTab } from '../lib/settingsTabs'
 import type { TrackItem } from '../types'
 
@@ -42,7 +42,7 @@ export type ActiveModal =
   | { type: 'moveTo'; rows: string[] }
   | { type: 'addAt'; request: AddAtRequest }
   | { type: 'confirm'; confirm: ConfirmModal }
-  | { type: 'recovery'; program: DjProgram; about: RecoveryAbout }
+  | { type: 'recovery'; program: DjProgram; broke: BrokenStore[] }
   | null
 
 export interface AddAtRequest {
@@ -71,7 +71,7 @@ export interface Overlays {
   // ⌘K from the keyboard toggles rather than opens, so a second press dismisses it.
   togglePalette: () => void
   openConfirm: (confirm: ConfirmModal) => void
-  openRecovery: (program: DjProgram, about: RecoveryAbout) => void
+  openRecovery: (program: DjProgram, broke: BrokenStore[]) => void
   close: () => void
   // Close only if the palette is still the active modal — a command run from the palette
   // may have opened another modal, which must win over the palette's own close.
@@ -127,8 +127,8 @@ export function useOverlays(): Overlays {
     [],
   )
   const openRecovery = useCallback(
-    (program: DjProgram, about: RecoveryAbout) =>
-      setActiveModal({ type: 'recovery', program, about }),
+    (program: DjProgram, broke: BrokenStore[]) =>
+      setActiveModal({ type: 'recovery', program, broke }),
     [],
   )
   const close = useCallback(() => setActiveModal(null), [])

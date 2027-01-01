@@ -10,6 +10,7 @@ import type { EditorSectionPref } from './editorSections'
 import type { ErrorKey } from './errorKeys'
 import type { EditableGrid } from './gridEdit'
 import type { CommentMode } from './phraseCount'
+import type { BrokenStore } from './recovery'
 import type { ReplaceShift } from './replaceShift'
 import type { SessionWizardSettings } from './sessionTypes'
 import type { Chord } from './shortcuts'
@@ -1530,7 +1531,14 @@ export type RekordboxEditResult =
   | { applied: true; createdId?: string; report?: PlaylistAddReport }
   // told: the refusal reached the window in the queue's notice of what earlier writes of the
   // same batch put in, so the edit says nothing of its own.
-  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport; told?: true }
+  // broke: of a 'write-unknown', every part of the library that is on hold.
+  | {
+      applied: false
+      reason: RekordboxEditRefusal
+      report?: PlaylistAddReport
+      told?: true
+      broke?: BrokenStore[]
+    }
   | { applied: false; queued: true; opId: string }
 
 export interface QueuedCreate {
@@ -2256,6 +2264,8 @@ export interface RekordboxQueueState {
   changes: number
   items: RekordboxQueueItem[]
   halted?: true
+  // What the hold is for, there whenever it is.
+  broke?: BrokenStore[]
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true
@@ -2293,8 +2303,9 @@ export type RekordboxQueueApplied =
       // A big rekordbox batch goes in several writes: what the earlier ones put in, told
       // with the refusal of the later one that failed.
       rest?: RekordboxEditRefusal
+      broke?: BrokenStore[]
     }
-  | { refused: RekordboxEditRefusal }
+  | { refused: RekordboxEditRefusal; broke?: BrokenStore[] }
 
 export interface CueWaveColumn {
   h: number

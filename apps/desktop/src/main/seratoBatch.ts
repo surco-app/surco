@@ -1,4 +1,5 @@
 import log from 'electron-log/main'
+import type { BrokenStore } from '../shared/recovery'
 import { askDrives, type DriveProbe, trackPaths } from './macDrive'
 import { type BatchResult, type OpOutcome, opRank, type QueueOp } from './rekordboxQueueOps'
 import {
@@ -47,8 +48,10 @@ export async function applySeratoLibraryOps(
     else if (op.kind === 'tags') outcomes.set(op.id, applySeratoTags(draft, op, roots))
     else outcomes.set(op.id, { id: op.id, applied: false, reason: 'write-failed', notices: [] })
   }
-  const written = await commitSeratoDraft(draft, deps)
-  if (written !== 'written' && written !== 'nothing') return { ok: false, reason: written }
+  const broke: BrokenStore[] = []
+  const written = await commitSeratoDraft(draft, { ...deps, onBroken: (b) => broke.push(b) })
+  if (written !== 'written' && written !== 'nothing')
+    return { ok: false, reason: written, ...(broke.length > 0 && { broke }) }
   for (let i = 0; i < breaksLeftOut; i++) log.warn(SERATO_BREAKS_LEFT_OUT)
   return {
     ok: true,

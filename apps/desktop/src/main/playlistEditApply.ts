@@ -43,7 +43,12 @@ export async function applyEditOps(
       const written = applied?.outcomes.find((o) => o.id === op.id)
       if (written) return editResultOfOutcome(written)
       host.queue.drop(op.id)
-      return { applied: false, reason: result.reason, ...(told && { told: true as const }) }
+      return {
+        applied: false,
+        reason: result.reason,
+        ...(result.broke && { broke: result.broke }),
+        ...(told && { told: true as const }),
+      }
     })
   }
   return ops.map((op) => {

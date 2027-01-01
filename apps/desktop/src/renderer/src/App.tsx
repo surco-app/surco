@@ -2114,19 +2114,19 @@ export default function App(): React.JSX.Element {
     noteSessionCreated,
   )
   const held = useMemo(
-    () => [
-      ...(rekordboxQueue.state.halted ? (['rekordbox'] as const) : []),
-      ...(engineCueQueue.state.halted ? (['engine'] as const) : []),
-      ...(traktorCueQueue.state.halted ? (['traktor'] as const) : []),
-      ...(seratoCueQueue.state.halted ? (['serato'] as const) : []),
-      ...(virtualdjCueQueue.state.halted ? (['virtualdj'] as const) : []),
-    ],
+    () => ({
+      rekordbox: rekordboxQueue.state.broke,
+      engine: engineCueQueue.state.broke,
+      traktor: traktorCueQueue.state.broke,
+      serato: seratoCueQueue.state.broke,
+      virtualdj: virtualdjCueQueue.state.broke,
+    }),
     [
-      rekordboxQueue.state.halted,
-      engineCueQueue.state.halted,
-      traktorCueQueue.state.halted,
-      seratoCueQueue.state.halted,
-      virtualdjCueQueue.state.halted,
+      rekordboxQueue.state.broke,
+      engineCueQueue.state.broke,
+      traktorCueQueue.state.broke,
+      seratoCueQueue.state.broke,
+      virtualdjCueQueue.state.broke,
     ],
   )
   const seeSteps = useRecovery(lineStore, overlays.openRecovery, held)

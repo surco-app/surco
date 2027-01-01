@@ -12745,7 +12745,7 @@ describe('App source playlists', () => {
     }
     await removeSecond()
     expect(await screen.findByTestId('recovery-steps')).toHaveTextContent('master.db.surco-backup')
-    act(() => changed({ tracks: 0, changes: 0, items: [], halted: true }))
+    act(() => changed({ tracks: 0, changes: 0, items: [], halted: true, broke: [] }))
     fireEvent.click(screen.getByTestId('recovery-close'))
     await waitFor(() => expect(screen.queryByTestId('recovery-dialog')).toBeNull())
     const told = 'Changes not saved to rekordbox · Its library may have changed'

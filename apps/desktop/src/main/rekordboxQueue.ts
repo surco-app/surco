@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import log from 'electron-log/main'
 import { type EditableGrid, sameGrid } from '../shared/gridEdit'
 import type { GridRef } from '../shared/gridReview'
+import type { BrokenStore, LibraryStore } from '../shared/recovery'
 import type {
   RekordboxEditRefusal,
   RekordboxQueueItem,
@@ -32,6 +33,8 @@ interface CollectionQueue<R extends QueuedRepoint = RekordboxRepoint> {
   repoints: R[]
   ops: QueueOp[]
   halted?: true
+  // What left it on hold. Surco 1.62 and before did not keep it.
+  broke?: BrokenStore[]
   collection?: string
   // The ops are in the order they were queued, which is the order they are written. A queue
   // saved without the mark was applied by rank, so it is sorted once when loaded.
@@ -86,6 +89,8 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
   nodeStamps: (collectionPath: string) => Promise<Record<string, number>>
   onChange: (state: RekordboxQueueState) => void
   addsTracks?: boolean
+  // The parts of its library with copies of their own; one alone when it does not say.
+  stores?: LibraryStore[]
   // Keeps every track op in the order queued, instead of one per file; only rekordbox's
   // writer applies a batch in queue order.
   ordered?: true
@@ -110,6 +115,8 @@ export type QueueApply =
       status: 'refused'
       reason: RekordboxEditRefusal
       quiet?: true
+      // Of a 'write-unknown', every part of the library its hold is for.
+      broke?: BrokenStore[]
       applied?: Extract<QueueApply, { status: 'applied' }>
     }
   | {
@@ -253,6 +260,7 @@ function stateOf(
   elsewhere: number,
   addsTracks: boolean,
   ordered: boolean,
+  brokeOf: (q: CollectionQueue<QueuedRepoint>) => BrokenStore[],
 ): RekordboxQueueState {
   const items = new Map<string, RekordboxQueueItem>()
   const item = (key: string, label: string): RekordboxQueueItem => {
@@ -301,7 +309,7 @@ function stateOf(
     changes: all.length - tracks,
     items: all,
     ...(filed.size > 0 && { filed: [...filed].map(([path, wanted]) => ({ path, wanted })) }),
-    ...(q?.halted ? { halted: true } : {}),
+    ...(q?.halted ? { halted: true, broke: brokeOf(q) } : {}),
     ...(elsewhere > 0 ? { elsewhere } : {}),
   }
 }
@@ -383,11 +391,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const elsewhere = file.queues
       .filter((q) => q !== own)
       .reduce((sum, q) => {
-        const s = stateOf(q, 0, deps.addsTracks ?? true, ordered)
+        const s = stateOf(q, 0, deps.addsTracks ?? true, ordered, brokeOf)
         return sum + s.tracks + s.changes
       }, 0)
     const told = own && { ...own, ops: own.ops.filter((o) => !beingWritten.has(o.id)) }
-    const waiting = stateOf(told, elsewhere, deps.addsTracks ?? true, ordered)
+    const waiting = stateOf(told, elsewhere, deps.addsTracks ?? true, ordered, brokeOf)
     const unplugged =
       !deps.collection() && !!deps.configured?.() && waiting.tracks + waiting.changes > 0
     if (unplugged) return { ...waiting, unplugged: true }
@@ -414,13 +422,40 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       if (q.ops.length > 0) opsChanged(q)
       q.repoints = []
       q.ops = []
-      delete q.halted
+      release(q)
     }
     save()
     if (dropped.length > 0 || droppedOps.length > 0) deps.onDiscard?.(dropped, droppedOps)
   }
 
   const refused = (reason: RekordboxEditRefusal): QueueApply => ({ status: 'refused', reason })
+
+  const unsure = (): BrokenStore[] =>
+    (deps.stores ?? ['library']).map((store) => ({ store, steps: [] }))
+
+  // Also of a hold kept by a version that did not say what it was for.
+  const brokeOf = (q: CollectionQueue<QueuedRepoint>): BrokenStore[] => q.broke ?? unsure()
+
+  const release = (q: CollectionQueue<R>): void => {
+    delete q.halted
+    delete q.broke
+  }
+
+  // A part that breaks inside a hold joins the one that broke first, and the same one again goes by
+  // its last copy, which is the library the DJ pressed Apply now on. One the batch wrote whole is
+  // let go: going back to its copy would undo that write.
+  const holdFor = (q: CollectionQueue<R>, result: Extract<BatchResult, { ok: false }>): void => {
+    const now = result.reason === 'write-unknown' ? (result.broke ?? unsure()) : []
+    const settled = new Set([...(result.sound ?? []), ...now.map((b) => b.store)])
+    const before = q.halted ? brokeOf(q).filter((b) => !settled.has(b.store)) : []
+    const broke = [...before, ...now]
+    if (broke.length === 0) {
+      release(q)
+      return
+    }
+    q.halted = true
+    q.broke = broke
+  }
 
   const logResult = (result: QueueApply): void => {
     const at = deps.collection() || 'no collection'
@@ -503,7 +538,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     if (!collectionPath) return refused('unreadable')
     const q = queueFor(collectionPath)
     if (!q || isEmptyQueue(q)) return { status: 'empty' }
-    if (q.halted && !manual) return refused('write-unknown')
+    if (q.halted && !manual)
+      return { status: 'refused', reason: 'write-unknown', broke: brokeOf(q) }
     const repoints = [...q.repoints]
     let askBatch = ensureClosed
     const repointedTo = new Set<string>()
@@ -599,7 +635,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       q.ops = q.ops.filter((o) => !given.has(o.id))
       deps.onSettled?.(leaving, done)
       opsChanged(q)
-      if (whole) delete q.halted
+      if (whole) release(q)
       save()
       if (wrote && (stamped || before)) {
         try {
@@ -738,18 +774,19 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         const rest = ops.filter((op) => !written.has(op.id))
         return { ...refusedAnalyses(q, rest, result.reason), applied }
       }
-      if (result.reason === 'write-unknown') {
-        q.halted = true
+      if (unknown || q.halted) {
+        holdFor(q, result)
         save()
       }
-      if (!result.written?.length) return refused(result.reason)
+      const broke = unknown && { broke: brokeOf(q) }
+      if (!result.written?.length) return { status: 'refused', reason: result.reason, ...broke }
       const applied = await settleWritten(
         result.written,
         result.written.some((o) => o.applied),
         false,
         result.stamped,
       )
-      return { status: 'refused', reason: result.reason, applied }
+      return { status: 'refused', reason: result.reason, ...broke, applied }
     }
     return settleWritten(result.outcomes, result.wrote, true, result.stamped)
   }

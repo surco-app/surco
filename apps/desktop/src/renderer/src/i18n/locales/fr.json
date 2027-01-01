@@ -4772,15 +4772,21 @@
   },
   "recovery": {
     "title": "Avant d’ouvrir {{program}}",
-    "intro": "Le dernier changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer. Surco n’y écrit plus rien avant la dernière étape.",
+    "intro": "Le dernier changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer. Ce qui attend dans Surco attend jusqu’à la dernière étape.",
     "opened": "Si tu l’as déjà ouvert et que tout va bien, passe à la dernière étape.",
+    "unsure": "Surco ne sait pas si c’est la base de données ou les listes qui ont souffert. C’est celle dont une copie date de l’échec, et la plus tardive si les deux en ont une.",
     "see": "Voir les étapes",
     "mayHaveChanged": "Sa bibliothèque a pu changer",
     "step": {
-      "aside": "Sors master.db-wal et master.db-shm de son dossier",
+      "aside": "Sors {{one}} et {{other}} de son dossier",
+      "remove": "Supprime {{paths}}, si c’est encore là",
+      "file": "Remplace {{to}} par la copie {{from}}",
+      "folder": "Supprime {{to}} et mets à sa place le dossier {{from}}",
+      "inside": "Copie tout ce qui est dans {{from}} vers {{to}}, en remplaçant ce qui porte le même nom",
       "replace": "Remplace {{file}} par la copie {{file}}.surco-backup, dans Réglages → Avancé → Sauvegardes des collections",
-      "serato": "Restaure les crates depuis la copie la plus récente, dans le dossier serato-backups des données de Surco",
-      "virtualdj": "Restaure {{file}} depuis la copie la plus récente, dans le dossier {{folder}} des données de Surco",
+      "serato": "Remets tout ce que contient la copie faite lors de l’échec, dans le dossier serato-backups des données de Surco. database V2 va dans _Serato_, les crates dans son Subcrates et le reste à sa place, sans supprimer ce qui s’y trouve",
+      "database": "Si c’était la base de données, remplace database.xml par celui de cette copie, dans le dossier virtualdj-backups des données de Surco",
+      "lists": "Si c’étaient les listes, remplace le dossier MyLists par celui de cette copie, dans le dossier virtualdj-backups/lists des données de Surco",
       "finish": "Choisis Appliquer maintenant ou Abandonner dans la barre",
       "finishReplaces": "Choisis seulement ensuite Appliquer maintenant ou Abandonner dans la barre, car Appliquer maintenant remplace cette copie"
     }

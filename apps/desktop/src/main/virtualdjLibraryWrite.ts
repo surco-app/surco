@@ -2,6 +2,8 @@ import { isUtf8 } from 'node:buffer'
 import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import log from 'electron-log/main'
+import type { BrokenStore } from '../shared/recovery'
+import { removeLeftovers } from './leftovers'
 import { makeDir, removeMadeDirs } from './madeDirs'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { type FileStamp, fileStampOf, takeRotatedBackups } from './seratoLibraryWrite'
@@ -138,6 +140,8 @@ export interface VirtualdjCommitDeps {
   virtualdjOpen: () => Promise<boolean>
   now?: () => Date
   sessionBackup?: () => Promise<void>
+  // Told right before a 'write-unknown', with what puts back what it may have left half done.
+  onBroken?: (broken: BrokenStore) => void
 }
 
 export type VirtualdjCommit =
@@ -205,6 +209,7 @@ export async function commitVirtualdjDraft(
   const done: string[] = []
   const temps = new Set<string>()
   const made: string[] = []
+  const fresh = changes.map((c) => c.file).filter((file) => !stamps.get(file))
   const undo = (): boolean => {
     try {
       for (const tmp of temps) rmSync(tmp, { force: true })
@@ -217,6 +222,13 @@ export async function commitVirtualdjDraft(
       return true
     } catch (e) {
       log.error('VirtualDJ database rollback failed', e)
+      deps.onBroken?.({
+        store: 'database',
+        steps: [
+          ...removeLeftovers([...temps, ...fresh, ...made]),
+          ...[...copies].map(([to, from]) => ({ do: 'file' as const, from, to })),
+        ],
+      })
       return false
     }
   }
@@ -275,9 +287,11 @@ export async function applyVirtualdjDraftOps(
           : apply(draft, op, roots),
       )
     }
-    const written = await commitVirtualdjDraft(draft, deps)
+    const broke: BrokenStore[] = []
+    const written = await commitVirtualdjDraft(draft, { ...deps, onBroken: (b) => broke.push(b) })
     if (written === 'changed') continue
-    if (written !== 'written' && written !== 'nothing') return { ok: false, reason: written }
+    if (written !== 'written' && written !== 'nothing')
+      return { ok: false, reason: written, ...(broke.length > 0 && { broke }) }
     return { ok: true, wrote: written === 'written', outcomes }
   }
   log.info('VirtualDJ database kept changing while Surco wrote, nothing written')

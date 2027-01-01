@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import log from 'electron-log/main'
 import { MY_FLOW } from '../shared/cueFlows'
 import {
@@ -15,6 +16,7 @@ import {
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
+import type { RecoveryStep } from '../shared/recovery'
 import { withoutBreaks } from '../shared/separatorRefs'
 import { trackChange } from '../shared/trackChange'
 import type {
@@ -25,6 +27,7 @@ import type {
   RekordboxQueueNotice,
   TrackCues,
 } from '../shared/types'
+import { removeLeftovers } from './leftovers'
 import { backupOf } from './libraryBackups'
 import { reindexedPhrases } from './phraseReindex'
 import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
@@ -108,7 +111,7 @@ import {
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
 import { checkpointCollection, restoreCollection, writeBackup } from './rekordboxSessionBackup'
 import { type AnalysisWaves, waveSpanMs, writeWaveFiles } from './rekordboxWaveWrite'
-import { replaceFile } from './replaceFile'
+import { replaceFile, replaceTempOf } from './replaceFile'
 
 // Writes a batch of organising operations into the user's rekordbox collection, the one
 // library they cannot rebuild. Same bargain as the repoint (rekordboxLibrary.ts): the
@@ -173,15 +176,39 @@ async function xmlTakesNode(xmlPath: string): Promise<boolean> {
 
 // Through replaceFile rather than a copy over it: the write kept a read-only file read-only,
 // and a copy onto it is refused.
-async function restoreFile(path: string): Promise<void> {
+async function restoreFile(path: string): Promise<boolean> {
   try {
     await replaceFile(path, await readFile(backupOf(path, 'backup'), 'utf8'))
+    return true
   } catch (err) {
     log.error(
       `rekordbox ${path} could not be restored from ${backupOf(path, 'backup')}: ${String(err)}`,
     )
+    return false
   }
 }
+
+function stepsBack(
+  collectionPath: string,
+  lost: boolean,
+  files: string[],
+  created: CreationLog,
+): RecoveryStep[] {
+  const copyOf = (to: string): RecoveryStep => ({ do: 'file', from: backupOf(to, 'backup'), to })
+  const made = created.filter(
+    ({ path }) => !created.some((other) => other.folder && dirname(path) === other.path),
+  )
+  return [
+    ...removeLeftovers([...made.map(({ path }) => path), ...files.map(replaceTempOf)]),
+    // SQLite would play what is left in them over the copy.
+    ...(lost
+      ? [{ do: 'aside' as const, paths: sqliteSides(collectionPath) }, copyOf(collectionPath)]
+      : []),
+    ...files.map(copyOf),
+  ]
+}
+
+const sqliteSides = (path: string): [string, string] => [`${path}-wal`, `${path}-shm`]
 
 // Undoes the open transaction; false when even that failed, so the collection's state is
 // no longer known.
@@ -1285,11 +1312,16 @@ async function applyRekordboxWrite(
   } catch (err) {
     const known = rollback(db, deps.onRollback)
     db.close()
-    if (xmlWritten) await restoreFile(xmlPath)
-    if (!known && !(await restoreCollection(collectionPath)))
-      return { ok: false, reason: 'write-unknown' }
+    const left = xmlWritten && !(await restoreFile(xmlPath)) ? [xmlPath] : []
+    const lost = !known && !(await restoreCollection(collectionPath))
     await removeAnalysisFiles(created)
-    if (!(await restoreGridFiles(anlzFiles))) return { ok: false, reason: 'write-unknown' }
+    left.push(...(await restoreGridFiles(anlzFiles)))
+    if (lost || left.length > 0)
+      return {
+        ok: false,
+        reason: 'write-unknown',
+        broke: [{ store: 'library', steps: stepsBack(collectionPath, lost, left, created) }],
+      }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)
     return { ok: false, reason: 'write-failed' }
@@ -1313,6 +1345,7 @@ export async function editRekordboxPlaylist(
     [{ id: 'edit', kind: 'edit', edit, stamps: {} }],
     deps,
   )
-  if (!result.ok) return { applied: false, reason: result.reason }
+  if (!result.ok)
+    return { applied: false, reason: result.reason, ...(result.broke && { broke: result.broke }) }
   return editResultOfOutcome(result.outcomes[0])
 }

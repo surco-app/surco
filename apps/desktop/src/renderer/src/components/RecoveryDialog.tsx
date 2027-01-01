@@ -3,8 +3,9 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
+import type { BrokenStore } from '../../../shared/recovery'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
-import { type RecoveryAbout, recoveryOf, recoveryText } from '../lib/recovery'
+import { recoveryOf, recoveryText } from '../lib/recovery'
 import { COPIED_FEEDBACK_MS } from './ActionLine'
 import { DIALOG_PANEL } from './ConfirmDialog'
 import { ModalShell } from './ModalShell'
@@ -13,11 +14,11 @@ import { ModalShell } from './ModalShell'
 // program closed and its folder in front, so the text can be selected and copied.
 export function RecoveryDialog({
   program,
-  about,
+  broke,
   onClose,
 }: {
   program: DjProgram
-  about: RecoveryAbout
+  broke: BrokenStore[]
   onClose: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -26,9 +27,9 @@ export function RecoveryDialog({
   useEffect(() => () => clearTimeout(timer.current), [])
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => closeRef.current?.focus(), [])
-  const { title, intro, steps } = recoveryOf(program, about)
+  const { title, intro, steps } = recoveryOf(program, broke)
   const onCopy = (): void => {
-    void window.api.copyText(recoveryText(tr, program, about))
+    void window.api.copyText(recoveryText(tr, program, broke))
     setCopied(true)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
@@ -51,11 +52,13 @@ export function RecoveryDialog({
           </p>
         ))}
         <ol data-testid="recovery-steps" className="mt-4 list-decimal space-y-2 pl-5 text-sm">
-          {steps.map(({ key, values }) => (
-            <li key={key} className="break-words pl-1 marker:text-fg-dim">
-              {tr(key, values)}
-            </li>
-          ))}
+          {steps
+            .map(({ key, values }) => tr(key, values))
+            .map((step) => (
+              <li key={step} className="break-words pl-1 marker:text-fg-dim">
+                {step}
+              </li>
+            ))}
         </ol>
       </div>
       <div className="mt-6 flex justify-end gap-2">

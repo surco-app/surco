@@ -27,7 +27,7 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
 
   // master.db put back beside a -wal that still holds frames: SQLite would play them over the copy.
   it('takes the -wal and the -shm of rekordbox away before its copy is put back', () => {
-    const [aside, replace] = stepsOf('rekordbox', 'library')
+    const [aside, replace] = stepsOf('rekordbox', [])
     expect(aside).toContain('master.db-wal')
     expect(aside).toContain('master.db-shm')
     expect(replace).toContain('master.db.surco-backup')
@@ -37,23 +37,54 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     ['traktor', 'collection.nml.surco-backup'],
     ['engine', 'm.db.surco-backup'],
     ['serato', 'serato-backups'],
-    ['virtualdj', 'virtualdj-backups'],
   ] as const)('names the copy of %s', (program, copy) => {
-    expect(stepsOf(program, 'library')[0]).toContain(copy)
+    expect(stepsOf(program, [])[0]).toContain(copy)
   })
 
-  // VirtualDJ keeps its lists apart from its database, each with its own copies.
-  it('puts back of VirtualDJ what the change was about', () => {
-    expect(stepsOf('virtualdj', 'library')[0]).toContain('database.xml')
-    expect(stepsOf('virtualdj', 'lists')[0]).toContain('MyLists')
-    expect(stepsOf('virtualdj', 'lists')[0]).toContain('virtualdj-backups/lists')
+  // A hold of Surco 1.62 says nothing of what broke, and the wrong one of the two would take away
+  // work that is fine.
+  it('gives both copies of VirtualDJ when nobody knows which broke, and how to tell', () => {
+    const [database, lists] = stepsOf('virtualdj', [])
+    expect(database).toContain('database.xml')
+    expect(database).toContain('virtualdj-backups')
+    expect(lists).toContain('MyLists')
+    expect(lists).toContain('virtualdj-backups/lists')
+    expect(recoveryText(tr, 'virtualdj', [])).toContain(tr('recovery.unsure'))
+  })
+
+  it('says where everything of an unknown copy of Serato goes, and not only its crates', () => {
+    const [step] = stepsOf('serato', [])
+    for (const name of ['database V2', '_Serato_', 'Subcrates']) expect(step).toContain(name)
+  })
+
+  it('does with each file what main says it has to be done with it', () => {
+    const steps = stepsOf('virtualdj', [
+      {
+        store: 'database',
+        steps: [
+          { do: 'remove', paths: ['/vdj/a.surco-write', '/vdj/b'] },
+          { do: 'file', from: '/copies/database.xml', to: '/vdj/database.xml' },
+        ],
+      },
+      { store: 'lists', steps: [{ do: 'folder', from: '/copies/MyLists', to: '/vdj/MyLists' }] },
+    ])
+    expect(steps).toHaveLength(4)
+    expect(steps[0]).toContain('/vdj/a.surco-write, /vdj/b')
+    for (const [step, name] of [
+      [steps[1], 'database.xml'],
+      [steps[2], 'MyLists'],
+    ]) {
+      expect(step).toContain(`/copies/${name}`)
+      expect(step).toContain(`/vdj/${name}`)
+      expect(step).not.toMatch(/{{/)
+    }
   })
 
   // Pressed first, it writes the library again and the one good copy is gone.
   it.each(['rekordbox', 'traktor', 'engine'] as const)(
     'leaves Apply now for the end in %s, since it replaces that copy',
     (program) => {
-      const last = stepsOf(program, 'library').at(-1)
+      const last = stepsOf(program, []).at(-1)
       expect(last).toContain(tr('rekordboxQueue.applyNow'))
       expect(last).toContain(tr('rekordboxQueue.discard'))
       expect(last).toBe(tr('recovery.step.finishReplaces'))
@@ -63,14 +94,14 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
   it.each(['serato', 'virtualdj'] as const)(
     'does not say so of %s, which keeps every copy',
     (program) => {
-      expect(stepsOf(program, 'library').at(-1)).toBe(tr('recovery.step.finish'))
+      expect(stepsOf(program, []).at(-1)).toBe(tr('recovery.step.finish'))
     },
   )
 
   it('has the whole of it as text, with each step numbered, for who copies it', () => {
     for (const program of DJ_PROGRAMS) {
-      const text = recoveryText(tr, program, 'library')
-      for (const [i, step] of stepsOf(program, 'library').entries())
+      const text = recoveryText(tr, program, [])
+      for (const [i, step] of stepsOf(program, []).entries())
         expect(text).toContain(`${i + 1}. ${step}`)
       expect(text).not.toMatch(/—|: /)
     }

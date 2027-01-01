@@ -46,7 +46,8 @@ export async function applyVirtualdjBatch(ops: QueueOp[], deps: Deps): Promise<B
   const rows = database.filter((op) => withLists(op, placed.get(op.id)))
   if (lists.length + rows.length === 0) return first
   const second = await applyVirtualdjListOps([...lists, ...rows], deps)
-  if (!second.ok) return second
+  // What was on hold for the database is over: this very write has just put it in whole.
+  if (!second.ok) return first.wrote ? { ...second, sound: ['database'] } : second
   const listed = new Map(second.outcomes.map((o) => [o.id, o]))
   return {
     ok: true,

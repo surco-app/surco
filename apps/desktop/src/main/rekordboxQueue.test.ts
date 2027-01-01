@@ -90,6 +90,13 @@ function deps(over: Partial<QueueDeps> = {}) {
 
 const closed = async () => true
 
+// What the writer said broke; nothing here does.
+const ON_HOLD = {
+  status: 'refused',
+  reason: 'write-unknown',
+  broke: [{ store: 'library', steps: [] }],
+}
+
 describe('rekordbox queue', () => {
   it('survives a restart so what waits for rekordbox to close outlives Surco', () => {
     const d = deps()
@@ -315,13 +322,13 @@ describe('rekordbox queue', () => {
     })
     const q = createRekordboxQueue(d)
     q.enqueue([rename], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(onSettled).not.toHaveBeenCalled()
     d.repoint.mockClear()
     d.applyBatch.mockClear()
     const again = createRekordboxQueue({ ...d, onChange: vi.fn() })
     expect(again.state().halted).toBe(true)
-    expect(await again.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await again.apply(closed)).toEqual(ON_HOLD)
     expect(d.repoint).not.toHaveBeenCalled()
     expect(d.applyBatch).not.toHaveBeenCalled()
   })
@@ -334,6 +341,24 @@ describe('rekordbox queue', () => {
     await q.apply(closed)
     expect(await q.apply(closed, { manual: true })).toMatchObject({ status: 'applied' })
     expect(q.state().halted).toBeUndefined()
+  })
+
+  // VirtualDJ's database was on hold and this try put it in whole; only its lists were turned
+  // down, which left them as they were. Nothing is half written any more.
+  it('is no longer held once what broke is written, though the rest is refused', async () => {
+    const d = deps({ stores: ['database', 'lists'] })
+    d.applyBatch.mockResolvedValueOnce({
+      ok: false,
+      reason: 'write-unknown',
+      broke: [{ store: 'database', steps: [] }],
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-failed', sound: ['database'] })
+    await q.apply(closed, { manual: true })
+    expect(q.state().halted).toBeUndefined()
+    expect(q.state().changes).toBe(1)
   })
 
   it('is no longer held once the user discards', async () => {
@@ -1630,12 +1655,12 @@ describe('cues in the queue', () => {
     const q = createRekordboxQueue(d)
     q.enqueue([analysis('a1', 128)])
     const result = await q.apply(closed)
-    expect(result).toEqual({ status: 'refused', reason: 'write-unknown' })
-    expect(appliedNotice(result)).toEqual({ refused: 'write-unknown' })
+    expect(result).toEqual(ON_HOLD)
+    expect(appliedNotice(result)).toEqual({ refused: 'write-unknown', broke: ON_HOLD.broke })
     expect(q.state().halted).toBe(true)
     expect(q.everyQueuedOp()).toEqual([analysis('a1', 128)])
     expect(onDiscard).not.toHaveBeenCalled()
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(d.applyBatch).toHaveBeenCalledTimes(1)
   })
 
@@ -1648,8 +1673,8 @@ describe('cues in the queue', () => {
       const q = createRekordboxQueue(d)
       q.enqueue([analysis('a1', 128), rename])
       const result = await q.apply(closed)
-      expect(result).toEqual({ status: 'refused', reason })
-      expect(appliedNotice(result)).toEqual({ refused: reason })
+      expect(result).toMatchObject({ status: 'refused', reason })
+      expect(appliedNotice(result)).toMatchObject({ refused: reason })
       expect(q.everyQueuedOp()).toEqual([analysis('a1', 128), rename])
       expect(q.state().halted).toBe(reason === 'write-unknown' ? true : undefined)
       expect(onDiscard).not.toHaveBeenCalled()
@@ -1788,7 +1813,7 @@ describe('cues in the queue', () => {
     q.enqueue([cues('c1', [1000])])
     await q.apply(closed)
     d.applyBatch.mockClear()
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(d.applyBatch).not.toHaveBeenCalled()
   })
 
@@ -1938,7 +1963,7 @@ describe('as a log', () => {
     const q = createRekordboxQueue(d)
     q.enqueue([rename, analysisOp])
     d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(q.state()).toMatchObject({ halted: true, changes: 1 })
     expect(q.queuedOps().map((o) => o.id)).toEqual(['e1', 'an'])
   })

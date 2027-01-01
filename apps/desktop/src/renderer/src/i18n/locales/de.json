@@ -4772,15 +4772,21 @@
   },
   "recovery": {
     "title": "Bevor du {{program}} öffnest",
-    "intro": "Die letzte Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Bis zum letzten Schritt schreibt Surco dort nichts mehr.",
+    "intro": "Die letzte Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Was in Surco wartet, bleibt bis zum letzten Schritt dort.",
     "opened": "Wenn du es schon geöffnet hast und alles stimmt, geh zum letzten Schritt.",
+    "unsure": "Surco weiß nicht, ob die Datenbank oder die Listen betroffen sind. Es ist die mit einer Kopie vom Zeitpunkt des Fehlers, und die spätere, wenn beide eine haben.",
     "see": "Schritte ansehen",
     "mayHaveChanged": "Seine Bibliothek kann sich geändert haben",
     "step": {
-      "aside": "Verschiebe master.db-wal und master.db-shm aus dem Ordner",
+      "aside": "Verschiebe {{one}} und {{other}} aus dem Ordner",
+      "remove": "Lösche {{paths}}, falls noch vorhanden",
+      "file": "Ersetze {{to}} durch die Kopie {{from}}",
+      "folder": "Lösche {{to}} und lege den Ordner {{from}} an seine Stelle",
+      "inside": "Kopiere alles aus {{from}} nach {{to}} und ersetze, was gleich heißt",
       "replace": "Ersetze {{file}} durch die Kopie {{file}}.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-      "serato": "Stelle die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her",
-      "virtualdj": "Stelle {{file}} aus der neuesten Kopie im Ordner {{folder}} in den Surco-Daten wieder her",
+      "serato": "Stelle alles aus der Kopie vom Zeitpunkt des Fehlers wieder her, im Ordner serato-backups in den Surco-Daten. database V2 gehört in _Serato_, die Crates in dessen Subcrates und der Rest an seinen Platz, ohne Vorhandenes zu löschen",
+      "database": "Wenn es die Datenbank war, ersetze database.xml durch die aus dieser Kopie, im Ordner virtualdj-backups in den Surco-Daten",
+      "lists": "Wenn es die Listen waren, ersetze den Ordner MyLists durch den aus dieser Kopie, im Ordner virtualdj-backups/lists in den Surco-Daten",
       "finish": "Wähle in der Leiste Jetzt anwenden oder Verwerfen",
       "finishReplaces": "Wähle erst danach in der Leiste Jetzt anwenden oder Verwerfen, denn Jetzt anwenden ersetzt diese Kopie"
     }

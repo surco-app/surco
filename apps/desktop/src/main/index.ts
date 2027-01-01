@@ -56,6 +56,7 @@ import { isDonationUrl } from '../shared/donate'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
+import { storesOf } from '../shared/recovery'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import { smartPlaylistIds } from '../shared/smartList'
@@ -1261,6 +1262,7 @@ const programQueues = {
         store: fileStore(join(app.getPath('userData'), 'virtualdj-cue-queue.json')),
         collection: virtualdjLibrary,
         configured: virtualdjDir,
+        stores: storesOf('virtualdj'),
         applyBatch: (_library, ops, ensureClosed, stillQueued) =>
           applyVirtualdjBatch(ops, {
             roots: virtualdjRoots,

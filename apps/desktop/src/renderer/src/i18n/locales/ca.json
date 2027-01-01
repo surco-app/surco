@@ -4772,15 +4772,21 @@
   },
   "recovery": {
     "title": "Abans d'obrir {{program}}",
-    "intro": "L'últim canvi no s'ha pogut desar ni desfer, així que la biblioteca pot haver canviat. Surco no hi escriu res més fins a l'últim pas.",
+    "intro": "L'últim canvi no s'ha pogut desar ni desfer, així que la biblioteca pot haver canviat. El que espera a Surco continua esperant fins a l'últim pas.",
     "opened": "Si ja l'has obert i tot està bé, ves a l'últim pas.",
+    "unsure": "Surco no sap si s'ha trencat la base de dades o les llistes. És la que tingui una còpia de quan va fallar, i si la tenen totes dues, la més tardana.",
     "see": "Veure els passos",
     "mayHaveChanged": "La seva biblioteca pot haver canviat",
     "step": {
-      "aside": "Treu master.db-wal i master.db-shm de la seva carpeta",
+      "aside": "Treu {{one}} i {{other}} de la seva carpeta",
+      "remove": "Esborra {{paths}}, si encara hi és",
+      "file": "Substitueix {{to}} per la còpia {{from}}",
+      "folder": "Esborra {{to}} i posa al seu lloc la carpeta {{from}}",
+      "inside": "Copia tot el que hi ha a {{from}} a {{to}}, substituint el que es digui igual",
       "replace": "Substitueix {{file}} per la còpia {{file}}.surco-backup, a Configuració → Avançat → Còpies de les col·leccions",
-      "serato": "Recupera els crates de la còpia més recent, a la carpeta serato-backups de les dades de Surco",
-      "virtualdj": "Recupera {{file}} de la còpia més recent, a la carpeta {{folder}} de les dades de Surco",
+      "serato": "Recupera tot el de la còpia feta quan va fallar, a la carpeta serato-backups de les dades de Surco. database V2 va a _Serato_, els crates a la seva Subcrates i la resta on era, sense esborrar el que hi hagi",
+      "database": "Si va ser la base de dades, substitueix database.xml pel d'aquella còpia, a la carpeta virtualdj-backups de les dades de Surco",
+      "lists": "Si van ser les llistes, substitueix la carpeta MyLists per la d'aquella còpia, a la carpeta virtualdj-backups/lists de les dades de Surco",
       "finish": "Tria Aplicar ara o Descartar a la barra",
       "finishReplaces": "Només llavors tria Aplicar ara o Descartar a la barra, perquè Aplicar ara substitueix aquesta còpia"
     }

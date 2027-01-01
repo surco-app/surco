@@ -556,13 +556,14 @@ describe('useRekordboxQueue', () => {
     act(() => applied({ ...LANDED, tracks: 300, rest: 'write-unknown' }))
     expect(hook.result.current.notices).toMatchObject([{ why: 'Done in rekordbox · 300 tracks' }])
     expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', {
-      about: 'library',
+      broke: [],
+      queue: true,
       text: 'Not all saved to rekordbox',
       why: 'Done in rekordbox · 300 tracks',
     })
     act(() => applied({ refused: 'write-unknown' }))
     stop()
-    expect(unknown).toHaveBeenLastCalledWith('rekordbox', { about: 'library' })
+    expect(unknown).toHaveBeenLastCalledWith('rekordbox', { broke: [], queue: true })
     expect(line.announce).not.toHaveBeenCalled()
     expect(line.record).not.toHaveBeenCalled()
   })
@@ -573,7 +574,11 @@ describe('useRekordboxQueue', () => {
     const stop = onUnknown(unknown)
     await act(() => hook.result.current.applyNow())
     stop()
-    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', { about: 'library', asked: true })
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', {
+      broke: [],
+      queue: true,
+      asked: true,
+    })
   })
 
   // The pill lets it go once closed, and then nothing would say what was not saved that night.

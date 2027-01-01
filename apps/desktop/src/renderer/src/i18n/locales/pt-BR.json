@@ -4772,15 +4772,21 @@
   },
   "recovery": {
     "title": "Antes de abrir {{program}}",
-    "intro": "A última mudança não pôde ser salva nem desfeita, então a biblioteca pode ter mudado. O Surco não grava mais nada lá até o último passo.",
+    "intro": "A última mudança não pôde ser salva nem desfeita, então a biblioteca pode ter mudado. O que está esperando no Surco continua lá até o último passo.",
     "opened": "Se você já abriu e está tudo certo, vá para o último passo.",
+    "unsure": "O Surco não sabe se quebrou o banco de dados ou as listas. É o que tiver uma cópia de quando falhou, e o mais tardio se os dois tiverem.",
     "see": "Ver passos",
     "mayHaveChanged": "A biblioteca pode ter mudado",
     "step": {
-      "aside": "Tire master.db-wal e master.db-shm da pasta dele",
+      "aside": "Tire {{one}} e {{other}} da pasta dele",
+      "remove": "Apague {{paths}}, se ainda estiver lá",
+      "file": "Substitua {{to}} pela cópia {{from}}",
+      "folder": "Apague {{to}} e coloque no lugar a pasta {{from}}",
+      "inside": "Copie tudo de {{from}} para {{to}}, substituindo o que tiver o mesmo nome",
       "replace": "Substitua {{file}} pelo backup {{file}}.surco-backup, em Ajustes → Avançado → Cópias das coleções",
-      "serato": "Recupere os crates da cópia mais recente, na pasta serato-backups dos dados do Surco",
-      "virtualdj": "Recupere {{file}} da cópia mais recente, na pasta {{folder}} dos dados do Surco",
+      "serato": "Recupere tudo da cópia feita quando falhou, na pasta serato-backups dos dados do Surco. database V2 vai em _Serato_, os crates na Subcrates dela e o resto onde estava, sem apagar o que houver",
+      "database": "Se foi o banco de dados, substitua database.xml pelo dessa cópia, na pasta virtualdj-backups dos dados do Surco",
+      "lists": "Se foram as listas, substitua a pasta MyLists pela dessa cópia, na pasta virtualdj-backups/lists dos dados do Surco",
       "finish": "Escolha Aplicar agora ou Descartar na barra",
       "finishReplaces": "Só então escolha Aplicar agora ou Descartar na barra, pois Aplicar agora substitui essa cópia"
     }

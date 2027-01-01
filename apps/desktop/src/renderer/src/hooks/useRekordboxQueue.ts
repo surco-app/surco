@@ -234,7 +234,8 @@ export function useRekordboxQueue(
         // One failure says both things: that the last write is not known and what went in before.
         const refused = left.find(({ key }) => key === REFUSED_KEY)
         announceUnknown(source.program, {
-          about: 'library',
+          broke: applied.broke ?? [],
+          queue: true,
           ...(asked && { asked }),
           ...(refused && { text: refused.text, why: refused.why }),
         })

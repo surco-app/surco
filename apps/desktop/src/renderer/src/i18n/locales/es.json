@@ -4772,15 +4772,21 @@
   },
   "recovery": {
     "title": "Antes de abrir {{program}}",
-    "intro": "El último cambio no se pudo guardar ni deshacer, así que la biblioteca puede haber cambiado. Surco no escribe nada más ahí hasta el último paso.",
+    "intro": "El último cambio no se pudo guardar ni deshacer, así que la biblioteca puede haber cambiado. Lo que espera en Surco sigue esperando hasta el último paso.",
     "opened": "Si ya lo has abierto y todo está bien, ve al último paso.",
+    "unsure": "Surco no sabe si se rompió la base de datos o las listas. Es la que tenga una copia de cuando falló, y si la tienen las dos, la más tardía.",
     "see": "Ver pasos",
     "mayHaveChanged": "Su biblioteca puede haber cambiado",
     "step": {
-      "aside": "Saca master.db-wal y master.db-shm de su carpeta",
+      "aside": "Saca {{one}} y {{other}} de su carpeta",
+      "remove": "Borra {{paths}}, si sigue ahí",
+      "file": "Sustituye {{to}} por la copia {{from}}",
+      "folder": "Borra {{to}} y pon en su lugar la carpeta {{from}}",
+      "inside": "Copia todo lo de {{from}} en {{to}}, sustituyendo lo que se llame igual",
       "replace": "Sustituye {{file}} por la copia {{file}}.surco-backup, en Ajustes → Avanzado → Copias de las colecciones",
-      "serato": "Recupera los crates de la copia más reciente, en la carpeta serato-backups de los datos de Surco",
-      "virtualdj": "Recupera {{file}} de la copia más reciente, en la carpeta {{folder}} de los datos de Surco",
+      "serato": "Recupera todo lo de la copia hecha cuando falló, en la carpeta serato-backups de los datos de Surco. database V2 va en _Serato_, los crates en su Subcrates y lo demás donde estaba, sin borrar lo que haya",
+      "database": "Si fue la base de datos, sustituye database.xml por el de esa copia, en la carpeta virtualdj-backups de los datos de Surco",
+      "lists": "Si fueron las listas, sustituye la carpeta MyLists por la de esa copia, en la carpeta virtualdj-backups/lists de los datos de Surco",
       "finish": "Elige Aplicar ahora o Descartar en la barra",
       "finishReplaces": "Solo entonces elige Aplicar ahora o Descartar en la barra, porque Aplicar ahora sustituye esa copia"
     }

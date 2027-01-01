@@ -11,7 +11,9 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import log from 'electron-log/main'
+import type { BrokenStore, RecoveryStep } from '../shared/recovery'
 import { concat } from '../shared/serato'
+import { removeLeftovers } from './leftovers'
 import { makeDir, removeMadeDirs } from './madeDirs'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 
@@ -160,6 +162,8 @@ export interface SeratoCommitDeps {
   seratoOpen: () => Promise<boolean>
   now?: () => Date
   sessionBackup?: () => Promise<void>
+  // Told right before a 'write-unknown', with what puts back what it may have left half done.
+  onBroken?: (broken: BrokenStore) => void
 }
 
 export type SeratoCommit =
@@ -228,6 +232,17 @@ function takeBackups(files: string[], deps: SeratoCommitDeps): Map<string, strin
   return takeRotatedBackups(files, deps, backupPathOf, KEPT_BACKUPS, [SERATO_HISTORY])
 }
 
+// The crates go back into their folder one over another: put in its place, it would take with it
+// every crate the write did not touch.
+function copiesBack(copies: Map<string, string>, roots: SeratoLibraryRoot[]): RecoveryStep[] {
+  const files: RecoveryStep[] = []
+  const folders = new Map<string, string>()
+  for (const [to, from] of copies)
+    if (roots.some((r) => r.dir === dirname(to))) files.push({ do: 'file', from, to })
+    else folders.set(dirname(to), dirname(from))
+  return [...files, ...[...folders].map(([to, from]) => ({ do: 'inside' as const, from, to }))]
+}
+
 type Undo = { restore: string } | { unlink: string }
 
 export function recoverSeratoTemps(roots: SeratoLibraryRoot[]): void {
@@ -285,6 +300,14 @@ export async function commitSeratoDraft(
       return true
     } catch (e) {
       log.error('Serato library rollback failed', e)
+      const fresh = [...writes.map((w) => w.file), ...renames.map((r) => r.to)]
+      deps.onBroken?.({
+        store: 'library',
+        steps: [
+          ...removeLeftovers([...temps, ...fresh.filter((file) => !existed(file)), ...made]),
+          ...copiesBack(copies, deps.roots()),
+        ],
+      })
       return false
     }
   }

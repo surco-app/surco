@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DjProgram } from '../../../shared/djProgram'
+import type { BrokenStore } from '../../../shared/recovery'
+import type { RekordboxEditResult } from '../../../shared/types'
 import i18n from '../i18n'
 import {
   createActionLineStore,
@@ -24,20 +25,32 @@ function mount() {
   const kept = vi.fn<(failure: FailureTold) => void>()
   const line = createActionLineStore(kept)
   const open = vi.fn()
-  const hook = renderHook(({ held }: { held: DjProgram[] }) => useRecovery(line, open, held), {
-    initialProps: { held: [] as DjProgram[] },
-  })
+  const hook = renderHook(
+    ({ held }: { held: Parameters<typeof useRecovery>[2] }) => useRecovery(line, open, held),
+    {
+      initialProps: { held: {} },
+    },
+  )
   const failures = () => line.getState().failures
   return { kept, line, open, failures, hook, said: () => failures().map((f) => wholeText(f, read)) }
 }
 
-const UNKNOWN = { applied: false, reason: 'write-unknown' } as const
+const COPY: BrokenStore = {
+  store: 'library',
+  steps: [{ do: 'file', from: '/copies/collection.nml', to: '/traktor/collection.nml' }],
+}
+const UNKNOWN: RekordboxEditResult = {
+  applied: false,
+  reason: 'write-unknown',
+  broke: [COPY],
+}
+const QUEUE = { broke: [COPY], queue: true as const }
 
 describe('useRecovery', () => {
   it('opens the steps when a change could be neither saved nor undone, and leaves the way back to them', () => {
     const { open, failures, said, line } = mount()
     act(() => tellEdit('traktor', UNKNOWN))
-    expect(open).toHaveBeenCalledExactlyOnceWith('traktor', 'lists')
+    expect(open).toHaveBeenCalledExactlyOnceWith('traktor', [COPY])
     expect(said()).toEqual(['Changes not saved to Traktor · Its library may have changed'])
     act(() => failures()[0].action?.run())
     expect(open).toHaveBeenCalledTimes(2)
@@ -48,23 +61,23 @@ describe('useRecovery', () => {
   // The dialog is closed in a second, and the files are put back an hour later.
   it('leaves the whole of it in Activity', () => {
     const { kept } = mount()
-    act(() => announceUnknown('serato', { about: 'library' }))
+    act(() => announceUnknown('serato', QUEUE))
     expect(kept).toHaveBeenCalledOnce()
-    expect(kept.mock.calls[0][0].whole).toContain('serato-backups')
+    expect(kept.mock.calls[0][0].whole).toContain('/copies/collection.nml')
   })
 
   // The program closes again with the queue on hold and it answers the same each time.
   it('says one hold once, though the queue answers it again each time the program closes', () => {
     const { open, kept } = mount()
-    act(() => announceUnknown('rekordbox', { about: 'library' }))
-    act(() => announceUnknown('rekordbox', { about: 'library' }))
+    act(() => announceUnknown('rekordbox', QUEUE))
+    act(() => announceUnknown('rekordbox', QUEUE))
     expect(open).toHaveBeenCalledOnce()
     expect(kept).toHaveBeenCalledOnce()
   })
 
   it('says each edit that the hold turns down, without opening the steps again', () => {
     const { open, kept, said } = mount()
-    act(() => announceUnknown('rekordbox', { about: 'library' }))
+    act(() => announceUnknown('rekordbox', QUEUE))
     act(() => tellEdit('rekordbox', UNKNOWN))
     expect(open).toHaveBeenCalledOnce()
     expect(kept).toHaveBeenCalledTimes(2)
@@ -73,27 +86,17 @@ describe('useRecovery', () => {
 
   it('opens them again when the DJ tries to write it and it fails again', () => {
     const { open, kept } = mount()
-    act(() => announceUnknown('rekordbox', { about: 'library' }))
-    act(() => announceUnknown('rekordbox', { about: 'library', asked: true }))
+    act(() => announceUnknown('rekordbox', QUEUE))
+    act(() => announceUnknown('rekordbox', { ...QUEUE, asked: true }))
     expect(open).toHaveBeenCalledTimes(2)
     expect(kept).toHaveBeenCalledTimes(2)
   })
 
-  // The files VirtualDJ has to get back are others.
-  it('goes by the lists once an edit of them is what failed', () => {
-    const { failures, open, hook } = mount()
-    act(() => announceUnknown('virtualdj', { about: 'library' }))
-    act(() => tellEdit('virtualdj', UNKNOWN))
-    act(() => failures()[0].action?.run())
-    expect(open).toHaveBeenLastCalledWith('virtualdj', 'lists')
-    act(() => hook.result.current('virtualdj'))
-    expect(open).toHaveBeenLastCalledWith('virtualdj', 'lists')
-  })
-
   it('opens the steps of a hold from another day, which only the pill shows', () => {
     const { open, hook } = mount()
+    hook.rerender({ held: { engine: [COPY] } })
     act(() => hook.result.current('engine'))
-    expect(open).toHaveBeenCalledExactlyOnceWith('engine', 'library')
+    expect(open).toHaveBeenCalledExactlyOnceWith('engine', [COPY])
   })
 
   it.each([
@@ -127,11 +130,11 @@ describe('useRecovery', () => {
   it('takes it away once the hold is over, and the next one is told again', () => {
     const { open, said, hook } = mount()
     act(() => tellEdit('rekordbox', UNKNOWN))
-    hook.rerender({ held: ['rekordbox'] })
+    hook.rerender({ held: { rekordbox: [COPY] } })
     expect(said()).toHaveLength(1)
-    hook.rerender({ held: [] })
+    hook.rerender({ held: {} })
     expect(said()).toEqual([])
-    act(() => announceUnknown('rekordbox', { about: 'library' }))
+    act(() => announceUnknown('rekordbox', QUEUE))
     expect(open).toHaveBeenCalledTimes(2)
   })
 
@@ -139,7 +142,7 @@ describe('useRecovery', () => {
     const { said } = mount()
     act(() =>
       announceUnknown('rekordbox', {
-        about: 'library',
+        ...QUEUE,
         text: 'Not all saved to rekordbox',
         why: 'Done in rekordbox · 300 tracks',
       }),

@@ -636,6 +636,7 @@ describe('applyVirtualdjBatch retried after its lists could not be written', () 
     expect(await applyVirtualdjBatch([cues, tags, edit], blocked)).toEqual({
       ok: false,
       reason: 'cancelled',
+      sound: ['database'],
     })
     const once = lib.database()
     expect(once).toContain('Title="Pray (edit)"')

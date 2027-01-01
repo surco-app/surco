@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import log from 'electron-log/main'
 import { validVirtualdjListName as validVirtualdjName } from '../shared/playlistNames'
 import { sortedSlots } from '../shared/playlistOrder'
+import type { BrokenStore, RecoveryStep } from '../shared/recovery'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -23,6 +24,7 @@ import type {
   RekordboxQueueNotice,
 } from '../shared/types'
 import { escapeXml } from '../shared/xml'
+import { removeLeftovers } from './leftovers'
 import type {
   BatchResult,
   CrateStamp,
@@ -743,6 +745,17 @@ export async function dropVirtualdjListRows(
   return 'cancelled'
 }
 
+// The copies hold files alone, and the DJ puts the whole folder back: one left empty by its last
+// list would not come back with it.
+function copiedLists(d: ListsDraft, copies: Map<string, string>): string | null {
+  const [first] = copies
+  if (!first) return null
+  const [file, copy] = first
+  const folder = copy.slice(0, -relative(d.root, file).length - 1)
+  for (const dir of d.disk.dirs) mkdirSync(join(folder, relative(d.root, dir)), { recursive: true })
+  return folder
+}
+
 type Step = { run: () => void; undo: () => void; files: string[] }
 
 async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<VirtualdjCommit> {
@@ -766,12 +779,16 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
       log.warn(`VirtualDJ temp ${tmp} not removed`, e)
     }
   if (await deps.virtualdjOpen()) return 'cancelled'
+  let copied: string | null
   try {
     await deps.sessionBackup?.()
-    takeBackups([...d.disk.files.keys()], {
-      ...deps,
-      backupDir: join(deps.backupDir, LIST_BACKUPS),
-    })
+    copied = copiedLists(
+      d,
+      takeBackups([...d.disk.files.keys()], {
+        ...deps,
+        backupDir: join(deps.backupDir, LIST_BACKUPS),
+      }),
+    )
   } catch (e) {
     log.warn('VirtualDJ lists backup failed', e)
     return 'backup-failed'
@@ -809,6 +826,10 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
   ]
   const touched = new Set<string>()
   const done: Step[] = []
+  const back = (): RecoveryStep[] =>
+    copied
+      ? [{ do: 'folder', from: copied, to: d.root }]
+      : removeLeftovers([...temps, ...writes.map(([file]) => file), ...newDirs])
   const rollback = (): boolean => {
     try {
       for (const tmp of temps) rmSync(tmp, { force: true })
@@ -816,6 +837,7 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
       return true
     } catch (e) {
       log.error('VirtualDJ lists rollback failed', e)
+      deps.onBroken?.({ store: 'lists', steps: back() })
       return false
     }
   }
@@ -865,9 +887,11 @@ export async function applyVirtualdjListOps(
               ? applyListTrack(d, op)
               : { id: op.id, applied: false, reason: 'write-failed', notices: [] },
     )
-    const written = await commitLists(d, deps)
+    const broke: BrokenStore[] = []
+    const written = await commitLists(d, { ...deps, onBroken: (b) => broke.push(b) })
     if (written === 'changed') continue
-    if (written !== 'written' && written !== 'nothing') return { ok: false, reason: written }
+    if (written !== 'written' && written !== 'nothing')
+      return { ok: false, reason: written, ...(broke.length > 0 && { broke }) }
     for (const warning of d.warnings) log.warn(warning)
     return { ok: true, wrote: written === 'written', outcomes }
   }

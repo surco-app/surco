@@ -274,7 +274,7 @@ export function Overlays({
       </ModalExit>
       <ModalExit>
         {activeModal?.type === 'recovery' && (
-          <RecoveryDialog program={activeModal.program} about={activeModal.about} onClose={close} />
+          <RecoveryDialog program={activeModal.program} broke={activeModal.broke} onClose={close} />
         )}
       </ModalExit>
       <ModalExit>

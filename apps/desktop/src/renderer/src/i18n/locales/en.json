@@ -4772,15 +4772,21 @@
   },
   "recovery": {
     "title": "Before you open {{program}}",
-    "intro": "The last change was neither saved nor undone, so the library may have changed. Surco writes nothing more there until the last step.",
+    "intro": "The last change was neither saved nor undone, so the library may have changed. What is waiting in Surco stays there until the last step.",
     "opened": "If you have already opened it and everything is right, go to the last step.",
+    "unsure": "Surco doesn't know whether the database or the lists broke. It is the one with a copy from when it failed, and the later one if both have it.",
     "see": "See steps",
     "mayHaveChanged": "Its library may have changed",
     "step": {
-      "aside": "Move master.db-wal and master.db-shm out of its folder",
+      "aside": "Move {{one}} and {{other}} out of its folder",
+      "remove": "Delete {{paths}}, if still there",
+      "file": "Replace {{to}} with the copy {{from}}",
+      "folder": "Delete {{to}} and put the folder {{from}} in its place",
+      "inside": "Copy everything in {{from}} to {{to}}, replacing what has the same name",
       "replace": "Replace {{file}} with the copy {{file}}.surco-backup, in Settings → Advanced → Collection backups",
-      "serato": "Restore the crates from the latest copy in the serato-backups folder of Surco's data",
-      "virtualdj": "Restore {{file}} from the latest copy in the {{folder}} folder of Surco's data",
+      "serato": "Put back everything in the copy made when it failed, in the serato-backups folder of Surco's data. database V2 goes in _Serato_, the crates in its Subcrates and the rest where it was, without deleting what is there",
+      "database": "If it was the database, replace database.xml with the one in that copy, in the virtualdj-backups folder of Surco's data",
+      "lists": "If it was the lists, replace the MyLists folder with the one in that copy, in the virtualdj-backups/lists folder of Surco's data",
       "finish": "Choose Apply now or Discard in the bar",
       "finishReplaces": "Only then choose Apply now or Discard in the bar, since Apply now replaces that copy"
     }
