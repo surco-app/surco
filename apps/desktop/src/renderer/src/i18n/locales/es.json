@@ -592,7 +592,7 @@
     "undone": "Deshecho · {{what}}",
     "notUndone": "No se ha deshecho · {{what}}",
     "notBackInReview": "No ha vuelto a Para revisar · {{name}}",
-    "undoUnanswered": "No se ha deshecho · el programa no responde",
+    "undoUnanswered": "Sin deshacer · el programa no responde",
     "fileKept": {
       "listed": "Archivo conservado, lo usa un programa de DJ · {{name}}",
       "music": "Archivo conservado, lo usa Apple Music · {{name}}",
