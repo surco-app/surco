@@ -4,7 +4,7 @@ Estado: pendiente del visto bueno de Vicent.
 
 ## Qué es y por qué
 
-Vicent pega en cada vinilo una etiqueta con la estructura del tema: cuántos bloques dura cada parte y qué parte es. Hoy pone el disco, cuenta de oído con palotes en un papel y luego lo teclea en la app de Niimbot del iPhone para imprimirlo. Surco quita las dos cosas: cuenta por él mientras suena el disco e imprime la etiqueta.
+Vicent pega en cada vinilo una etiqueta con la estructura del tema: cuántos bloques dura cada parte y qué parte es. Hoy pone el disco, cuenta de oído con palotes en un papel y luego lo teclea en la app de Niimbot del iPhone para imprimirlo. Surco es ese papel: lleva los palotes mientras suena el disco e imprime la etiqueta.
 
 No hay archivo de audio. El disco está en el plato y Surco no lo oye.
 
@@ -13,7 +13,8 @@ No hay archivo de audio. El disco está en el plato y Surco no lo oye.
 - Un bloque son 16 golpes. Lo que sobra va en superíndice, en compases: 5⁺¹ son 5 bloques y 4 golpes.
 - Sus partes son Base (tecla B), Rollo (R) y Baja (flecha abajo).
 - Cada DJ cuenta de forma distinta.
-- El boceto (https://claude.ai/artifact/D5mvgPY958PsnYgqbfBSr8) le encanta. Es la referencia de la ventana.
+- Contar es como escribir en el folio: cada pulsación es una rayita, un bloque. Probó la primera versión, que medía tiempo entre cambios y sacaba los golpes del BPM, y no se entendía.
+- El boceto (https://claude.ai/artifact/D5mvgPY958PsnYgqbfBSr8) le encanta. Su forma de contar por tiempo quedó descartada al probarla.
 - Impresora Niimbot B1, etiqueta de 50×30 mm en vertical, HarmonyOS Sans normal a 12 puntos, con el interlineado y los márgenes de la última prueba impresa, que dio por perfecta.
 
 ## Objetivos
@@ -37,9 +38,10 @@ Sería un fallo que contar con Surco fuera más incómodo que los palotes, o que
 
 Contar:
 
-1. **Marcar los cambios con teclas (elegida).** No necesita audio. Depende de que el ritmo marcado sea bueno y de no tocar el pitch.
+1. **Una pulsación por bloque, como los palotes (elegida).** No necesita audio, ni tempo, ni ritmo constante.
 2. **Surco escucha el plato.** Más cómodo, pero pide conectar el plato al Mac, y la detección de partes fallaría a menudo.
 3. **Solo escribir e imprimir.** Lo más barato, pero deja los palotes.
+4. **Marcar los cambios y calcular los bloques con el BPM.** Se programó primero. Obliga a marcar el ritmo y enseña tiempos hasta que hay BPM. Descartada por Vicent.
 
 Imprimir:
 
@@ -55,13 +57,10 @@ Imprimir:
 
 ### Contar
 
-- La tecla de una parte marca su primer golpe y cierra la anterior. Repetir la misma parte abre otra fila.
-- Espacio marca el ritmo. Con 8 golpes sale un BPM y a partir de 16 se da por bueno. Es un ajuste por mínimos cuadrados de toda la tanda. Una pausa de más de 1,5 s empieza otra tanda y vale la que tenga más golpes. El BPM también se puede escribir.
-- El ritmo se puede marcar en cualquier momento de la cuenta. Se guardan los instantes y la cuenta se calcula con el BPM, así que al afinarlo se recalcula todo. Sin BPM, las filas enseñan el tiempo.
-- Cada parte se redondea al compás (4 golpes), con un mínimo de uno. Si el cambio cae a más de 1,2 golpes del compás, la fila lleva `TriangleAlert`, con su hueco siempre reservado.
-- ⌫ quita el último cambio y devuelve su tiempo a la parte anterior. Intro termina.
-- Se usa el instante del evento de teclado, no el momento en que se atiende.
-- Terminada la cuenta, cada fila permite cambiar la parte, sumar o restar un compás y quitarla.
+- La tecla de una parte pone una rayita, un bloque, en la última línea si es de esa parte, y si no abre otra.
+- Intro salta de línea, para dos partes iguales seguidas. `+` suma un compás suelto. ⌫ deshace lo último, sea lo que sea, también «Contar otro disco».
+- Cada línea enseña el número, la parte y sus rayitas de cinco en cinco, con una corta por compás suelto. Siempre se puede cambiar la parte, sumar o restar un compás y quitarla.
+- No hay que terminar: la etiqueta se escribe mientras se cuenta y se puede imprimir en cualquier momento.
 - Las teclas no actúan mientras se escribe en un campo. Mientras la ventana está abierta, no llegan al reproductor ni a la lista.
 
 ### Forma de contar
@@ -71,8 +70,7 @@ Imprimir:
 
 ### Guardar
 
-- Una etiqueta guarda nombre del disco, fecha, golpes por bloque, BPM y filas. Cada fila lleva el **nombre** de la parte, su tiempo y, si se corrigió a mano, sus golpes. Cambiar las partes o los golpes por bloque en la ventana no toca las ya guardadas, que se reimprimen igual que la que está pegada en el disco.
-- Una cuenta terminada sin BPM se guarda con sus tiempos. Al escribir el BPM después salen los golpes. Hasta entonces no se puede imprimir.
+- Una etiqueta guarda nombre del disco, fecha, golpes por bloque y filas. Cada fila lleva el **nombre** de la parte y sus golpes. Cambiar las partes o los golpes por bloque en la ventana no toca las ya guardadas, que se reimprimen igual que la que está pegada en el disco.
 - Se guarda sola al terminar y con cada corrección. El nombre se escribe en la ventana y puede quedar vacío. Cerrar a mitad de cuenta la termina y la guarda.
 - La palabra «Guardadas», en la cabecera, cambia el contenido de la ventana por la lista, con búsqueda por nombre. La cuenta no pierde sitio. Hace falta un boceto antes de programarla. Abrir una permite corregirla e imprimirla. Quitarla se hace sin preguntar y tiene Deshacer.
 
@@ -89,7 +87,7 @@ Imprimir:
 ## Encaje en Surco
 
 - Ventana con `ModalShell`, `ModalHeader` y `ModalCloseButton`, y las piezas de `docs/guia-diseno.md`. Si nace una pieza nueva, entra en la guía en el mismo commit.
-- La cuenta (ritmo, redondeo, escritura) es código puro en `shared/`, con tests.
+- La cuenta (rayitas, compases, escritura) es código puro en `shared/`, con tests.
 - Preferencias y etiquetas en un JSON propio en `userData`, como `smart-lists.json`.
 - `main/webPermissions.ts` niega hoy los permisos web. Se abre Bluetooth para la página de Surco, y el proceso principal solo acepta un aparato `B1-…` y solo mientras hay una impresión pedida (`select-bluetooth-device`).
 - macOS pide `NSBluetoothAlwaysUsageDescription` en `electron-builder.yml`. Hay que comprobar en la app firmada si hace falta además un permiso de Bluetooth en `entitlements.mac.plist`.
@@ -105,7 +103,7 @@ Imprimir:
 
 ## Comprobado y sin comprobar
 
-- Comprobado el 01/01/2027: la B1 imprime por Bluetooth desde este Mac con `niimblue-cli` 1.4.1 y Vicent da el resultado por perfecto. En 20 cuentas simuladas a 128 BPM, con pulsaciones desviadas hasta 30 ms, la cuenta salió siempre bien.
+- Comprobado el 01/01/2027: la B1 imprime por Bluetooth desde este Mac con `niimblue-cli` 1.4.1 y Vicent da el resultado por perfecto.
 - Sin comprobar: contar un vinilo real, imprimir desde Electron, Windows y Linux. Donde no haya Bluetooth, Imprimir se queda atenuado y Copiar texto funciona.
 
 ## Decisiones mías, a corregir si no encajan
