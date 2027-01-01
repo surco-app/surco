@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { AudioLines, CircleAlert, Loader2, RefreshCw, Usb } from 'lucide-react'
+import { AudioLines, CircleAlert, Loader2, Mic, RefreshCw, Usb } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -92,9 +92,9 @@ export function QuitConfirm({
           ...(trackOf(path) ?? { title: label, artist: '' }),
         }))
     // Main's count of unsaved cues is only what this page reported, so with no draft left,
-    // nothing running and no music playing, quitting loses nothing and there is nothing to ask.
+    // nothing running, no recording and no music playing, quitting loses nothing and there is nothing to ask.
     const losesNothing = (ask: QuitAsk, tracks: Question['tracks']): boolean =>
-      tracks.length === 0 && ask.running === 0 && !ask.exporting && !ask.playing
+      tracks.length === 0 && ask.running === 0 && !ask.exporting && !ask.recording && !ask.playing
     return window.api.quit.onAsk((ask) => {
       const tracks = pendingTracks()
       // A save running with no track left unsaved has nothing to do with this question.
@@ -182,7 +182,7 @@ function QuitDialog({
   const failed = ownFailure === undefined ? (earlierFailed ?? null) : ownFailure
   const saveRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const busy = ask.running > 0 || ask.exporting
+  const busy = ask.running > 0 || ask.exporting || ask.recording
   const cues = tracks.length > 0
 
   // After the shell's focus trap. Enter saves when only cues are at stake, but a conversion
@@ -274,6 +274,11 @@ function QuitDialog({
                 {tr('quit.usb')}
               </Line>
             )}
+            {ask.recording && (
+              <Line testId="quit-recording" icon={Mic}>
+                {tr('quit.recording')}
+              </Line>
+            )}
             {cues && (
               <Line testId="quit-cues" icon={AudioLines}>
                 {tr('quit.cues')}
@@ -321,7 +326,9 @@ function QuitDialog({
                 ? 'quit.keepConverting'
                 : ask.exporting
                   ? 'quit.keepExporting'
-                  : 'quit.keepListening',
+                  : ask.recording
+                    ? 'quit.keepRecording'
+                    : 'quit.keepListening',
           )}
         </button>
         {cues ? (

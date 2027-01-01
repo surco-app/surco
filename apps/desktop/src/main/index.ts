@@ -1657,8 +1657,15 @@ const ensureClosed = createEnsureClosed({
 
 const quitConfirm = createQuitConfirm({
   ipc: ipcMain,
-  native: async (win, running, exporting, unsavedCues, playing) => {
-    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues, playing)
+  native: async (win, running, exporting, unsavedCues, playing, recording) => {
+    const options = quitDialog(
+      createMenuT(menuLocale()),
+      running,
+      exporting,
+      unsavedCues,
+      playing,
+      recording,
+    )
     const { response } = await (win
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options))
@@ -1835,7 +1842,7 @@ function createWindow(): BrowserWindow {
     count: activeConversions.count,
     batchOpen: rekordboxBatchOpen,
     exporting: () => usbExport?.busy() ?? false,
-    settle: () => usbExport?.stop() ?? Promise.resolve(),
+    settle: () => Promise.all([usbExport?.stop(), recorder?.finish()]).then(() => undefined),
     writing: () =>
       rekordboxQueue.busy() ||
       engineCueQueue.busy() ||
@@ -1852,12 +1859,13 @@ function createWindow(): BrowserWindow {
       ]).then(() => undefined),
     unsavedCues: () => unsavedCueTracks.size,
     playing: () => sounding,
+    recording: () => recorder?.recording() ?? false,
     onConfirm: () => {
       cueSavesClosed = true
     },
     // Staying turns down an update's quit too: the next plain quit must not install it.
-    confirm: (running, exporting, unsavedCues, playing) =>
-      quitConfirm(win, running, exporting, unsavedCues, playing).then((quit) => {
+    confirm: (running, exporting, unsavedCues, playing, recording) =>
+      quitConfirm(win, running, exporting, unsavedCues, playing, recording).then((quit) => {
         if (!quit) updateQuitting = false
         return quit
       }),

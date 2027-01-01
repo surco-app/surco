@@ -106,6 +106,9 @@ interface MenuStrings {
   quitUsbMessage: string
   quitUsbDetail: string
   quitUsbCancel: string
+  quitRecordingMessage: string
+  quitRecordingDetail: string
+  quitRecordingCancel: string
   quitCuesMessage: string
   quitCuesDetail: string
   quitCuesCancel: string
@@ -252,6 +255,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'Si sales ahora, Surco parará al acabar la canción que está copiando, o esperará a que termine de escribir la base de datos, y después se cerrará.',
     quitUsbCancel: 'Seguir exportando',
+    quitRecordingMessage: 'Hay una grabación en curso',
+    quitRecordingDetail: 'Si sales ahora, la grabación se para y se guarda lo grabado hasta aquí.',
+    quitRecordingCancel: 'Seguir grabando',
     quitCuesMessage: 'Hay cues sin guardar',
     quitCuesDetail: 'Si sales ahora se perderán los cambios de cues que no has guardado.',
     quitCuesCancel: 'Volver a los cues',
@@ -393,6 +399,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'If you quit now, Surco stops after the track it is copying, or waits until it has finished writing the database, and then closes.',
     quitUsbCancel: 'Keep exporting',
+    quitRecordingMessage: 'A recording is still running',
+    quitRecordingDetail: 'If you quit now, the recording stops and what it has so far is saved.',
+    quitRecordingCancel: 'Keep recording',
     quitCuesMessage: 'Some cues are not saved',
     quitCuesDetail: 'If you quit now, the cue changes you have not saved will be lost.',
     quitCuesCancel: 'Back to the cues',
@@ -535,6 +544,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'Wenn du jetzt beendest, stoppt Surco nach dem Titel, der gerade kopiert wird, oder wartet, bis die Datenbank geschrieben ist, und schließt sich dann.',
     quitUsbCancel: 'Weiter exportieren',
+    quitRecordingMessage: 'Es läuft noch eine Aufnahme',
+    quitRecordingDetail:
+      'Wenn du jetzt beendest, stoppt die Aufnahme und das bisher Aufgenommene wird gespeichert.',
+    quitRecordingCancel: 'Weiter aufnehmen',
     quitCuesMessage: 'Es gibt nicht gespeicherte Cues',
     quitCuesDetail:
       'Wenn du jetzt beendest, gehen die nicht gespeicherten Cue-Änderungen verloren.',
@@ -679,6 +692,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       "Si tu quittes maintenant, Surco s'arrête après le morceau en cours de copie, ou attend la fin de l'écriture de la base de données, puis se ferme.",
     quitUsbCancel: "Continuer l'export",
+    quitRecordingMessage: 'Un enregistrement est en cours',
+    quitRecordingDetail:
+      "Si tu quittes maintenant, l'enregistrement s'arrête et ce qui est déjà enregistré est conservé.",
+    quitRecordingCancel: "Continuer l'enregistrement",
     quitCuesMessage: 'Des cues ne sont pas enregistrés',
     quitCuesDetail:
       'Si tu quittes maintenant, les modifications de cues non enregistrées seront perdues.',
@@ -821,6 +838,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'Se você sair agora, o Surco para depois da faixa que está copiando, ou espera terminar de gravar o banco de dados, e então fecha.',
     quitUsbCancel: 'Continuar exportando',
+    quitRecordingMessage: 'Ainda há uma gravação em andamento',
+    quitRecordingDetail: 'Se você sair agora, a gravação para e o que já foi gravado é salvo.',
+    quitRecordingCancel: 'Continuar gravando',
     quitCuesMessage: 'Há cues não salvos',
     quitCuesDetail: 'Se você sair agora, as alterações de cues não salvas serão perdidas.',
     quitCuesCancel: 'Voltar aos cues',
