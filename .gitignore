@@ -24,5 +24,8 @@ dist
 apps/desktop/resources/baken/
 apps/desktop/.baken-build/
 
+# Built by scripts/build-rec.mjs on each machine; never committed.
+apps/desktop/resources/rec/
+
 # Private auto cue engine (surco-app/surco-brain), cloned here for release builds.
 apps/desktop/brain/
