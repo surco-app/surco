@@ -32,6 +32,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib
 import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
 import {
   drawLabel,
+  findPrinter,
   hasBluetooth,
   type LabelPage,
   labelPageFor,
@@ -39,6 +40,7 @@ import {
   loadLabelFont,
   printLabel,
   printProblem,
+  UnknownPrinter,
 } from '../lib/vinylLabelPrint'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { isCut } from './ActionLine'
@@ -212,6 +214,8 @@ function LabelPreview({
 // The label on its way to the printer. It outlives the window, and the printer takes one at a
 // time, so a window opened meanwhile follows it instead of sending another.
 let onItsWay: { label: Promise<boolean>; printer: LabelPrinter } | null = null
+// The search for a printer under way, which outlives the window too.
+let looking: Promise<void> | null = null
 // The last window to follow it is the one that says how it ended.
 let follower = 0
 
@@ -238,7 +242,8 @@ export function VinylLabelModal({
   const block = settings.vinylBlock ?? 16
   const format = settings.vinylFormat ?? 'lines'
   const own = settings.vinylOwnFormat ?? DEFAULT_OWN_FORMAT
-  const found = settings.labelPrinters ?? (hasBluetooth() ? [DEFAULT_PRINTER] : [])
+  const remembered = settings.labelPrinters ?? [DEFAULT_PRINTER]
+  const found = hasBluetooth() ? remembered : remembered.filter((p) => p.id === SYSTEM_PRINTER_ID)
   const printers = found.some((p) => p.id === SYSTEM_PRINTER_ID)
     ? found
     : [...found, SYSTEM_PRINTER]
@@ -253,7 +258,16 @@ export function VinylLabelModal({
 
   const saveParts = (next: VinylPart[]): void => {
     setParts(next)
-    if (next.every((p) => p.name.trim())) onSave({ vinylParts: next })
+    onSave({ vinylParts: next })
+  }
+
+  // Both at once: a part under a name its lines do not have would be another part.
+  const rename = (at: number, name: string): void => {
+    const action = { type: 'rename', from: parts[at].name, to: name } as const
+    const next = parts.map((old, i) => (i === at ? { ...old, name } : old))
+    setParts(next)
+    dispatch(action)
+    onSave({ vinylParts: next, vinylLastCount: countReducer(state, action).rows })
   }
 
   const save = useLatest(onSave)
@@ -274,6 +288,9 @@ export function VinylLabelModal({
           return
         }
         setPrinting('done')
+        // No longer a guess: looking for another one must not take its place.
+        if (!settings.labelPrinters && printer.id !== SYSTEM_PRINTER_ID)
+          onSave({ labelPrinters: printers })
         setTimeout(() => setPrinting((now) => (now === 'done' ? null : now)), 2000)
       } catch (error) {
         if (me !== follower) return
@@ -289,6 +306,39 @@ export function VinylLabelModal({
   useEffect(() => {
     if (onItsWay) void follow.current(onItsWay)
   }, [follow])
+
+  const [finding, setFinding] = useState(looking !== null)
+  useEffect(() => {
+    void looking?.finally(() => setFinding(false))
+  }, [])
+  // As they are when the search ends: the roll of one may be changed meanwhile.
+  const now = useLatest({ printers, guessed: !settings.labelPrinters })
+  const find = async (): Promise<void> => {
+    const known = (): LabelPrinter[] =>
+      now.current.guessed ? [] : now.current.printers.filter((p) => p.id !== SYSTEM_PRINTER_ID)
+    try {
+      const printer = await findPrinter(known())
+      const system = now.current.printers.filter((p) => p.id === SYSTEM_PRINTER_ID)
+      save.current({ labelPrinters: [...known(), printer, ...system], labelPrinter: printer.id })
+    } catch (error) {
+      console.error('[vinylLabel] no printer found', error)
+      const problem = await printProblem(error)
+      say(
+        tr(`vinylLabel.printProblem.${problem === 'notFound' ? 'noneFound' : problem}`, {
+          printer: error instanceof UnknownPrinter ? error.model.replaceAll('_', ' ') : '',
+        }),
+      )
+    }
+  }
+  const look = (): void => {
+    if (looking || onItsWay) return
+    clear()
+    setFinding(true)
+    looking = find().finally(() => {
+      looking = null
+      setFinding(false)
+    })
+  }
 
   // The sheet follows the pen, and stays where it is when a line further up is put right.
   const writing = useRef(false)
@@ -360,7 +410,7 @@ export function VinylLabelModal({
   const dense = rows.some((r) => !fitsRoomy(r.beats, block))
   const label = vinylLabelText(rows, parts, block, format === 'own' ? own : VINYL_FORMATS[format])
   const print = (): void => {
-    if (onItsWay) return
+    if (onItsWay || looking) return
     clear()
     setPrinting('busy')
     onItsWay = {
@@ -420,7 +470,7 @@ export function VinylLabelModal({
                 own={own}
                 onSave={onSave}
                 onParts={saveParts}
-                onRename={(from, to) => dispatch({ type: 'rename', from, to })}
+                onRename={rename}
                 onProblem={(text) => (text ? say(text) : clear())}
               />
             </div>
@@ -562,8 +612,9 @@ export function VinylLabelModal({
               printers={printers}
               printer={printer}
               busy={printing === 'busy'}
+              finding={finding}
               onSave={onSave}
-              onProblem={(text) => (text ? say(text) : clear())}
+              onFind={look}
             />
           </div>
           <ScrollFade testid="vinyl-side-more" show={moreBelow} />
@@ -600,7 +651,7 @@ export function VinylLabelModal({
         <button
           type="button"
           data-testid="vinyl-print"
-          disabled={rows.length === 0}
+          disabled={rows.length === 0 || finding}
           aria-busy={printing === 'busy'}
           onClick={print}
           className={`${PRIMARY_BUTTON} relative shrink-0 whitespace-nowrap`}

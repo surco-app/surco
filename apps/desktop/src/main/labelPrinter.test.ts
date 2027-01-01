@@ -24,7 +24,7 @@ afterEach(() => void vi.useRealTimers())
 describe('pickLabelPrinter', () => {
   it('takes any Niimbot and nothing else that is around', () => {
     const look = setup()
-    const around = ['LG webOS TV', 'JBL Flip-Mini', 'iPhone'].map((deviceName, i) => ({
+    const around = ['DDJ-200', 'LG webOS TV', 'iPhone'].map((deviceName, i) => ({
       deviceId: String(i),
       deviceName,
     }))

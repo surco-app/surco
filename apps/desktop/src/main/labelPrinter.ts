@@ -1,10 +1,12 @@
 import { BrowserWindow, type WebContents } from 'electron'
-import { type LabelSize, SYSTEM_EDGE_MM, validLabelSide } from '../shared/labelPrinters'
+import {
+  isLabelPrinterName,
+  type LabelSize,
+  SYSTEM_EDGE_MM,
+  validLabelSide,
+} from '../shared/labelPrinters'
 
 const SEARCH_MS = 12_000
-
-// A model, a hyphen and the serial number, as the Niimbots are called.
-const PRINTER_NAME = /^[A-Z][A-Z0-9_-]*-[A-Z]*\d{3,}$/i
 
 // Electron leaves the choice of the Bluetooth device to the app. The page asks for the printer
 // it wants by name, and nothing that is not called like a label printer can be paired with. The
@@ -22,7 +24,7 @@ export function pickLabelPrinter(contents: Pick<WebContents, 'on'>): void {
   contents.on('select-bluetooth-device', (event, devices, callback) => {
     event.preventDefault()
     answer = callback
-    const printer = devices.find((d) => PRINTER_NAME.test(d.deviceName))
+    const printer = devices.find((d) => isLabelPrinterName(d.deviceName))
     if (printer) settle(printer.deviceId)
     else timer ??= setTimeout(() => settle(''), SEARCH_MS)
   })

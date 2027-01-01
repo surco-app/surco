@@ -174,6 +174,19 @@ describe('Serato defaults', () => {
 })
 
 describe('the way a DJ counts a record', () => {
+  // The other computer has its own printer on the desk, or no Bluetooth at all.
+  it('does not take the printers of one computer to another', () => {
+    expect(LOCAL_KEYS).toContain('labelPrinters')
+    expect(LOCAL_KEYS).toContain('labelPrinter')
+    const desk = { labelPrinters: [DEFAULT_PRINTER], labelPrinter: DEFAULT_PRINTER.id }
+    saveSettings(desk)
+    replaceSettings({
+      labelPrinters: [{ ...DEFAULT_PRINTER, id: 'B21-G1' }],
+      labelPrinter: 'B21-G1',
+    })
+    expect(getSettings()).toMatchObject(desk)
+  })
+
   it('is still there the next time Surco opens', () => {
     const parts = [
       { key: 'I', name: 'Intro' },

@@ -348,13 +348,23 @@ describe('the format of the label', () => {
     expect(saved.vinylLastCount).toEqual([{ part: 'Intro', beats: 16 }])
   })
 
+  // Escape takes the window away with the field still being written.
+  it('takes the lines along with the name when the window closes on it', () => {
+    const { unmount } = openFormat(counted)
+    fireEvent.change(screen.getByTestId('vinyl-part-name-0'), { target: { value: 'Intro' } })
+    unmount()
+    expect(saved.vinylParts?.[0].name).toBe('Intro')
+    expect(saved.vinylLastCount?.[0].part).toBe('Intro')
+  })
+
   it('does not leave two parts with one name', () => {
     openFormat()
     const name = screen.getByTestId('vinyl-part-name-1')
     fireEvent.focus(name)
     fireEvent.change(name, { target: { value: 'Base' } })
     fireEvent.blur(name)
-    expect(saved.vinylParts?.map((p) => p.name)).toEqual(['Base', 'Rollo', 'Baja'])
+    expect(name).toHaveValue('Rollo')
+    expect(saved.vinylParts).toBeUndefined()
   })
 
   it('goes back to the sheet to count another record', () => {
@@ -521,6 +531,34 @@ describe('the printers of a DJ', () => {
     expect(screen.getByTestId('vinyl-size')).toHaveTextContent('12 × 40 mm')
     await pick('vinyl-printer', /B1/)
     expect(screen.getByTestId('vinyl-size')).toHaveTextContent('40 × 30 mm')
+  })
+
+  it('does not lose the printer that already printed when another is found', async () => {
+    vi.mocked(findPrinter).mockResolvedValueOnce(SMALL)
+    open({ vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    await pick('vinyl-printer', /Buscar/)
+    expect(saved.labelPrinters?.map((p) => p.id)).toEqual(['B1-', SMALL.id, 'system'])
+  })
+
+  it('keeps a roll changed during the search, and prints nothing until it ends', async () => {
+    let end = (_: LabelPrinter): void => {}
+    vi.mocked(findPrinter).mockReturnValueOnce(new Promise((ok) => (end = ok)))
+    const big = { ...DEFAULT_PRINTER, id: 'B1-G228060517' }
+    open({ vinylLastCount: [{ part: 'Base', beats: 64 }], labelPrinters: [big] })
+    await pick('vinyl-printer', /Buscar/)
+    expect(screen.getByTestId('vinyl-print')).toBeDisabled()
+    await pick('vinyl-size', /40 × 30/)
+    await act(async () => end(SMALL))
+    expect(saved.labelPrinters?.[0].size).toEqual({ across: 40, along: 30 })
+    expect(screen.getByTestId('vinyl-print')).toBeEnabled()
+  })
+
+  it('does not offer a Bluetooth printer where there is no Bluetooth', () => {
+    vi.mocked(hasBluetooth).mockReturnValue(false)
+    open({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
+    expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Otra impresora')
+    vi.mocked(hasBluetooth).mockReturnValue(true)
   })
 
   it('takes a roll that is not on the list, once it is a size', async () => {

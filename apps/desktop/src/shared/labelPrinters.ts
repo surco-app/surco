@@ -40,6 +40,23 @@ export const SYSTEM_PRINTER: LabelPrinter = {
 // The edge the printers of the computer cannot reach.
 export const SYSTEM_EDGE_MM = 2
 
+// Every model niimbluelib knows. Listed here because the main process, which decides what can be
+// paired with, does not load the library.
+const MODELS = `
+A1 A1_PRO A20 A203 A63 A8 A8_P B1 B1_PRO B1_SE B11 B16 B18 B18S B2 B2_PRO B203 B21
+B21_PRO B21_C2B B21_L2B B21S B21S_C2B B3 B31 B32 B32R B3S B3S_A B3S_P B4 B4_PRO B50
+B50W BETTY C1 D101 D11 D11_H D11_PRO D110 D110_M D11S EP1C EP2M_H EP3M ET10 FUST H1
+H1S HI_D110 HI_NB_D11 JC_M90 JCB3S K2 K3 K3_ITD K3_W K4 M2_H M3 MP3K MP3K_W N1 P1
+P18 P1S S1 S3 S6 S6_P T2S T6 T7 T8 T8S TP2M_H Z401
+`
+
+const bare = (name: string): string => name.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+const KNOWN_MODELS = new Set(MODELS.trim().split(/\s+/).map(bare))
+
+// They go by their model, a hyphen and the serial number, and so does other gear a DJ has on.
+export const isLabelPrinterName = (name: string): boolean =>
+  KNOWN_MODELS.has(bare(name.slice(0, name.lastIndexOf('-'))))
+
 export const MIN_LABEL_MM = 8
 export const MAX_LABEL_MM = 120
 

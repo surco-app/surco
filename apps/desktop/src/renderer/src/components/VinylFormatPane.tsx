@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Settings } from '../../../shared/types'
 import {
@@ -20,6 +20,7 @@ import {
   type VinylFormatId,
   vinylLabelText,
 } from '../../../shared/vinylFormat'
+import { useLatest } from '../hooks/useLatest'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { SegmentedControl } from './SegmentedControl'
 import { ICON_BUTTON, ROW_TOOLS, VINYL_FIELD } from './vinylLabelStyles'
@@ -47,7 +48,7 @@ export function VinylFormatPane({
   own: VinylFormat
   onSave: (patch: Partial<Settings>) => void
   onParts: (parts: VinylPart[]) => void
-  onRename: (from: string, to: string) => void
+  onRename: (at: number, name: string) => void
   onProblem: (text: string | null) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -80,7 +81,6 @@ export function VinylFormatPane({
   }
   const change = (at: number, patch: Partial<VinylPart>): void =>
     onParts(parts.map((old, i) => (i === at ? { ...old, ...patch } : old)))
-  const named = useRef('')
 
   return (
     <>
@@ -212,24 +212,12 @@ export function VinylFormatPane({
               className={`${VINYL_FIELD} w-9 shrink-0 px-0 text-center font-semibold`}
             />
             <span className="relative min-w-0 flex-1">
-              <input
+              <PartName
                 ref={i === parts.length - 1 ? lastName : undefined}
-                data-testid={`vinyl-part-name-${i}`}
-                maxLength={16}
-                value={p.name}
-                aria-label={tr('vinylLabel.partName')}
-                onFocus={() => {
-                  named.current = p.name
-                }}
-                onChange={(e) => change(i, { name: e.target.value })}
-                onBlur={() => {
-                  // Two parts of one name could not be told apart on the count.
-                  const taken = parts.some((other, at) => at !== i && other.name === p.name.trim())
-                  const name = taken ? named.current : p.name.trim() || freeName()
-                  if (name !== p.name) change(i, { name })
-                  if (name !== named.current) onRename(named.current, name)
-                }}
-                className={`${VINYL_FIELD} w-full pr-8`}
+                testid={`vinyl-part-name-${i}`}
+                name={p.name}
+                others={parts.filter((_, at) => at !== i).map((other) => other.name)}
+                onRename={(name) => onRename(i, name)}
               />
               <span className={`${ROW_TOOLS} absolute inset-y-0 right-0.5`}>
                 <button
@@ -260,5 +248,44 @@ export function VinylFormatPane({
         </button>
       </div>
     </>
+  )
+}
+
+// The name is the part's own once it is written whole, and also when Escape closes the window on
+// it. Blank, or that of another part, it stays as it was.
+function PartName({
+  ref,
+  testid,
+  name,
+  others,
+  onRename,
+}: {
+  ref?: React.Ref<HTMLInputElement>
+  testid: string
+  name: string
+  others: string[]
+  onRename: (name: string) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = useLatest((): void => {
+    const next = draft?.trim()
+    if (next && next !== name && !others.includes(next)) onRename(next)
+  })
+  useEffect(() => () => commit.current(), [commit])
+  return (
+    <input
+      ref={ref}
+      data-testid={testid}
+      maxLength={16}
+      value={draft ?? name}
+      aria-label={tr('vinylLabel.partName')}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        commit.current()
+        setDraft(null)
+      }}
+      className={`${VINYL_FIELD} w-full pr-8`}
+    />
   )
 }

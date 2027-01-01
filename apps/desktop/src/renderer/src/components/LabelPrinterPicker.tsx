@@ -12,7 +12,7 @@ import {
   validLabelSide,
 } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
-import { findPrinter, hasBluetooth, printProblem, UnknownPrinter } from '../lib/vinylLabelPrint'
+import { hasBluetooth } from '../lib/vinylLabelPrint'
 import { Select } from './Select'
 import { VINYL_FIELD } from './vinylLabelStyles'
 
@@ -26,17 +26,19 @@ export function LabelPrinterPicker({
   printers,
   printer,
   busy,
+  finding,
   onSave,
-  onProblem,
+  onFind,
 }: {
   printers: LabelPrinter[]
   printer: LabelPrinter
+  // A label is on its way, and the printers take one connection at a time.
   busy: boolean
+  finding: boolean
   onSave: (patch: Partial<Settings>) => void
-  onProblem: (text: string | null) => void
+  onFind: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const [finding, setFinding] = useState(false)
   const sizes = usualSizes(printer)
   const [byHand, setByHand] = useState(false)
   const other = byHand || !sizes.some((s) => sameSize(s, printer.size))
@@ -54,29 +56,6 @@ export function LabelPrinterPicker({
       labelPrinters: printers.map((p) => (p.id === printer.id ? { ...p, size } : p)),
       labelPrinter: printer.id,
     })
-
-  const find = async (): Promise<void> => {
-    onProblem(null)
-    setFinding(true)
-    // The B1 Surco starts with is a guess: the first one found may be that very printer.
-    const known = printers.filter((p) => p.id !== SYSTEM_PRINTER_ID && p.id.slice(-1) !== '-')
-    try {
-      const found = await findPrinter(known)
-      const rest = printers.filter((p) => p.id === SYSTEM_PRINTER_ID)
-      onSave({ labelPrinters: [...known, found, ...rest], labelPrinter: found.id })
-      setByHand(false)
-    } catch (error) {
-      console.error('[vinylLabel] no printer found', error)
-      const problem = await printProblem(error)
-      onProblem(
-        tr(`vinylLabel.printProblem.${problem === 'notFound' ? 'noneFound' : problem}`, {
-          printer: error instanceof UnknownPrinter ? error.model.replaceAll('_', ' ') : '',
-        }),
-      )
-    } finally {
-      setFinding(false)
-    }
-  }
 
   return (
     <>
@@ -102,9 +81,8 @@ export function LabelPrinterPicker({
               : []),
           ]}
           onChange={(id) => {
-            if (id === FIND) return void find()
             setByHand(false)
-            onProblem(null)
+            if (id === FIND) return onFind()
             onSave({ labelPrinter: id })
           }}
         />

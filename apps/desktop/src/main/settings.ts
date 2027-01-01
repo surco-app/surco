@@ -265,6 +265,9 @@ export const LOCAL_KEYS = [
   // Same for the rekordbox collection override.
   'rekordboxDbPath',
   'virtualdjLibraryDir',
+  // The printers of one desk, like its sound outputs.
+  'labelPrinters',
+  'labelPrinter',
   'completeCuesOnClose',
   'hasSeenOnboarding',
   'conversionCount',
@@ -710,6 +713,8 @@ const MACHINE_STATE_KEYS = [
   'similarSound',
   'audioOutput',
   'headphones',
+  'labelPrinters',
+  'labelPrinter',
   'donateNudgeMilestone',
 ] as const satisfies readonly (keyof Settings)[]
 

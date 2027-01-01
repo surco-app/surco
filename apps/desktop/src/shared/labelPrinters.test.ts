@@ -1,5 +1,11 @@
+import { modelsLibrary } from '@mmote/niimbluelib'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PRINTER, normalizeLabelPrinters, usualSizes } from './labelPrinters'
+import {
+  DEFAULT_PRINTER,
+  isLabelPrinterName,
+  normalizeLabelPrinters,
+  usualSizes,
+} from './labelPrinters'
 
 describe('normalizeLabelPrinters', () => {
   it('reads back each printer with its roll, and drops one it could not print with', () => {
@@ -15,6 +21,20 @@ describe('normalizeLabelPrinters', () => {
       ]),
     ).toEqual([small])
     expect(normalizeLabelPrinters([])).toBeUndefined()
+  })
+})
+
+describe('isLabelPrinterName', () => {
+  it('knows every model the library does', () => {
+    expect(modelsLibrary.filter(({ model }) => !isLabelPrinterName(`${model}-G527051281`))).toEqual(
+      [],
+    )
+  })
+
+  // Seen first, it would be connected to on every search and the printer never reached.
+  it('is not taken in by the rest of the gear of a DJ', () => {
+    for (const name of ['DDJ-200', 'DDJ-FLX4', 'LG webOS TV', 'iPhone', 'B1', ''])
+      expect(isLabelPrinterName(name)).toBe(false)
   })
 })
 

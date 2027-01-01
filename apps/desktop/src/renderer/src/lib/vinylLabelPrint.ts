@@ -193,6 +193,9 @@ export async function printProblem(error: unknown): Promise<PrintProblem> {
   return (typeof reason === 'number' && SAID[reason]) || 'failed'
 }
 
+// LabelType.WithGaps in niimbluelib.
+const WITH_GAPS = 1
+
 const PRINTER_SERVICE = 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'
 
 // Chromium leaves Web Bluetooth out on Linux.
@@ -239,12 +242,17 @@ export async function findPrinter(known: LabelPrinter[]): Promise<LabelPrinter> 
   await connected(client, authorizedDevice, async () => {
     const name = authorizedDevice.name ?? ''
     const meta = client.getModelMetadata()
-    if (!meta || !client.getPrintTaskType()) throw new UnknownPrinter(name.split('-')[0])
+    // A task is asked for a label with gaps, which the printers of tape or tags do not take.
+    if (!meta || !client.getPrintTaskType() || !meta.paperTypes.includes(WITH_GAPS))
+      throw new UnknownPrinter(name.split('-')[0])
+    const info = client.getPrinterInfo()
+    const head = info.capabilities?.printheadWidth || info.printheadWidth
     const printer = {
       id: name,
       model: meta.model,
       dpi: meta.dpi,
-      head: client.getPrinterInfo().printheadWidth || (meta.printDirection === 'left' ? 96 : 384),
+      // One that does not say: 12 mm the narrow ones, which feed the label lengthwise, and 48 the rest.
+      head: head || Math.round((meta.printDirection === 'left' ? 12 : 48) * dotsPerMm(meta.dpi)),
       size: DEFAULT_PRINTER.size,
     }
     found = { ...printer, size: usualSizes(printer)[0] }
