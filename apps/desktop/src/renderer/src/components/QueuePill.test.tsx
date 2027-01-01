@@ -411,6 +411,20 @@ describe('QueuePill', () => {
     expect(screen.getByTestId('rekordbox-queue-apply')).toBeInTheDocument()
   })
 
+  // The answer comes after the menu is drawn, and a button that changes width moves Discard
+  // under the pointer.
+  it('keeps the room of the longer of its two words, whichever it shows', async () => {
+    closable({ isOpen: async () => false })
+    await settled()
+    const sizers = screen.getAllByTestId('rekordbox-queue-go-sizer')
+    expect(sizers.map((s) => s.textContent)).toEqual(['Close now', 'Apply now'])
+    expect(screen.getByTestId('rekordbox-queue-apply')).toHaveAccessibleName('Apply now')
+    cleanup()
+    setup()
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.queryByTestId('rekordbox-queue-go-sizer')).toBeNull()
+  })
+
   it('writes from the menu a queue on hold, which closing the program does not move', async () => {
     closable({}, { ...STATE, halted: true })
     await settled()

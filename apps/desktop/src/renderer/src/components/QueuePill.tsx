@@ -298,7 +298,23 @@ function QueuePart({
               }}
               className="press rounded bg-[var(--color-accent-soft)] px-2 py-1 text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent-soft)]"
             >
-              {tr(closes ? 'notices.closeNow' : 'rekordboxQueue.applyNow')}
+              <span className="grid justify-items-center">
+                {/* Which of the two it is comes once it is drawn, and must not move Discard. */}
+                {closable &&
+                  (['notices.closeNow', 'rekordboxQueue.applyNow'] as const).map((key) => (
+                    <span
+                      key={key}
+                      data-testid={`${testid}-go-sizer`}
+                      aria-hidden="true"
+                      className="invisible [grid-area:1/1]"
+                    >
+                      {tr(key)}
+                    </span>
+                  ))}
+                <span className="[grid-area:1/1]">
+                  {tr(closes ? 'notices.closeNow' : 'rekordboxQueue.applyNow')}
+                </span>
+              </span>
             </button>
           )}
         </div>
