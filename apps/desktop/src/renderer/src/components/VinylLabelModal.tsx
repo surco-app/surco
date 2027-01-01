@@ -840,6 +840,19 @@ export function VinylLabelModal({
                   className="h-10 border-b border-[var(--color-line)]"
                 />
               )}
+              {rows.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="vinyl-restart"
+                  onClick={() => {
+                    write({ type: 'restart' })
+                    contentRef.current?.focus()
+                  }}
+                  className={`${SECONDARY_BUTTON_SMALL} my-2 -ml-3 whitespace-nowrap`}
+                >
+                  {tr('vinylLabel.restart')}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -862,20 +875,6 @@ export function VinylLabelModal({
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
-        <button
-          type="button"
-          data-testid="vinyl-restart"
-          disabled={rows.length === 0}
-          onClick={() => {
-            dispatch({ type: 'restart' })
-            setTab('count')
-            clear()
-            contentRef.current?.focus()
-          }}
-          className={`${SECONDARY_BUTTON} -ml-3 shrink-0 whitespace-nowrap`}
-        >
-          {tr('vinylLabel.restart')}
-        </button>
         <div className="flex min-w-0 flex-1 justify-end text-xs">
           {failure && <FailureNote testid="vinyl-problem" text={failure} />}
         </div>

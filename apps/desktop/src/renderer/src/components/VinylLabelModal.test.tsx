@@ -141,6 +141,15 @@ describe('VinylLabelModal', () => {
     expect(label()).toBe('1. BASE\n1. ROLLO')
   })
 
+  // In the footer, beside Print, nobody found it.
+  it('offers another record under the last line, once there is one', () => {
+    open()
+    expect(screen.queryByTestId('vinyl-restart')).toBeNull()
+    press('b r')
+    const last = screen.getAllByTestId('vinyl-row')[1]
+    expect(last.nextElementSibling).toBe(screen.getByTestId('vinyl-restart'))
+  })
+
   it('leaves the keys to the field being written', () => {
     openFormat()
     press('b', screen.getByTestId('vinyl-part-name-0'))
@@ -463,13 +472,6 @@ describe('the format of the label', () => {
     fireEvent.blur(name)
     expect(name).toHaveValue('Rollo')
     expect(saved.vinylParts).toBeUndefined()
-  })
-
-  it('goes back to the sheet to count another record', () => {
-    openFormat(counted)
-    fireEvent.click(screen.getByTestId('vinyl-restart'))
-    press('b')
-    expect(label()).toBe('1. BASE')
   })
 })
 
