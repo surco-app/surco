@@ -22,7 +22,6 @@ import {
 } from '../../../shared/vinylFormat'
 import { useLatest } from '../hooks/useLatest'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
-import { SegmentedControl } from './SegmentedControl'
 import { Tooltip } from './Tooltip'
 import { ICON_BUTTON, ROW_TOOLS, VINYL_FIELD } from './vinylLabelStyles'
 
@@ -245,16 +244,20 @@ export function VinylFormatPane({
         </div>
       </Setting>
       <Setting name={tr('vinylLabel.block')}>
-        <div className={HALF}>
-          <SegmentedControl
-            fill
-            options={VINYL_BLOCKS.map(String)}
-            value={String(block)}
-            onChange={(v) => onSave({ vinylBlock: VINYL_BLOCKS.find((b) => String(b) === v) })}
-            testidPrefix="vinyl-block"
-            labelFor={(v) => v}
-            label={tr('vinylLabel.block')}
-          />
+        {/* biome-ignore lint/a11y/useSemanticElements: a set of toggles, not a form fieldset */}
+        <div role="group" aria-label={tr('vinylLabel.block')} className="grid grid-cols-4 gap-3">
+          {VINYL_BLOCKS.map((beats) => (
+            <button
+              key={beats}
+              type="button"
+              data-testid={`vinyl-block-${beats}`}
+              aria-pressed={beats === block}
+              onClick={() => onSave({ vinylBlock: beats })}
+              className={`${CHOICE} h-8`}
+            >
+              {beats}
+            </button>
+          ))}
         </div>
       </Setting>
       <Setting name={tr('vinylLabel.printer')}>{children}</Setting>
