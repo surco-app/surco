@@ -291,6 +291,9 @@ import { readThroughQueue } from './queueRead'
 import { createQuitConfirm } from './quitConfirm'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
+import type { Recorder } from './recorder'
+import { registerRecorderIpc } from './recorderIpc'
+import { recorderPath } from './recorderPath'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
 import {
@@ -1679,6 +1682,11 @@ let requestUpdateCheck: (() => void) | null = null
 // stops it before the app goes.
 let usbExport: { busy: () => boolean; stop: () => Promise<void> } | null = null
 
+// Set by registerIpc. It outlives the window: a recording goes on with the page reloaded or gone.
+let recorder: Recorder | null = null
+// A page that goes sends no close, and the microphone light would stay on for nobody.
+const letRecorderGo = (): void => void recorder?.close()
+
 const currentUpdateMode = (): ReturnType<typeof updateMode> =>
   updateMode({ packaged: app.isPackaged, windowsStore: process.windowsStore === true })
 
@@ -1880,6 +1888,9 @@ function createWindow(): BrowserWindow {
   })
   win.on('closed', dropBatchHolds)
   win.webContents.on('render-process-gone', dropBatchHolds)
+  win.on('closed', letRecorderGo)
+  win.webContents.on('render-process-gone', letRecorderGo)
+  win.webContents.on('did-start-loading', letRecorderGo)
   buildAppMenu(win)
   pickLabelPrinter(win.webContents)
 
@@ -2443,6 +2454,26 @@ function registerIpc(): void {
     virtualdj: exportsUsbOn('virtualdj', process.platform)
       ? { roots: virtualdjRoots, separatorFile: surcoSeparatorFile }
       : undefined,
+  })
+
+  recorder = registerRecorderIpc({
+    platform: process.platform,
+    command: () => {
+      const file = recorderPath({
+        platform: process.platform,
+        packaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(),
+        exists: existsSync,
+      })
+      return file ? { file, prefixArgs: [] } : null
+    },
+    // On this computer's own disk, and never the output folder, which can be a NAS.
+    folder: () => join(app.getPath('music'), 'Surco Recordings'),
+    userData: app.getPath('userData'),
+    savedInput: () => getSettings().recorderInput,
+    saveInput: (recorderInput) => saveSettings({ recorderInput }),
+    keepAwake,
   })
 
   // Reaches an encode already in flight: cancelBatch's own flag only stops jobs

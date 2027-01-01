@@ -64,6 +64,7 @@ import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
 import { createLostFilesApi } from './lostFiles'
 import { createQuitApi } from './quit'
+import { createRecorderApi } from './recorder'
 import { createTransferApi } from './transfer'
 
 // The renderer half of shared/audioIpcContract.ts: every analysis invoke goes
@@ -260,6 +261,7 @@ const api: Api = {
   cues: createCuesApi(ipcRenderer),
   transfer: createTransferApi(ipcRenderer),
   lostFiles: createLostFilesApi(ipcRenderer),
+  recorder: createRecorderApi(ipcRenderer),
   similar: {
     status: () => ipcRenderer.invoke('similar:status'),
     onStatus: (cb: (status: SimilarStatus) => void): (() => void) => {

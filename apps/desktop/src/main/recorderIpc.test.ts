@@ -1,0 +1,133 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RecorderLevels, RecorderState } from '../shared/recorder'
+import { registerRecorderIpc } from './recorderIpc'
+
+const electron = vi.hoisted(() => ({
+  handlers: new Map<string, (e: unknown, ...args: unknown[]) => unknown>(),
+  sent: [] as [string, unknown][],
+  askForMediaAccess: vi.fn(async () => true),
+  getMediaAccessStatus: vi.fn(() => 'granted'),
+  openExternal: vi.fn(async () => {}),
+  trashItem: vi.fn(async () => {}),
+}))
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: () => unknown) => electron.handlers.set(channel, handler),
+  },
+  BrowserWindow: {
+    getAllWindows: () => [
+      {
+        isDestroyed: () => false,
+        webContents: { send: (c: string, v: unknown) => electron.sent.push([c, v]) },
+      },
+      {
+        isDestroyed: () => true,
+        get webContents(): never {
+          throw new TypeError('Object has been destroyed')
+        },
+      },
+    ],
+  },
+  shell: { openExternal: electron.openExternal, trashItem: electron.trashItem },
+  systemPreferences: {
+    askForMediaAccess: electron.askForMediaAccess,
+    getMediaAccessStatus: electron.getMediaAccessStatus,
+  },
+}))
+
+// A surco-rec with one input, silent and for ever listening.
+const FAKE_REC = `
+const say = (o) => console.log(JSON.stringify(o))
+if (process.argv[2] === 'list') {
+  say({ event: 'devices', devices: [{ id: 'mixer', name: 'V10', channels: 12, rate: 44100, default: true }] })
+} else {
+  say({ event: 'listening', channels: 12, rate: 44100 })
+  const beat = setInterval(() => say({ event: 'levels', peaks: Array(12).fill(0), frames: 0, clips: 0 }), 20)
+  process.stdin.on('end', () => clearInterval(beat)).resume()
+}
+`
+
+function setup(platform: NodeJS.Platform = 'darwin') {
+  const dir = mkdtempSync(join(tmpdir(), 'surco-rec-ipc-'))
+  const script = join(dir, 'rec.cjs')
+  writeFileSync(script, FAKE_REC)
+  const recorder = registerRecorderIpc({
+    platform,
+    command: () => ({ file: process.execPath, prefixArgs: [script] }),
+    folder: () => join(dir, 'Surco Recordings'),
+    userData: dir,
+    savedInput: () => undefined,
+    saveInput: () => {},
+    keepAwake: { hold: (work) => work(() => {}) },
+  })
+  const call = (channel: string, ...args: unknown[]): unknown =>
+    electron.handlers.get(channel)?.({}, ...args)
+  return { recorder, call }
+}
+
+beforeEach(() => {
+  electron.handlers.clear()
+  electron.sent.length = 0
+  vi.clearAllMocks()
+})
+
+const listening = (): Promise<unknown> =>
+  vi.waitFor(() => {
+    const states = electron.sent.filter(([c]) => c === 'recorder:state')
+    expect((states[states.length - 1]?.[1] as RecorderState)?.phase).toBe('listening')
+  }, 5000)
+
+describe('registerRecorderIpc', () => {
+  // macOS shows its question once: asked at launch, it would come with no reason in sight.
+  it('asks for the microphone only when the recorder is opened', async () => {
+    const { recorder, call } = setup()
+    expect(call('recorder:state')).toMatchObject({ supported: true, phase: 'off' })
+    call('recorder:pending')
+    expect(electron.askForMediaAccess).not.toHaveBeenCalled()
+    await call('recorder:open')
+    expect(electron.askForMediaAccess).toHaveBeenCalledWith('microphone')
+    await listening()
+    await recorder.close()
+  })
+
+  it('tells the page the state and the levels on a channel each', async () => {
+    const { recorder, call } = setup()
+    await call('recorder:open')
+    await listening()
+    await vi.waitFor(() =>
+      expect(electron.sent.filter(([c]) => c === 'recorder:levels').length).toBeGreaterThan(5),
+    )
+    const level = electron.sent.find(([c]) => c === 'recorder:levels')?.[1] as RecorderLevels
+    expect(level.peaks).toHaveLength(12)
+    expect(electron.sent.filter(([c]) => c === 'recorder:state').length).toBeLessThan(5)
+    await call('recorder:close')
+    expect(recorder.state().phase).toBe('off')
+  })
+
+  // Windows has no question to ask, only a switch in its settings that can be off.
+  it('reads the switch of Windows instead of asking', async () => {
+    electron.getMediaAccessStatus.mockReturnValueOnce('denied')
+    const { recorder, call } = setup('win32')
+    await call('recorder:open')
+    expect(electron.askForMediaAccess).not.toHaveBeenCalled()
+    expect(recorder.state().problem).toBe('permission')
+  })
+
+  it('opens the page of the system settings where the microphone is allowed', async () => {
+    await setup().call('recorder:openPrivacy')
+    expect(electron.openExternal).toHaveBeenLastCalledWith(
+      'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+    )
+    await setup('win32').call('recorder:openPrivacy')
+    expect(electron.openExternal).toHaveBeenLastCalledWith('ms-settings:privacy-microphone')
+  })
+
+  it('is not there on Linux', async () => {
+    const { recorder, call } = setup('linux')
+    await call('recorder:open')
+    expect(recorder.state()).toMatchObject({ supported: false, phase: 'off' })
+  })
+})

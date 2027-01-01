@@ -20,6 +20,7 @@ import type { MenuTool } from '../shared/menuTools'
 import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
+import type { RecorderApi } from '../shared/recorder'
 import type { SidePiece } from '../shared/sides'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
@@ -407,6 +408,7 @@ export interface Api {
   cues: CuesApi
   transfer: TransferApi
   lostFiles: LostFilesApi
+  recorder: RecorderApi
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>
