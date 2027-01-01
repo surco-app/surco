@@ -1,6 +1,6 @@
 import { Clock, Loader2 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
 import { usePillMenu } from '../hooks/usePillMenu'
@@ -113,16 +113,18 @@ export function QueuePill({
         <div
           data-testid="queue-menu"
           data-bare={keyed}
-          className={`${FLOAT_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 max-h-[60vh] origin-bottom-left' : 'top-full right-0 mt-1.5 max-h-[calc(100vh-4rem)] origin-top-right'} z-30 w-80 divide-y divide-[var(--color-line)] overflow-auto p-2`}
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 max-h-[calc(100vh-6rem)] origin-bottom-left' : 'top-full right-0 mt-1.5 max-h-[calc(100vh-4rem)] origin-top-right'} z-30 flex w-80 flex-col overflow-auto p-2`}
         >
-          {waiting.map(({ queue, text }) => (
-            <QueuePart
-              key={queue.testid}
-              queue={queue}
-              title={text ?? queue.words.program}
-              waits={text !== null}
-              onDone={() => setOpen(false)}
-            />
+          {waiting.map(({ queue, text }, i) => (
+            <Fragment key={queue.testid}>
+              {i > 0 && <div className="my-2 h-px shrink-0 bg-[var(--color-line)]" />}
+              <QueuePart
+                queue={queue}
+                title={text ?? queue.words.program}
+                waits={text !== null}
+                onDone={() => setOpen(false)}
+              />
+            </Fragment>
           ))}
         </div>
       )}
@@ -130,6 +132,9 @@ export function QueuePill({
   )
 }
 
+// Its pieces are laid out by the menu itself, so what is short of height is taken from the rows of
+// every program, then from a long run of notices, and never from the titles and the buttons. In a
+// menu that scrolled whole, the buttons of the second program were out of sight.
 function QueuePart({
   queue: {
     testid,
@@ -193,38 +198,44 @@ function QueuePart({
     if (swapped.current) returnFocusTo(swapRef.current)
     swapped.current = false
   }, [confirming])
+  const tall = notices.length > 1 || notices.some(({ rows }) => rows.length > 1)
   return (
-    <section
-      data-testid={`${testid}-part`}
-      aria-labelledby={titleId}
-      className="py-2 first:pt-0 last:pb-0"
-    >
-      <h2 id={titleId} className="mb-1 px-1.5 text-xs font-semibold text-fg">
+    <section data-testid={`${testid}-part`} aria-labelledby={titleId} className="contents">
+      <h2 id={titleId} className="mb-1 shrink-0 px-1.5 text-xs font-semibold text-fg">
         <Cut>{title}</Cut>
       </h2>
-      {notices.map((notice) => (
-        <Notice
-          key={notice.key}
-          notice={notice}
-          testid={`${testid}-notice`}
-          onClose={() => onCloseNotice(notice.key)}
-          onGoToCue={(spot) => {
-            onGoToCue(spot)
-            onDone()
-          }}
-        />
-      ))}
+      {notices.length > 0 && (
+        <div className={tall ? 'min-h-[4.5rem] overflow-auto' : 'shrink-0'}>
+          {notices.map((notice) => (
+            <Notice
+              key={notice.key}
+              notice={notice}
+              testid={`${testid}-notice`}
+              onClose={() => onCloseNotice(notice.key)}
+              onGoToCue={(spot) => {
+                onGoToCue(spot)
+                onDone()
+              }}
+            />
+          ))}
+        </div>
+      )}
       {state.halted && (
-        <p data-testid={`${testid}-halted`} className="mb-2 px-1.5 text-xs text-danger">
+        <p data-testid={`${testid}-halted`} className="mb-2 shrink-0 px-1.5 text-xs text-danger">
           {tr(words.halted)}
         </p>
       )}
       {state.elsewhere !== undefined && (
-        <p data-testid={`${testid}-elsewhere`} className="mb-2 px-1.5 text-xs text-fg-muted">
+        <p
+          data-testid={`${testid}-elsewhere`}
+          className="mb-2 shrink-0 px-1.5 text-xs text-fg-muted"
+        >
           {tr(words.elsewhere, { count: state.elsewhere })}
         </p>
       )}
-      <ul className="max-h-64 space-y-1 overflow-auto">
+      <ul
+        className={`max-h-64 space-y-1 overflow-auto ${state.items.length > 1 ? 'min-h-16 shrink-[999]' : 'shrink-0'}`}
+      >
         {state.items.map((item) => (
           <li
             key={item.key}
@@ -239,12 +250,15 @@ function QueuePart({
         ))}
       </ul>
       {waits && stillOpen && (
-        <p data-testid={`${testid}-still-open`} className="mt-2 truncate px-1.5 text-xs text-fg">
+        <p
+          data-testid={`${testid}-still-open`}
+          className="mt-2 shrink-0 truncate px-1.5 text-xs text-fg"
+        >
           {tr('queuePill.stillOpen', { program: words.program })}
         </p>
       )}
       {!waits ? null : confirming ? (
-        <div className="mt-2 text-xs">
+        <div className="mt-2 shrink-0 text-xs">
           <p className="mb-2 px-1.5 text-fg-muted">{tr(words.discardConfirm)}</p>
           <div className="flex justify-end gap-2">
             <button
@@ -270,7 +284,7 @@ function QueuePart({
           </div>
         </div>
       ) : (
-        <div className="mt-2 flex justify-end gap-2 text-xs">
+        <div className="mt-2 flex shrink-0 justify-end gap-2 text-xs">
           <button
             ref={swapRef}
             type="button"
