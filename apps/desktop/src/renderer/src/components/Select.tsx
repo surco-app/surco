@@ -440,8 +440,12 @@ export function Select({
           </span>
         )}
         {selected?.tail && (
-          <span data-testid={`${testid}-tail`} className="grow shrink-0 text-left tabular-nums">
-            {selected.tail}
+          // It reads on from the text, so a plain space stands in for the gap of the button.
+          <span
+            data-testid={`${testid}-tail`}
+            className="-ml-1.5 grow shrink-0 whitespace-pre text-left tabular-nums"
+          >
+            {` ${selected.tail}`}
           </span>
         )}
         {selected?.count !== undefined && (

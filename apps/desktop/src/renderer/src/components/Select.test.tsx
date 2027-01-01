@@ -866,4 +866,18 @@ describe('Select with a tail', () => {
     expect(screen.getByTestId('input-tail')).toHaveTextContent('· 1/2')
     expect(screen.getByTestId('input')).toHaveAccessibleName('Input: Mixer · 1/2')
   })
+
+  // The gap between the pieces of the button came on top of the space of the text itself.
+  it('sets the tail a plain space after the text', () => {
+    render(
+      <Select
+        value="a"
+        options={[{ value: 'a', label: 'Mixer · 1/2', short: 'Mixer', tail: '· 1/2' }]}
+        onChange={vi.fn()}
+        label="Input"
+        testid="input"
+      />,
+    )
+    expect(screen.getByTestId('input').textContent).toBe('Mixer · 1/2')
+  })
 })
