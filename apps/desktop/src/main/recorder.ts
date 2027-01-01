@@ -49,7 +49,7 @@ type Order =
 export interface RecorderProcess {
   stdin: Writable
   stdout: Readable
-  kill: () => boolean
+  kill: (signal?: NodeJS.Signals) => boolean
   on(event: 'close', cb: (code: number | null) => void): unknown
   on(event: 'error', cb: (err: Error) => void): unknown
 }
@@ -120,6 +120,8 @@ interface Take {
 // stays at the other rate for the whole computer.
 const RATE_MS = 3000
 const LEAVE_MS = 3 * RATE_MS
+// Killed for good it goes at once, unless it waits for a disk that does not answer.
+const DIE_MS = 2000
 // Far longer than an audio system takes to say what it has. One that hangs never will.
 const LIST_MS = 5000
 // Levels come 20 times a second. A second of them tells a pair with music from one where a
@@ -253,8 +255,20 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       const { child, gone } = listening
       listening = null
       child.stdin.end()
-      const timer = setTimeout(() => child.kill(), LEAVE_MS)
-      leaving = gone.then(() => clearTimeout(timer))
+      leaving = new Promise((go) => {
+        let timer = setTimeout(() => {
+          child.kill()
+          timer = setTimeout(() => {
+            child.kill('SIGKILL')
+            deps.warn('surco-rec did not leave, not even killed')
+            go()
+          }, DIE_MS)
+        }, LEAVE_MS)
+        void gone.then(() => {
+          clearTimeout(timer)
+          go()
+        })
+      })
     }
     await leaving
   }

@@ -515,6 +515,29 @@ describe('recording', () => {
     expect(child().kill).toHaveBeenCalledTimes(1)
   })
 
+  // A thread waiting for a disk that is gone can keep a process there whatever it is told.
+  it('goes on without a process that not even killing it makes leave', async () => {
+    const { recorder, open, child, world, listening, warned } = setup()
+    world.deaf = true
+    await open()
+    const stuck = child()
+    stuck.kill.mockReturnValue(true)
+    world.deaf = false
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    void recorder.close()
+    const opening = recorder.open()
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(stuck.kill.mock.calls).toEqual([[]])
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(stuck.kill.mock.calls).toEqual([[], ['SIGKILL']])
+    vi.useRealTimers()
+    await opening
+    await settle()
+    expect(listening).toHaveLength(2)
+    expect(recorder.state()).toMatchObject({ phase: 'listening', problem: null })
+    expect(warned).toEqual([expect.stringContaining('did not leave')])
+  })
+
   // Quitting asks only for the file. surco-rec leaves on its own, and can take seconds.
   it('does not make quitting wait for a process that takes its time to leave', async () => {
     const { recorder, open, record, stopped, world, child } = setup()
