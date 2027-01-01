@@ -150,6 +150,19 @@ describe('appMenuTemplate', () => {
     expect(createMenuT('en')('reopenLastSession')).toBe('Reopen last session')
   })
 
+  // The record is on the turntable: under File or Tracks it read as something done to a file.
+  it('opens the vinyl label from a Tools menu, and only there, in every shipped language', () => {
+    for (const locale of ['es', 'en', 'de', 'fr', 'pt-BR', 'ja', 'ca', 'it']) {
+      const { template, run } = build(locale)
+      const t = createMenuT(locale)
+      click(itemFor(menu(template, t('tools')), t('vinylLabel')))
+      expect(run).toHaveBeenCalledWith('vinyl-label')
+      expect(menu(template, t('file')).some((i) => i.label === t('vinylLabel'))).toBe(false)
+    }
+    expect(createMenuT('es')('tools')).toBe('Herramientas')
+    expect(createMenuT('en')('tools')).toBe('Tools')
+  })
+
   it('fills the measured BPM and key from the Tracks menu in every shipped language', () => {
     for (const locale of ['es', 'en', 'de', 'fr', 'pt-BR', 'ja', 'ca', 'it']) {
       const { template, run } = build(locale)

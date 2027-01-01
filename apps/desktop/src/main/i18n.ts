@@ -26,6 +26,7 @@ interface MenuStrings {
   vinylLabel: string
   processCurrent: string
   processAll: string
+  tools: string
   view: string
   palette: string
   activity: string
@@ -151,6 +152,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     vinylLabel: 'Etiqueta de vinilo…',
     processCurrent: 'Convertir pista',
     processAll: 'Convertir todo',
+    tools: 'Herramientas',
     view: 'Ver',
     palette: 'Paleta de comandos',
     activity: 'Actividad',
@@ -287,6 +289,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     vinylLabel: 'Vinyl label…',
     processCurrent: 'Convert track',
     processAll: 'Convert all',
+    tools: 'Tools',
     view: 'View',
     palette: 'Command palette',
     activity: 'Activity',
@@ -423,6 +426,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     vinylLabel: 'Vinyl-Etikett…',
     processCurrent: 'Track konvertieren',
     processAll: 'Alle konvertieren',
+    tools: 'Werkzeuge',
     view: 'Ansicht',
     palette: 'Befehlspalette',
     activity: 'Aktivität',
@@ -561,6 +565,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     vinylLabel: 'Étiquette de vinyle…',
     processCurrent: 'Convertir le morceau',
     processAll: 'Tout convertir',
+    tools: 'Outils',
     view: 'Présentation',
     palette: 'Palette de commandes',
     activity: 'Activité',
@@ -700,6 +705,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     vinylLabel: 'Etiqueta de vinil…',
     processCurrent: 'Converter faixa',
     processAll: 'Converter tudo',
+    tools: 'Ferramentas',
     view: 'Visualizar',
     palette: 'Paleta de comandos',
     activity: 'Atividade',
