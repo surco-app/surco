@@ -1019,6 +1019,15 @@ describe('where the text goes', () => {
         expect(fitButton()).toHaveAttribute('aria-pressed', 'false')
       })
 
+      it('comes back with the count when starting another was a slip', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        fireEvent.click(screen.getByTestId('vinyl-restart'))
+        press('Backspace')
+        expect(screen.getAllByTestId('vinyl-row')).toHaveLength(12)
+        expect(size()).toBe(11)
+      })
+
       it('cannot be asked of a count that fits at no size', async () => {
         await openWith(40)
         expect(fitButton()).toHaveAttribute('aria-disabled', 'true')

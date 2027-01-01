@@ -569,9 +569,7 @@ export function VinylLabelModal({
   const save = useLatest(onSave)
   const opened = useRef(rows)
   useEffect(() => {
-    if (rows === opened.current) return
-    // The size that fits is of one record, and the next starts at the usual one.
-    save.current({ vinylLastCount: rows, ...(rows.length === 0 && { vinylFit: false }) })
+    if (rows !== opened.current) save.current({ vinylLastCount: rows })
   }, [rows, save])
 
   const [printing, setPrinting] = useState<'busy' | 'done' | null>(onItsWay && 'busy')
@@ -646,6 +644,10 @@ export function VinylLabelModal({
   const write = (action: CountAction): void => {
     writing.current = true
     clear()
+    // The size that fits is of one record. It goes with the first stroke of the next and not when
+    // the sheet is cleared, which can be undone.
+    if (settings.vinylFit && rows.length === 0 && action.type === 'stroke')
+      onSave({ vinylFit: false })
     dispatch(action)
   }
   const correct = (action: CountAction): void => {
