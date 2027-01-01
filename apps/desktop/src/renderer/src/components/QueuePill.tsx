@@ -234,7 +234,7 @@ function QueuePart({
         </p>
       )}
       <ul
-        className={`max-h-64 space-y-1 overflow-auto ${state.items.length > 1 ? 'min-h-16 shrink-[999]' : 'shrink-0'}`}
+        className={`max-h-64 space-y-1 overflow-auto ${state.items.length > 1 ? 'min-h-16 shrink-[99999]' : 'shrink-0'}`}
       >
         {state.items.map((item) => (
           <li
