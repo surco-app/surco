@@ -297,7 +297,7 @@ describe('rekordbox queue text', () => {
       key: 'refused',
       tone: 'bad',
       text: 'Changes not saved to rekordbox',
-      why: 'No backup was made. Surco retries when it closes',
+      why: 'No backup. Surco retries when it closes',
       rows: [],
     })
   })
