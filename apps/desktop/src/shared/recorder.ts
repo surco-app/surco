@@ -44,8 +44,12 @@ export interface Recording {
   bits: number | null
   peak: number
   clips: number
-  // Samples the disk was too slow for. They are silence in the file. Null as in bits.
+  // Frames that never came, or that the disk was too slow for. They are silence in the file. Null
+  // as in bits.
   lost: number | null
+  // How many times the computer was too busy to take the sound. Something can be missing there even
+  // when `lost` is 0, because it is not always known how much. Null as in bits.
+  overloads: number | null
   why: 'asked' | 'device' | 'write' | 'closed'
 }
 

@@ -5,20 +5,21 @@ mod wav;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
-    FromSample, Sample, SampleFormat, SizedSample, SupportedStreamConfig,
+    ErrorKind, FromSample, Sample, SampleFormat, SizedSample, StreamInstant, SupportedStreamConfig,
     SupportedStreamConfigRange,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufWriter, Write};
+use std::iter;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, SendError, Sender, TryRecvError};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use take::{Take, Wait};
+use take::{Summary, Take, Wait};
 
 const TICK: Duration = Duration::from_millis(50);
 const SYNC: Duration = Duration::from_secs(1);
@@ -137,28 +138,160 @@ fn list() -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, PartialEq)]
+enum Meaning {
+    Nothing,
+    // Something took too long and the device went on without it.
+    Overload,
+    Ended,
+}
+
+// What an error of a stream that was already open means. cpal tells of an overload and of a device
+// that is gone through the same door. What is not known ends it: a recording of nothing is worse.
+fn meaning(kind: ErrorKind) -> Meaning {
+    match kind {
+        ErrorKind::Xrun => Meaning::Overload,
+        ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied => Meaning::Nothing,
+        _ => Meaning::Ended,
+    }
+}
+
+// What is missing since the last look, as the audio thread counts it.
+#[derive(Default)]
+struct Gaps {
+    lost: AtomicU64,
+    missed: AtomicU64,
+    overloads: AtomicU64,
+    overloaded: AtomicBool,
+}
+
+impl Gaps {
+    fn overload(&self) {
+        self.overloads.fetch_add(1, Ordering::Relaxed);
+        self.overloaded.store(true, Ordering::Relaxed);
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Holes {
+    // Frames that are not in the block, and come after it.
+    lost: u64,
+    // Frames that are in the block as silence.
+    missed: u64,
+    overloads: u64,
+}
+
+// Tells how many frames are missing by when each block was captured.
+struct Clock {
+    rate: u32,
+    due: Option<StreamInstant>,
+}
+
+impl Clock {
+    // What two clocks differ by with nothing missing.
+    const TREMBLE: Duration = Duration::from_millis(1);
+
+    fn new(rate: u32) -> Self {
+        Clock { rate, due: None }
+    }
+
+    // Only after an overload. Without one, a block that says it is late is a clock that is wrong,
+    // and silence in the middle of the music would be a fault of Surco.
+    fn missing(&mut self, captured: StreamInstant, frames: usize, overloaded: bool) -> usize {
+        let late = self
+            .due
+            .filter(|_| overloaded)
+            .and_then(|due| captured.checked_duration_since(due))
+            // A computer that slept is not one that was late.
+            .filter(|late| *late >= Self::TREMBLE && late.as_secs() < BUFFER_SEC as u64)
+            .unwrap_or_default();
+        let length = Duration::from_secs_f64(frames as f64 / self.rate as f64);
+        self.due = captured.checked_add(length);
+        (late.as_secs_f64() * self.rate as f64).round() as usize
+    }
+}
+
 // What the audio thread hands over. It never waits nor asks for memory: with no room it only
 // counts what it drops.
 struct Inlet {
     samples: rtrb::Producer<f32>,
-    dropped: Arc<AtomicU64>,
+    gaps: Arc<Gaps>,
     channels: usize,
+    clock: Clock,
 }
 
 impl Inlet {
-    fn take<T: Sample>(&mut self, data: &[T])
+    fn new(samples: rtrb::Producer<f32>, gaps: Arc<Gaps>, rate: u32, channels: usize) -> Self {
+        Inlet {
+            samples,
+            gaps,
+            channels,
+            clock: Clock::new(rate),
+        }
+    }
+
+    fn take<T: Sample>(&mut self, data: &[T], captured: StreamInstant)
     where
         f32: FromSample<T>,
     {
-        match self.samples.write_chunk_uninit(data.len()) {
-            Ok(chunk) => {
-                chunk.fill_from_iter(data.iter().map(|s| f32::from_sample(*s)));
-            }
-            Err(_) => {
-                let frames = (data.len() / self.channels) as u64;
-                self.dropped.fetch_add(frames, Ordering::Relaxed);
-            }
+        let frames = data.len() / self.channels;
+        let overloaded = self.gaps.overloaded.swap(false, Ordering::Relaxed);
+        let missing = self.clock.missing(captured, frames, overloaded);
+        if missing > 0 {
+            let silence = iter::repeat_n(0.0, missing * self.channels);
+            let count = if self.put(silence) {
+                &self.gaps.missed
+            } else {
+                &self.gaps.lost
+            };
+            count.fetch_add(missing as u64, Ordering::Relaxed);
         }
+        if !self.put(data.iter().map(|s| f32::from_sample(*s))) {
+            self.gaps.lost.fetch_add(frames as u64, Ordering::Relaxed);
+        }
+    }
+
+    fn put(&mut self, samples: impl ExactSizeIterator<Item = f32>) -> bool {
+        let chunk = self.samples.write_chunk_uninit(samples.len());
+        chunk.map(|chunk| chunk.fill_from_iter(samples)).is_ok()
+    }
+}
+
+// The other end, where there is all the time of the buffer.
+struct Feed {
+    samples: rtrb::Consumer<f32>,
+    gaps: Arc<Gaps>,
+    channels: usize,
+    block: Vec<f32>,
+}
+
+impl Feed {
+    fn new(samples: rtrb::Consumer<f32>, gaps: Arc<Gaps>, channels: usize) -> Self {
+        Feed {
+            samples,
+            gaps,
+            channels,
+            block: Vec::new(),
+        }
+    }
+
+    // Leaves in `block` all there is, and says what is missing.
+    fn next(&mut self) -> Holes {
+        // Read before the samples: what is dropped after them belongs to the next round.
+        let holes = Holes {
+            lost: self.gaps.lost.swap(0, Ordering::Relaxed),
+            missed: self.gaps.missed.swap(0, Ordering::Relaxed),
+            overloads: self.gaps.overloads.swap(0, Ordering::Relaxed),
+        };
+        let whole = self.samples.slots() / self.channels * self.channels;
+        self.block.clear();
+        if let Ok(chunk) = self.samples.read_chunk(whole) {
+            let (a, b) = chunk.as_slices();
+            self.block.extend_from_slice(a);
+            self.block.extend_from_slice(b);
+            chunk.commit_all();
+        }
+        holes
     }
 }
 
@@ -171,11 +304,19 @@ fn open<T: SizedSample + Send + 'static>(
 where
     f32: FromSample<T>,
 {
+    let gaps = inlet.gaps.clone();
     device.build_input_stream(
         config,
-        move |data: &[T], _: &_| inlet.take(data),
-        move |e| {
-            let _ = broken.send(e.to_string());
+        move |data: &[T], info: &cpal::InputCallbackInfo| {
+            inlet.take(data, info.timestamp().capture)
+        },
+        // macOS tells of an overload from the audio thread, so nothing is made nor sent for one.
+        move |e| match meaning(e.kind()) {
+            Meaning::Nothing => {}
+            Meaning::Overload => gaps.overload(),
+            Meaning::Ended => {
+                let _ = broken.send(e.to_string());
+            }
         },
         None,
     )
@@ -311,12 +452,17 @@ impl Session {
         }
     }
 
-    // What has come since the last time, and how many frames were lost after it.
-    fn take_in(&mut self, block: &[f32], lost: u64) {
+    // What has come since the last time.
+    fn take_in(&mut self, feed: &mut Feed) {
+        let holes = feed.next();
+        self.hear(&feed.block, holes);
+    }
+
+    fn hear(&mut self, block: &[f32], holes: Holes) {
         let mut from = 0;
         if let Some((mut wait, target)) = self.waiting.take() {
             let Some(at) = wait.hear(block) else {
-                wait.lose(lost);
+                wait.lose(holes.lost + holes.missed);
                 self.waiting = Some((wait, target));
                 return;
             };
@@ -324,7 +470,11 @@ impl Session {
             self.begin(&target, Some(wait));
         }
         self.write(|t| t.push(&block[from..]));
-        self.write(|t| t.lose(lost));
+        self.write(|t| t.lose(holes.lost));
+        self.write(|t| {
+            t.missed(holes.missed, holes.overloads);
+            Ok(())
+        });
     }
 
     fn stop(&mut self, why: &str) {
@@ -339,10 +489,7 @@ impl Session {
             return;
         };
         match take.finish() {
-            Ok((_, s)) => say(json!({
-                "event": "stopped", "why": why, "path": path, "rate": self.rate, "frames": s.frames,
-                "bits": s.bits, "peak": s.peak, "clips": s.clips, "lost": s.lost,
-            })),
+            Ok((_, summary)) => say(stopped(why, &path, self.rate, &summary)),
             Err(e) => fail("write", e),
         }
     }
@@ -371,34 +518,25 @@ impl Session {
     }
 }
 
-fn run(
-    mut session: Session,
-    mut samples: rtrb::Consumer<f32>,
-    dropped: Arc<AtomicU64>,
-    words: Receiver<Word>,
-    broken: Receiver<String>,
-) {
+fn stopped(why: &str, path: &str, rate: u32, s: &Summary) -> Value {
+    json!({
+        "event": "stopped", "why": why, "path": path, "rate": rate, "frames": s.frames,
+        "bits": s.bits, "peak": s.peak, "clips": s.clips, "lost": s.lost,
+        "overloads": s.overloads,
+    })
+}
+
+fn run(mut session: Session, mut feed: Feed, words: Receiver<Word>, broken: Receiver<String>) {
     let mut synced = Instant::now();
-    let mut block = Vec::new();
     loop {
         thread::sleep(TICK);
-        // Read before the samples: what is dropped after them belongs to the next round.
-        let lost = dropped.swap(0, Ordering::Relaxed);
-        let whole = samples.slots() / session.channels * session.channels;
-        block.clear();
-        if let Ok(chunk) = samples.read_chunk(whole) {
-            let (a, b) = chunk.as_slices();
-            block.extend_from_slice(a);
-            block.extend_from_slice(b);
-            chunk.commit_all();
-        }
-        session.take_in(&block, lost);
+        session.take_in(&mut feed);
         if synced.elapsed() >= SYNC {
             synced = Instant::now();
             session.write(|t| t.sync());
         }
         let mut peaks = vec![0f32; session.channels];
-        for frame in block.chunks_exact(session.channels) {
+        for frame in feed.block.chunks_exact(session.channels) {
             for (peak, x) in peaks.iter_mut().zip(frame) {
                 *peak = peak.max(x.abs());
             }
@@ -416,7 +554,9 @@ fn run(
             match words.try_recv() {
                 Ok(Word::Order(order)) => session.obey(order),
                 Ok(Word::Unread(message)) => fail("order", message),
-                Ok(Word::End) | Err(TryRecvError::Disconnected) => return session.stop("closed"),
+                Ok(Word::End) | Err(TryRecvError::Disconnected) => {
+                    return session.stop("closed");
+                }
                 Err(TryRecvError::Empty) => break,
             }
         }
@@ -434,11 +574,8 @@ fn put_back(device: &cpal::Device, own: &SupportedStreamConfig, asked: u32) {
     let now = device.default_input_config().ok().map(|c| c.sample_rate());
     if rate_to_put_back(own.sample_rate(), asked, now).is_some() {
         let (samples, _) = rtrb::RingBuffer::new(0);
-        let inlet = Inlet {
-            samples,
-            dropped: Arc::default(),
-            channels: own.channels() as usize,
-        };
+        let channels = own.channels() as usize;
+        let inlet = Inlet::new(samples, Arc::default(), own.sample_rate(), channels);
         if let Err(e) = open_as(device, own, inlet, channel().0) {
             fail("rate", e);
         }
@@ -488,12 +625,8 @@ fn listen_as(
 ) -> Result<(), String> {
     let (rate, channels) = (config.sample_rate(), config.channels() as usize);
     let (samples, consumer) = rtrb::RingBuffer::new(rate as usize * channels * BUFFER_SEC);
-    let dropped = Arc::new(AtomicU64::new(0));
-    let inlet = Inlet {
-        samples,
-        dropped: dropped.clone(),
-        channels,
-    };
+    let gaps = Arc::new(Gaps::default());
+    let inlet = Inlet::new(samples, gaps.clone(), rate, channels);
     let (tx, broken) = channel();
     let stream = open_as(device, config, inlet, tx)?;
     // On macOS cpal gives every rate the channels of the one in use, so those of another are only
@@ -508,8 +641,7 @@ fn listen_as(
     );
     run(
         Session::new(rate, channels),
-        consumer,
-        dropped,
+        Feed::new(consumer, gaps, channels),
         orders(),
         broken,
     );
@@ -521,12 +653,8 @@ fn listen_as(
 fn pretend(silence: u64) -> Result<(), String> {
     let (rate, channels) = (48_000u32, 12usize);
     let (samples, consumer) = rtrb::RingBuffer::new(rate as usize * channels * BUFFER_SEC);
-    let dropped = Arc::new(AtomicU64::new(0));
-    let mut inlet = Inlet {
-        samples,
-        dropped: dropped.clone(),
-        channels,
-    };
+    let gaps = Arc::new(Gaps::default());
+    let mut inlet = Inlet::new(samples, gaps.clone(), rate, channels);
     let (_alive, broken) = channel();
     thread::spawn(move || {
         let start = Instant::now();
@@ -543,14 +671,13 @@ fn pretend(silence: u64) -> Result<(), String> {
                 block.extend((0..channels).map(|c| if c >= 10 { x as f32 } else { 0.0 }));
             }
             at = until;
-            inlet.take(&block);
+            inlet.take(&block, StreamInstant::from_secs_f64(0.0));
         }
     });
     say(json!({ "event": "listening", "device": "pretend", "channels": channels, "rate": rate }));
     run(
         Session::new(rate, channels),
-        consumer,
-        dropped,
+        Feed::new(consumer, gaps, channels),
         orders(),
         broken,
     );
@@ -632,11 +759,11 @@ mod tests {
         let path = folder.path("a.wav");
         let mut s = session();
         s.obey(record(path.clone(), None, true));
-        s.take_in(&[0.0; 3 * CHANNELS], 0);
+        s.hear(&[0.0; 3 * CHANNELS], Holes::default());
         assert!(!std::path::Path::new(&path).exists());
-        s.take_in(&[0.0, 0.0, 0.5, 0.5, 0.0, 0.0], 0);
+        s.hear(&[0.0, 0.0, 0.5, 0.5, 0.0, 0.0], Holes::default());
         // Once it has begun, silence is recorded too.
-        s.take_in(&[0.0; 2 * CHANNELS], 0);
+        s.hear(&[0.0; 2 * CHANNELS], Holes::default());
         s.obey(Order::Stop);
         assert_eq!(frames_of(&path), 8);
     }
@@ -647,9 +774,9 @@ mod tests {
         let path = folder.path("a.wav");
         let mut s = session();
         s.obey(record(path.clone(), None, true));
-        s.take_in(&[0.0; CHANNELS], 0);
+        s.hear(&[0.0; CHANNELS], Holes::default());
         s.obey(Order::Stop);
-        s.take_in(&[0.5; CHANNELS], 0);
+        s.hear(&[0.5; CHANNELS], Holes::default());
         assert!(!std::path::Path::new(&path).exists());
     }
 
@@ -661,7 +788,7 @@ mod tests {
         let spare = folder.path("usual/a.wav");
         let mut s = session();
         s.obey(record(lost.clone(), Some(spare.clone()), false));
-        s.take_in(&[0.5; CHANNELS], 0);
+        s.hear(&[0.5; CHANNELS], Holes::default());
         s.obey(Order::Stop);
         assert_eq!(frames_of(&spare), 1);
         assert!(!folder.0.join("gone").exists());
@@ -834,8 +961,8 @@ mod tests {
         let path = folder.path("a.wav");
         let mut s = session();
         s.obey(record(path.clone(), None, true));
-        s.take_in(&[0.0; 3 * CHANNELS], 0);
-        s.take_in(&[0.5; CHANNELS], 0);
+        s.hear(&[0.0; 3 * CHANNELS], Holes::default());
+        s.hear(&[0.5; CHANNELS], Holes::default());
         assert_eq!(frames_of(&path), 3);
     }
 
@@ -855,5 +982,134 @@ mod tests {
             panic!("not a record order");
         };
         assert_eq!((t.spare, t.on_sound), (None, false));
+    }
+
+    #[test]
+    fn only_an_error_that_ends_the_stream_ends_the_recording() {
+        assert_eq!(meaning(ErrorKind::Xrun), Meaning::Overload);
+        for alive in [ErrorKind::DeviceChanged, ErrorKind::RealtimeDenied] {
+            assert_eq!(meaning(alive), Meaning::Nothing);
+        }
+        for ended in [
+            ErrorKind::DeviceNotAvailable,
+            ErrorKind::StreamInvalidated,
+            ErrorKind::HostUnavailable,
+            ErrorKind::DeviceBusy,
+            ErrorKind::BackendError,
+            ErrorKind::Other,
+        ] {
+            assert_eq!(meaning(ended), Meaning::Ended);
+        }
+    }
+
+    fn at_ms(ms: f64) -> StreamInstant {
+        StreamInstant::from_secs_f64(100.0 + ms / 1000.0)
+    }
+
+    // Blocks of 480 frames at 48 kHz, one every 10 ms.
+    #[test]
+    fn knows_what_an_overload_left_out_by_when_the_next_block_was_captured() {
+        let mut clock = Clock::new(48_000);
+        assert_eq!(clock.missing(at_ms(0.0), 480, true), 0);
+        assert_eq!(clock.missing(at_ms(10.0), 480, false), 0);
+        // Two blocks never came.
+        assert_eq!(clock.missing(at_ms(40.0), 480, true), 960);
+        assert_eq!(clock.missing(at_ms(50.0), 480, true), 0);
+    }
+
+    #[test]
+    fn takes_neither_a_trembling_clock_nor_a_stopped_one_for_a_hole() {
+        let mut clock = Clock::new(48_000);
+        clock.missing(at_ms(0.0), 480, false);
+        // No overload was told of.
+        assert_eq!(clock.missing(at_ms(15.0), 480, false), 0);
+        assert_eq!(clock.missing(at_ms(25.5), 480, true), 0);
+        assert_eq!(clock.missing(at_ms(30.0), 480, true), 0);
+        // Longer than a computer is ever late: it slept.
+        assert_eq!(clock.missing(at_ms(60_000.0), 480, true), 0);
+        // Counted from the last block, whatever came before.
+        assert_eq!(clock.missing(at_ms(60_020.0), 480, true), 480);
+    }
+
+    fn line(slots: usize) -> (Inlet, Feed) {
+        let (samples, consumer) = rtrb::RingBuffer::new(slots);
+        let gaps = Arc::new(Gaps::default());
+        (
+            Inlet::new(samples, gaps.clone(), 1_000, CHANNELS),
+            Feed::new(consumer, gaps, CHANNELS),
+        )
+    }
+
+    #[test]
+    fn what_an_overload_left_out_is_silence_where_it_was_missing() {
+        let (mut inlet, mut feed) = line(64);
+        inlet.take(&[0.5; 2 * CHANNELS], at_ms(0.0));
+        inlet.gaps.overload();
+        // Two frames came and three did not.
+        inlet.take(&[0.25; CHANNELS], at_ms(5.0));
+        let holes = feed.next();
+        assert_eq!(
+            feed.block,
+            [[0.5; 4].as_slice(), &[0.0; 6], &[0.25; 2]].concat()
+        );
+        assert_eq!((holes.lost, holes.missed, holes.overloads), (0, 3, 1));
+        assert_eq!(feed.next().missed, 0);
+    }
+
+    #[test]
+    fn counts_as_lost_what_an_overload_left_out_when_not_even_silence_fits() {
+        let (mut inlet, mut feed) = line(3 * CHANNELS);
+        inlet.take(&[0.5; 2 * CHANNELS], at_ms(0.0));
+        inlet.gaps.overload();
+        inlet.take(&[0.25; CHANNELS], at_ms(5.0));
+        let holes = feed.next();
+        assert_eq!((holes.lost, holes.missed), (3, 0));
+    }
+
+    #[test]
+    fn goes_on_after_an_overload_and_tells_it_at_the_end() {
+        let folder = Folder::new("overload");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(64);
+        let mut s = session();
+        s.obey(record(path.clone(), None, false));
+        inlet.take(&[0.5; 2 * CHANNELS], at_ms(0.0));
+        inlet.gaps.overload();
+        inlet.take(&[0.25; CHANNELS], at_ms(5.0));
+        s.take_in(&mut feed);
+        let (_, summary) = s.take.take().unwrap().0.finish().unwrap();
+        assert_eq!((summary.frames, summary.lost, summary.overloads), (6, 3, 1));
+    }
+
+    // The second before the sound would have a hole nobody tells of.
+    #[test]
+    fn what_came_before_an_overload_is_not_what_comes_before_the_music() {
+        let folder = Folder::new("before");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(64);
+        let mut s = session();
+        s.obey(record(path.clone(), None, true));
+        inlet.take(&[0.0; CHANNELS], at_ms(0.0));
+        inlet.gaps.overload();
+        inlet.take(&[0.0; CHANNELS], at_ms(2.0));
+        s.take_in(&mut feed);
+        inlet.take(&[0.5; CHANNELS], at_ms(3.0));
+        s.take_in(&mut feed);
+        s.obey(Order::Stop);
+        assert_eq!(frames_of(&path), 1);
+    }
+
+    #[test]
+    fn tells_at_the_end_what_was_missing() {
+        let summary = Summary {
+            frames: 6,
+            bits: 24,
+            peak: 0.5,
+            clips: 0,
+            lost: 3,
+            overloads: 2,
+        };
+        let told = stopped("asked", "/a.wav", 48_000, &summary);
+        assert_eq!((&told["lost"], &told["overloads"]), (&json!(3), &json!(2)));
     }
 }

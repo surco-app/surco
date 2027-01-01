@@ -205,6 +205,7 @@ function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOption
         peak: 0.7,
         clips: 0,
         lost: 0,
+        overloads: 0,
         ...over,
       })
       await settle()
@@ -700,7 +701,7 @@ describe('the end of a recording', () => {
     await open()
     const path = await record()
     const stopping = recorder.finish()
-    await stopped('asked', path, { bits: 16, clips: 3, lost: 9 })
+    await stopped('asked', path, { bits: 16, clips: 3, lost: 9, overloads: 2 })
     await stopping
     expect(child().orders[1]).toEqual({ cmd: 'stop' })
     expect(recorder.state()).toMatchObject({ phase: 'done', seconds: 2, problem: null })
@@ -712,6 +713,7 @@ describe('the end of a recording', () => {
       peak: 0.7,
       clips: 3,
       lost: 9,
+      overloads: 2,
       why: 'asked',
     })
   })
@@ -819,6 +821,7 @@ describe('the end of a recording', () => {
         seconds: 3,
         bits: null,
         lost: null,
+        overloads: null,
         peak: 0.25,
         clips: 2,
       },
@@ -1457,7 +1460,8 @@ describe('with the real surco-rec', () => {
     await recorder.finish()
     const { phase, recording } = recorder.state()
     expect(phase).toBe('done')
-    expect(recording).toMatchObject({ rate: 48_000, bits: 24, clips: 0, lost: 0, why: 'asked' })
+    expect(recording).toMatchObject({ rate: 48_000, bits: 24, clips: 0, why: 'asked' })
+    expect(recording).toMatchObject({ lost: 0, overloads: 0 })
     expect(recording?.peak).toBeCloseTo(0.5, 2)
     expect(recording?.seconds).toBeGreaterThan(0.8)
     const path = (await recorder.keep('Pretended')) ?? ''

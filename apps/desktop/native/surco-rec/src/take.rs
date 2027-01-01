@@ -16,7 +16,10 @@ pub struct Summary {
     pub bits: u8,
     pub peak: f32,
     pub clips: u64,
+    // Frames that are silence in the file because they never came.
     pub lost: u64,
+    // Each can have left something out, known or not.
+    pub overloads: u64,
 }
 
 // The channels of a pair, which counts from 0. A device with an odd last channel gives it to both
@@ -97,6 +100,7 @@ pub struct Take<W: Write + Seek> {
     peak: f32,
     clips: u64,
     lost: u64,
+    overloads: u64,
 }
 
 impl<W: Write + Seek> Take<W> {
@@ -109,6 +113,7 @@ impl<W: Write + Seek> Take<W> {
             peak: 0.0,
             clips: 0,
             lost: 0,
+            overloads: 0,
         })
     }
 
@@ -157,6 +162,14 @@ impl<W: Write + Seek> Take<W> {
         self.wav.write(&vec![0; frames as usize * 2])
     }
 
+    // What was missing before it got here, and is in what was pushed as silence.
+    pub fn missed(&mut self, frames: u64, overloads: u64) {
+        if !self.paused {
+            self.lost += frames;
+            self.overloads += overloads;
+        }
+    }
+
     pub fn sync(&mut self) -> io::Result<()> {
         self.wav.sync()
     }
@@ -168,6 +181,7 @@ impl<W: Write + Seek> Take<W> {
             peak: self.peak,
             clips: self.clips,
             lost: self.lost,
+            overloads: self.overloads,
         };
         Ok((self.wav.finish()?, summary))
     }

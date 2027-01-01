@@ -120,6 +120,7 @@ describe('createUnsettledLog', () => {
     peak: 0.5,
     clips: 0,
     lost: 0,
+    overloads: 0,
     why: 'asked',
   })
 

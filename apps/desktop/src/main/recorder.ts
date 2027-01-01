@@ -147,6 +147,7 @@ const cutShort = (path: string, rate: number): Recording => ({
   peak: 0,
   clips: 0,
   lost: null,
+  overloads: null,
   why: 'closed',
 })
 
@@ -285,7 +286,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       return
     }
     const { path, peak, clips } = from
-    endTake({ path, ...length, bits: null, peak, clips, lost: null, why }, why)
+    endTake({ path, ...length, bits: null, peak, clips, lost: null, overloads: null, why }, why)
   }
 
   const hear = (peaks: number[]): void => {
@@ -371,9 +372,9 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         break
       case 'stopped': {
         if (!take) break
-        const { path, rate, frames, bits, peak, clips, lost, why } = e
+        const { path, rate, frames, bits, peak, clips, lost, overloads, why } = e
         endTake(
-          { path, rate, seconds: frames / rate, bits, peak, clips, lost, why },
+          { path, rate, seconds: frames / rate, bits, peak, clips, lost, overloads, why },
           why === 'device' || why === 'write' ? why : null,
         )
         break
