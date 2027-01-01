@@ -58,6 +58,16 @@ describe('useUsbOffers', () => {
     expect(offered()).toEqual(['A'])
   })
 
+  // Nobody would take the offer away once the stick is out.
+  it('offers nothing once the sticks are not watched', () => {
+    const { offered, plug } = setup()
+    plug([stick('A')])
+    plug(null)
+    expect(offered()).toEqual([])
+    plug([stick('A')])
+    expect(offered()).toEqual([])
+  })
+
   it('offers nothing with the chooser open, nor after it', () => {
     const { offered, plug } = setup()
     plug([stick('A')])

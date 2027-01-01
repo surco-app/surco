@@ -5,8 +5,8 @@ import { newlyMounted } from '../lib/usbExport'
 const NONE: UsbVolume[] = []
 
 // The sticks plugged in while Surco runs that hold an export, which is what a DJ refreshes
-// before a gig. Each is offered until it is unplugged or dismissed. With the chooser open, which
-// lists it already, or an export going on, it is not.
+// before a gig. Each is offered until it is unplugged or dismissed, or nobody watches the sticks
+// any more. With the chooser open, which lists it already, or an export going on, it is not.
 export function useUsbOffers(
   volumes: UsbVolumeList | null,
   busy: boolean,
@@ -14,7 +14,11 @@ export function useUsbOffers(
   const [offers, setOffers] = useState<UsbVolume[]>(NONE)
   const seen = useRef<UsbVolume[] | null>(null)
   useEffect(() => {
-    if (!volumes) return
+    if (!volumes) {
+      seen.current = null
+      setOffers(NONE)
+      return
+    }
     const mounted = volumes.volumes
     const appeared = newlyMounted(seen.current, mounted).filter((v) => v.holder.by !== 'empty')
     seen.current = mounted

@@ -5985,6 +5985,16 @@ describe('App USB export', () => {
     expect(screen.queryByTestId('usb-ended')).toBeNull()
   })
 
+  // Export in the pill is for rekordbox, which this DJ does not have.
+  it('offers no stick to a DJ with no rekordbox, though the sticks are watched for a result', async () => {
+    const { event, plugged, toBackground } = await exporting('engine')
+    await toBackground()
+    event(SAVED)
+    plugged(stick('A', 'engine'), stick('B', 'surco'))
+    expect(screen.queryByTestId('usb-connected')).toBeNull()
+    expect(screen.getByTestId('usb-ended')).toBeInTheDocument()
+  })
+
 })
 
 describe('App source rail', () => {
