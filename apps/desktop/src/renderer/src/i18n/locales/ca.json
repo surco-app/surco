@@ -2620,7 +2620,7 @@
       "delete": "Esborrar el flux",
       "copyLink": "Copiar l'enllaç",
       "exportFile": "Exportar el fitxer…",
-      "exportFailed": "No s'ha pogut desar el fitxer del flux. {{reason}}",
+      "notExported": "Fitxer del flux sense desar",
       "importFile": "Importar un fitxer…",
       "linkCopied": "Enllaç copiat",
       "notAFlow": "No és un flux de Surco",

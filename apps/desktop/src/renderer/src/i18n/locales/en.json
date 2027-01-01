@@ -2620,7 +2620,7 @@
       "delete": "Delete flow",
       "copyLink": "Copy link",
       "exportFile": "Export file…",
-      "exportFailed": "Couldn't save the flow file. {{reason}}",
+      "notExported": "Flow file not saved",
       "importFile": "Import file…",
       "linkCopied": "Link copied",
       "notAFlow": "It is not a Surco flow",

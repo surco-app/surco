@@ -2620,7 +2620,7 @@
       "delete": "Borrar flujo",
       "copyLink": "Copiar enlace",
       "exportFile": "Exportar archivo…",
-      "exportFailed": "No se pudo guardar el archivo del flujo. {{reason}}",
+      "notExported": "Archivo del flujo sin guardar",
       "importFile": "Importar archivo…",
       "linkCopied": "Enlace copiado",
       "notAFlow": "No es un flujo de Surco",

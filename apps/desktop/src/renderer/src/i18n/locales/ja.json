@@ -2620,7 +2620,7 @@
       "delete": "フローを削除",
       "copyLink": "リンクをコピー",
       "exportFile": "ファイルをエクスポート…",
-      "exportFailed": "フローのファイルを保存できませんでした。{{reason}}",
+      "notExported": "フローのファイルを保存できませんでした",
       "importFile": "ファイルをインポート…",
       "linkCopied": "リンクをコピーしました",
       "notAFlow": "Surco のフローではありません",

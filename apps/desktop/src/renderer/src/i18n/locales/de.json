@@ -2620,7 +2620,7 @@
       "delete": "Ablauf löschen",
       "copyLink": "Link kopieren",
       "exportFile": "Datei exportieren…",
-      "exportFailed": "Die Ablaufdatei konnte nicht gespeichert werden. {{reason}}",
+      "notExported": "Ablaufdatei nicht gespeichert",
       "importFile": "Datei importieren…",
       "linkCopied": "Link kopiert",
       "notAFlow": "Das ist kein Surco-Ablauf",

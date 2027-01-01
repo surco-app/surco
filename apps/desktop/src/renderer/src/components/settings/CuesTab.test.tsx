@@ -37,6 +37,7 @@ import { hotCueColor } from '../../../../shared/rekordboxCueColors'
 import { traktorContentId } from '../../../../shared/traktorContent'
 import type { SourcePlaylistEntry, TrackCues } from '../../../../shared/types'
 import i18n from '../../i18n'
+import { ActionLineContext, createActionLineStore } from '../../lib/actionLine'
 import { flowFromTrack } from '../../lib/cueExample'
 import { flowName } from '../../lib/cueFlowName'
 import { createQueryClient } from '../../lib/queryClient'
@@ -2513,9 +2514,9 @@ describe('sharing cue flows', () => {
     render(<Harness />)
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-export'))
-    await screen.findByTestId('cue-flow-export-error')
+    await screen.findByTestId('cue-flow-failed')
     pick('mix-in')
-    expect(screen.queryByTestId('cue-flow-export-error')).toBeNull()
+    expect(screen.queryByTestId('cue-flow-failed')).toBeNull()
   })
 
   it('drops the export error with the flow it was about when the DJ deletes it', async () => {
@@ -2525,27 +2526,37 @@ describe('sharing cue flows', () => {
     render(<Harness />)
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-export'))
-    await screen.findByTestId('cue-flow-export-error')
+    await screen.findByTestId('cue-flow-failed')
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-delete'))
-    expect(screen.queryByTestId('cue-flow-export-error')).toBeNull()
+    expect(screen.queryByTestId('cue-flow-failed')).toBeNull()
   })
 
-  it('says beside the flow when its file could not be written, and clears it on the next export', async () => {
+  // Under the flow it pushed the bench down, and once Settings closed nothing remembered it.
+  it('says by the title that the file could not be written, leaves it in Activity, and clears it on the next export', async () => {
     const exportCueFlow = vi
       .fn<Api['exportCueFlow']>()
       .mockRejectedValueOnce(new Error('EACCES: permission denied'))
       .mockResolvedValue('/x/My flow.surcoflow')
     installApi({ exportCueFlow })
-    render(<Harness />)
+    const kept = vi.fn()
+    const line = createActionLineStore(kept)
+    render(
+      <ActionLineContext value={line}>
+        <Harness />
+      </ActionLineContext>,
+    )
+    const slot = screen.getByTestId('cue-flow-failure-slot')
+    expect(slot).toBeEmptyDOMElement()
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-export'))
-    const error = await screen.findByTestId('cue-flow-export-error')
-    expect(error).toHaveAttribute('role', 'alert')
-    expect(error).toHaveTextContent(/^Couldn.t save the flow file\. /)
+    expect(await within(slot).findByTestId('cue-flow-failed')).toHaveTextContent(
+      /^Flow file not saved · \S/,
+    )
+    expect(kept).toHaveBeenCalledOnce()
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-export'))
-    await waitFor(() => expect(screen.queryByTestId('cue-flow-export-error')).toBeNull())
+    await waitFor(() => expect(slot).toBeEmptyDOMElement())
   })
 
   it('exports the flow as a file named after it', () => {

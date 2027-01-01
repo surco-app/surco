@@ -2620,7 +2620,7 @@
       "delete": "Elimina flusso",
       "copyLink": "Copia link",
       "exportFile": "Esporta file…",
-      "exportFailed": "Impossibile salvare il file del flusso. {{reason}}",
+      "notExported": "File del flusso non salvato",
       "importFile": "Importa file…",
       "linkCopied": "Link copiato",
       "notAFlow": "Non è un flusso di Surco",

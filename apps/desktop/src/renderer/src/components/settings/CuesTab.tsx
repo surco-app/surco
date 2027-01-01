@@ -114,8 +114,6 @@ export function CuesTab({
   } | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const [linkCopied, setLinkCopied] = useState(0)
-  const { failure, say, clear } = useFailureHere()
-  const [exportError, setExportError] = useState('')
   const linkCopiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(linkCopiedTimer.current), [])
   useEffect(() => {
@@ -152,6 +150,8 @@ export function CuesTab({
       )
   const flows = synced.cueFlows
   const flow = flows.find((f) => f.id === current) ?? activeCueFlow(synced)
+  // With the flow it speaks of: under another it would blame that one.
+  const { failure, say, clear } = useFailureHere(flow.id)
   const put = (next: CueFlow) =>
     patch(
       'cueFlows',
@@ -212,7 +212,6 @@ export function CuesTab({
   const select = (id: string) => {
     setCurrent(id)
     clear()
-    setExportError('')
     endRename()
   }
 
@@ -223,7 +222,6 @@ export function CuesTab({
     )
     if (synced.activeCueFlow === flow.id) patch('activeCueFlow', DEFAULT_CUE_FLOW_ID)
     setCurrent(DEFAULT_CUE_FLOW_ID)
-    setExportError('')
   }
 
   // Once per arrival: joined to the flows of the render it came in, so a later edit of the
@@ -249,17 +247,13 @@ export function CuesTab({
     })
   }
 
-  // Said beside the flow, as Settings does for its own backup: without it a failed write
-  // closes the dialog on nothing.
   const exportFlow = async () => {
-    setExportError('')
+    clear()
     const name = flowName(flow, tr)
     try {
       await window.api.exportCueFlow(packCueFlow(flow, name), name)
     } catch (e) {
-      setExportError(
-        tr('settings.cueFlows.exportFailed', { reason: mainErrorMessage(e, tr, String(e)) }),
-      )
+      say(`${tr('settings.cueFlows.notExported')} · ${mainErrorMessage(e, tr, String(e))}`)
     }
   }
 
@@ -269,8 +263,8 @@ export function CuesTab({
       <div className="flex flex-col gap-2" data-search-id="cueFlows.flows">
         <div className="flex items-center justify-between gap-3">
           <h3 className={`${HEADING} shrink-0`}>{tr('settings.cueFlows.flows')}</h3>
-          <div className="flex min-w-0 text-label">
-            {failure && <FailureNote text={failure} testid="cue-flow-import-failed" />}
+          <div data-testid="cue-flow-failure-slot" className="flex min-w-0 text-label">
+            {failure && <FailureNote text={failure} testid="cue-flow-failed" />}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -549,11 +543,6 @@ export function CuesTab({
             )}
           </div>
         </div>
-        {exportError && (
-          <p role="alert" data-testid="cue-flow-export-error" className="text-sm text-danger">
-            {exportError}
-          </p>
-        )}
       </div>
 
       <div data-testid="cue-flow-bench">

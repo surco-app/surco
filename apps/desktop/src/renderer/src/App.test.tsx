@@ -38068,15 +38068,13 @@ describe('App shared cue flows', () => {
     fireEvent.click(await screen.findByTestId('settings-tab-cues'))
     fireEvent.click(await screen.findByTestId('cue-flow-add'))
     fireEvent.click(screen.getByTestId('cue-flow-import'))
-    expect(await screen.findByTestId('cue-flow-import-failed')).toHaveTextContent(
-      'It is not a Surco flow',
-    )
+    expect(await screen.findByTestId('cue-flow-failed')).toHaveTextContent('It is not a Surco flow')
     expect(saidFailures()).toEqual([])
     // The next try has not failed yet.
     vi.mocked(window.api.importCueFlow).mockResolvedValue(undefined)
     fireEvent.click(screen.getByTestId('cue-flow-add'))
     fireEvent.click(screen.getByTestId('cue-flow-import'))
-    expect(screen.queryByTestId('cue-flow-import-failed')).toBeNull()
+    expect(screen.queryByTestId('cue-flow-failed')).toBeNull()
   })
 
   it('opens a dropped flow file as a flow and adds only the audio dropped with it to the list', async () => {
