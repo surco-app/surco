@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import log from 'electron-log/main'
 import { MY_FLOW } from '../shared/cueFlows'
 import {

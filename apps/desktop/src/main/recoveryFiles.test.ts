@@ -15,7 +15,7 @@ beforeEach(() => {
 
 const library = (...files: BrokenFile[]): BrokenStore[] => [{ store: 'library', files }]
 const broken = (copy: string, of = path) => toPutBack([[of, copy]])
-const after = (before: BrokenStore[], now: BrokenStore[]) =>
+const copiesAfter = (before: BrokenStore[], now: BrokenStore[]) =>
   Object.fromEntries(
     joinBroken(stillBroken(before), now).flatMap(({ files }) => files.map((f) => [f.path, f.copy])),
   )
