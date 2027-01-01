@@ -149,7 +149,7 @@ export function useRekordboxEdits(
         await rows.own
       // The ask before the write already says that it waits, but the program can open between the
       // two.
-      tellEdit(source, result)
+      tellEdit(source, result, 'playlistId' in edit ? edit.playlistId : edit.parentId)
       const message = editMessage(tr, edit, result, playlistName, sourceEdit?.messagePrefix)
       if (message) notify(message.text, message.tone)
       return result

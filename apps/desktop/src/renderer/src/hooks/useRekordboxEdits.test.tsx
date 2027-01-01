@@ -676,8 +676,24 @@ describe('useRekordboxEdits on Traktor', () => {
       await edit.current({ kind: 'rename', playlistId: 'fri', name: 'Sat' }, 'Friday')
     })
     stop()
-    expect(refused).toHaveBeenCalledExactlyOnceWith('traktor', 'read-only')
+    expect(refused).toHaveBeenCalledExactlyOnceWith('traktor', 'read-only', 'fri')
     expect(notify).not.toHaveBeenCalled()
+  })
+
+  // A new list has no id yet, and the name it was refused for belongs to the folder it goes in.
+  it('says which list each edit was of, and the folder of a new one', async () => {
+    const { edit } = traktorEdits({ applied: true })
+    const saved = vi.fn()
+    const stop = onEdits({ refused: () => {}, saved })
+    await act(async () => {
+      await edit.current({ kind: 'rename', playlistId: 'fri', name: 'Sat' }, 'Friday')
+      await edit.current({ kind: 'create', parentId: 'gigs', name: 'Sun', folder: false }, 'Sun')
+    })
+    stop()
+    expect(saved.mock.calls).toEqual([
+      ['traktor', 'fri'],
+      ['traktor', 'gigs'],
+    ])
   })
 
   it('re-reads which rekordbox, Traktor and Engine DJ playlists hold each track after an edit, since any of them may have changed', async () => {

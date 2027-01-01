@@ -86,13 +86,27 @@ describe('useRefusals', () => {
     },
   )
 
-  it('keeps two different refusals, and lets go of those of a program once it takes a change', () => {
+  // That the program takes a change says its library can be written, and nothing of a name it did
+  // not take or of a list that changed there.
+  it('lets go of what was wrong with the whole library once the program takes any change', () => {
     const { said } = mount()
-    tellEdit('rekordbox', refused('read-only'))
-    tellEdit('rekordbox', refused('stale'))
-    tellEdit('serato', refused('read-only'))
-    expect(said()).toHaveLength(3)
-    tellEdit('rekordbox', { applied: true })
+    for (const reason of ['unreadable', 'backup-failed', 'write-failed', 'read-only'] as const)
+      tellEdit('rekordbox', refused(reason), 'house')
+    tellEdit('serato', refused('read-only'), 'house')
+    tellEdit('rekordbox', { applied: true }, 'techno')
     expect(said()).toEqual(['Changes not saved to Serato · Its library is read-only'])
   })
+
+  it.each(['bad-name', 'stale', 'no-separator'] as const)(
+    'keeps that a list was refused as %s until an edit of that list goes in',
+    (reason) => {
+      const { said } = mount()
+      tellEdit('rekordbox', refused(reason), 'house')
+      tellEdit('rekordbox', { applied: true }, 'techno')
+      tellEdit('rekordbox', { applied: true })
+      expect(said()).toHaveLength(1)
+      tellEdit('rekordbox', { applied: true }, 'house')
+      expect(said()).toEqual([])
+    },
+  )
 })

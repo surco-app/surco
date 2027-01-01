@@ -23,18 +23,21 @@ const BAD_NAME: Record<DjProgram, string> = {
   virtualdj: 'queueNotice.why.badNameVirtualdj',
 }
 
-const KEYS = [...Object.keys(WHY), 'bad-name']
-const keyOf = (program: DjProgram, reason: string): string => `refused:${program}:${reason}`
+// Of the list that was edited and not of the library, which may take every other change.
+const OF_ONE_LIST: ReadonlySet<string> = new Set(['bad-name', 'stale', 'no-separator'])
+
+const keyOf = (program: DjProgram, reason: string, list = ''): string =>
+  `refused:${program}:${reason}${OF_ONE_LIST.has(reason) ? `:${list}` : ''}`
 
 // What a program did not take of an edit, in the line until the DJ closes it or the program takes
-// another.
+// another of the same list, or any other when it was the whole library that could not be written.
 export function useRefusals(line: ActionLineStore): void {
   useEffect(
     () =>
       onEdits({
-        refused: (program, reason) => {
+        refused: (program, reason, list) => {
           line.fail({
-            key: keyOf(program, reason),
+            key: keyOf(program, reason, list),
             text: {
               key: 'queueNotice.notSaved',
               values: { program: LIBRARY_NAME[program] },
@@ -43,8 +46,9 @@ export function useRefusals(line: ActionLineStore): void {
             testid: 'edit-refused',
           })
         },
-        saved: (program) => {
-          for (const reason of KEYS) line.settle(keyOf(program, reason))
+        saved: (program, list) => {
+          for (const reason of [...Object.keys(WHY), 'bad-name'])
+            line.settle(keyOf(program, reason, list))
         },
       }),
     [line],

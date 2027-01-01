@@ -61,6 +61,6 @@ describe('useMatchingSteps', () => {
       await result.current([{ action: 'add', pair: ['1', '2'], label: 'a · b', paths: null }])
     })
     stop()
-    expect(refused).toHaveBeenCalledExactlyOnceWith('rekordbox', 'read-only')
+    expect(refused).toHaveBeenCalledExactlyOnceWith('rekordbox', 'read-only', undefined)
   })
 })

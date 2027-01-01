@@ -9,8 +9,8 @@ type EditRefusal = Exclude<
 >
 
 interface Listener {
-  refused: (program: DjProgram, reason: EditRefusal) => void
-  saved: (program: DjProgram) => void
+  refused: (program: DjProgram, reason: EditRefusal, list?: string) => void
+  saved: (program: DjProgram, list?: string) => void
 }
 
 const listeners = new Set<Listener>()
@@ -51,10 +51,11 @@ export function onEdits(listener: Listener): () => void {
 
 // Every edit of a playlist goes through here once it ends, whichever part of the app made it, so
 // a refusal is told the same way from all of them. An add that found nothing to add says so
-// itself, and a refusal `told` in the queue's notice has its words there.
-export function tellEdit(program: DjProgram, result: RekordboxEditResult): void {
+// itself, and a refusal `told` in the queue's notice has its words there. `list` is the one it was
+// of, or the folder a new one goes in.
+export function tellEdit(program: DjProgram, result: RekordboxEditResult, list?: string): void {
   if (result.applied) {
-    for (const { saved } of listeners) saved(program)
+    for (const { saved } of listeners) saved(program, list)
     return
   }
   if ('queued' in result) {
@@ -66,5 +67,5 @@ export function tellEdit(program: DjProgram, result: RekordboxEditResult): void 
   // Its queue keeps the change, which is not a failure.
   if (reason === 'cancelled' || reason === 'rekordbox-running') announceAppliesLater(program)
   else if (reason === 'write-unknown') announceUnknown(program, { broke })
-  else for (const { refused } of listeners) refused(program, reason)
+  else for (const { refused } of listeners) refused(program, reason, list)
 }
