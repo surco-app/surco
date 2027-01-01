@@ -77,7 +77,6 @@ import { useFitScores } from './hooks/useFitScores'
 import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
-import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
 import type { ActionLineStore } from './lib/actionLine'
 import {
@@ -18553,10 +18552,7 @@ describe('App loudness help overlay', () => {
 })
 
 describe('App new-tracks offer', () => {
-  // The toast holds its countdown while the pointer rests on it, so the user can still
-  // reach Load. Expiring declines the files for good, so the offer must not age out
-  // underneath the cursor on a clock of its own.
-  it('keeps the offer up while the pointer rests on it', async () => {
+  async function offer(files: string[]) {
     let fire: (root: string, files: string[]) => void = () => {}
     setApi({
       onFoldersChanged: vi.fn<Api['onFoldersChanged']>((cb) => {
@@ -18567,42 +18563,31 @@ describe('App new-tracks offer', () => {
     await renderApp()
     await addTwoTracks()
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      act(() => fire('/music', ['/music/a.wav', '/music/b.wav', '/music/c.wav']))
-      fireEvent.pointerEnter(await screen.findByTestId('new-tracks'))
-      act(() => vi.advanceTimersByTime(NEW_TRACKS_PROMPT_TIMEOUT_MS * 2))
-      expect(screen.getByTestId('new-tracks')).not.toHaveAttribute('aria-hidden')
-      fireEvent.click(screen.getByTestId('new-tracks-action'))
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    } finally {
-      vi.useRealTimers()
-    }
+    act(() => fire('/music', files))
+    return (next: string[]) => act(() => fire('/music', next))
+  }
+  afterEach(() => vi.useRealTimers())
+  const FILES = ['/music/a.wav', '/music/b.wav', '/music/c.wav']
+
+  // It went after six seconds and that counted as declining: a DJ copying a folder in while he
+  // looked elsewhere never heard of those tracks again.
+  it('waits until it is answered, and brings the tracks in when it is', async () => {
+    await offer(FILES)
+    act(() => vi.advanceTimersByTime(10 * 60_000))
+    expect(screen.getByTestId('new-tracks-face')).toHaveTextContent('1 new')
+    saidNothing()
+    fireEvent.click(screen.getByTestId('new-tracks-load'))
+    expect(screen.queryByTestId('new-tracks')).toBeNull()
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
-  // The prompt must not demand an answer: left alone it times out, and timing out counts
-  // as declining, otherwise the next poll would raise it again a minute later.
-  it('expires the offer on its own and does not re-offer the files', async () => {
-    let fire: (root: string, files: string[]) => void = () => {}
-    setApi({
-      onFoldersChanged: vi.fn<Api['onFoldersChanged']>((cb) => {
-        fire = cb
-        return () => {}
-      }),
-    })
-    await renderApp()
-    await addTwoTracks()
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      const files = ['/music/a.wav', '/music/b.wav', '/music/c.wav']
-      act(() => fire('/music', files))
-      await screen.findByTestId('new-tracks')
-      act(() => vi.advanceTimersByTime(NEW_TRACKS_PROMPT_TIMEOUT_MS + 1000))
-      await waitFor(() => expect(screen.queryByTestId('new-tracks')).toBeNull())
-      act(() => fire('/music', [...files, '/music/d.wav']))
-      expect(await screen.findByTestId('new-tracks')).toHaveTextContent('1 new track in')
-    } finally {
-      vi.useRealTimers()
-    }
+  it('declines with its cross and then offers only what comes after', async () => {
+    const report = await offer(FILES)
+    fireEvent.click(screen.getByTestId('new-tracks-decline'))
+    report(FILES)
+    expect(screen.queryByTestId('new-tracks')).toBeNull()
+    report([...FILES, '/music/d.wav'])
+    expect(screen.getByTestId('new-tracks-face')).toHaveAccessibleName('1 new track in “music”')
   })
 })
 

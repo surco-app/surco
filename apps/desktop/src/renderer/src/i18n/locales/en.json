@@ -597,7 +597,10 @@
   "newTracks": {
     "prompt_one": "{{count}} new track in “{{folder}}”",
     "prompt_other": "{{count}} new tracks in “{{folder}}”",
-    "load": "Load"
+    "load": "Load",
+    "pill_one": "{{count}} new",
+    "pill_other": "{{count}} new",
+    "decline": "Ignore"
   },
   "lastSession": {
     "prompt_one": "Reopen your last session? ({{count}} track)",

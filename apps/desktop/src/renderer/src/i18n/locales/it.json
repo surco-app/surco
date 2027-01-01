@@ -597,7 +597,10 @@
   "newTracks": {
     "prompt_one": "{{count}} brano nuovo in «{{folder}}»",
     "prompt_other": "{{count}} brani nuovi in «{{folder}}»",
-    "load": "Carica"
+    "load": "Carica",
+    "pill_one": "{{count}} nuovo",
+    "pill_other": "{{count}} nuovi",
+    "decline": "Ignora"
   },
   "lastSession": {
     "prompt_one": "Riaprire l'ultima sessione? ({{count}} brano)",

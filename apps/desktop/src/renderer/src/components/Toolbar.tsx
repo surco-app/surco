@@ -75,6 +75,7 @@ interface Props {
   // toolbar only places it, so a byte tick never re-renders the toolbar.
   usbPill?: React.ReactNode
   updatePill?: React.ReactNode
+  newTracksPill?: React.ReactNode
   awaitingPill?: React.ReactNode
   queuePill?: React.ReactNode
   player: boolean
@@ -127,6 +128,7 @@ export const Toolbar = memo(function Toolbar({
   line,
   usbPill,
   updatePill,
+  newTracksPill,
   awaitingPill,
   queuePill,
   player,
@@ -281,6 +283,7 @@ export const Toolbar = memo(function Toolbar({
             similar: onCancelSimilar,
           }}
         />
+        {newTracksPill}
         {updatePill}
         {usbPill}
         {awaitingPill}

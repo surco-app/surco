@@ -144,7 +144,7 @@ describe('useTrackLibrary watched folders', () => {
 
     act(() => fire('/music/oldcrate', ['/music/oldcrate/a.flac', '/music/oldcrate/b.wav']))
 
-    expect(result.current.pendingNew).toBeNull()
+    expect(result.current.pendingNew).toEqual([])
   })
 
   // The stale watch that fired against the empty list is still holding OS resources (and a
@@ -731,7 +731,7 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
     act(() => result.current.removeTracks([a.id]))
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
 
-    expect(result.current.pendingNew).toBeNull()
+    expect(result.current.pendingNew).toEqual([])
   })
 
   it('still offers genuinely new files after a removal', async () => {
@@ -743,7 +743,7 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
     act(() => result.current.removeTracks([a.id]))
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav', '/m/c.wav']))
 
-    expect(result.current.pendingNew).toEqual({ root: '/m', paths: ['/m/c.wav'] })
+    expect(result.current.pendingNew).toEqual([{ root: '/m', paths: ['/m/c.wav'] }])
   })
 
   // The selection names rows, and a playlist can show a track twice: a track that leaves
@@ -882,7 +882,7 @@ describe('useTrackLibrary own outputs vs watcher', () => {
     act(() => result.current.updateTrack(a.id, { outputPath: '/m/a.aiff', status: 'done' }))
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav', '/m/a.aiff']))
 
-    expect(result.current.pendingNew).toBeNull()
+    expect(result.current.pendingNew).toEqual([])
   })
 })
 
@@ -900,7 +900,7 @@ describe('useTrackLibrary removed conversions vs watcher', () => {
     act(() => result.current.removeTracks([a.id]))
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav', '/m/a.aiff']))
 
-    expect(result.current.pendingNew).toBeNull()
+    expect(result.current.pendingNew).toEqual([])
   })
 })
 
@@ -960,7 +960,7 @@ describe('useTrackLibrary new-tracks prompt lifetime', () => {
     })
 
     expect(add).toHaveBeenCalledWith(['/m/b.wav', '/m/c.wav'])
-    expect(result.current.pendingNew).toBeNull()
+    expect(result.current.pendingNew).toEqual([])
   })
 
   // The watcher's safety poll re-reports the folder every minute whether or not anything
@@ -972,19 +972,18 @@ describe('useTrackLibrary new-tracks prompt lifetime', () => {
     await act(() => result.current.addPaths(['/m/a.wav']))
 
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
-    expect(result.current.pendingNew).toEqual({ root: '/m', paths: ['/m/b.wav'] })
+    expect(result.current.pendingNew).toEqual([{ root: '/m', paths: ['/m/b.wav'] }])
     act(() => result.current.dismissPending())
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
-    expect(result.current.pendingNew).toBeNull()
+    expect(result.current.pendingNew).toEqual([])
 
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav', '/m/c.wav']))
-    expect(result.current.pendingNew).toEqual({ root: '/m', paths: ['/m/c.wav'] })
+    expect(result.current.pendingNew).toEqual([{ root: '/m', paths: ['/m/c.wav'] }])
   })
 
-  // A poll that reports the same still-unloaded files must not rebuild the pending object:
-  // its identity drives the toast effect (and the auto-dismiss timer), so churn would
-  // restart the prompt's countdown every minute and it would never expire.
-  it('keeps the pending object identical when a poll reports nothing new', async () => {
+  // The poll reports every minute: rebuilt each time, the offer would draw the bar and be read
+  // aloud again for nothing.
+  it('keeps the offer identical when a poll reports nothing new', async () => {
     const { result, fire } = setupWithTracks()
     await act(() => result.current.addPaths(['/m/a.wav']))
 
@@ -993,6 +992,59 @@ describe('useTrackLibrary new-tracks prompt lifetime', () => {
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
 
     expect(result.current.pendingNew).toBe(first)
+  })
+
+  const B = { root: '/m', paths: ['/m/b.wav'] }
+  const offered = async () => {
+    const hook = setupWithTracks()
+    await act(() => hook.result.current.addPaths(['/m/a.wav']))
+    act(() => hook.fire('/m', ['/m/a.wav', '/m/b.wav']))
+    expect(hook.result.current.pendingNew).toEqual([B])
+    return hook
+  }
+
+  // One folder growing took the place of the offer of another, whose tracks were never
+  // mentioned again.
+  it('keeps the offer of a folder when another grows, and loads or declines them together', async () => {
+    const { result, fire } = await offered()
+    act(() => fire('/n', ['/n/x.wav', '/n/y.wav']))
+    expect(result.current.pendingNew).toEqual([B, { root: '/n', paths: ['/n/x.wav', '/n/y.wav'] }])
+    act(() => result.current.dismissPending())
+    act(() => fire('/n', ['/n/x.wav', '/n/y.wav']))
+    expect(result.current.pendingNew).toEqual([])
+  })
+
+  it('offers once a track that two watched folders report, one inside the other', async () => {
+    const { result, fire } = await offered()
+    act(() => fire('/m/new', ['/m/b.wav']))
+    expect(result.current.pendingNew).toEqual([B])
+  })
+
+  // It counted files no longer there, and Load brought fewer than it said.
+  it('counts a track renamed or deleted meanwhile no more', async () => {
+    const { result, fire } = await offered()
+    act(() => fire('/m', ['/m/a.wav', '/m/c.wav']))
+    expect(result.current.pendingNew).toEqual([{ root: '/m', paths: ['/m/c.wav'] }])
+  })
+
+  it('takes out of the offer the tracks that come in by hand', async () => {
+    const { result, fire } = await offered()
+    act(() => fire('/m', ['/m/a.wav', '/m/b.wav', '/m/c.wav']))
+    await act(() => result.current.addPaths(['/m/b.wav']))
+    expect(result.current.pendingNew).toEqual([{ root: '/m', paths: ['/m/c.wav'] }])
+  })
+
+  // A drive that disconnects reads as an empty folder for a while.
+  it('keeps the offer when its folder reads empty', async () => {
+    const { result, fire } = await offered()
+    act(() => fire('/m', []))
+    expect(result.current.pendingNew).toEqual([B])
+  })
+
+  it('has nothing to offer once the last track of the list is taken out', async () => {
+    const { result } = await offered()
+    act(() => result.current.removeTracks(result.current.tracks.map((t) => t.id)))
+    expect(result.current.pendingNew).toEqual([])
   })
 })
 

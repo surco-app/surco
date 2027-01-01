@@ -597,7 +597,10 @@
   "newTracks": {
     "prompt_one": "{{count}} faixa nova em “{{folder}}”",
     "prompt_other": "{{count}} faixas novas em “{{folder}}”",
-    "load": "Carregar"
+    "load": "Carregar",
+    "pill_one": "{{count}} nova",
+    "pill_other": "{{count}} novas",
+    "decline": "Ignorar"
   },
   "lastSession": {
     "prompt_one": "Reabrir a última sessão? ({{count}} faixa)",

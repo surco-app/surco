@@ -1968,10 +1968,10 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
       return { replaces, target: offered }
     },
     waitForNewTracks: async () => {
-      await waitFor(() => expect(result.current.library.pendingNew).not.toBeNull(), {
+      await waitFor(() => expect(result.current.library.pendingNew).not.toEqual([]), {
         timeout: 5_000,
       })
-      return result.current.library.pendingNew?.paths ?? []
+      return result.current.library.pendingNew.flatMap(({ paths }) => paths)
     },
     loadNewTracks: async () => {
       act(() =>

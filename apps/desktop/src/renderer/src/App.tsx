@@ -119,6 +119,7 @@ import {
   MusicReviewToolbarAction,
   MusicReviewTopProgress,
 } from './components/MusicReviewColumn'
+import { NewTracksPill } from './components/NewTracksPill'
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
@@ -146,7 +147,6 @@ import { UsbExportPill } from './components/UsbExportPill'
 import { UsbTopProgress } from './components/UsbTopProgress'
 import { useActivityLog, useRunningOutsidePill } from './hooks/useActivityLog'
 import { useAppleMusicArtwork } from './hooks/useAppleMusicArtwork'
-import { useAppNotifications } from './hooks/useAppNotifications'
 import { useAutoMatch } from './hooks/useAutoMatch'
 import { useBakedReport } from './hooks/useBakedReport'
 import { useCheckedPlaylist } from './hooks/useCheckedPlaylist'
@@ -2708,7 +2708,16 @@ export default function App(): React.JSX.Element {
       ),
   })
 
-  useAppNotifications({ store, pendingNew, loadPending: loadPendingIntoTracks, dismissPending })
+  const newTracksPill = useMemo(
+    () => (
+      <NewTracksPill
+        offers={pendingNew}
+        onLoad={loadPendingIntoTracks}
+        onDecline={dismissPending}
+      />
+    ),
+    [pendingNew, loadPendingIntoTracks, dismissPending],
+  )
 
   const onSelectTrack = useCallback(
     (id: string, mods: ClickMods): void => {
@@ -10058,6 +10067,7 @@ export default function App(): React.JSX.Element {
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
                   updatePill={UPDATE_PILL}
+                  newTracksPill={newTracksPill}
                   queuePill={queuePill}
                   player={inPlayer}
                   onPlayer={onPlayer}

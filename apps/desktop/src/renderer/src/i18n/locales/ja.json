@@ -597,7 +597,10 @@
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",
     "prompt_other": "「{{folder}}」に新しいトラックが {{count}} 件あります",
-    "load": "読み込み"
+    "load": "読み込み",
+    "pill_one": "新規 {{count}}",
+    "pill_other": "新規 {{count}}",
+    "decline": "無視"
   },
   "lastSession": {
     "prompt_one": "最後のセッションを再開しますか？ ({{count}} トラック)",

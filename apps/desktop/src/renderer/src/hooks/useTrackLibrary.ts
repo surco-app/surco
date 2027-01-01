@@ -64,11 +64,6 @@ const META_FLUSH_MS = 50
 // library, and at one every 50 ms a first read of 8,000 files was bound by the renders.
 const IMPORT_FLUSH_MS = 1000
 
-// How long the "N new tracks" prompt stays up before dismissing itself. Long enough to
-// read and hit Load, short enough that an ignored prompt gets out of the way; timing out
-// declines the offer, exactly like the ✕. Exported so the toast's countdown bar matches.
-export const NEW_TRACKS_PROMPT_TIMEOUT_MS = 6_000
-
 function newTrack(path: string): TrackItem {
   const { fileName, artist, title, query } = parseFileName(path)
   return {
@@ -194,16 +189,18 @@ interface Params {
 }
 
 // Tracks that appeared in a watched folder after it was loaded, waiting on the user to
-// confirm. root is the folder they live under (its basename labels the prompt); paths are
-// the not-yet-loaded audio files. null when there is nothing to offer.
-interface PendingNew {
+// confirm. root is the folder they live under (its basename labels the offer); paths are
+// the not-yet-loaded audio files.
+export interface PendingNew {
   root: string
   paths: string[]
 }
 
+const NO_OFFER: PendingNew[] = []
+
 interface TrackLibrary {
   tracks: TrackItem[]
-  pendingNew: PendingNew | null
+  pendingNew: PendingNew[]
   loadPending: (add: (paths: string[]) => void) => void
   dismissPending: () => void
   // Cumulative metadata-read progress across overlapping drops (null when idle), so the top
@@ -336,18 +333,19 @@ export function useTrackLibrary({
   const disks = useRef(new Map<string, DiskImport>())
   const readSlot = useRef(createPriorityLimit(READ_CONCURRENCY))
   // Tracks the watcher found in a loaded folder, parked until the user accepts the prompt.
-  const [pendingNew, setPendingNew] = useState<PendingNew | null>(null)
+  const [pendingNew, setPendingNew] = useState<PendingNew[]>(NO_OFFER)
   // The offer as last merged, kept beside the state and changed with it. Taking it reads
   // here rather than inside a state updater: the add switches the list's tab and starts a
   // walk, which an updater must not do, and StrictMode runs one twice. An updater also runs
   // only at the next render, after a take in the same moment, which lost the file reported.
-  const pendingNewRef = useRef<PendingNew | null>(null)
-  const offerPending = useCallback((next: PendingNew | null): void => {
-    pendingNewRef.current = next
-    setPendingNew(next)
+  const pendingNewRef = useRef<PendingNew[]>(NO_OFFER)
+  const offerPending = useCallback((next: PendingNew[]): void => {
+    const offers = next.length > 0 ? next : NO_OFFER
+    pendingNewRef.current = offers
+    setPendingNew(offers)
   }, [])
   // Paths the user said no to: removed from the crate (row X or the multi-delete button) or
-  // offered by the watcher and declined (✕, or the prompt timing out). Their files are still
+  // offered by the watcher and declined. Their files are still
   // on disk, so without this the watcher's next report — the safety poll fires every minute
   // whether or not anything changed — would flag each one as "new" again and again.
   const ignoredPaths = useRef(new Set<string>())
@@ -1361,10 +1359,20 @@ export function useTrackLibrary({
     [],
   )
 
+  // What Surco holds of a watched folder, outputs included: converting into (or inside) it must
+  // not offer Surco's own conversions back as "new tracks". Nor what the DJ already declined.
+  const unloaded = useCallback((files: string[], held: TrackItem[]): string[] => {
+    const loaded = held.flatMap((t) => [
+      ...(t.inFiles ? [t.inputPath] : []),
+      ...(t.outputPath ? [t.outputPath] : []),
+    ])
+    return newTrackPaths(files, loaded).filter((p) => !ignoredPaths.current.has(p))
+  }, [])
+
   // The main process watches the folders a crate was loaded from and reports each one's
   // current audio list when it changes. Diff against the live crate (tracksRef, not a render
   // snapshot, since a watch can fire long after mount) and park anything genuinely new for
-  // the user to accept. A folder that fires with nothing new clears any stale prompt.
+  // the user to accept.
   useEffect(() => {
     return window.api.onFoldersChanged((root, files) => {
       // An empty crate has no loaded folder to grow, so there is nothing to diff against —
@@ -1375,47 +1383,53 @@ export function useTrackLibrary({
         void window.api.unwatchFolders()
         return
       }
-      // Outputs count as loaded too: converting into (or inside) the watched folder
-      // must not offer Surco's own conversions back as "new tracks".
-      const fresh = newTrackPaths(
-        files,
-        tracksRef.current.flatMap((t) => [
-          ...(t.inFiles ? [t.inputPath] : []),
-          ...(t.outputPath ? [t.outputPath] : []),
-        ]),
-      ).filter((p) => !ignoredPaths.current.has(p))
-      const next = nextPending(pendingNewRef.current)
-      if (next !== pendingNewRef.current) offerPending(next)
-      function nextPending(prev: PendingNew | null): PendingNew | null {
-        if (fresh.length === 0) return prev?.root === root ? null : prev
-        // Union with an outstanding prompt for the same folder so a second copy-in adds to
-        // the count instead of replacing it; a different folder takes over the prompt.
-        const merged = prev?.root === root ? Array.from(new Set([...prev.paths, ...fresh])) : fresh
-        // A poll that reports the same still-unloaded files must keep the object identity:
-        // the prompt's auto-dismiss timer restarts when pendingNew changes, and a rebuilt
-        // twin every minute would keep the toast alive forever.
-        if (prev && prev.root === root && merged.length === prev.paths.length) return prev
-        return { root, paths: merged }
-      }
+      // A folder with no audio at all is a drive that went away: its offer waits for it.
+      if (files.length === 0) return
+      const was = pendingNewRef.current
+      const before = was.find((offer) => offer.root === root)
+      // A folder loaded inside another is reported by both, and its tracks are offered once.
+      const elsewhere = new Set(was.flatMap((offer) => (offer === before ? [] : offer.paths)))
+      const fresh = unloaded(files, tracksRef.current).filter((p) => !elsewhere.has(p))
+      if (fresh.join('\n') === (before?.paths.join('\n') ?? '')) return
+      // Each folder has its own offer, in the place it had: another that grows takes nothing away.
+      const offer = { root, paths: fresh }
+      const next = before ? was.map((o) => (o === before ? offer : o)) : [...was, offer]
+      offerPending(next.filter((o) => o.paths.length > 0))
     })
-  }, [offerPending])
+  }, [offerPending, unloaded])
 
-  const loadPending = useCallback(
-    (add: (paths: string[]) => void): void => {
-      const p = pendingNewRef.current
-      offerPending(null)
-      if (p) add(p.paths)
-    },
-    [offerPending],
-  )
+  // Files that come in by another way, dropped or picked, leave the offer, and with the crate
+  // emptied there is no folder left to offer for.
+  useEffect(() => {
+    const was = pendingNewRef.current
+    if (was.length === 0) return
+    if (!tracks.some((t) => t.inFiles)) {
+      offerPending(NO_OFFER)
+      return
+    }
+    const next = was.map((offer) => {
+      const paths = unloaded(offer.paths, tracks)
+      return paths.length === offer.paths.length ? offer : { ...offer, paths }
+    })
+    if (next.some((offer, i) => offer !== was[i]))
+      offerPending(next.filter((o) => o.paths.length > 0))
+  }, [tracks, offerPending, unloaded])
+
+  const offeredPaths = (): string[] => pendingNewRef.current.flatMap(({ paths }) => paths)
+
+  const loadPending = useStableCallback((add: (paths: string[]) => void): void => {
+    const paths = offeredPaths()
+    offerPending(NO_OFFER)
+    if (paths.length > 0) add(paths)
+  })
 
   // Declining is remembered: the files stay on disk, so a forgotten offer would come
   // straight back on the watcher's next report. Dragging a declined file in by hand
   // still works — addPaths never consults the ignore set.
-  const dismissPending = useCallback((): void => {
-    for (const path of pendingNewRef.current?.paths ?? []) ignoredPaths.current.add(path)
-    offerPending(null)
-  }, [offerPending])
+  const dismissPending = useStableCallback((): void => {
+    for (const path of offeredPaths()) ignoredPaths.current.add(path)
+    offerPending(NO_OFFER)
+  })
 
   // A playlist opened from a source is browsing, not importing: the files go through the
   // same add path as a drop so every filter and analysis behaves alike, but stay out of
@@ -1842,7 +1856,7 @@ export function useTrackLibrary({
     // An import still reading is reading for a crate that no longer exists: without
     // this the pill kept counting toward a total whose rows had just been emptied out.
     const unread = stopImports()
-    offerPending(null)
+    offerPending(NO_OFFER)
     // Emptying the list is a context change like an import: drop any full-window maximized
     // view now, so it can't linger on the store and re-open over the next crate's still-
     // analyzing spectrum. Belt-and-braces with the clear in addPaths.
