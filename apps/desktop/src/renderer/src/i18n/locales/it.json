@@ -721,6 +721,8 @@
     "applyTitleFormat": "Applica il formato del titolo alla selezione",
     "regenerateNames": "Rinomina i file dai metadati",
     "renameKeywords": "rinomina cambia nome",
+    "vinylLabel": "Etichetta del vinile…",
+    "vinylLabelKeywords": "vinile disco contare parti niimbot stampare",
     "splitSideKeywords": "taglia separa lato vinile disco registrazione",
     "trimDetected": "Taglia il silenzio rilevato nella selezione",
     "clearMeta": "Cancella i metadati",
@@ -2008,6 +2010,39 @@
       "foundEnd": "Ci sono {{end}} di silenzio alla fine",
       "nothing": "Nessun silenzio da togliere",
       "unknown": "Nessun taglio"
+    }
+  },
+  "vinylLabel": {
+    "title": "Etichetta del vinile",
+    "restart": "Conta un altro disco",
+    "total": "Totale",
+    "waiting": "Metti il disco",
+    "tap": "Ritmo",
+    "space": "Spazio",
+    "undo": "Annulla",
+    "finish": "Fine",
+    "enter": "Invio",
+    "first": "Premi il tasto della prima parte sul primo battito",
+    "next": "Premi il tasto della parte che entra",
+    "block": "Battiti per blocco",
+    "parts": "Le mie parti",
+    "addPart": "Aggiungi una parte",
+    "removePart": "Togli {{name}}",
+    "partKey": "Tasto di {{name}}",
+    "partName": "Nome della parte",
+    "newPart": "Parte {{n}}",
+    "rowPart": "Parte {{n}}",
+    "removeRow": "Togli la riga {{n}}",
+    "barLess": "Una battuta in meno",
+    "barMore": "Una battuta in più",
+    "offBar": "Il cambio è caduto a {{beats}} battiti dalla battuta",
+    "copy": "Copia il testo",
+    "preview": "Anteprima dell'etichetta",
+    "taps": "{{count}} di {{enough}}",
+    "defaults": {
+      "base": "Base",
+      "roll": "Rullata",
+      "down": "Pausa"
     }
   },
   "splitSide": {

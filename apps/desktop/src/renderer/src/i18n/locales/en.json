@@ -721,6 +721,8 @@
     "applyTitleFormat": "Apply the title format to the selection",
     "regenerateNames": "Rename the files from metadata",
     "renameKeywords": "rename",
+    "vinylLabel": "Vinyl label…",
+    "vinylLabelKeywords": "vinyl record count parts niimbot print",
     "splitSideKeywords": "cut vinyl side record recording",
     "trimDetected": "Trim detected silence on the selection",
     "clearMeta": "Clear metadata",
@@ -2008,6 +2010,39 @@
       "foundEnd": "{{end}} of silence at the end",
       "nothing": "No silence to remove",
       "unknown": "No cut"
+    }
+  },
+  "vinylLabel": {
+    "title": "Vinyl label",
+    "restart": "Count another record",
+    "total": "Total",
+    "waiting": "Put the record on",
+    "tap": "Beat",
+    "space": "Space",
+    "undo": "Undo",
+    "finish": "Finish",
+    "enter": "Return",
+    "first": "Press the key of the first part on the first beat",
+    "next": "Press the key of the part coming in",
+    "block": "Beats per block",
+    "parts": "My parts",
+    "addPart": "Add a part",
+    "removePart": "Remove {{name}}",
+    "partKey": "Key for {{name}}",
+    "partName": "Name of the part",
+    "newPart": "Part {{n}}",
+    "rowPart": "Part {{n}}",
+    "removeRow": "Remove row {{n}}",
+    "barLess": "One bar less",
+    "barMore": "One bar more",
+    "offBar": "The change landed {{beats}} beats off the bar",
+    "copy": "Copy text",
+    "preview": "Label preview",
+    "taps": "{{count}} of {{enough}}",
+    "defaults": {
+      "base": "Beat",
+      "roll": "Roll",
+      "down": "Breakdown"
     }
   },
   "splitSide": {

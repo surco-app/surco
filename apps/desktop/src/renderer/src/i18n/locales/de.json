@@ -721,6 +721,8 @@
     "applyTitleFormat": "Titelformat auf die Auswahl anwenden",
     "regenerateNames": "Dateien aus den Metadaten umbenennen",
     "renameKeywords": "umbenennen",
+    "vinylLabel": "Vinyl-Etikett…",
+    "vinylLabelKeywords": "vinyl platte zählen teile niimbot drucken",
     "splitSideKeywords": "schneiden Vinyl Schallplatte Seite Aufnahme",
     "trimDetected": "Erkannte Stille in der Auswahl abschneiden",
     "clearMeta": "Metadaten löschen",
@@ -2008,6 +2010,39 @@
       "foundEnd": "{{end}} Stille am Ende",
       "nothing": "Keine Stille zu entfernen",
       "unknown": "Kein Schnitt"
+    }
+  },
+  "vinylLabel": {
+    "title": "Vinyl-Etikett",
+    "restart": "Andere Platte zählen",
+    "total": "Gesamt",
+    "waiting": "Leg die Platte auf",
+    "tap": "Takt",
+    "space": "Leertaste",
+    "undo": "Rückgängig",
+    "finish": "Fertig",
+    "enter": "Eingabe",
+    "first": "Drück beim ersten Schlag die Taste des ersten Teils",
+    "next": "Drück die Taste des Teils, der beginnt",
+    "block": "Schläge pro Block",
+    "parts": "Meine Teile",
+    "addPart": "Teil hinzufügen",
+    "removePart": "{{name}} entfernen",
+    "partKey": "Taste für {{name}}",
+    "partName": "Name des Teils",
+    "newPart": "Teil {{n}}",
+    "rowPart": "Teil {{n}}",
+    "removeRow": "Zeile {{n}} entfernen",
+    "barLess": "Ein Takt weniger",
+    "barMore": "Ein Takt mehr",
+    "offBar": "Der Wechsel lag {{beats}} Schläge neben dem Takt",
+    "copy": "Text kopieren",
+    "preview": "Vorschau des Etiketts",
+    "taps": "{{count}} von {{enough}}",
+    "defaults": {
+      "base": "Beat",
+      "roll": "Roll",
+      "down": "Break"
     }
   },
   "splitSide": {

@@ -132,6 +132,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     canRedoMeta: () => false,
     canReopenLastSession: () => false,
     reopenLastSession: () => {},
+    openVinylLabel: () => {},
     fillMeasured: () => {},
     acceptReview: () => {},
     fireConfetti: () => {},
@@ -1305,6 +1306,20 @@ describe('buildCommands trash-selected gate', () => {
     const askTrashSelected = vi.fn()
     commandById(makeDeps({ askTrashSelected, selected: track() }), 'trash-selected').run()
     expect(askTrashSelected).toHaveBeenCalled()
+  })
+})
+
+describe('vinyl-label', () => {
+  // The record is on the turntable, so there is nothing in the list to select first.
+  it('opens with an empty list', () => {
+    const openVinylLabel = vi.fn()
+    const command = commandById(
+      makeDeps({ tracks: [], visibleTracks: [], selected: null, openVinylLabel }),
+      'vinyl-label',
+    )
+    expect(command.enabled).toBe(true)
+    command.run()
+    expect(openVinylLabel).toHaveBeenCalledTimes(1)
   })
 })
 

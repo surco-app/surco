@@ -721,6 +721,8 @@
     "applyTitleFormat": "Aplicar el formato del título a la selección",
     "regenerateNames": "Renombrar los archivos con los metadatos",
     "renameKeywords": "renombrar cambiar nombre",
+    "vinylLabel": "Etiqueta de vinilo…",
+    "vinylLabelKeywords": "vinilo disco contar partes niimbot imprimir",
     "splitSideKeywords": "cortar cara vinilo disco grabación",
     "trimDetected": "Recortar el silencio detectado en la selección",
     "clearMeta": "Borrar metadatos",
@@ -2008,6 +2010,39 @@
       "foundEnd": "Hay {{end}} de silencio al final",
       "nothing": "Sin silencio que quitar",
       "unknown": "Sin recorte"
+    }
+  },
+  "vinylLabel": {
+    "title": "Etiqueta de vinilo",
+    "restart": "Contar otro disco",
+    "total": "Total",
+    "waiting": "Pon el disco",
+    "tap": "Ritmo",
+    "space": "Espacio",
+    "undo": "Deshacer",
+    "finish": "Terminar",
+    "enter": "Intro",
+    "first": "Pulsa la tecla de la primera parte con el primer golpe",
+    "next": "Pulsa la tecla de la parte que entra",
+    "block": "Golpes por bloque",
+    "parts": "Mis partes",
+    "addPart": "Añadir parte",
+    "removePart": "Quitar {{name}}",
+    "partKey": "Tecla de {{name}}",
+    "partName": "Nombre de la parte",
+    "newPart": "Parte {{n}}",
+    "rowPart": "Parte {{n}}",
+    "removeRow": "Quitar la fila {{n}}",
+    "barLess": "Un compás menos",
+    "barMore": "Un compás más",
+    "offBar": "El cambio cayó a {{beats}} golpes del compás",
+    "copy": "Copiar texto",
+    "preview": "Vista previa de la etiqueta",
+    "taps": "{{count}} de {{enough}}",
+    "defaults": {
+      "base": "Base",
+      "roll": "Rollo",
+      "down": "Baja"
     }
   },
   "splitSide": {

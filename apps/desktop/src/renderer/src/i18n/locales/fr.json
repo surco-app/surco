@@ -721,6 +721,8 @@
     "applyTitleFormat": "Appliquer le format du titre à la sélection",
     "regenerateNames": "Renommer les fichiers depuis les métadonnées",
     "renameKeywords": "renommer",
+    "vinylLabel": "Étiquette de vinyle…",
+    "vinylLabelKeywords": "vinyle disque compter parties niimbot imprimer",
     "splitSideKeywords": "couper découper face vinyle disque enregistrement",
     "trimDetected": "Rogner le silence détecté sur la sélection",
     "clearMeta": "Effacer les métadonnées",
@@ -2008,6 +2010,39 @@
       "foundEnd": "{{end}} de silence à la fin",
       "nothing": "Aucun silence à retirer",
       "unknown": "Aucune coupe"
+    }
+  },
+  "vinylLabel": {
+    "title": "Étiquette de vinyle",
+    "restart": "Compter un autre disque",
+    "total": "Total",
+    "waiting": "Mets le disque",
+    "tap": "Rythme",
+    "space": "Espace",
+    "undo": "Annuler",
+    "finish": "Terminer",
+    "enter": "Entrée",
+    "first": "Appuie sur la touche de la première partie au premier temps",
+    "next": "Appuie sur la touche de la partie qui arrive",
+    "block": "Temps par bloc",
+    "parts": "Mes parties",
+    "addPart": "Ajouter une partie",
+    "removePart": "Retirer {{name}}",
+    "partKey": "Touche de {{name}}",
+    "partName": "Nom de la partie",
+    "newPart": "Partie {{n}}",
+    "rowPart": "Partie {{n}}",
+    "removeRow": "Retirer la ligne {{n}}",
+    "barLess": "Une mesure de moins",
+    "barMore": "Une mesure de plus",
+    "offBar": "Le changement est tombé à {{beats}} temps de la mesure",
+    "copy": "Copier le texte",
+    "preview": "Aperçu de l'étiquette",
+    "taps": "{{count}} sur {{enough}}",
+    "defaults": {
+      "base": "Base",
+      "roll": "Roulement",
+      "down": "Break"
     }
   },
   "splitSide": {

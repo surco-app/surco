@@ -172,6 +172,22 @@ describe('Serato defaults', () => {
   })
 })
 
+describe('the way a DJ counts a record', () => {
+  it('is still there the next time Surco opens', () => {
+    const parts = [
+      { key: 'I', name: 'Intro' },
+      { key: '↓', name: 'Break' },
+    ]
+    const rows = [{ part: 'Intro', ms: null, beats: 64 }]
+    saveSettings({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
+    saveSettings({ theme: 'dark' })
+    expect(
+      JSON.parse(readFileSync(join(app.getPath('userData'), 'settings.json'), 'utf8')),
+    ).toMatchObject({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
+    expect(getSettings()).toMatchObject({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
+  })
+})
+
 describe('the update channel default', () => {
   // Nobody who has not asked for betas should ever be offered one.
   it('is stable on a fresh install', () => {

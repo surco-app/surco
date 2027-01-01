@@ -721,6 +721,8 @@
     "applyTitleFormat": "Aplicar o formato do título à seleção",
     "regenerateNames": "Renomear os arquivos com os metadados",
     "renameKeywords": "renomear",
+    "vinylLabel": "Etiqueta de vinil…",
+    "vinylLabelKeywords": "vinil disco contar partes niimbot imprimir",
     "splitSideKeywords": "cortar lado vinil disco gravação",
     "trimDetected": "Cortar o silêncio detectado na seleção",
     "clearMeta": "Limpar metadados",
@@ -2008,6 +2010,39 @@
       "foundEnd": "Há {{end}} de silêncio no final",
       "nothing": "Nenhum silêncio a remover",
       "unknown": "Sem corte"
+    }
+  },
+  "vinylLabel": {
+    "title": "Etiqueta de vinil",
+    "restart": "Contar outro disco",
+    "total": "Total",
+    "waiting": "Coloque o disco",
+    "tap": "Ritmo",
+    "space": "Espaço",
+    "undo": "Desfazer",
+    "finish": "Terminar",
+    "enter": "Enter",
+    "first": "Aperte a tecla da primeira parte na primeira batida",
+    "next": "Aperte a tecla da parte que entra",
+    "block": "Batidas por bloco",
+    "parts": "Minhas partes",
+    "addPart": "Adicionar parte",
+    "removePart": "Remover {{name}}",
+    "partKey": "Tecla de {{name}}",
+    "partName": "Nome da parte",
+    "newPart": "Parte {{n}}",
+    "rowPart": "Parte {{n}}",
+    "removeRow": "Remover a linha {{n}}",
+    "barLess": "Um compasso a menos",
+    "barMore": "Um compasso a mais",
+    "offBar": "A mudança caiu a {{beats}} batidas do compasso",
+    "copy": "Copiar texto",
+    "preview": "Prévia da etiqueta",
+    "taps": "{{count}} de {{enough}}",
+    "defaults": {
+      "base": "Base",
+      "roll": "Rolo",
+      "down": "Queda"
     }
   },
   "splitSide": {

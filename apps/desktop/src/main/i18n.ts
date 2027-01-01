@@ -23,6 +23,7 @@ interface MenuStrings {
   remove: string
   removeAll: string
   reopenLastSession: string
+  vinylLabel: string
   processCurrent: string
   processAll: string
   view: string
@@ -147,6 +148,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Quitar de Surco',
     removeAll: 'Vaciar la lista',
     reopenLastSession: 'Reabrir la última sesión',
+    vinylLabel: 'Etiqueta de vinilo…',
     processCurrent: 'Convertir pista',
     processAll: 'Convertir todo',
     view: 'Ver',
@@ -282,6 +284,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Remove from Surco',
     removeAll: 'Remove all',
     reopenLastSession: 'Reopen last session',
+    vinylLabel: 'Vinyl label…',
     processCurrent: 'Convert track',
     processAll: 'Convert all',
     view: 'View',
@@ -417,6 +420,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Aus Surco entfernen',
     removeAll: 'Liste leeren',
     reopenLastSession: 'Letzte Sitzung wieder öffnen',
+    vinylLabel: 'Vinyl-Etikett…',
     processCurrent: 'Track konvertieren',
     processAll: 'Alle konvertieren',
     view: 'Ansicht',
@@ -554,6 +558,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Retirer de Surco',
     removeAll: 'Vider la liste',
     reopenLastSession: 'Rouvrir la dernière session',
+    vinylLabel: 'Étiquette de vinyle…',
     processCurrent: 'Convertir le morceau',
     processAll: 'Tout convertir',
     view: 'Présentation',
@@ -692,6 +697,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Remover do Surco',
     removeAll: 'Limpar a lista',
     reopenLastSession: 'Reabrir a última sessão',
+    vinylLabel: 'Etiqueta de vinil…',
     processCurrent: 'Converter faixa',
     processAll: 'Converter tudo',
     view: 'Visualizar',

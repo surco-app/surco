@@ -9527,6 +9527,7 @@ export default function App(): React.JSX.Element {
       canRedoMeta: () => undoPending() || metaUndo.canRedo(),
       canReopenLastSession: lastSession.canReopen,
       reopenLastSession: lastSession.reopen,
+      openVinylLabel: overlays.openVinylLabel,
       acceptReview,
       fireConfetti,
       sources: browser.sources,

@@ -721,6 +721,8 @@
     "applyTitleFormat": "Aplicar el format del títol a la selecció",
     "regenerateNames": "Reanomenar els fitxers amb les metadades",
     "renameKeywords": "canviar el nom reanomenar",
+    "vinylLabel": "Etiqueta de vinil…",
+    "vinylLabelKeywords": "vinil disc comptar parts niimbot imprimir",
     "splitSideKeywords": "tallar cara vinil disc enregistrament",
     "trimDetected": "Retallar el silenci detectat a la selecció",
     "clearMeta": "Esborrar les metadades",
@@ -2008,6 +2010,39 @@
       "foundEnd": "Hi ha {{end}} de silenci al final",
       "nothing": "No hi ha silenci per treure",
       "unknown": "Sense retall"
+    }
+  },
+  "vinylLabel": {
+    "title": "Etiqueta de vinil",
+    "restart": "Compta un altre disc",
+    "total": "Total",
+    "waiting": "Posa el disc",
+    "tap": "Ritme",
+    "space": "Espai",
+    "undo": "Desfés",
+    "finish": "Acaba",
+    "enter": "Retorn",
+    "first": "Prem la tecla de la primera part amb el primer cop",
+    "next": "Prem la tecla de la part que entra",
+    "block": "Cops per bloc",
+    "parts": "Les meves parts",
+    "addPart": "Afegeix una part",
+    "removePart": "Treu {{name}}",
+    "partKey": "Tecla de {{name}}",
+    "partName": "Nom de la part",
+    "newPart": "Part {{n}}",
+    "rowPart": "Part {{n}}",
+    "removeRow": "Treu la fila {{n}}",
+    "barLess": "Un compàs menys",
+    "barMore": "Un compàs més",
+    "offBar": "El canvi ha caigut a {{beats}} cops del compàs",
+    "copy": "Copia el text",
+    "preview": "Vista prèvia de l'etiqueta",
+    "taps": "{{count}} de {{enough}}",
+    "defaults": {
+      "base": "Base",
+      "roll": "Redoblament",
+      "down": "Baixada"
     }
   },
   "splitSide": {
