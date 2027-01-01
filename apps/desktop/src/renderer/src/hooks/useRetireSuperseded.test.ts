@@ -321,7 +321,9 @@ describe('useRetireSuperseded', () => {
 
   it('says so when the file could not be retired, and hands it back to the manual offer', async () => {
     const { reportTrashFailure, updateTrack } = setup([replaced], { fails: true })
-    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('03 A.aiff'))
+    await waitFor(() =>
+      expect(reportTrashFailure).toHaveBeenCalledWith(replaced.supersededPath, '03 A.aiff'),
+    )
     expect(updateTrack).toHaveBeenCalledWith('t1', { supersededKept: true })
   })
 
