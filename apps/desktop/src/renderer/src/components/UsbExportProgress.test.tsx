@@ -161,6 +161,18 @@ describe('UsbExportProgress', () => {
     )
   })
 
+  // The music is on the stick and plays: red would say that the export failed, and the pill of
+  // the bar tells the same in amber.
+  it('warns in amber, not in red, that rekordbox may not recognise the playlists', () => {
+    show([
+      STARTED,
+      { type: 'finished', outcome: 'done', tracks: 3, failed: 0, ms: 64000, syncFiles: false },
+    ])
+    const said = screen.getByTestId('usb-sync-files')
+    expect(said).toHaveAttribute('data-tone', 'warn')
+    expect(said.querySelector('[data-shape=triangle]')).not.toBeNull()
+  })
+
   it('says why it stopped', () => {
     show([STARTED, { type: 'finished', outcome: 'error', reason: 'volume-gone' }])
     expect(screen.getByTestId('usb-error')).toHaveTextContent('El USB se desconectó')
