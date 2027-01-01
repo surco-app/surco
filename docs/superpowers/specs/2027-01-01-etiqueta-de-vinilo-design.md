@@ -53,7 +53,7 @@ Imprimir:
 
 ### Abrirla
 
-⌘K › «Etiqueta de vinilo…» y Herramientas › «Etiqueta de vinilo…», un menú propio porque el disco está en el plato y no es cosa de un archivo ni de una pista. Sin botón en la barra. Funciona con la lista vacía.
+⌘K › «Etiqueta de vinilo…» y Herramientas › «Etiqueta de vinilo…», un menú propio porque el disco está en el plato y no es cosa de un archivo ni de una pista. Sin botón en la barra. Funciona con la lista vacía. En Herramientas le siguen Separar en pistas, Sesión automática, Exportar a USB y Duplicados en Apple Music, en gris cuando no se pueden usar.
 
 ### Contar
 

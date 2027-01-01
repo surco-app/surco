@@ -458,6 +458,9 @@ const NEEDS_LIST_IN_SIGHT = new Set([
   'select-all',
 ])
 
+export const canSplitSide = (selected: TrackItem | null | undefined, count: number): boolean =>
+  !!selected && count <= 1 && isLosslessFile(selected.inputPath)
+
 export function buildCommands(deps: CommandDeps): Command[] {
   const commands = listCommands(deps)
   if (!deps.listHidden) return commands
@@ -1282,11 +1285,7 @@ function listCommands(deps: CommandDeps): Command[] {
       title: tr('trackList.context.splitSide'),
       keywords: tr('commands.splitSideKeywords'),
       hint: hintFor('split-side'),
-      enabled:
-        !!openSplitSide &&
-        !!selected &&
-        selectedTracksCount <= 1 &&
-        isLosslessFile(selected.inputPath),
+      enabled: !!openSplitSide && canSplitSide(selected, selectedTracksCount),
       off: !openSplitSide
         ? undefined
         : (needsTrack ??

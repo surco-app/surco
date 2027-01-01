@@ -4839,6 +4839,21 @@ describe('App auto-match in a DJ library tab', () => {
   })
 })
 
+describe('App Tools menu', () => {
+  // The menu bar cannot see the list: without being told, it would offer to split nothing.
+  it('says which tools can be used as the selection changes', async () => {
+    const setMenuTools = vi.fn<Api['setMenuTools']>()
+    setApi({ setMenuTools })
+    await renderApp()
+    expect(setMenuTools.mock.lastCall?.[0]).not.toContain('split-side')
+    const [first, second] = await addTwoTracks()
+    fireEvent.click(first)
+    await waitFor(() => expect(setMenuTools.mock.lastCall?.[0]).toContain('split-side'))
+    fireEvent.click(second, { metaKey: true })
+    await waitFor(() => expect(setMenuTools.mock.lastCall?.[0]).not.toContain('split-side'))
+  })
+})
+
 describe('App quality triage', () => {
   // The "analyze quality" sweep exists to triage a whole dropped crate for fake-lossless
   // rips at once: every track gets measured and flagged with a verdict dot, so the user

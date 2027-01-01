@@ -56,6 +56,7 @@ import { isDonationUrl } from '../shared/donate'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
+import { isMenuTool, MENU_TOOLS, type MenuTool } from '../shared/menuTools'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import { smartPlaylistIds } from '../shared/smartList'
@@ -1693,6 +1694,8 @@ function checkForUpdates(win: BrowserWindow): void {
   requestUpdateCheck?.()
 }
 
+let toolsReady: ReadonlySet<MenuTool> = new Set()
+
 function buildAppMenu(win: BrowserWindow): void {
   const t = createMenuT(menuLocale())
   // The About panel's credits follow the menu's language: the menu rebuilds on
@@ -1723,6 +1726,7 @@ function buildAppMenu(win: BrowserWindow): void {
     checkForUpdates: () => checkForUpdates(win),
     mac: process.platform === 'darwin',
     windows: process.platform === 'win32',
+    toolsReady,
     view: {
       listWaves: getSettings().showListWaves,
       stackedWaves: getSettings().showStackedWaves ?? true,
@@ -1954,6 +1958,14 @@ function registerIpc(): void {
 
   ipcMain.on('playback:sounding', (_e, on: unknown) => {
     sounding = on === true
+  })
+  // The items are switched in place: building the menu again would close it under the pointer.
+  ipcMain.on('menu:tools', (_e, ids: unknown) => {
+    toolsReady = new Set(Array.isArray(ids) ? ids.filter(isMenuTool) : [])
+    for (const id of MENU_TOOLS) {
+      const item = Menu.getApplicationMenu()?.getMenuItemById(id)
+      if (item) item.enabled = toolsReady.has(id)
+    }
   })
   ipcMain.on('playback:held', (_e, paths: unknown) => {
     heldPaths = new Set(

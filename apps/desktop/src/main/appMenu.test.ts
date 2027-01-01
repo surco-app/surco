@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { MENU_TOOLS, type MenuTool } from '../shared/menuTools'
 import { appMenuTemplate } from './appMenu'
 import { createMenuT } from './i18n'
 
 type Item = Electron.MenuItemConstructorOptions
 
-function build(locale = 'en', mac = true, windows = false) {
+function build(
+  locale = 'en',
+  mac = true,
+  windows = false,
+  toolsReady: ReadonlySet<MenuTool> = new Set(),
+) {
   const run = vi.fn()
   const template = appMenuTemplate({
     appName: 'Surco',
@@ -14,6 +20,7 @@ function build(locale = 'en', mac = true, windows = false) {
     checkForUpdates: vi.fn(),
     mac,
     windows,
+    toolsReady,
     view: {
       listWaves: true,
       stackedWaves: true,
@@ -161,6 +168,26 @@ describe('appMenuTemplate', () => {
     }
     expect(createMenuT('es')('tools')).toBe('Herramientas')
     expect(createMenuT('en')('tools')).toBe('Tools')
+  })
+
+  // Greyed out rather than gone, so a DJ learns the tool exists before having what it needs.
+  it('keeps every tool in the Tools menu and greys out the ones that cannot be used', () => {
+    const { template, run } = build('en', true, false, new Set(['split-side', 'export-usb']))
+    const tools = menu(template, 'Tools').filter((i) => i.type !== 'separator')
+    expect(tools.map((i) => [i.label, i.enabled !== false])).toEqual([
+      ['Vinyl label…', true],
+      ['Split into tracks…', true],
+      ['Automatic session…', false],
+      ['Export to USB…', true],
+      ['Duplicates in Apple Music…', false],
+    ])
+    for (const item of tools) click(item)
+    expect(run.mock.calls.map((c) => c[0])).toEqual(['vinyl-label', ...MENU_TOOLS])
+  })
+
+  it('leaves the Apple Music duplicates out where there is no Apple Music', () => {
+    const { template } = build('en', false)
+    expect(menu(template, 'Tools').some((i) => i.id === 'music-duplicates')).toBe(false)
   })
 
   it('fills the measured BPM and key from the Tracks menu in every shipped language', () => {
