@@ -30,6 +30,7 @@
 - The disk fills up: same, with its own reason. (Task 1)
 - Quitting Surco while recording: it asks, and the file is closed before the app goes. (Task 1)
 - Permission denied, or given in System Settings with the window open: it says so and recovers when reopened. (Tasks 1 and 2)
+- The chosen folder is gone, or the device no longer offers the chosen rate: it records anyway with the usual one and says so. (Task 6)
 - B, R or Return pressed in the vinyl label while recording never stop or pause it. (Task 4)
 
 ---
@@ -140,3 +141,27 @@ export const labelsOfPieces: (labels: RecordingLabel[], pieces: { startSec: numb
 - [ ] The licences of its crates ship with it, as baken's do.
 - [ ] A test reads the yml and the plist and fails if either of the two permissions is missing, since without them macOS gives silence and no error.
 - [ ] Commit.
+
+### Task 6: Advanced options (runs after Task 2 and before Task 3)
+
+**Files:**
+- Create: `src/renderer/src/components/RecorderOptions.tsx`, with tests
+- Modify: `native/surco-rec/src/{main,take}.rs`, `src/shared/recorder.ts`, `src/main/recorder.ts`, `src/main/recorderIpc.ts`, `src/preload/recorder.ts`, `src/shared/types.ts`, `src/main/settings.ts`, `RecorderModal.tsx`, the catalogues, `docs/guia-diseno.md`
+
+**Interfaces:**
+- `surco-rec list` adds `rates: number[]` to each device. `listen --device <id> [--rate <n>]`. `record` takes `"onSound": bool` and `"quiet": seconds`. New event `waiting`. `stopped.why` adds `quiet`.
+- Produces, in `shared/recorder.ts`:
+
+```ts
+export interface RecorderOptions { onSound: boolean; quiet: 0 | 10 | 30 | 60; rate: number | null; folder: string | null }
+export const RECORDER_DEFAULTS: RecorderOptions = { onSound: false, quiet: 0, rate: null, folder: null }
+```
+
+  `RecorderInput` adds `rates`, `RecorderState` adds `options` and the phase `'waiting'`, `Recording.why` adds `'quiet'`, and `window.api.recorder` adds `setOptions(patch: Partial<RecorderOptions>)` and `pickFolder()`. They are saved in the setting `recorderOptions`, local to each computer.
+
+- [ ] Failing Rust tests in `take.rs`: on sound, the file holds the second before the first loud sample, or what there was; stopping while waiting leaves no file; quiet never stops before something has sounded; a loud sample restarts the quiet count; a pause does not count as quiet.
+- [ ] The level that tells sound from silence is one constant, measured on a real record by the controller, who gives its value in the dispatch.
+- [ ] Failing tests in main: the rate is passed only if the device offers it; a missing folder falls back and sets a notice in the state; options survive a restart; they cannot change while recording or waiting.
+- [ ] The popover as drawn: icon `SlidersHorizontal` at the end of the input row, accent when anything differs from `RECORDER_DEFAULTS`, off while recording. `Select` for the first three rows. Escape closes it and returns the focus. Nothing in the window moves.
+- [ ] While waiting: hollow dot, 00:00, «Esperando a que suene» in the place of the format, button «Parar», pause off.
+- [ ] Measure the texts in the eight languages. Commit, one per functionality.

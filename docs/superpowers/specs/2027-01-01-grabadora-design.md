@@ -57,6 +57,17 @@ Probado el 01/01/2027 con la DJM-V10 de Vicent y un vinilo sonando: 12 canales a
 - **Dónde.** `Música/Surco Recordings`, en el disco del ordenador y nunca en la carpeta de salida, que puede ser un NAS.
 - **Recuperar.** Si al arrancar hay una grabación que no llegó a cerrarse, se añade a la lista.
 
+## Opciones avanzadas
+
+Pedidas y aprobadas por Vicent el 01/01/2027, con la condición de que la ventana siga siendo sencilla. Viven en un icono junto a la entrada, que se queda en el color de acento si algo no está como viene de fábrica. Se recuerdan en cada ordenador y valen también al grabar desde la etiqueta. Mientras se graba están apagadas.
+
+- **Empezar.** «Al pulsar» o «Al sonar». Al sonar, Grabar deja la grabadora esperando, con el punto hueco y «Esperando a que suene», y el archivo empieza un segundo antes de que suene. Parar mientras espera no deja archivo.
+- **Parar.** «Al pulsar», o tras 10 s, 30 s o 1 min de silencio. El final del surco cruje, así que el umbral se decide midiendo un vinilo de verdad y no a ojo. Nunca para antes de que haya sonado algo.
+- **Frecuencia.** Solo las que admite el aparato. Cambiarla cambia el aparato para todo el ordenador, así que de fábrica se respeta la que tenga.
+- **Guardar en.** Otra carpeta. Si no está al grabar, se usa la de siempre y se dice.
+
+Grabar varios canales a la vez en archivos separados queda fuera de esta versión.
+
 ## Con la etiqueta de vinilo
 
 - El pie enseña la misma grabación, o «Grabar» con su entrada si no hay ninguna. Sin aparatos de entrada no sale nada y la ventana queda como hoy.
@@ -69,8 +80,9 @@ Probado el 01/01/2027 con la DJM-V10 de Vicent y un vinilo sonando: 12 canales a
 1. El capturador, con la prueba en la mesa de Vicent. Si los 24 bits no llegan, se para aquí y se cambia esta parte.
 2. El proceso principal: permiso, estado, archivo, cierre y recuperación.
 3. La ventana Grabar, su entrada en Herramientas y ⌘K, y la pastilla.
-4. Al parar: separar, añadir o descartar.
-5. La etiqueta: el pie, las cuentas por canción y el icono al separar.
-6. Empaquetado, firma y CI en Mac y Windows.
+4. Las opciones avanzadas.
+5. Al parar: separar, añadir o descartar.
+6. La etiqueta: el pie, las cuentas por canción y el icono al separar.
+7. Empaquetado, firma y CI en Mac y Windows.
 
 Cada parte lleva sus tests. El rojo del punto de grabar entra en la guía de diseño con la parte 3.
