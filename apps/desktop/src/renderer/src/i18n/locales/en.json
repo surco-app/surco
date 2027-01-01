@@ -2091,7 +2091,21 @@
     "movePart": "Move {{name}}",
     "labelPrev": "Previous label",
     "labelNext": "Next label",
-    "labelPosition": "Label {{position}} of {{total}}"
+    "labelPosition": "Label {{position}} of {{total}}",
+    "compare": {
+      "pick": "Compare with a track…",
+      "search": "Search the list",
+      "file": "Choose a file…",
+      "busy": "Comparing…",
+      "match": "It matches",
+      "differs_one": "{{count}} line differs",
+      "differs_other": "{{count}} lines differ",
+      "other": "Not the same version",
+      "unknown": "I can’t check this one",
+      "failed": "The track could not be read",
+      "put": "Use {{n}}",
+      "close": "Close the comparison"
+    }
   },
   "splitSide": {
     "title": "Split into tracks",

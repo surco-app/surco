@@ -9,6 +9,7 @@ import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
 import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { findPrinter, hasBluetooth, printLabel } from '../lib/vinylLabelPrint'
+import { installApi } from '../test/api'
 import { VinylLabelModal } from './VinylLabelModal'
 
 vi.mock('../lib/vinylLabelPrint', async (original) => ({
@@ -28,11 +29,18 @@ const PARTS = [
 
 let saved: Partial<Settings>
 
-function Harness({ initial }: { initial: Partial<Settings> }): React.JSX.Element {
+function Harness({
+  initial,
+  tracks,
+}: {
+  initial: Partial<Settings>
+  tracks?: { path: string; name: string }[]
+}): React.JSX.Element {
   const [settings, setSettings] = useState(initial)
   return (
     <VinylLabelModal
       settings={settings as Settings}
+      tracks={tracks}
       onSave={(patch) => {
         saved = { ...saved, ...patch }
         setSettings((s) => ({ ...s, ...patch }))
@@ -147,7 +155,7 @@ describe('VinylLabelModal', () => {
     expect(screen.queryByTestId('vinyl-restart')).toBeNull()
     press('b r')
     const last = screen.getAllByTestId('vinyl-row')[1]
-    expect(last.nextElementSibling).toBe(screen.getByTestId('vinyl-restart'))
+    expect(last.nextElementSibling).toContainElement(screen.getByTestId('vinyl-restart'))
   })
 
   it('leaves the keys to the field being written', () => {
@@ -966,5 +974,72 @@ describe('where the text goes', () => {
       }
       expect(most).toBeGreaterThan(1)
     })
+  })
+})
+
+describe('the count against the track', () => {
+  // Lows that come and go every line, as in a record with breakdowns.
+  const LINES = [64, 32, 96, 32, 128, 52, 96, 64]
+  const profile = {
+    bands: [1, 0, 0].map((low) =>
+      LINES.flatMap((beats, i) => Array<number>(beats).fill(low && i % 2 ? 0.0001 : 1)),
+    ),
+  }
+  const track = { path: '/m/so-right.aiff', name: '2 Black 4 U - So Right' }
+  const sheet = (wrong?: number) =>
+    LINES.map((beats, i) => ({
+      part: i % 2 ? 'Baja' : 'Base',
+      beats: i === wrong ? beats - 16 : beats,
+    }))
+  const compare = async (rows: { part: string; beats: number }[], answer: unknown = profile) => {
+    installApi({ vinylProfile: vi.fn(async () => answer as never) })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: rows }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare-track')))
+  }
+  const verdict = () => screen.getByTestId('vinyl-verdict')
+
+  it('says the line that differs, and it matches once put right', async () => {
+    await compare(sheet(4))
+    expect(window.api.vinylProfile).toHaveBeenCalledWith(track.path)
+    expect(verdict()).toHaveTextContent('1 línea distinta')
+    fireEvent.click(screen.getByTestId('vinyl-put-4'))
+    expect(screen.getByTestId('vinyl-count-4')).toHaveValue('8')
+    expect(verdict()).toHaveTextContent('Coincide')
+    expect(screen.queryByTestId('vinyl-put-4')).toBeNull()
+  })
+
+  it('does not correct a count against another song', async () => {
+    await compare([...sheet().reverse(), ...sheet()])
+    expect(verdict()).toHaveTextContent('No es la misma versión')
+    expect(screen.queryByTestId('vinyl-put-0')).toBeNull()
+  })
+
+  it('says so when the track has no beat to go by', async () => {
+    await compare(sheet(), null)
+    expect(verdict()).toHaveTextContent('No lo puedo comprobar')
+  })
+
+  it('counts nothing while a track is being looked for', async () => {
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    press('b r', screen.getByTestId('vinyl-compare-file'))
+    expect(screen.getAllByTestId('vinyl-row')).toHaveLength(LINES.length)
+    fireEvent.change(screen.getByTestId('vinyl-compare-search'), {
+      target: { value: 'right black' },
+    })
+    expect(screen.getByTestId('vinyl-compare-track')).toHaveTextContent(track.name)
+    fireEvent.change(screen.getByTestId('vinyl-compare-search'), { target: { value: 'otra' } })
+    expect(screen.queryByTestId('vinyl-compare-track')).toBeNull()
+  })
+
+  it('says it could not read the track, and leaves the count alone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    installApi({ vinylProfile: vi.fn().mockRejectedValue(new Error('gone')) })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare-track')))
+    expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('No se ha podido leer la pista')
+    expect(screen.queryByTestId('vinyl-compared')).toBeNull()
   })
 })

@@ -2091,7 +2091,21 @@
     "movePart": "{{name}} verschieben",
     "labelPrev": "Vorheriges Etikett",
     "labelNext": "Nächstes Etikett",
-    "labelPosition": "Etikett {{position}} von {{total}}"
+    "labelPosition": "Etikett {{position}} von {{total}}",
+    "compare": {
+      "pick": "Mit einem Track vergleichen…",
+      "search": "Liste durchsuchen",
+      "file": "Datei wählen…",
+      "busy": "Wird verglichen…",
+      "match": "Stimmt überein",
+      "differs_one": "{{count}} Zeile weicht ab",
+      "differs_other": "{{count}} Zeilen weichen ab",
+      "other": "Nicht dieselbe Version",
+      "unknown": "Lässt sich nicht prüfen",
+      "failed": "Track konnte nicht gelesen werden",
+      "put": "{{n}} setzen",
+      "close": "Vergleich schließen"
+    }
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

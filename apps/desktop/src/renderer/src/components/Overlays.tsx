@@ -276,7 +276,18 @@ export function Overlays({
       </ModalExit>
       <ModalExit>
         {activeModal?.type === 'vinylLabel' && settings && (
-          <VinylLabelModal settings={settings} onSave={saveSettings} onClose={close} />
+          <VinylLabelModal
+            settings={settings}
+            tracks={[
+              ...(selected ? [selected] : []),
+              ...visibleTracks.filter((t) => t !== selected),
+            ].map((t) => ({
+              path: t.inputPath,
+              name: [t.meta.artist, t.meta.title].filter(Boolean).join(' - ') || t.fileName,
+            }))}
+            onSave={saveSettings}
+            onClose={close}
+          />
         )}
       </ModalExit>
       <ModalExit>

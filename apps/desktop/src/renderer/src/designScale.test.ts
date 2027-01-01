@@ -263,6 +263,7 @@ const ALREADY_TRANSFORMED = new Set([
 ])
 const BACKDROPS = new Set([
   'components/FieldInsertMenu.tsx: data-testid="field-insert-backdrop"',
+  'components/VinylCompare.tsx: data-testid="vinyl-compare-backdrop"',
   'components/FilterBar.tsx: data-testid={`*-backdrop`}',
   'components/ModalShell.tsx: data-testid={backdropTestId}',
   'components/Select.tsx: data-testid={`*-backdrop`}',

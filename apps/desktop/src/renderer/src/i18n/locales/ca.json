@@ -2091,7 +2091,21 @@
     "movePart": "Moure {{name}}",
     "labelPrev": "Etiqueta anterior",
     "labelNext": "Etiqueta següent",
-    "labelPosition": "Etiqueta {{position}} de {{total}}"
+    "labelPosition": "Etiqueta {{position}} de {{total}}",
+    "compare": {
+      "pick": "Compara amb una pista…",
+      "search": "Cerca a la llista",
+      "file": "Tria un fitxer…",
+      "busy": "Comparant…",
+      "match": "Coincideix",
+      "differs_one": "{{count}} línia diferent",
+      "differs_other": "{{count}} línies diferents",
+      "other": "No és la mateixa versió",
+      "unknown": "No ho puc comprovar",
+      "failed": "No s’ha pogut llegir la pista",
+      "put": "Posa {{n}}",
+      "close": "Tanca la comparació"
+    }
   },
   "splitSide": {
     "title": "Separar en pistes",

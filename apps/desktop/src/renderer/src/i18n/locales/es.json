@@ -2091,7 +2091,21 @@
     "movePart": "Mover {{name}}",
     "labelPrev": "Etiqueta anterior",
     "labelNext": "Etiqueta siguiente",
-    "labelPosition": "Etiqueta {{position}} de {{total}}"
+    "labelPosition": "Etiqueta {{position}} de {{total}}",
+    "compare": {
+      "pick": "Comparar con una pista…",
+      "search": "Buscar en la lista",
+      "file": "Elegir un archivo…",
+      "busy": "Comparando…",
+      "match": "Coincide",
+      "differs_one": "{{count}} línea distinta",
+      "differs_other": "{{count}} líneas distintas",
+      "other": "No es la misma versión",
+      "unknown": "No lo puedo comprobar",
+      "failed": "No se ha podido leer la pista",
+      "put": "Poner {{n}}",
+      "close": "Quitar la comparación"
+    }
   },
   "splitSide": {
     "title": "Separar en pistas",

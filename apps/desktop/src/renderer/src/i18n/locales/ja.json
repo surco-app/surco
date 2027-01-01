@@ -2091,7 +2091,21 @@
     "movePart": "{{name}}を移動",
     "labelPrev": "前のラベル",
     "labelNext": "次のラベル",
-    "labelPosition": "ラベル {{position}}/{{total}}"
+    "labelPosition": "ラベル {{position}}/{{total}}",
+    "compare": {
+      "pick": "曲と比べる…",
+      "search": "リストを検索",
+      "file": "ファイルを選ぶ…",
+      "busy": "比較中…",
+      "match": "一致しています",
+      "differs_one": "{{count}}行が違います",
+      "differs_other": "{{count}}行が違います",
+      "other": "同じバージョンではありません",
+      "unknown": "確認できません",
+      "failed": "曲を読み込めませんでした",
+      "put": "{{n}}にする",
+      "close": "比較を閉じる"
+    }
   },
   "splitSide": {
     "title": "トラックに分割",

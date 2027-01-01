@@ -108,6 +108,7 @@ import type {
   WaveformScan,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
+import type { TrackProfile } from '../shared/vinylCompare'
 
 export interface CuesApi {
   trackCues: (contentId: string) => Promise<TrackCues | null>
@@ -271,6 +272,8 @@ export interface Api {
   clearCache: () => Promise<void>
   pickConfigDir: () => Promise<string | null>
   pickFiles: () => Promise<string[]>
+  // How loud each beat of a track is, or null where there is no beat to hear.
+  vinylProfile: (path: string) => Promise<TrackProfile | null>
   pickOutputDir: () => Promise<string | null>
   // Proposes a collection.nml to offer in Settings; the caller must have the user
   // confirm it before saving — see traktorNmlPath.ts.
