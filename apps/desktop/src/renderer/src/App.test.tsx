@@ -34261,7 +34261,9 @@ describe('paste tracklist from the tree', () => {
     vi.mocked(window.api.dj.quitProgram).mockResolvedValue(false)
     fireEvent.click(screen.getByTestId('queue-pill'))
     fireEvent.click(screen.getByTestId('rekordbox-queue-close-program'))
-    expect(window.api.dj.quitProgram).toHaveBeenCalledExactlyOnceWith('rekordbox')
+    await waitFor(() =>
+      expect(window.api.dj.quitProgram).toHaveBeenCalledExactlyOnceWith('rekordbox'),
+    )
     expect(await screen.findByTestId('rekordbox-queue-still-open')).toBeInTheDocument()
   })
 
