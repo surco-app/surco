@@ -40,9 +40,10 @@ export function RecoveryDialog({
       backdropTestId="recovery-backdrop"
       dialogTestId="recovery-dialog"
       labelledBy="recovery-title"
-      className={DIALOG_PANEL}
+      className={`${DIALOG_PANEL} flex flex-col`}
     >
-      <div className="select-text">
+      {/* The paths of a broken library can be many, and the buttons never leave with them. */}
+      <div className="min-h-0 flex-1 select-text overflow-y-auto">
         <h2 id="recovery-title" className="text-base font-semibold">
           {tr(title.key, title.values)}
         </h2>
@@ -61,7 +62,7 @@ export function RecoveryDialog({
             ))}
         </ol>
       </div>
-      <div className="mt-6 flex justify-end gap-2">
+      <div className="mt-6 flex shrink-0 justify-end gap-2">
         <button
           type="button"
           data-testid="recovery-copy"
