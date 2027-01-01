@@ -669,6 +669,7 @@ export function VinylLabelModal({
     parts.length,
     tab,
     format,
+    printer,
   ])
 
   const listRef = useRef<HTMLDivElement>(null)

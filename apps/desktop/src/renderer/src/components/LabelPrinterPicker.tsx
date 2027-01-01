@@ -1,5 +1,5 @@
 import type React from 'react'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type LabelPrinter,
@@ -41,6 +41,11 @@ export function LabelPrinterPicker({
   const { t: tr } = useTranslation()
   const sizes = usualSizes(printer)
   const [byHand, setByHand] = useState(false)
+  const fields = useRef<HTMLDivElement>(null)
+  // They open at the foot of the settings, which may be out of sight.
+  useEffect(() => {
+    if (byHand) fields.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [byHand])
   const other = byHand || !sizes.some((s) => sameSize(s, printer.size))
 
   const nameOf = (p: LabelPrinter): string => {
@@ -104,7 +109,11 @@ export function LabelPrinterPicker({
           }}
         />
         {other && (
-          <div className="mt-2 flex items-center gap-2 text-sm text-fg-muted">
+          <div
+            ref={fields}
+            data-testid="vinyl-size-own"
+            className="mt-2 flex scroll-mb-4 items-center gap-2 text-sm text-fg-muted"
+          >
             {(['across', 'along'] as const).map((side) => (
               // Another printer brings its own size.
               <Fragment key={`${printer.id} ${side}`}>

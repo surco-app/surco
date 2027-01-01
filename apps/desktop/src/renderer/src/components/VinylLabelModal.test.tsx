@@ -749,6 +749,17 @@ describe('the printers of a DJ', () => {
     expect(saved.labelPrinters?.[0].size).toEqual({ across: 45, along: 30 })
   })
 
+  // They open at the foot of the settings, which may be out of sight.
+  it('brings the fields of another size into view', async () => {
+    const seen = vi.fn()
+    Element.prototype.scrollIntoView = seen
+    open()
+    await pick('vinyl-size', /40 × 30/)
+    seen.mockClear()
+    await pick('vinyl-size', /Otra medida/)
+    expect(seen.mock.contexts).toContain(screen.getByTestId('vinyl-size-own'))
+  })
+
   it('says there is no other printer around, and keeps the one in use', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.stubGlobal('navigator', { ...navigator, bluetooth: { getAvailability: async () => true } })
