@@ -2086,7 +2086,10 @@
     "linesCloser": "行間を狭く",
     "linesApart": "行間を広く",
     "moveText": "ドラッグで移動。ダブルクリックで角に戻す",
-    "movePart": "{{name}}を移動"
+    "movePart": "{{name}}を移動",
+    "labelPrev": "前のラベル",
+    "labelNext": "次のラベル",
+    "labelPosition": "ラベル {{position}}/{{total}}"
   },
   "splitSide": {
     "title": "トラックに分割",

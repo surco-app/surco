@@ -849,4 +849,39 @@ describe('where the text goes', () => {
     expect(spot()?.y).toBeCloseTo(5 / 8 + 0.5)
     expect(label()).toBe('4. BASE')
   })
+
+  describe('when the count takes more than one label', () => {
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ part: PARTS[i % 2].name, beats: 64 }))
+    const which = () => screen.getByTestId('vinyl-label-count').textContent
+
+    it('shows them one at a time at their usual size, and goes round with the arrows', async () => {
+      open({ vinylParts: PARTS, vinylLastCount: rows(12) })
+      await act(async () => {})
+      expect(screen.getAllByTestId('vinyl-paper')).toHaveLength(1)
+      expect(which()).toBe('1/2')
+      fireEvent.click(screen.getByTestId('vinyl-label-next'))
+      expect(which()).toBe('2/2')
+      fireEvent.click(screen.getByTestId('vinyl-label-next'))
+      expect(which()).toBe('1/2')
+      fireEvent.click(screen.getByTestId('vinyl-label-prev'))
+      expect(which()).toBe('2/2')
+    })
+
+    // Counting by ear, nobody has a hand free to turn to the label being written.
+    it('goes to the label that changes', async () => {
+      open({ vinylParts: PARTS, vinylLastCount: rows(11) })
+      await act(async () => {})
+      expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
+      press('ArrowDown')
+      expect(which()).toBe('2/2')
+      fireEvent.click(screen.getByTestId('vinyl-more-0'))
+      expect(which()).toBe('1/2')
+      press('ArrowDown')
+      expect(which()).toBe('2/2')
+      press('Backspace Backspace Backspace')
+      expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
+      expect(screen.getByTestId('vinyl-frame')).toBeInTheDocument()
+    })
+  })
 })

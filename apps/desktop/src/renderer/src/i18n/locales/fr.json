@@ -2086,7 +2086,10 @@
     "linesCloser": "Lignes plus serrées",
     "linesApart": "Lignes plus espacées",
     "moveText": "Glisse pour déplacer. Double-clic pour revenir au coin",
-    "movePart": "Déplacer {{name}}"
+    "movePart": "Déplacer {{name}}",
+    "labelPrev": "Étiquette précédente",
+    "labelNext": "Étiquette suivante",
+    "labelPosition": "Étiquette {{position}} sur {{total}}"
   },
   "splitSide": {
     "title": "Séparer en morceaux",

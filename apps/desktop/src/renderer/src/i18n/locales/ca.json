@@ -2086,7 +2086,10 @@
     "linesCloser": "Línies més juntes",
     "linesApart": "Línies més separades",
     "moveText": "Arrossega per moure. Doble clic per tornar a la cantonada",
-    "movePart": "Moure {{name}}"
+    "movePart": "Moure {{name}}",
+    "labelPrev": "Etiqueta anterior",
+    "labelNext": "Etiqueta següent",
+    "labelPosition": "Etiqueta {{position}} de {{total}}"
   },
   "splitSide": {
     "title": "Separar en pistes",

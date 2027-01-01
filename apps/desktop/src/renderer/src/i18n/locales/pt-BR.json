@@ -2086,7 +2086,10 @@
     "linesCloser": "Linhas mais juntas",
     "linesApart": "Linhas mais separadas",
     "moveText": "Arraste para mover. Clique duplo para voltar ao canto",
-    "movePart": "Mover {{name}}"
+    "movePart": "Mover {{name}}",
+    "labelPrev": "Etiqueta anterior",
+    "labelNext": "Próxima etiqueta",
+    "labelPosition": "Etiqueta {{position}} de {{total}}"
   },
   "splitSide": {
     "title": "Separar em faixas",

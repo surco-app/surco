@@ -2086,7 +2086,10 @@
     "linesCloser": "Righe più vicine",
     "linesApart": "Righe più distanti",
     "moveText": "Trascina per spostare. Doppio clic per tornare all’angolo",
-    "movePart": "Sposta {{name}}"
+    "movePart": "Sposta {{name}}",
+    "labelPrev": "Etichetta precedente",
+    "labelNext": "Etichetta successiva",
+    "labelPosition": "Etichetta {{position}} di {{total}}"
   },
   "splitSide": {
     "title": "Dividi in brani",

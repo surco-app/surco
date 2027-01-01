@@ -2086,7 +2086,10 @@
     "linesCloser": "Zeilen enger",
     "linesApart": "Zeilen weiter",
     "moveText": "Ziehen zum Verschieben. Doppelklick zurück in die Ecke",
-    "movePart": "{{name}} verschieben"
+    "movePart": "{{name}} verschieben",
+    "labelPrev": "Vorheriges Etikett",
+    "labelNext": "Nächstes Etikett",
+    "labelPosition": "Etikett {{position}} von {{total}}"
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

@@ -1,4 +1,4 @@
-import { Check, Loader2, Merge, Minus, Plus, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Loader2, Merge, Minus, Plus, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -69,9 +69,8 @@ const KEY_BUTTON =
 const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
 const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
-// The room for the labels, border included and whatever their shape, so what is under it stays where it is.
+// The room for a label, border included and whatever its shape, so what is under it stays where it is.
 const LABEL = { width: 192, height: 319 }
-const PAPER_GAP = 8
 
 // Past this many they no longer fit at their usual width.
 const ROOMY = 36
@@ -200,20 +199,8 @@ function PartButton({
   )
 }
 
-// As big as they fit in the room for the labels. Side by side, as they are read, unless that makes
-// them clearly smaller.
-function paperScale(count: number, { width, height }: LabelPage['paper']): number {
-  const scales = Array.from({ length: count }, (_, i) => {
-    const across = i + 1
-    const down = Math.ceil(count / across)
-    return Math.min(
-      ((LABEL.width - (across - 1) * PAPER_GAP) / across - 2) / width,
-      ((LABEL.height - (down - 1) * PAPER_GAP) / down - 2) / height,
-    )
-  })
-  const most = Math.max(...scales)
-  return scales.findLast((scale) => scale > most * 0.95) ?? most
-}
+const PAGER =
+  'press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
 
 // Drawn with the same hand as the printed ones, so what is seen is what comes out.
 function LabelPreview({
@@ -244,25 +231,32 @@ function LabelPreview({
   }, [])
   const blank = (): LabelSheets => ({ page: labelPages(printer)[0], labels: [label] })
   const [{ page, labels }, setSheets] = useState<LabelSheets>(blank)
+  const [at, setAt] = useState(0)
+  const drawn = useRef<string[]>([])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
   useLayoutEffect(() => {
     const ctx = ready ? document.createElement('canvas').getContext('2d') : null
-    setSheets(ctx ? labelSheets(ctx, latest.current, printer, font) : blank())
+    const next = ctx ? labelSheets(ctx, latest.current, printer, font) : blank()
+    setSheets(next)
+    // To the label that changes, which while counting is the one being written.
+    const texts = next.labels.map(plainLabel)
+    const changed = texts.findIndex((one, i) => one !== drawn.current[i])
+    drawn.current = texts
+    setAt((now) => (changed < 0 ? Math.min(now, texts.length - 1) : changed))
   }, [text, ready, printer, font])
   // While it is dragged, in every label of the record at once.
   const [held, setHeld] = useState<LabelSpot | null>(null)
-  const perUnit = paperScale(labels.length, page.paper)
+  const perUnit = Math.min(
+    (LABEL.width - 2) / page.paper.width,
+    (LABEL.height - 2) / page.paper.height,
+  )
+  const total = labels.length
+  const shown = Math.min(at, total - 1)
   return (
-    <section
-      aria-label={tr('vinylLabel.preview')}
-      className="flex flex-wrap content-start"
-      style={{ gap: PAPER_GAP }}
-    >
-      {labels.map((one, i) => (
+    <section aria-label={tr('vinylLabel.preview')}>
+      <div style={{ height: LABEL.height }}>
         <Paper
-          // biome-ignore lint/suspicious/noArrayIndexKey: a label is its place on the roll
-          key={i}
-          label={one}
+          label={labels[shown]}
           page={page}
           perUnit={perUnit}
           ready={ready}
@@ -271,7 +265,42 @@ function LabelPreview({
           onHold={setHeld}
           onMove={onMove}
         />
-      ))}
+      </div>
+      {/* Its room is kept with a single label too, so the printer under it does not move. */}
+      <div className="flex h-9 items-center justify-center gap-0.5">
+        {total > 1 && (
+          <>
+            <button
+              type="button"
+              data-testid="vinyl-label-prev"
+              aria-label={tr('vinylLabel.labelPrev')}
+              onClick={() => setAt((shown + total - 1) % total)}
+              className={PAGER}
+            >
+              <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+            </button>
+            <span
+              data-testid="vinyl-label-count"
+              aria-hidden="true"
+              className="text-label tabular-nums text-fg-dim"
+            >
+              {`${shown + 1}/${total}`}
+            </span>
+            <span className="sr-only">
+              {tr('vinylLabel.labelPosition', { position: shown + 1, total })}
+            </span>
+            <button
+              type="button"
+              data-testid="vinyl-label-next"
+              aria-label={tr('vinylLabel.labelNext')}
+              onClick={() => setAt((shown + 1) % total)}
+              className={PAGER}
+            >
+              <ChevronRight className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </div>
       <pre data-testid="vinyl-preview" className="sr-only">
         {text}
       </pre>
@@ -858,9 +887,7 @@ export function VinylLabelModal({
         )}
         <div className="flex min-h-0 flex-col">
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
-            <div className="mb-4" style={{ height: LABEL.height }}>
-              <LabelPreview label={preview} printer={printer} font={font} onMove={moveText} />
-            </div>
+            <LabelPreview label={preview} printer={printer} font={font} onMove={moveText} />
             <LabelPrinterPicker
               printers={printers}
               printer={printer}
