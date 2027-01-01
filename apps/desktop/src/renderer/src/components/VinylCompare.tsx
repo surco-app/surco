@@ -94,11 +94,14 @@ export function CompareButton({
             {/* The keys stop here: outside, a letter typed to find a track is a stroke. */}
             <div
               ref={menu}
+              // A click between the items must not leave the keys to the count behind.
+              tabIndex={-1}
               role="dialog"
               aria-label={tr('vinylLabel.compare.pick')}
               data-testid="vinyl-compare-menu"
               onKeyDown={(e) => {
                 e.stopPropagation()
+                if (e.nativeEvent.isComposing) return
                 if (e.key === 'Escape') return close()
                 const items = menuItems(menu.current, 'input, [role="menuitem"]')
                 if (e.key === 'Tab') {

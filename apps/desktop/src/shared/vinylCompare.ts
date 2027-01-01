@@ -65,6 +65,34 @@ export function changesOf(profile: TrackProfile, phase: number): number[] {
   })
 }
 
+interface Ending {
+  // The last loud bar is over, and the last one heard at all. They are apart in a fade.
+  loud: number
+  heard: number
+}
+
+// This far under the last part of a record, it is fading.
+const FADE_DB = 5
+// A count may stop this many bars off the end: less than the stroke a DJ could have missed.
+const END_SLACK = 3
+
+function endingOf(profile: TrackProfile, phase: number, bars: number): Ending {
+  const beats = profile.bands[0].map((_, i) =>
+    profile.bands.reduce((sum, band) => sum + band[i], 0),
+  )
+  const top = [...beats].sort((a, b) => a - b)[Math.floor(beats.length * 0.9)] || 1
+  const level = Array.from(
+    { length: bars },
+    (_, b) => 10 * Math.log10(mean(beats, phase + b * BAR, phase + b * BAR + BAR) / top + 1e-12),
+  )
+  const heard = level.findLastIndex((db) => db >= SILENT_DB) + 1
+  // The last part by its own level, as many a record ends on a quieter one.
+  const last = level.slice(Math.max(0, heard - 20), Math.max(1, heard - 8)).sort((a, b) => a - b)
+  const usual = last[Math.floor(last.length / 2)] ?? 0
+  const loud = level.findLastIndex((db) => db >= usual - FADE_DB) + 1
+  return { loud: Math.min(loud, heard), heard }
+}
+
 function silentBars(profile: TrackProfile, phase: number): number {
   const beats = profile.bands[0].map((_, i) =>
     profile.bands.reduce((sum, band) => sum + band[i], 0),
@@ -96,26 +124,39 @@ interface Fit {
 
 // The way of laying the lines over the track that falls on the most changes, where each line
 // that does not last what was counted has to earn it.
-function fitOf(counted: number[], changes: number[], silent: number): Fit | null {
-  const end = changes.length
+function fitOf(
+  counted: number[],
+  changes: number[],
+  // The beats skipped to get here, of a bar that is not whole.
+  skipped: number,
+  silent: number,
+  ending: Ending,
+): Fit | null {
+  const end = changes.length + END_SLACK
+  // The last line ends with the music, which is no change to hear. As counted, near is enough.
+  const closes = (b: number, off: number): number => {
+    const slack = off ? 0 : END_SLACK
+    return b >= ending.loud - slack && b <= ending.heard + slack ? 1 : 0
+  }
   const at = (b: number): number => changes[b] ?? 0
   let best = new Array<number>(end + 1).fill(-Infinity)
   // Bars of silence before the music are nobody's; with music in them, the first line is longer.
   for (let b = 0; b <= Math.min(MAX_LEAD, end); b++)
-    best[b] = b <= silent ? 0 : -LINE_COST - b * BAR_COST
+    best[b] = b <= silent ? 0 : -LINE_COST - (b + skipped) * BAR_COST
+  if (silent === 0) best[0] = -skipped * BAR_COST
   const back: Int32Array[] = []
   counted.forEach((bars, i) => {
     const next = new Array<number>(end + 1).fill(-Infinity)
     const from = new Int32Array(end + 1).fill(-1)
     const last = i === counted.length - 1
+    const most = last ? MAX_LEFT : MAX_OFF
     for (let b = 0; b <= end; b++) {
       if (best[b] === -Infinity) continue
-      for (let off = last ? 0 : -MAX_OFF; off <= (last ? 0 : MAX_OFF); off++) {
+      for (let off = -most; off <= most; off++) {
         const to = b + bars + off
         if (bars + off < 1 || to > end) continue
         const cost = off ? LINE_COST + Math.abs(off) * BAR_COST : 0
-        // The end of the last line may be a fade, which is no change.
-        const score = best[b] - cost + (last ? 0 : at(to))
+        const score = best[b] - cost + (last ? closes(to, off) : at(to))
         if (score > next[to]) {
           next[to] = score
           from[to] = b
@@ -145,7 +186,13 @@ export function compareCount(rows: number[], profile: TrackProfile): VinylVerdic
   for (let phase = 0; phase < BAR; phase++) {
     const changes = changesOf(profile, phase)
     clearest = Math.max(clearest, changes.filter((c) => c >= CLEAR).length)
-    const fit = fitOf(counted, changes, silentBars(profile, phase))
+    const fit = fitOf(
+      counted,
+      changes,
+      phase,
+      silentBars(profile, phase),
+      endingOf(profile, phase, changes.length),
+    )
     if (fit && (!found || fit.score > found.fit.score)) found = { fit, phase, changes }
   }
   return judge(counted, found, clearest)
