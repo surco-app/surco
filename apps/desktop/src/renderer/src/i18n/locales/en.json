@@ -2055,17 +2055,9 @@
     },
     "format": "Format",
     "own": "My own way",
-    "goesFirst": "Goes first",
-    "number": "Number",
-    "part": "Part",
-    "writtenBy": "Write the part with",
-    "name": "Name",
-    "key": "Key",
     "between": "Between number and part",
     "nextPart": "Between parts",
     "newLine": "New line",
-    "inRun": "In a row",
-    "separator": "Separator",
     "printer": "Printer",
     "size": "Label",
     "copies": "Copies",
@@ -2105,7 +2097,9 @@
       "failed": "The track could not be read",
       "put": "Use {{n}}",
       "close": "Close the comparison"
-    }
+    },
+    "eachPart": "Each part",
+    "otherText": "Other"
   },
   "splitSide": {
     "title": "Split into tracks",

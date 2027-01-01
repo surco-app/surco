@@ -2055,17 +2055,9 @@
     },
     "format": "Format",
     "own": "A la meva",
-    "goesFirst": "Va primer",
-    "number": "Número",
-    "part": "Part",
-    "writtenBy": "La part s'escriu amb",
-    "name": "Nom",
-    "key": "Tecla",
     "between": "Entre número i part",
     "nextPart": "Entre les parts",
     "newLine": "Altra línia",
-    "inRun": "Seguit",
-    "separator": "Separador",
     "printer": "Impressora",
     "size": "Etiqueta",
     "copies": "Còpies",
@@ -2105,7 +2097,9 @@
       "failed": "No s’ha pogut llegir la pista",
       "put": "Posa {{n}}",
       "close": "Tanca la comparació"
-    }
+    },
+    "eachPart": "Cada part",
+    "otherText": "Un altre"
   },
   "splitSide": {
     "title": "Separar en pistes",

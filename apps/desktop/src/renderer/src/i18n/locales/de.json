@@ -2055,17 +2055,9 @@
     },
     "format": "Format",
     "own": "Auf meine Art",
-    "goesFirst": "Zuerst",
-    "number": "Zahl",
-    "part": "Teil",
-    "writtenBy": "Teil schreiben mit",
-    "name": "Name",
-    "key": "Taste",
     "between": "Zwischen Zahl und Teil",
     "nextPart": "Zwischen den Teilen",
     "newLine": "Neue Zeile",
-    "inRun": "In Folge",
-    "separator": "Trennzeichen",
     "printer": "Drucker",
     "size": "Etikett",
     "copies": "Kopien",
@@ -2105,7 +2097,9 @@
       "failed": "Track konnte nicht gelesen werden",
       "put": "{{n}} setzen",
       "close": "Vergleich schließen"
-    }
+    },
+    "eachPart": "Jeder Teil",
+    "otherText": "Anderes"
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

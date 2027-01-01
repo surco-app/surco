@@ -2055,17 +2055,9 @@
     },
     "format": "Formato",
     "own": "A mi manera",
-    "goesFirst": "Va primero",
-    "number": "Número",
-    "part": "Parte",
-    "writtenBy": "La parte se escribe con",
-    "name": "Nombre",
-    "key": "Tecla",
     "between": "Entre número y parte",
     "nextPart": "Entre una parte y otra",
     "newLine": "Otra línea",
-    "inRun": "Seguido",
-    "separator": "Separador",
     "printer": "Impresora",
     "size": "Etiqueta",
     "copies": "Copias",
@@ -2105,7 +2097,9 @@
       "failed": "No se ha podido leer la pista",
       "put": "Poner {{n}}",
       "close": "Quitar la comparación"
-    }
+    },
+    "eachPart": "Cada parte",
+    "otherText": "Otro"
   },
   "splitSide": {
     "title": "Separar en pistas",

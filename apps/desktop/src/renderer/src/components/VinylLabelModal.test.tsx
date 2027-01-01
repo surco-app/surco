@@ -476,13 +476,27 @@ describe('the format of the label', () => {
   it('leaves each piece to a DJ who writes it some other way', () => {
     openFormat(counted)
     fireEvent.click(screen.getByTestId('vinyl-format-own'))
-    fireEvent.click(screen.getByTestId('vinyl-own-first-part'))
-    fireEvent.click(screen.getByTestId('vinyl-own-by-name'))
+    fireEvent.click(screen.getByTestId('vinyl-own-order-part-name'))
     fireEvent.change(screen.getByTestId('vinyl-own-between'), { target: { value: ':' } })
     fireEvent.change(screen.getByTestId('vinyl-own-separator'), { target: { value: ' + ' } })
     expect(label()).toBe('BASE:12 + BAJA:5⁺¹')
-    fireEvent.click(screen.getByTestId('vinyl-own-next-newLine'))
+    fireEvent.click(screen.getByTestId('vinyl-own-lines'))
     expect(label()).toBe('BASE:12\nBAJA:5⁺¹')
+  })
+
+  it('shows each choice written with the count, and keeps a text that starts like one', () => {
+    openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-format-own'))
+    fireEvent.click(screen.getByTestId('vinyl-own-between-2'))
+    expect(screen.getByTestId('vinyl-own-order-part-name')).toHaveTextContent('BASE. 12')
+    const separator = screen.getByTestId('vinyl-own-separator')
+    fireEvent.change(separator, { target: { value: '-' } })
+    expect(separator).toHaveValue('-')
+    expect(screen.getByTestId('vinyl-own-separator-0')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(separator, { target: { value: '->' } })
+    fireEvent.blur(separator)
+    expect(separator).toHaveValue('->')
+    expect(label()).toBe('12. B->5⁺¹. ↓')
   })
 
   // A stroke put there without seeing the sheet would be on the printed label.
@@ -1031,6 +1045,26 @@ describe('the count against the track', () => {
     expect(screen.getByTestId('vinyl-compare-track')).toHaveTextContent(track.name)
     fireEvent.change(screen.getByTestId('vinyl-compare-search'), { target: { value: 'otra' } })
     expect(screen.queryByTestId('vinyl-compare-track')).toBeNull()
+  })
+
+  it('keeps the keys in the menu after a click between its items', () => {
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    expect(screen.getByTestId('vinyl-compare-menu')).toHaveAttribute('tabindex', '-1')
+  })
+
+  // In Japanese, Enter confirms the word being written.
+  it('picks nothing with the Enter that ends a composition', () => {
+    const vinylProfile = vi.fn(async () => null)
+    installApi({ vinylProfile })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    fireEvent.keyDown(screen.getByTestId('vinyl-compare-search'), {
+      key: 'Enter',
+      isComposing: true,
+    })
+    expect(vinylProfile).not.toHaveBeenCalled()
+    expect(screen.getByTestId('vinyl-compare-menu')).toBeInTheDocument()
   })
 
   it('says it could not read the track, and leaves the count alone', async () => {
