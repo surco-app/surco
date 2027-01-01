@@ -2070,8 +2070,6 @@
     "along": "Height in millimetres",
     "font": "Font",
     "fontSize": "Size",
-    "weight": "Weight",
-    "normal": "Regular",
     "bold": "Bold",
     "spacing": "Line spacing",
     "fontSmaller": "Smaller type",

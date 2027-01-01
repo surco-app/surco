@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc3,
+  Fullscreen,
   ListPlus,
   Loader2,
   Merge,
@@ -266,6 +267,8 @@ function LabelPreview({
   printer,
   font,
   ready,
+  fit,
+  onFit,
   onMove,
 }: {
   label: VinylLabelText
@@ -273,6 +276,9 @@ function LabelPreview({
   font: LabelFont
   // Whether the font is there to draw with.
   ready: boolean
+  // Whether the type is set to fit in one label, and null when this count fits at no size.
+  fit: boolean | null
+  onFit: () => void
   // Without a place, the text goes back to the corner.
   onMove: (spot?: LabelSpot) => void
 }): React.JSX.Element {
@@ -321,7 +327,19 @@ function LabelPreview({
         />
       </div>
       {/* Its room is kept with a single label too, so the printer under it does not move. */}
-      <div className="flex h-9 items-center justify-center gap-0.5">
+      <div className="relative flex h-9 items-center justify-center gap-0.5">
+        <button
+          type="button"
+          data-testid="vinyl-fit"
+          aria-label={tr('vinylLabel.fit')}
+          aria-pressed={fit === true}
+          aria-disabled={fit === null || undefined}
+          onClick={() => fit !== null && onFit()}
+          className={`${ICON_BUTTON} absolute right-0 aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
+        >
+          <Fullscreen className="h-3.5 w-3.5" aria-hidden="true" />
+          <Tooltip label={tr('vinylLabel.fit')} />
+        </button>
         {total > 1 && (
           <>
             <button
@@ -1127,16 +1145,12 @@ export function VinylLabelModal({
               printer={printer}
               font={worn}
               ready={ready}
+              fit={fitting === null ? null : fitted !== null}
+              onFit={() => onSave({ vinylFit: !settings.vinylFit })}
               onMove={moveText}
             />
             {tab === 'count' && (
-              <LabelLook
-                font={font}
-                fitting={fitting}
-                fit={fitted !== null}
-                copies={copies}
-                onSave={onSave}
-              />
+              <LabelLook font={font} fitted={fitted} copies={copies} onSave={onSave} />
             )}
           </div>
           <ScrollFade testid="vinyl-side-more" show={moreBelow} />

@@ -829,7 +829,7 @@ describe('how the label is set', () => {
     await act(async () => {})
     fireEvent.click(screen.getByTestId('vinyl-font-family'))
     fireEvent.click(screen.getByRole('option', { name: 'Futura' }))
-    fireEvent.click(screen.getByTestId('vinyl-font-weight-bold'))
+    fireEvent.click(screen.getByTestId('vinyl-font-bold'))
     fireEvent.click(screen.getByTestId('vinyl-font-bigger'))
     fireEvent.click(screen.getByTestId('vinyl-spacing-more'))
     const font = { family: 'Futura', size: 13, bold: true, spacing: -0.6 }
@@ -856,6 +856,18 @@ describe('how the label is set', () => {
     })
     await act(async () => {})
     expect(screen.getByTestId('vinyl-font-family')).toHaveTextContent('Gotham')
+  })
+
+  // One letter, as in a text editor: two words took a row of their own.
+  it('sets the bold with one button, which says whether it is on', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    const bold = screen.getByTestId('vinyl-font-bold')
+    expect(bold).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(bold)
+    expect(saved.labelFont?.bold).toBe(true)
+    expect(bold).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(bold)
+    expect(saved.labelFont?.bold).toBe(false)
   })
 
   it('shows a made-up record while nothing is counted, and only there', () => {
@@ -987,6 +999,9 @@ describe('where the text goes', () => {
 
       it('sets the biggest type that fits, prints with it, and gives the usual one back', async () => {
         await openWith(12)
+        // Under the label, where it is seen not to fit, and not among the sizes.
+        expect(screen.getByTestId('vinyl-label-count').parentElement).toContainElement(fitButton())
+        expect(screen.getByTestId('vinyl-look')).not.toContainElement(fitButton())
         fireEvent.click(fitButton())
         expect(size()).toBe(11)
         expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
@@ -1021,7 +1036,7 @@ describe('where the text goes', () => {
       it('keeps the usual size when only the weight changes', async () => {
         await openWith(12)
         fireEvent.click(fitButton())
-        fireEvent.click(screen.getByTestId('vinyl-font-weight-bold'))
+        fireEvent.click(screen.getByTestId('vinyl-font-bold'))
         expect(saved.labelFont).toMatchObject({ size: 12, bold: true })
         expect(size()).toBe(11)
       })

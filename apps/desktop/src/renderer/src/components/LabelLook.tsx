@@ -1,4 +1,3 @@
-import { Scaling } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,23 +6,19 @@ import { MAX_LABEL_COPIES } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import { computerFonts } from '../lib/vinylLabelPrint'
 import { CountStepper } from './CountStepper'
-import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
-import { ICON_BUTTON } from './vinylLabelStyles'
 
 // What a DJ changes while looking at the label, as when a count takes a second one.
 export function LabelLook({
   font,
-  fitting,
-  fit,
+  fitted,
   copies,
   onSave,
 }: {
   font: LabelFont
-  // The size that leaves this count in one label, null when none does, and whether it is set.
-  fitting: number | null
-  fit: boolean
+  // The size the label is set at to fit in one, null when it is at the size of the font.
+  fitted: number | null
   copies: number
   onSave: (patch: Partial<Settings>) => void
 }): React.JSX.Element {
@@ -42,47 +37,39 @@ export function LabelLook({
   const offered =
     font.family && !families.includes(font.family) ? [font.family, ...families] : families
   const tenths = Math.round(font.spacing * 10)
-  const size = fit && fitting !== null ? fitting : font.size
+  const size = fitted ?? font.size
   const change = (patch: Partial<LabelFont>): void => onSave({ labelFont: { ...font, ...patch } })
   return (
     <div data-testid="vinyl-look" className="flex flex-col gap-2">
       <p className="-mb-0.5 truncate text-xs text-fg-muted">{tr('vinylLabel.font')}</p>
-      <Select
-        fullWidth
-        label={tr('vinylLabel.font')}
-        testid="vinyl-font-family"
-        value={font.family}
-        options={[
-          { value: '', label: 'HarmonyOS Sans' },
-          ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
-        ]}
-        onChange={(family) => change({ family })}
-      />
-      <div className="mb-1">
-        <SegmentedControl
-          fill
-          snug
-          options={['normal', 'bold'] as const}
-          value={font.bold ? 'bold' : 'normal'}
-          onChange={(v) => change({ bold: v === 'bold' })}
-          testidPrefix="vinyl-font-weight"
-          labelFor={(v) => tr(`vinylLabel.${v}`)}
-          label={tr('vinylLabel.weight')}
-        />
-      </div>
-      <Row name={tr('vinylLabel.fontSize')}>
+      <div className="mb-1 flex gap-2">
+        <div className="min-w-0 flex-1">
+          <Select
+            fullWidth
+            label={tr('vinylLabel.font')}
+            testid="vinyl-font-family"
+            value={font.family}
+            options={[
+              { value: '', label: 'HarmonyOS Sans' },
+              ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
+            ]}
+            onChange={(family) => change({ family })}
+          />
+        </div>
+        {/* The letter every text editor sets the bold with. */}
         <button
           type="button"
-          data-testid="vinyl-fit"
-          aria-label={tr('vinylLabel.fit')}
-          aria-pressed={fit}
-          aria-disabled={fitting === null || undefined}
-          onClick={() => fitting !== null && onSave({ vinylFit: !fit })}
-          className={`${ICON_BUTTON} -mr-1.5 ml-auto aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
+          data-testid="vinyl-font-bold"
+          aria-label={tr('vinylLabel.bold')}
+          aria-pressed={font.bold}
+          onClick={() => change({ bold: !font.bold })}
+          className="press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-strip)] text-sm font-semibold text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg"
         >
-          <Scaling className="h-3.5 w-3.5" aria-hidden="true" />
-          <Tooltip label={tr('vinylLabel.fit')} />
+          B
+          <Tooltip label={tr('vinylLabel.bold')} />
         </button>
+      </div>
+      <Row name={tr('vinylLabel.fontSize')}>
         <CountStepper
           value={size}
           shown={String(size)}
