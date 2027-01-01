@@ -240,7 +240,7 @@ import {
   surcoSavesGrid,
 } from '../lib/gridReviewActions'
 import { markHandGrids } from '../lib/handGrid'
-import { hearQueueAnswer } from '../lib/hearQueueAnswer'
+import { hearQueueAnswer, type QueueAnswer } from '../lib/hearQueueAnswer'
 import { barKeyOf, barMenuOpen, ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { fastDurationMs, prefersReducedMotion, standardEasing } from '../lib/motion'
@@ -2446,6 +2446,7 @@ function Editing({
       ? markHandGrids(asked, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
       : asked
     saveEcho.expectSave(sent)
+    const hear = answered ? hearQueueAnswer(cue.contentId, cue.path) : null
     let wroteOver = (_written: string[]) => {}
     const result = await askToApply(programsOfSave(sent))
       .then(() => {
@@ -2461,6 +2462,7 @@ function Editing({
     setSaveFailed(result === null)
     if (result === null) {
       saveEcho.forgetSaves()
+      hear?.()
       return false
     }
     // Main wrote nothing for a track it told as analysed on another audio: nothing of it is
@@ -2499,11 +2501,17 @@ function Editing({
       // not if the DJ edited the track meanwhile: their new cues are not saved yet.
       const found = proposed ?? pressPlaced.current ?? []
       const open = found.filter((p) => !answeredHere.has(p)).map(onDraftGrid)
-      if (mine && found.length > 0 && withoutCallInBar(open, draft.cues, barGrid).length === 0)
-        void saveEntered(queryClient, mine).then((entered) => {
+      if (
+        mine &&
+        hear &&
+        found.length > 0 &&
+        withoutCallInBar(open, draft.cues, barGrid).length === 0
+      )
+        void saveEntered(queryClient, mine, hear).then((entered) => {
           if (entered && !unsavedCueTracks().has(mine.contentId))
             keepAutoMark(mine.contentId, { kind: 'marked' })
         })
+      else hear?.()
     }
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
     // not surfaced: the cues are already saved, so a failure here must not read as a failed save.
@@ -3525,6 +3533,7 @@ function Editing({
     // A session reset meanwhile, for another collection, gets none of this Save all's refused
     // drafts nor its end, which would free a Save all of the new session.
     const session = cueSessionGeneration()
+    const answers = new Map<string, () => QueueAnswer | null>()
     keepSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
@@ -3536,18 +3545,15 @@ function Editing({
           queryClient.getQueryData<TrackCues>(trackCuesQuery(r.contentId).queryKey),
         ]),
       )
-      await send(
-        [...mine, ...(await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId))))],
-        draft,
-        true,
-        waiting,
-      )
+      const twins = await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId)))
+      for (const r of mine) answers.set(r.contentId, hearQueueAnswer(r.contentId, r.path))
+      await send([...mine, ...twins], draft, true, waiting)
       // The program refuses some saves with a notice and no error, as it does the DJ's own save
-      // of one track, so each track of the lot counts only once it reads as saved. Not one on
-      // Surco's own grid, whose cues rekordbox moves onto its beats once it analyses, nor one the
-      // save left unsaved anyway.
+      // of one track, so each track of the lot counts only once it reads as saved, or unread, unless
+      // the program turned it down. One on Surco's own grid is not read, as rekordbox moves its cues
+      // onto its beats once it analyses, and one the save left unsaved anyway is not asked about.
       const unsaved = unsavedCueTracks()
-      const sent = mine.filter((r) => !r.provisional && !unsaved.has(r.contentId))
+      const sent = mine.filter((r) => !unsaved.has(r.contentId))
       // Each check waits for its own track's writes only, so a track turned down is kept and
       // told at once and not after the slowest of the lot. Told on that track alone: the open
       // one, taken, would read as not saved. Four at a time: each reads the whole track in the
@@ -3558,15 +3564,20 @@ function Editing({
             grid: r.grid ?? null,
             cues: r.wanted.map(({ ms, kind }) => ({ ms, kind })),
           }
-          const taken = await saveTaken(
-            queryClient,
-            r.contentId,
-            left,
-            storedBy(cueProgramOf(r.contentId)),
-          ).catch(() => null)
-          if (taken !== false)
+          if (r.provisional) await window.api.cues.settle(r.contentId).catch(() => {})
+          const seen = r.provisional
+            ? null
+            : await saveTaken(
+                queryClient,
+                r.contentId,
+                left,
+                storedBy(cueProgramOf(r.contentId)),
+              ).catch(() => null)
+          const answer = answers.get(r.contentId)?.()
+          const taken = seen ?? answer !== 'turnedDown'
+          if (taken && !r.provisional)
             await answerRelocated(queryClient, settings, r, readBefore.get(r.contentId))
-          if (taken !== false || cueSessionGeneration() !== session) return
+          if (taken || cueSessionGeneration() !== session) return
           const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
           if (shown) keepRefused(r.contentId, shown, r)
         } catch (error) {
@@ -3574,6 +3585,7 @@ function Editing({
         }
       })
     } finally {
+      for (const stopHearing of answers.values()) stopHearing()
       if (cueSessionGeneration() === session) keepSavingAll(false)
     }
   }

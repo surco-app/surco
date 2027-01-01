@@ -57,6 +57,7 @@ import { cueLetter } from '../lib/rowCues'
 import { SettingsProvider } from '../lib/settingsContext'
 import { ToastProvider } from '../lib/toastContext'
 import { type ApiOverrides, installApi } from '../test/api'
+import { saveAllItem } from '../test/cueSaveAll'
 import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { turnDown } from '../test/turnDown'
@@ -2958,6 +2959,36 @@ describe('CuesSection on a track rekordbox has not analysed', () => {
     expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
     expect(keptDrafts().map((d) => d.contentId)).toEqual(['103'])
     expect(onStepTrack).not.toHaveBeenCalled()
+  })
+
+  it("keeps the cues of Surco's own grid unsaved when the program turned down a Save all with them", async () => {
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+      provisional: true,
+    })
+    const { saveRekordboxCues } = setup(UNANALYSED, null, undefined, {
+      cues: {
+        surcoGrid: surcoGrid(),
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+        ),
+      },
+    })
+    await ready()
+    saveRekordboxCues.mockResolvedValue({ skipped: [] })
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => turnDown('Other'))
+    markAt(bar(64))
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalledWith('104'))
+    await waitFor(() =>
+      expect(
+        keptDrafts()
+          .map((d) => d.contentId)
+          .sort(),
+      ).toEqual(['103', '104']),
+    )
   })
 
   // rekordbox analysing the track changes its grid, not its cues, so the draft the DJ set on

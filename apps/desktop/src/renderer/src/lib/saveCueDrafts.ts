@@ -28,6 +28,7 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
+import { hearQueueAnswer, type QueueAnswer } from './hearQueueAnswer'
 import { forgetCoveredRefusals } from './proposalRefusals'
 import { saveEntered } from './saveEntered'
 import { saveTaken } from './saveTaken'
@@ -140,6 +141,13 @@ export async function saveCueDrafts(
   keepAutoSaveTried(reqs)
   // A new save starts over, as one from the editor does.
   for (const r of reqs) keepQueueRefused(r.contentId, false)
+  const answers = new Map(
+    mine
+      .filter(
+        (r) => r.relocated || (isAnswered(r.contentId) && markOnceSavedOf(sent.get(r.contentId))),
+      )
+      .map((r) => [r.contentId, hearQueueAnswer(r.contentId, r.path)]),
+  )
   let wroteOver = (_written: string[]) => {}
   const saved = await askToApply(programs)
     .then(() => {
@@ -154,7 +162,10 @@ export async function saveCueDrafts(
       () => false,
     )
   wroteOver(saved ? reqs.map((r) => r.contentId).filter((id) => !skipped.has(id)) : [])
-  if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
+  if (!saved) {
+    for (const stopHearing of answers.values()) stopHearing()
+    return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
+  }
   // Read again, a track main turned away shows the notice that says why it was not written.
   for (const id of skipped) void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
   const written = [...sent]
@@ -173,18 +184,20 @@ export async function saveCueDrafts(
   const settled = reqs
     .map((r) => r.contentId)
     .filter((id) => !skipped.has(id) && (!now.has(id) || now.get(id) === sent.get(id)))
+  for (const [id, stopHearing] of answers) if (!settled.includes(id)) stopHearing()
   for (const id of settled) if (isAnswered(id)) keepAutoMarkAnswered(id)
   // The batch's own accept tells its marks itself, once the program has the cues.
   for (const id of settled) {
     const mark = isAnswered(id) ? markOnceSavedOf(sent.get(id)) : undefined
     const req = mine.find((r) => r.contentId === id)
-    if (!mark || !req) continue
+    const hear = answers.get(id)
+    if (!mark || !req || !hear) continue
     // Not awaited, so the save is not held up: a program refuses a save only once it applies it,
     // and the track then still has its proposals to answer. The DJ may answer them, or mark the
     // track again, before the program ends: that is newer than this mark.
     const session = cueSessionGeneration()
     const before = autoMarkOf(id)
-    void saveEntered(client, req).then((entered) => {
+    void saveEntered(client, req, hear).then((entered) => {
       if (session !== cueSessionGeneration() || autoMarkOf(id) !== before) return
       if (entered && !unsavedCueTracks().has(id)) keepAutoMark(id, mark)
     })
@@ -201,7 +214,15 @@ export async function saveCueDrafts(
   await Promise.all(
     mine
       .filter((r) => r.relocated && settled.includes(r.contentId))
-      .map((r) => answerTaken(client, settings, r, readBefore.get(r.contentId))),
+      .map((r) =>
+        answerTaken(
+          client,
+          settings,
+          r,
+          readBefore.get(r.contentId),
+          answers.get(r.contentId) ?? (() => null),
+        ),
+      ),
   )
   return {
     ok: true,
@@ -213,12 +234,14 @@ export async function saveCueDrafts(
 }
 
 // rekordbox refuses some saves with a notice and no error: a relocation counts once the track
-// reads as saved, or the save waits. Its failure is only logged: the cues are saved either way.
+// reads as saved, or the save waits. Unread, it counts unless the program turned the save down. Its
+// failure is only logged: the cues are saved either way.
 async function answerTaken(
   client: QueryClient,
   settings: CollectionSettings,
   req: SaveCuesRequest,
   read: ShiftedRead | undefined,
+  hear: () => QueueAnswer | null,
 ): Promise<void> {
   try {
     const left = { grid: req.grid ?? null, cues: req.wanted.map(({ ms, kind }) => ({ ms, kind })) }
@@ -228,7 +251,8 @@ async function answerTaken(
       left,
       storedBy(cueProgramOf(req.contentId)),
     )
-    if (taken !== false) await answerRelocated(client, settings, req, read)
+    const answer = hear()
+    if (taken ?? answer !== 'turnedDown') await answerRelocated(client, settings, req, read)
   } catch (error) {
     window.api.logError(String(error))
   }

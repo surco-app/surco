@@ -27,6 +27,7 @@ import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
 import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
+import { turnDown } from '../test/turnDown'
 import { CuesSection } from './CuesSection'
 import {
   AUTO_BOX,
@@ -2062,6 +2063,25 @@ describe('saving several tracks', () => {
     await waitFor(() => expect([...unsavedCueTracks()]).toEqual([]))
     const saved = saveRekordboxCues.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
     expect(saved.sort()).toEqual(['103', '104'])
+  })
+
+  // With the files on a volume that is gone nothing on a track tells it was turned down: counted as
+  // saved, its cues would be neither in the program nor in Surco.
+  it('keeps unsaved the tracks of a Save all the program turned down when they cannot be read', async () => {
+    other()
+    suggested()
+    const { saveRekordboxCues, settle } = setup()
+    await ready()
+    await reviewing()
+    acceptOne()
+    saveRekordboxCues.mockResolvedValue({ skipped: [] })
+    settle.mockImplementation(async () => {
+      window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      turnDown('Other')
+    })
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(settle).toHaveBeenCalled())
+    await waitFor(() => expect([...unsavedCueTracks()].sort()).toEqual(['103', '104']))
   })
 
   it('takes no second click while it saves, so a double click never queues the tracks twice', async () => {
