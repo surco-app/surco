@@ -2035,14 +2035,41 @@
     "print": "Imprimir",
     "printProblem": {
       "bluetoothOff": "Enciende el Bluetooth del ordenador",
-      "notFound": "No encuentro la B1. Enciéndela y suéltala del móvil",
-      "coverOpen": "La tapa de la B1 está abierta",
-      "noPaper": "La B1 no tiene etiquetas",
-      "lowBattery": "La B1 tiene poca batería",
-      "failed": "No se ha podido imprimir"
+      "notFound": "No encuentro la {{printer}}. Enciéndela y suéltala del móvil",
+      "coverOpen": "La tapa de la {{printer}} está abierta",
+      "noPaper": "La {{printer}} no tiene etiquetas",
+      "lowBattery": "La {{printer}} tiene poca batería",
+      "failed": "No se ha podido imprimir",
+      "noneFound": "No encuentro ninguna más. Enciéndela y suéltala del móvil",
+      "unknownModel": "Surco aún no sabe imprimir en la {{printer}}"
     },
     "bar": "Compás",
-    "line": "Otra línea"
+    "line": "Otra línea",
+    "tab": {
+      "count": "Contar",
+      "format": "Mi formato"
+    },
+    "format": "Formato",
+    "own": "A mi manera",
+    "goesFirst": "Va primero",
+    "number": "Número",
+    "part": "Parte",
+    "writtenBy": "La parte se escribe con",
+    "name": "Nombre",
+    "key": "Tecla",
+    "between": "Entre número y parte",
+    "nextPart": "Entre una parte y otra",
+    "newLine": "Otra línea",
+    "inRun": "Seguido",
+    "separator": "Separador",
+    "printer": "Impresora",
+    "size": "Etiqueta",
+    "systemPrinter": "Otra impresora",
+    "findPrinters": "Buscar impresoras…",
+    "finding": "Buscando…",
+    "otherSize": "Otra medida…",
+    "across": "Ancho en milímetros",
+    "along": "Alto en milímetros"
   },
   "splitSide": {
     "title": "Separar en pistas",

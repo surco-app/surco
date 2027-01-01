@@ -37,6 +37,7 @@ export type CountAction =
   | { type: 'step'; index: number; bars: number }
   | { type: 'part'; index: number; part: string }
   | { type: 'remove'; index: number }
+  | { type: 'rename'; from: string; to: string }
   | { type: 'restart' }
 
 export const EMPTY_COUNT: CountState = { rows: [], newLine: false, past: [] }
@@ -86,6 +87,16 @@ export function countReducer(state: CountState, action: CountAction): CountState
       return edit(action.index, (row) => ({ ...row, part: action.part }))
     case 'remove':
       return to(rows.filter((_, i) => i !== action.index))
+    // The same part under another name, in what can be undone to as well.
+    case 'rename': {
+      const named = (list: VinylRow[]): VinylRow[] =>
+        list.map((row) => (row.part === action.from ? { ...row, part: action.to } : row))
+      return {
+        rows: named(rows),
+        newLine,
+        past: past.map((sheet) => ({ ...sheet, rows: named(sheet.rows) })),
+      }
+    }
     case 'restart':
       return to([])
   }

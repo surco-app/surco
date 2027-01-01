@@ -2029,20 +2029,47 @@
     "preview": "Anteprima dell'etichetta",
     "defaults": {
       "base": "Base",
-      "roll": "Rullata",
+      "roll": "Rullo",
       "down": "Pausa"
     },
     "print": "Stampa",
     "printProblem": {
       "bluetoothOff": "Attiva il Bluetooth del computer",
-      "notFound": "B1 non trovata. Accendila e scollegala dal telefono",
-      "coverOpen": "Il coperchio della B1 è aperto",
-      "noPaper": "La B1 ha finito le etichette",
-      "lowBattery": "La batteria della B1 è scarica",
-      "failed": "Impossibile stampare"
+      "notFound": "{{printer}} non trovata. Accendila e scollegala dal telefono",
+      "coverOpen": "Il coperchio della {{printer}} è aperto",
+      "noPaper": "La {{printer}} ha finito le etichette",
+      "lowBattery": "La batteria della {{printer}} è scarica",
+      "failed": "Impossibile stampare",
+      "noneFound": "Nessun'altra trovata. Accendila e scollegala dal telefono",
+      "unknownModel": "Surco non sa ancora stampare sulla {{printer}}"
     },
     "bar": "Battuta",
-    "line": "Altra riga"
+    "line": "Altra riga",
+    "tab": {
+      "count": "Conta",
+      "format": "Il mio formato"
+    },
+    "format": "Formato",
+    "own": "A modo mio",
+    "goesFirst": "Viene prima",
+    "number": "Numero",
+    "part": "Parte",
+    "writtenBy": "Scrivi la parte con",
+    "name": "Nome",
+    "key": "Tasto",
+    "between": "Tra numero e parte",
+    "nextPart": "Tra le parti",
+    "newLine": "A capo",
+    "inRun": "Di seguito",
+    "separator": "Separatore",
+    "printer": "Stampante",
+    "size": "Etichetta",
+    "systemPrinter": "Altra stampante",
+    "findPrinters": "Cerca stampanti…",
+    "finding": "Ricerca…",
+    "otherSize": "Altra misura…",
+    "across": "Larghezza in millimetri",
+    "along": "Altezza in millimetri"
   },
   "splitSide": {
     "title": "Dividi in brani",

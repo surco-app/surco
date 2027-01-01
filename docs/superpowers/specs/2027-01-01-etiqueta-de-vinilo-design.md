@@ -28,7 +28,7 @@ No hay archivo de audio. El disco está en el plato y Surco no lo oye.
 
 - Escuchar o grabar el plato.
 - Proponer partes a partir de rekordbox o de un archivo.
-- Otras impresoras, otros tamaños y selector de fuente.
+- Selector de fuente.
 - Destacar partes al imprimir. Vicent marca las BAJA con fluorescente él mismo, después.
 - Cambiar el conteo de frases de 32 golpes que va al comentario (`shared/phraseCount.ts`).
 
@@ -82,7 +82,24 @@ Imprimir:
 - Imprimir busca la B1 por su nombre (`B1-…`) hasta 12 s. Primero la última usada.
 - Si no aparece, lo dice junto al botón, en un hueco reservado: que esté encendida y desconectada del móvil. Mientras el iPhone la tiene cogida, no se ve desde el Mac.
 - Los fallos que informa la impresora, como la tapa abierta o sin papel, se dicen en el mismo sitio.
-- «Copiar texto» está siempre, para quien tenga otra impresora.
+- «Copiar texto» está siempre.
+
+### Formato de la etiqueta
+
+Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artifact/EqKqjqzwYrFh6FD7BuhAna el 01/01/2027.
+
+- La ventana tiene dos pestañas, Contar y Mi formato. En la segunda va lo que se configura una vez: formato, golpes por bloque y partes.
+- Tres formatos hechos, `12. BASE` en líneas (el de Vicent y el de serie), `12B-4S-8R` seguido y `BASE 12`, y «A mi manera», con qué va primero, nombre o tecla, qué hay entre número y parte, y otra línea o seguido con su separador.
+- Lo seguido se parte entre partes, nunca dentro de una. La letra baja solo lo que haga falta.
+- Cambiar el nombre de una parte cambia también sus líneas en la cuenta abierta.
+
+### Otras impresoras
+
+- Cada impresora guarda su modelo, su resolución, el ancho de su cabezal y la medida del rollo, que ninguna dice.
+- «Buscar impresoras…» encuentra una Niimbot que Surco no conozca, le pregunta qué es y la recuerda. Solo se conecta para eso y para imprimir, para que el móvil pueda usarla.
+- La librería conoce 78 modelos y sabe imprimir en unos 20, más los del protocolo 4. En los demás Surco dice que aún no sabe. En papel solo está probada la B1.
+- Las otras marcas van por la ventana de imprimir del sistema, con la hoja a la medida de la etiqueta y 2 mm de borde. También es lo que hay en Linux, que no tiene Web Bluetooth.
+- La etiqueta se lee en el sentido en que la letra sale más grande, y de pie si da igual.
 
 ## Encaje en Surco
 
@@ -92,7 +109,7 @@ Imprimir:
 - `main/webPermissions.ts` niega hoy los permisos web. Se abre Bluetooth para la página de Surco, y el proceso principal solo acepta un aparato `B1-…` y solo mientras hay una impresión pedida (`select-bluetooth-device`).
 - macOS pide `NSBluetoothAlwaysUsageDescription` en `electron-builder.yml`. Hay que comprobar en la app firmada si hace falta además un permiso de Bluetooth en `entitlements.mac.plist`.
 - HarmonyOS Sans Regular va dentro de la app, sin modificar y sin recortar caracteres, con su licencia al lado. La licencia pide decir de forma visible que se usa: va en los créditos de «Acerca de».
-- Textos en los ocho idiomas, con tuteo. Las partes de serie se traducen (Beat, Roll y Breakdown en inglés) con las mismas teclas, B, R y ↓, y son del DJ en cuanto las cambia. Un carácter que HarmonyOS Sans no tenga, como los japoneses, sale con la letra del sistema.
+- Textos en los ocho idiomas, con tuteo. Las partes de serie se traducen (Beat, Roll y Break en inglés), siempre en seis letras como mucho para no encoger la etiqueta, con las mismas teclas, B, R y ↓, y son del DJ en cuanto las cambia. Un carácter que HarmonyOS Sans no tenga, como los japoneses, sale con la letra del sistema.
 
 ## Orden
 
@@ -104,7 +121,7 @@ Imprimir:
 ## Comprobado y sin comprobar
 
 - Comprobado el 01/01/2027: la B1 imprime por Bluetooth desde este Mac con `niimblue-cli` 1.4.1 y Vicent da el resultado por perfecto.
-- Sin comprobar: contar un vinilo real, imprimir desde Electron, Windows y Linux. Donde no haya Bluetooth, Imprimir se queda atenuado y Copiar texto funciona.
+- Sin comprobar: contar un vinilo real, imprimir desde Electron, Windows y Linux. Donde no haya Bluetooth se imprime con la ventana del sistema.
 
 ## Decisiones mías, a corregir si no encajan
 

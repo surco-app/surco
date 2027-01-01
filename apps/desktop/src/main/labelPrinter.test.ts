@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { pickLabelPrinter } from './labelPrinter'
+import { labelPageHtml, pickLabelPrinter } from './labelPrinter'
 
 type Found = { deviceId: string; deviceName: string }[]
 
@@ -22,6 +22,17 @@ beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
 describe('pickLabelPrinter', () => {
+  it('takes any Niimbot and nothing else that is around', () => {
+    const look = setup()
+    const around = ['DDJ-200', 'LG webOS TV', 'iPhone'].map((deviceName, i) => ({
+      deviceId: String(i),
+      deviceName,
+    }))
+    expect(look(around)).not.toHaveBeenCalled()
+    const answer = look([...around, { deviceId: '9', deviceName: 'D110_M-G527051281' }])
+    expect(answer).toHaveBeenCalledExactlyOnceWith('9')
+  })
+
   it('waits for the B1 among everything else that is around', () => {
     const look = setup()
     expect(look([{ deviceId: '1', deviceName: 'iPhone' }])).not.toHaveBeenCalled()
@@ -49,5 +60,18 @@ describe('pickLabelPrinter', () => {
     const answer = look([])
     vi.advanceTimersByTime(10_000)
     expect(answer).not.toHaveBeenCalled()
+  })
+})
+
+describe('labelPageHtml', () => {
+  const PNG = 'data:image/png;base64,AAAA'
+
+  it('makes the page the size of the label', () => {
+    expect(labelPageHtml(PNG, { across: 62, along: 29 })).toContain('@page{size:62mm 29mm')
+  })
+
+  it('takes only a picture and a size, so nothing else is written in the page', () => {
+    expect(() => labelPageHtml(`${PNG}"><b>`, { across: 62, along: 29 })).toThrow()
+    expect(() => labelPageHtml(PNG, { across: '62' as unknown as number, along: 29 })).toThrow()
   })
 })

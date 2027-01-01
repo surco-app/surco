@@ -27,6 +27,7 @@ import {
 import type { DjProgram } from '../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../shared/editorSections'
 import { normalizeHiddenSources } from '../shared/hiddenSources'
+import { normalizeLabelPrinters } from '../shared/labelPrinters'
 import { normalizeMatchingDismissed } from '../shared/matchingSuggestions'
 import { FORMAT_SETTINGS } from '../shared/outputFormats'
 import {
@@ -44,6 +45,7 @@ import type {
   Settings,
 } from '../shared/types'
 import { normalizeVinylBlock, normalizeVinylParts, normalizeVinylRows } from '../shared/vinylCount'
+import { normalizeVinylFormat, normalizeVinylOwnFormat } from '../shared/vinylFormat'
 import { migratedSyncToggles } from './syncToggleMigration'
 import { virtualdjHomeDir } from './virtualdjLibrary'
 
@@ -263,6 +265,9 @@ export const LOCAL_KEYS = [
   // Same for the rekordbox collection override.
   'rekordboxDbPath',
   'virtualdjLibraryDir',
+  // The printers of one desk, like its sound outputs.
+  'labelPrinters',
+  'labelPrinter',
   'completeCuesOnClose',
   'hasSeenOnboarding',
   'conversionCount',
@@ -475,6 +480,10 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     cueGridMagnet: (patch.cueGridMagnet ?? base.cueGridMagnet) !== false,
     vinylParts: normalizeVinylParts(patch.vinylParts ?? base.vinylParts),
     vinylBlock: normalizeVinylBlock(patch.vinylBlock ?? base.vinylBlock),
+    vinylFormat: normalizeVinylFormat(patch.vinylFormat ?? base.vinylFormat),
+    vinylOwnFormat: normalizeVinylOwnFormat(patch.vinylOwnFormat ?? base.vinylOwnFormat),
+    labelPrinters: normalizeLabelPrinters(patch.labelPrinters ?? base.labelPrinters),
+    labelPrinter: typeof patch.labelPrinter === 'string' ? patch.labelPrinter : base.labelPrinter,
     vinylLastCount: normalizeVinylRows(patch.vinylLastCount ?? base.vinylLastCount),
     cuePhrasesShown: (patch.cuePhrasesShown ?? base.cuePhrasesShown) !== false,
     cuePhrasesAuto: (patch.cuePhrasesAuto ?? base.cuePhrasesAuto) === true,
@@ -704,6 +713,8 @@ const MACHINE_STATE_KEYS = [
   'similarSound',
   'audioOutput',
   'headphones',
+  'labelPrinters',
+  'labelPrinter',
   'donateNudgeMilestone',
 ] as const satisfies readonly (keyof Settings)[]
 

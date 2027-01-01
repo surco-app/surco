@@ -3,17 +3,19 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_PRINTER, type LabelPrinter } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
 import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
-import { canPrint, printLabel } from '../lib/vinylLabelPrint'
+import { findPrinter, hasBluetooth, printLabel } from '../lib/vinylLabelPrint'
 import { VinylLabelModal } from './VinylLabelModal'
 
 vi.mock('../lib/vinylLabelPrint', async (original) => ({
   ...(await original<typeof import('../lib/vinylLabelPrint')>()),
   loadLabelFont: async () => {},
-  printLabel: vi.fn(async () => {}),
-  canPrint: vi.fn(() => true),
+  printLabel: vi.fn(async () => true),
+  findPrinter: vi.fn(),
+  hasBluetooth: vi.fn(() => true),
 }))
 
 const PARTS = [
@@ -40,6 +42,12 @@ function Harness({ initial }: { initial: Partial<Settings> }): React.JSX.Element
 
 const open = (initial: Partial<Settings> = { vinylParts: PARTS }) =>
   render(<Harness initial={initial} />)
+
+const openFormat = (initial: Partial<Settings> = { vinylParts: PARTS }) => {
+  const view = open(initial)
+  fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+  return view
+}
 
 function press(keys: string, target: Element = document.body): void {
   for (const key of keys.split(' ')) fireEvent.keyDown(target, { key })
@@ -88,7 +96,7 @@ describe('VinylLabelModal', () => {
   })
 
   it('keeps the parts and keys a DJ sets, for the next time', () => {
-    const { unmount } = open()
+    const { unmount } = openFormat()
     fireEvent.change(screen.getByTestId('vinyl-part-name-1'), { target: { value: 'Break' } })
     press('ArrowUp', screen.getByTestId('vinyl-part-key-1'))
     fireEvent.click(screen.getByTestId('vinyl-block-32'))
@@ -97,15 +105,16 @@ describe('VinylLabelModal', () => {
       vinylParts: [PARTS[0], { key: '↑', name: 'Break' }, PARTS[2]],
       vinylBlock: 32,
     })
-    open(saved)
+    openFormat(saved)
     expect(screen.getByTestId('vinyl-part-name-1')).toHaveValue('Break')
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
     press('ArrowUp ArrowUp')
     expect(label()).toBe('2. BREAK')
     expect(saved.vinylLastCount).toEqual([{ part: 'Break', beats: 64 }])
   })
 
   it('does not let two parts share a key', () => {
-    open()
+    openFormat()
     press('b', screen.getByTestId('vinyl-part-key-1'))
     expect(screen.getByTestId('vinyl-part-key-1')).toHaveValue('R')
     expect(saved.vinylParts).toBeUndefined()
@@ -131,7 +140,7 @@ describe('VinylLabelModal', () => {
   })
 
   it('leaves the keys to the field being written', () => {
-    open()
+    openFormat()
     press('b', screen.getByTestId('vinyl-part-name-0'))
     expect(label()).toBe('')
   })
@@ -147,7 +156,7 @@ describe('VinylLabelModal', () => {
 describe('the parts of a DJ', () => {
   // Gone from the field, the next key would be a stroke on the count.
   it('keeps the key field focused after a key is set', () => {
-    open()
+    openFormat()
     const field = screen.getByTestId('vinyl-part-key-0')
     field.focus()
     press('g', field)
@@ -157,7 +166,7 @@ describe('the parts of a DJ', () => {
 
   // Strokes are kept by the name of their part, so two alike would count as one.
   it('never gives a new part the name of another', () => {
-    open()
+    openFormat()
     fireEvent.click(screen.getByTestId('vinyl-part-add'))
     fireEvent.click(screen.getByTestId('vinyl-part-remove-0'))
     fireEvent.click(screen.getByTestId('vinyl-part-add'))
@@ -170,15 +179,26 @@ describe('the parts of a DJ', () => {
 describe('the strokes of a line', () => {
   const groups = () => screen.getAllByTestId('vinyl-stroke-group').map((g) => g.childElementCount)
 
-  // Mixed with the fives, 4 blocks and 3 bars read as a five and a two.
-  it('keeps the spare bars apart from the fives', () => {
+  // Mixed with the whole blocks, 4 of them and 3 bars would read as 7.
+  it('keeps the spare bars apart from the whole blocks', () => {
     open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 4 * 16 + 12 }] })
     expect(groups()).toEqual([4, 3])
   })
 
-  it('counts whole blocks in fives', () => {
-    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 12 * 16 }] })
-    expect(groups()).toEqual([5, 5, 2])
+  // Music goes in fours, so a group is a phrase: in fives no change of part falls on its edge.
+  it('groups the strokes in fours', () => {
+    open({ vinylLastCount: [{ part: 'Base', beats: 12 * 16 }] })
+    expect(groups()).toEqual([4, 4, 4])
+  })
+
+  it('draws the same count again in blocks of 32', () => {
+    open({ vinylLastCount: [{ part: 'Base', beats: 12 * 16 }], vinylBlock: 32 })
+    expect(groups()).toEqual([4, 2])
+  })
+
+  it('groups the bars left over in fours too', () => {
+    open({ vinylLastCount: [{ part: 'Base', beats: 32 + 20 }], vinylBlock: 32 })
+    expect(groups()).toEqual([1, 4, 1])
   })
 
   // Closed up on its own, the longest line would be drawn shorter than the one before it.
@@ -271,18 +291,109 @@ describe('where the sheet is', () => {
 })
 
 describe('setting the parts', () => {
+  // One long name makes the type of the whole label smaller.
+  it('starts with short names in every language', () => {
+    const locales = import.meta.glob<{ vinylLabel: { defaults: Record<string, string> } }>(
+      '../i18n/locales/*.json',
+      { eager: true, import: 'default' },
+    )
+    const names = Object.values(locales).flatMap((l) => Object.values(l.vinylLabel.defaults))
+    expect(names).toHaveLength(24)
+    expect(names.filter((name) => name.length > 6)).toEqual([])
+  })
+
   it('goes to the name of a part just added, to write over it', () => {
-    open()
+    openFormat()
     fireEvent.click(screen.getByTestId('vinyl-part-add'), { detail: 1 })
     expect(screen.getByTestId('vinyl-part-name-3')).toHaveFocus()
   })
 
   it('says whose a key is when it is taken', () => {
-    open()
+    openFormat()
     press('r', screen.getByTestId('vinyl-part-key-0'))
     expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('La R ya es de Rollo')
     press('g', screen.getByTestId('vinyl-part-key-0'))
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
+  })
+})
+
+describe('the format of the label', () => {
+  const counted = {
+    vinylParts: PARTS,
+    vinylLastCount: [
+      { part: 'Base', beats: 192 },
+      { part: 'Baja', beats: 84 },
+    ],
+  }
+
+  it('writes the label as each DJ does, and is still so the next time', () => {
+    const { unmount } = openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-format-run'))
+    expect(label()).toBe('12B-5⁺¹↓')
+    unmount()
+    open({ ...counted, ...saved })
+    expect(label()).toBe('12B-5⁺¹↓')
+  })
+
+  it('leaves each piece to a DJ who writes it some other way', () => {
+    openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-format-own'))
+    fireEvent.click(screen.getByTestId('vinyl-own-first-part'))
+    fireEvent.click(screen.getByTestId('vinyl-own-by-name'))
+    fireEvent.change(screen.getByTestId('vinyl-own-between'), { target: { value: ':' } })
+    fireEvent.change(screen.getByTestId('vinyl-own-separator'), { target: { value: ' + ' } })
+    expect(label()).toBe('BASE:12 + BAJA:5⁺¹')
+    fireEvent.click(screen.getByTestId('vinyl-own-next-newLine'))
+    expect(label()).toBe('BASE:12\nBAJA:5⁺¹')
+  })
+
+  // A stroke put there without seeing the sheet would be on the printed label.
+  it('counts nothing while the format is being set', () => {
+    openFormat(counted)
+    press('b r Enter')
+    expect(label()).toBe('12. BASE\n5⁺¹. BAJA')
+  })
+
+  it('takes a part already counted along with its new name, also when undone', () => {
+    openFormat()
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
+    press('b r')
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+    const name = screen.getByTestId('vinyl-part-name-0')
+    fireEvent.focus(name)
+    fireEvent.change(name, { target: { value: 'Intro' } })
+    fireEvent.blur(name)
+    fireEvent.click(screen.getByTestId('vinyl-format-run'))
+    expect(label()).toBe('1B-1R')
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
+    press('Backspace')
+    expect(saved.vinylLastCount).toEqual([{ part: 'Intro', beats: 16 }])
+  })
+
+  // Escape takes the window away with the field still being written.
+  it('takes the lines along with the name when the window closes on it', () => {
+    const { unmount } = openFormat(counted)
+    fireEvent.change(screen.getByTestId('vinyl-part-name-0'), { target: { value: 'Intro' } })
+    unmount()
+    expect(saved.vinylParts?.[0].name).toBe('Intro')
+    expect(saved.vinylLastCount?.[0].part).toBe('Intro')
+  })
+
+  it('does not leave two parts with one name', () => {
+    openFormat()
+    const name = screen.getByTestId('vinyl-part-name-1')
+    fireEvent.focus(name)
+    fireEvent.change(name, { target: { value: 'Base' } })
+    fireEvent.blur(name)
+    expect(name).toHaveValue('Rollo')
+    expect(saved.vinylParts).toBeUndefined()
+  })
+
+  it('goes back to the sheet to count another record', () => {
+    openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-restart'))
+    press('b')
+    expect(label()).toBe('1. BASE')
   })
 })
 
@@ -304,7 +415,7 @@ describe('a label on its way to the printer', () => {
     let end = { ok: () => {}, fail: (_: Error) => {} }
     vi.mocked(printLabel).mockReturnValueOnce(
       new Promise((ok, fail) => {
-        end = { ok, fail }
+        end = { ok: () => ok(true), fail }
       }),
     )
     press('b')
@@ -353,11 +464,13 @@ describe('a label on its way to the printer', () => {
 })
 
 describe('printing the label', () => {
-  it('does not offer to print where the system has no Bluetooth for it', () => {
-    vi.mocked(canPrint).mockReturnValueOnce(false)
-    open()
-    expect(screen.queryByTestId('vinyl-print')).toBeNull()
-    expect(screen.getByTestId('vinyl-copy')).toBeInTheDocument()
+  // Linux has no Bluetooth for a page, and its DJs have printers all the same.
+  it('prints through the system where there is no Bluetooth', async () => {
+    vi.mocked(hasBluetooth).mockReturnValue(false)
+    open(counted)
+    await act(async () => fireEvent.click(button()))
+    expect(vi.mocked(printLabel).mock.calls[0][1].id).toBe('system')
+    vi.mocked(hasBluetooth).mockReturnValue(true)
   })
 
   const counted = {
@@ -372,14 +485,17 @@ describe('printing the label', () => {
   it('prints the lines that are on the preview', async () => {
     open(counted)
     await act(async () => fireEvent.click(button()))
-    expect(printLabel).toHaveBeenCalledExactlyOnceWith(['12. BASE', '5⁺¹. BAJA'])
+    expect(printLabel).toHaveBeenCalledExactlyOnceWith(
+      { entries: ['12. BASE', '5⁺¹. BAJA'], run: false },
+      DEFAULT_PRINTER,
+    )
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
 
   // Every press is a label off the roll.
   it('prints one label however many times it is pressed while it works', async () => {
     let end = (): void => {}
-    vi.mocked(printLabel).mockReturnValueOnce(new Promise((done) => (end = done)))
+    vi.mocked(printLabel).mockReturnValueOnce(new Promise((done) => (end = () => done(true))))
     open(counted)
     fireEvent.click(button())
     fireEvent.click(button())
@@ -402,5 +518,97 @@ describe('printing the label', () => {
   it('has nothing to print until something is counted', () => {
     open()
     expect(button()).toBeDisabled()
+  })
+})
+
+describe('the printers of a DJ', () => {
+  const SMALL: LabelPrinter = {
+    id: 'D110_M-G527051281',
+    model: 'D110_M',
+    dpi: 203,
+    head: 96,
+    size: { across: 12, along: 40 },
+  }
+  const pick = async (menu: string, name: RegExp) => {
+    fireEvent.click(screen.getByTestId(menu))
+    await act(async () => fireEvent.click(screen.getByRole('option', { name })))
+  }
+
+  it('looks for a printer once and remembers it, in place of the one it guessed', async () => {
+    vi.mocked(findPrinter).mockResolvedValueOnce(SMALL)
+    open()
+    await pick('vinyl-printer', /Buscar/)
+    expect(findPrinter).toHaveBeenCalledWith([])
+    expect(saved.labelPrinters?.map((p) => p.id)).toEqual([SMALL.id, 'system'])
+    expect(saved.labelPrinter).toBe(SMALL.id)
+    expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Niimbot D110 M')
+    expect(screen.getByTestId('vinyl-size')).toHaveTextContent('12 × 40 mm')
+  })
+
+  it('keeps the roll of each printer when going from one to the other', async () => {
+    const big = { ...DEFAULT_PRINTER, id: 'B1-G228060517' }
+    open({ labelPrinters: [big, SMALL], labelPrinter: big.id })
+    await pick('vinyl-size', /40 × 30/)
+    await pick('vinyl-printer', /D110/)
+    expect(screen.getByTestId('vinyl-size')).toHaveTextContent('12 × 40 mm')
+    await pick('vinyl-printer', /B1/)
+    expect(screen.getByTestId('vinyl-size')).toHaveTextContent('40 × 30 mm')
+  })
+
+  it('does not lose the printer that already printed when another is found', async () => {
+    vi.mocked(findPrinter).mockResolvedValueOnce(SMALL)
+    open({ vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    await pick('vinyl-printer', /Buscar/)
+    expect(saved.labelPrinters?.map((p) => p.id)).toEqual(['B1-', SMALL.id, 'system'])
+  })
+
+  it('keeps a roll changed during the search, and prints nothing until it ends', async () => {
+    let end = (_: LabelPrinter): void => {}
+    vi.mocked(findPrinter).mockReturnValueOnce(new Promise((ok) => (end = ok)))
+    const big = { ...DEFAULT_PRINTER, id: 'B1-G228060517' }
+    open({ vinylLastCount: [{ part: 'Base', beats: 64 }], labelPrinters: [big] })
+    await pick('vinyl-printer', /Buscar/)
+    expect(screen.getByTestId('vinyl-print')).toBeDisabled()
+    await pick('vinyl-size', /40 × 30/)
+    await act(async () => end(SMALL))
+    expect(saved.labelPrinters?.[0].size).toEqual({ across: 40, along: 30 })
+    expect(screen.getByTestId('vinyl-print')).toBeEnabled()
+  })
+
+  it('does not offer a Bluetooth printer where there is no Bluetooth', () => {
+    vi.mocked(hasBluetooth).mockReturnValue(false)
+    open({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
+    expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Otra impresora')
+    vi.mocked(hasBluetooth).mockReturnValue(true)
+  })
+
+  it('takes a roll that is not on the list, once it is a size', async () => {
+    open()
+    await pick('vinyl-size', /Otra medida/)
+    fireEvent.change(screen.getByTestId('vinyl-size-across'), { target: { value: '4' } })
+    expect(saved.labelPrinters).toBeUndefined()
+    fireEvent.change(screen.getByTestId('vinyl-size-across'), { target: { value: '45' } })
+    expect(saved.labelPrinters?.[0].size).toEqual({ across: 45, along: 30 })
+  })
+
+  it('says there is no other printer around, and keeps the one in use', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('navigator', { ...navigator, bluetooth: { getAvailability: async () => true } })
+    vi.mocked(findPrinter).mockRejectedValueOnce(new DOMException('none', 'NotFoundError'))
+    open()
+    await pick('vinyl-printer', /Buscar/)
+    expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('No encuentro ninguna más')
+    expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Niimbot B1')
+    vi.unstubAllGlobals()
+  })
+
+  // Nobody has to be told that they closed a window.
+  it('says nothing when the print window of the system is closed', async () => {
+    vi.mocked(printLabel).mockResolvedValueOnce(false)
+    open({ vinylLastCount: [{ part: 'Base', beats: 64 }], labelPrinter: 'system' })
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    expect(screen.getByTestId('vinyl-print')).toHaveAttribute('aria-busy', 'false')
+    expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
 })

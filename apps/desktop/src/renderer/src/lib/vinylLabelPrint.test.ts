@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connected, labelPieces, printProblem } from './vinylLabelPrint'
+import { DEFAULT_PRINTER, SYSTEM_PRINTER } from '../../../shared/labelPrinters'
+import { connected, labelPages, labelPieces, printProblem, UnknownPrinter } from './vinylLabelPrint'
 
 const bluetooth = (on: boolean): void => {
   vi.stubGlobal('navigator', { bluetooth: { getAvailability: async () => on } })
@@ -22,6 +23,34 @@ describe('labelPieces', () => {
   })
 })
 
+describe('labelPages', () => {
+  it('keeps the label of the B1 as it was tried on paper', () => {
+    expect(labelPages(DEFAULT_PRINTER)[0]).toEqual({
+      width: 240,
+      height: 384,
+      paper: { width: 240, height: 400 },
+      turned: true,
+    })
+  })
+
+  // A narrow roll comes out standing already.
+  it('does not turn a label whose long side goes along the roll', () => {
+    const narrow = { ...DEFAULT_PRINTER, head: 96, size: { across: 12, along: 40 } }
+    expect(labelPages(narrow)[0]).toMatchObject({ width: 96, height: 320, turned: false })
+  })
+
+  it('lays the same label out the same on a finer head', () => {
+    const fine = { ...DEFAULT_PRINTER, dpi: 300, head: 567 }
+    expect(labelPages(fine)[0].height).toBeCloseTo(384, 0)
+  })
+
+  it('stays off the edges the printers of the computer do not reach', () => {
+    const [page] = labelPages(SYSTEM_PRINTER)
+    expect(page.paper.width - page.width).toBe(32)
+    expect(page.paper.height - page.height).toBe(32)
+  })
+})
+
 describe('printProblem', () => {
   const gone = new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError')
 
@@ -40,6 +69,7 @@ describe('printProblem', () => {
     expect(await printProblem(said(3))).toBe('lowBattery')
     expect(await printProblem(said(24))).toBe('failed')
     expect(await printProblem(new Error('Timeout'))).toBe('failed')
+    expect(await printProblem(new UnknownPrinter('Z401'))).toBe('unknownModel')
   })
 })
 

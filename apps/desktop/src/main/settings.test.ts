@@ -54,6 +54,7 @@ import {
   MY_FLOW,
   ONE_AT_32,
 } from '../shared/cueFlows'
+import { DEFAULT_PRINTER } from '../shared/labelPrinters'
 import type { Settings } from '../shared/types'
 import {
   configDirHasSettings,
@@ -173,18 +174,41 @@ describe('Serato defaults', () => {
 })
 
 describe('the way a DJ counts a record', () => {
+  // The other computer has its own printer on the desk, or no Bluetooth at all.
+  it('does not take the printers of one computer to another', () => {
+    expect(LOCAL_KEYS).toContain('labelPrinters')
+    expect(LOCAL_KEYS).toContain('labelPrinter')
+    const desk = { labelPrinters: [DEFAULT_PRINTER], labelPrinter: DEFAULT_PRINTER.id }
+    saveSettings(desk)
+    replaceSettings({
+      labelPrinters: [{ ...DEFAULT_PRINTER, id: 'B21-G1' }],
+      labelPrinter: 'B21-G1',
+    })
+    expect(getSettings()).toMatchObject(desk)
+  })
+
   it('is still there the next time Surco opens', () => {
     const parts = [
       { key: 'I', name: 'Intro' },
       { key: '↓', name: 'Break' },
     ]
     const rows = [{ part: 'Intro', beats: 64 }]
-    saveSettings({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
+    const own = { first: 'part', by: 'key', between: ':', lines: false, separator: ' / ' } as const
+    const kept = {
+      vinylParts: parts,
+      vinylBlock: 32,
+      vinylLastCount: rows,
+      vinylFormat: 'own',
+      vinylOwnFormat: own,
+      labelPrinters: [{ ...DEFAULT_PRINTER, size: { across: 40, along: 30 } }],
+      labelPrinter: 'B1-',
+    } satisfies Partial<Settings>
+    saveSettings(kept)
     saveSettings({ theme: 'dark' })
     expect(
       JSON.parse(readFileSync(join(app.getPath('userData'), 'settings.json'), 'utf8')),
-    ).toMatchObject({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
-    expect(getSettings()).toMatchObject({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
+    ).toMatchObject(kept)
+    expect(getSettings()).toMatchObject(kept)
   })
 })
 
