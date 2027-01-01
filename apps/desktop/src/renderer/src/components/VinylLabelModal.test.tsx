@@ -1134,6 +1134,10 @@ describe('the count against the track', () => {
     expect(verdict()).toHaveTextContent('Falta una línea')
     expect(screen.queryByTestId('vinyl-put-0')).toBeNull()
     expect(screen.getByTestId('vinyl-segment-lead')).toHaveTextContent('⁺¹')
+    // Side by side, or the offer would cover what corrects the row.
+    expect(screen.getByTestId('vinyl-put-lead').parentElement?.parentElement).toContainElement(
+      screen.getByTestId('vinyl-less-0'),
+    )
     fireEvent.click(screen.getByTestId('vinyl-put-lead'))
     expect(saved.vinylLastCount?.slice(0, 2)).toEqual([
       { part: 'Baja', beats: 4 },

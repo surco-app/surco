@@ -963,112 +963,114 @@ export function VinylLabelModal({
                     </span>
                     <Strokes beats={r.beats} block={block} dense={dense} />
                     {/* Over the end of a long line, which would lose strokes if this took room from them. */}
-                    <span
-                      className={`${ROW_TOOLS} absolute inset-y-0 bg-[var(--color-panel)] pl-2 group-data-lit:bg-[var(--color-strip)] ${differs ? 'right-24' : 'right-0'}`}
-                    >
-                      <button
-                        type="button"
-                        data-testid={`vinyl-less-${i}`}
-                        disabled={r.beats <= 4}
-                        onClick={() => correct({ type: 'step', index: i, bars: -1 })}
-                        aria-label={tr('vinylLabel.barLess')}
-                        className={ICON_BUTTON}
+                    <span className="absolute inset-y-0 right-0 flex">
+                      <span
+                        className={`${ROW_TOOLS} bg-[var(--color-panel)] pl-2 group-data-lit:bg-[var(--color-strip)]`}
                       >
-                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.barLess')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-more-${i}`}
-                        onClick={() => correct({ type: 'step', index: i, bars: 1 })}
-                        aria-label={tr('vinylLabel.barMore')}
-                        className={ICON_BUTTON}
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.barMore')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-join-${i}`}
-                        disabled={i === 0}
-                        onClick={() => correct({ type: 'join', index: i })}
-                        aria-label={tr('vinylLabel.joinRow')}
-                        className={ICON_BUTTON}
-                      >
-                        <Merge className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.joinRow')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-split-${i}`}
-                        disabled={r.beats <= 4}
-                        onClick={() => {
-                          correct({ type: 'split', index: i, block })
-                          setFresh({ index: i, split: true })
-                        }}
-                        aria-label={tr('vinylLabel.splitRow')}
-                        className={ICON_BUTTON}
-                      >
-                        <Split className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.splitRow')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-insert-${i}`}
-                        onClick={() => {
-                          correct({ type: 'insert', index: i, block })
-                          setFresh({ index: i + 1, split: false })
-                        }}
-                        aria-label={tr('vinylLabel.insertRow')}
-                        className={ICON_BUTTON}
-                      >
-                        <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <Tooltip label={tr('vinylLabel.insertRow')} />
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`vinyl-remove-${i}`}
-                        onClick={() => correct({ type: 'remove', index: i })}
-                        aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
-                        className={ICON_BUTTON}
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </span>
-                    {(differs || (i === 0 && lead > 0)) && (
-                      <span className="absolute inset-y-0 right-0 flex min-w-24 items-center justify-end bg-[var(--color-panel)] pl-3 group-data-lit:bg-[var(--color-strip)]">
-                        {i === 0 && lead > 0 ? (
-                          <button
-                            type="button"
-                            data-testid="vinyl-put-lead"
-                            onClick={() => {
-                              correct({ type: 'lead', part: leadPart, beats: lead })
-                              contentRef.current?.focus()
-                            }}
-                            className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
-                          >
-                            {tr('vinylLabel.compare.before', {
-                              n: blockLabel(lead, block),
-                              part: leadPart,
-                            })}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid={`vinyl-put-${i}`}
-                            onClick={() => {
-                              correct({ type: 'set', index: i, beats: (inTrack ?? [])[i] })
-                              contentRef.current?.focus()
-                            }}
-                            className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
-                          >
-                            {tr('vinylLabel.compare.put', {
-                              n: blockLabel((inTrack ?? [])[i], block),
-                            })}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          data-testid={`vinyl-less-${i}`}
+                          disabled={r.beats <= 4}
+                          onClick={() => correct({ type: 'step', index: i, bars: -1 })}
+                          aria-label={tr('vinylLabel.barLess')}
+                          className={ICON_BUTTON}
+                        >
+                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.barLess')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-more-${i}`}
+                          onClick={() => correct({ type: 'step', index: i, bars: 1 })}
+                          aria-label={tr('vinylLabel.barMore')}
+                          className={ICON_BUTTON}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.barMore')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-join-${i}`}
+                          disabled={i === 0}
+                          onClick={() => correct({ type: 'join', index: i })}
+                          aria-label={tr('vinylLabel.joinRow')}
+                          className={ICON_BUTTON}
+                        >
+                          <Merge className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.joinRow')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-split-${i}`}
+                          disabled={r.beats <= 4}
+                          onClick={() => {
+                            correct({ type: 'split', index: i, block })
+                            setFresh({ index: i, split: true })
+                          }}
+                          aria-label={tr('vinylLabel.splitRow')}
+                          className={ICON_BUTTON}
+                        >
+                          <Split className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.splitRow')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-insert-${i}`}
+                          onClick={() => {
+                            correct({ type: 'insert', index: i, block })
+                            setFresh({ index: i + 1, split: false })
+                          }}
+                          aria-label={tr('vinylLabel.insertRow')}
+                          className={ICON_BUTTON}
+                        >
+                          <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.insertRow')} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`vinyl-remove-${i}`}
+                          onClick={() => correct({ type: 'remove', index: i })}
+                          aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
+                          className={ICON_BUTTON}
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
                       </span>
-                    )}
+                      {(differs || (i === 0 && lead > 0)) && (
+                        <span className="flex min-w-24 items-center justify-end bg-[var(--color-panel)] pl-3 group-data-lit:bg-[var(--color-strip)]">
+                          {i === 0 && lead > 0 ? (
+                            <button
+                              type="button"
+                              data-testid="vinyl-put-lead"
+                              onClick={() => {
+                                correct({ type: 'lead', part: leadPart, beats: lead })
+                                contentRef.current?.focus()
+                              }}
+                              className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                            >
+                              {tr('vinylLabel.compare.before', {
+                                n: blockLabel(lead, block),
+                                part: leadPart,
+                              })}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`vinyl-put-${i}`}
+                              onClick={() => {
+                                correct({ type: 'set', index: i, beats: (inTrack ?? [])[i] })
+                                contentRef.current?.focus()
+                              }}
+                              className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                            >
+                              {tr('vinylLabel.compare.put', {
+                                n: blockLabel((inTrack ?? [])[i], block),
+                              })}
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </span>
                   </div>
                 )
               })}
