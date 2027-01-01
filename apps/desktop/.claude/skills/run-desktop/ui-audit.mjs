@@ -181,6 +181,23 @@ const MEASURE = (scopeSelector) => {
       add('sideways-scroll', el, `${el.scrollWidth}>${el.clientWidth}`)
   }
 
+  // A choice of a menu cut with an ellipsis: the menu takes the width its words need. The DJ's
+  // own words are the exception, as long as they like: playlist names and a field's values.
+  for (const el of scope.querySelectorAll('[role="menu"] *')) {
+    if (!visible(el) || el.closest('[data-playlist-list], [data-testid^="field-insert-option-"]') || getComputedStyle(el).textOverflow !== 'ellipsis') continue
+    if (el.scrollWidth > el.clientWidth + 1) add('menu-cut', el, `${el.scrollWidth}>${el.clientWidth}`)
+  }
+
+  // A menu taller than the window whose last choices no scroll brings into view.
+  for (const menu of scope.querySelectorAll('[role="menu"], [role="listbox"]')) {
+    const box = menu.getBoundingClientRect()
+    if (!visible(menu) || (box.bottom <= innerHeight + 1 && box.top >= -1)) continue
+    let scroller = menu.parentElement
+    while (scroller && !(/auto|scroll/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight))
+      scroller = scroller.parentElement
+    if (!scroller) add('menu-off-screen', menu, `${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight}`)
+  }
+
   const holdsControl = (el) =>
     el.matches('button, input, select, textarea, [role="group"]') ||
     !!el.querySelector('button, input, select, textarea, [role="group"]')
@@ -319,7 +336,14 @@ async function main() {
     learnCues: false,
     traktorNmlPath: join(fixtures, 'fx/player/collection.nml'),
   })
+  // A second program to take a playlist to: an empty Serato library in the home made for the run.
+  const utf16 = Buffer.from('2.0/Serato Scratch LIVE Database', 'utf16le').swap16()
+  const size32 = Buffer.alloc(4)
+  size32.writeUInt32BE(utf16.length)
   const quiet = quietLaunch(resolve(appDir, 'out/main/index.js'), electronPath)
+  const serato = join(quiet.env.HOME, 'Music', '_Serato_')
+  mkdirSync(serato, { recursive: true })
+  writeFileSync(join(serato, 'database V2'), Buffer.concat([Buffer.from('vrsn'), size32, utf16]))
   const app = await electron.launch({
     executablePath: quiet.executablePath,
     args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`],
@@ -413,21 +437,23 @@ async function main() {
       await record('whats-new')
     })
   }
-  // Every menu that opens from a button of the editor. Opening one changes nothing.
-  const menus = async (surface) => {
-    const buttons = await page.evaluate(() => {
+  // Every menu that opens from a button of the editor, or of the columns beside it. Opening one
+  // changes nothing. A column's name is left out: its click sorts, and its menu is a right click.
+  const menus = async (surface, editor = true) => {
+    const buttons = await page.evaluate((editor) => {
       const found = []
       for (const b of document.querySelectorAll('button[aria-haspopup]')) {
         const inEditor = b.closest('[data-testid="editor-scroll"]') || b.dataset.testid?.startsWith('process-')
-        if (!inEditor || b.disabled || !b.checkVisibility({ visibilityProperty: true })) continue
+        if (!!inEditor !== editor || b.disabled || b.ariaDisabled === 'true') continue
+        if (!b.checkVisibility({ visibilityProperty: true }) || b.dataset.testid?.startsWith('list-column-')) continue
         const id = b.dataset.testid ?? b.getAttribute('aria-label') ?? 'menu'
         if (found.includes(id)) continue
         b.dataset.auditMenu = id
         found.push(id)
       }
       return found
-    })
-    if (buttons.length === 0) throw new Error('no menus in the editor')
+    }, editor)
+    if (buttons.length === 0) throw new Error(`no menus in ${editor ? 'the editor' : 'the columns'}`)
     for (const id of buttons)
       await attempt(`${surface}-${id}`, async () => {
         const button = page.locator(`[data-audit-menu="${id}"]`).first()
@@ -439,6 +465,40 @@ async function main() {
         await page.waitForTimeout(80)
       })
   }
+  // A right click's menu, and each of the menus that open out of it.
+  const contextMenu = (surface, target, testid) =>
+    attempt(surface, async () => {
+      await target.scrollIntoViewIfNeeded()
+      // Forced: a name that is dimmed still has its menu.
+      await target.click({ button: 'right', force: true })
+      const menu = page.getByTestId(testid)
+      await menu.waitFor()
+      await record(surface)
+      // Taller than the window: the wheel has to bring its last choice into view.
+      if (await menu.evaluate((el) => el.getBoundingClientRect().top < 0)) throw new Error('it does not open at its first choice')
+      const below = () => menu.evaluate((el) => el.getBoundingClientRect().bottom > innerHeight + 1)
+      if (await below()) {
+        await menu.hover({ position: { x: 20, y: 100 } })
+        await page.mouse.wheel(0, 2000)
+        await page.waitForTimeout(200)
+        await record(`${surface}-end`)
+        if (await below()) throw new Error('its last choices cannot be reached')
+        await page.mouse.wheel(0, -2000)
+        await page.waitForTimeout(200)
+      }
+      const outs = await menu.locator('[aria-haspopup="menu"]').evaluateAll((els) => els.map((e) => e.dataset.testid))
+      for (const id of outs) {
+        await page.getByTestId(id).hover()
+        await page.waitForFunction((x) => document.querySelector(`[data-testid="${x}"]`)?.ariaExpanded === 'true', id, { timeout: 2000 })
+        await record(`${surface}-${id}`)
+      }
+      // One at a time: an Escape with no menu left open clears the selection.
+      for (let i = 0; i < 3 && (await menu.count()) > 0; i++) {
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(100)
+      }
+      if ((await menu.count()) > 0) throw new Error('the menu stayed open')
+    })
   // Every section of the editor open and its form at the top. Clicked in the page: a header
   // that the opening of another one moved is still the same header.
   const unfold = async () => {
@@ -475,6 +535,7 @@ async function main() {
     await unfold()
     await record('editor')
     await attempt('menu', () => menus('menu'))
+    await attempt('menu-list', () => menus('menu-list', false))
     await attempt('filters', async () => {
       await page.click('[data-testid="quality-filter-trigger"]')
       const sections = await page.$$eval('[data-testid^="quality-filter-section-"]', (els) =>
@@ -486,11 +547,7 @@ async function main() {
       }
     })
     await shut()
-    await attempt('context-menu', async () => {
-      await page.locator('[data-testid="track-row"]').first().click({ button: 'right' })
-      await page.waitForSelector('[data-testid="track-menu"]')
-      await record('context-menu')
-    })
+    await contextMenu('context-menu', page.locator('[data-testid="track-row"]').first(), 'track-menu')
     await shut()
     for (const id of COMMANDS) {
       await attempt(id, async () => {
@@ -510,6 +567,8 @@ async function main() {
     await unfold()
     await record('editor-several')
     await attempt('menu-several', () => menus('menu-several'))
+    await attempt('menu-list-several', () => menus('menu-list-several', false))
+    await contextMenu('context-menu-several', page.locator('[data-testid="track-row"]').first(), 'track-menu')
   }
   const comparison = async () => {
     const own = page.locator('[data-testid="track-row"]', { hasText: tracks.d1.title }).first()
@@ -535,6 +594,23 @@ async function main() {
     await unfold()
     await record('editor-library')
     await attempt('menu-library', () => menus('menu-library'))
+    await attempt('menu-list-library', () => menus('menu-list-library', false))
+    await contextMenu('context-menu-library', page.locator('[data-testid="track-row"]').first(), 'track-menu')
+    // Surco's own smart list, told to the page over a playlist that is there: a saved one would be
+    // written into every library the app finds.
+    const one = (await page.locator('[data-testid^="source-node-"]', { hasText: /^One/ }).first().getAttribute('data-testid')).replace('source-node-', '')
+    await app.evaluate(({ BrowserWindow, ipcMain }, playlistId) => {
+      const list = { id: 'audit', name: 'One', match: 'all', rules: [{ field: 'genre', op: 'is', value: 'House' }], links: { traktor: { playlistId } } }
+      ipcMain.removeHandler('smartLists:list')
+      ipcMain.handle('smartLists:list', () => [list])
+      BrowserWindow.getAllWindows()[0].webContents.send('smartLists:changed')
+    }, one)
+    await page.waitForSelector('[data-testid="source-node-surco-smart-icon"]')
+    for (const [name, node] of [['all', null], ['playlist', 'Worst'], ['folder', 'Sets'], ['smart', 'One']]) {
+      const row = page.locator('[data-testid^="source-node-"]:not([data-testid^="source-node-count"]):not([data-testid^="source-node-expand"])')
+      const target = name === 'all' ? row.filter({ has: page.getByTestId('source-node-all-icon') }) : row.filter({ hasText: new RegExp(`^${node}`) })
+      await contextMenu(`tree-menu-${name}`, target.first(), 'source-tree-menu')
+    }
     await attempt('move-to', async () => {
       await command('move-to')
       await page.waitForSelector('[data-testid="move-to"]')
@@ -613,6 +689,8 @@ async function main() {
       await record(`player-tempo-${deck}`)
       await shut()
     }
+    await contextMenu('player-columns-menu', page.locator('[data-testid="list-column-title"]'), 'view-menu')
+    await contextMenu('player-order-menu', page.locator('[data-testid="list-column-order"]'), 'list-column-order-menu')
   }
 
   try {
