@@ -96,13 +96,20 @@ interface Take {
 }
 
 const LEAVE_MS = 2000
+// Far longer than an audio system takes to say what it has. One that hangs never will.
+const LIST_MS = 5000
 // Levels come 20 times a second. A second of them tells a pair with music from one where a
 // needle has just clicked.
 const HEAR_TICKS = 20
 // -60 dB. Under it a pair brings only the noise of its own inputs.
 const AUDIBLE = 0.001
 
-function listenTo(child: RecorderProcess, onEvent: (e: RecorderEvent) => void): Promise<void> {
+// Resolves once the process is gone, and says whether it ever ran.
+function listenTo(
+  child: RecorderProcess,
+  onEvent: (e: RecorderEvent) => void,
+  warn: (message: string) => void,
+): Promise<'left' | 'unrunnable'> {
   // An order written to a process that has just died must not take Surco with it.
   child.stdin.on('error', () => {})
   createInterface({ input: child.stdout }).on('line', (line) => {
@@ -115,8 +122,11 @@ function listenTo(child: RecorderProcess, onEvent: (e: RecorderEvent) => void): 
     onEvent(e)
   })
   return new Promise((gone) => {
-    child.on('close', gone)
-    child.on('error', () => gone())
+    child.on('close', () => gone('left'))
+    child.on('error', (err) => {
+      warn(`surco-rec did not run: ${err}`)
+      gone('unrunnable')
+    })
   })
 }
 
@@ -134,7 +144,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     recording: null,
     problem: null,
   }
-  let listening: { child: RecorderProcess; gone: Promise<void> } | null = null
+  let listening: { child: RecorderProcess; gone: Promise<unknown> } | null = null
   let take: Take | null = null
   // Whether a window is showing the recorder.
   let wanted = false
@@ -282,26 +292,47 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     if (mine !== turn) return
     const child = deps.run(['listen', '--device', id])
     if (!child) return set({ phase: 'off', problem: 'missing' })
-    const gone = listenTo(child, (e) => {
-      if (listening?.child === child) onEvent(e)
-    })
+    const gone = listenTo(
+      child,
+      (e) => {
+        if (listening?.child === child) onEvent(e)
+      },
+      deps.warn,
+    )
     listening = { child, gone }
-    void gone.then(() => {
+    void gone.then((how) => {
       if (listening?.child !== child) return
       listening = null
       if (take) endFromFile(take, take.broken ? 'write' : 'device')
-      else if (state.phase !== 'done') set({ phase: 'off', problem: 'device' })
+      else if (state.phase !== 'done')
+        set({ phase: 'off', problem: how === 'unrunnable' ? 'missing' : 'device' })
     })
   }
 
-  const list = async (): Promise<RecorderInput[] | null> => {
+  // The inputs there are, which can be none, or why nobody could tell.
+  const list = async (): Promise<RecorderInput[] | 'missing' | 'device'> => {
     const child = deps.run(['list'])
-    if (!child) return null
-    let inputs: RecorderInput[] = []
-    await listenTo(child, (e) => {
-      if (e.event === 'devices') inputs = e.devices
+    if (!child) return 'missing'
+    let inputs: RecorderInput[] | null = null
+    const gone = listenTo(
+      child,
+      (e) => {
+        if (e.event === 'devices') inputs = e.devices
+        else if (e.event === 'error') onError(e.kind, e.message)
+      },
+      deps.warn,
+    )
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => {
+        deps.warn('surco-rec did not list the inputs in time')
+        child.kill()
+        resolve('late')
+      }, LIST_MS)
     })
-    return inputs
+    const how = await Promise.race([gone, late])
+    clearTimeout(timer)
+    return how === 'unrunnable' ? 'missing' : (inputs ?? 'device')
   }
 
   const open = async (): Promise<void> => {
@@ -314,7 +345,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     if (!granted) return set({ problem: 'permission' })
     const inputs = await list()
     if (mine !== turn) return
-    if (!inputs) return set({ problem: 'missing' })
+    if (typeof inputs === 'string') return set({ problem: inputs })
     const input = preferredInput(inputs, deps.savedInput())
     heard = { peaks: [], ticks: 0 }
     set({

@@ -292,6 +292,52 @@ describe('opening', () => {
     expect(s.recorder.state()).toMatchObject({ phase: 'done', recording: { path } })
   })
 
+  it('says the recorder is missing, and logs why, when it cannot be run to list the inputs', async () => {
+    const { recorder, open, world, warned } = setup()
+    world.list = (child) => child.emit('error', new Error('spawn EACCES'))
+    await open()
+    expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'missing' })
+    expect(warned.join()).toContain('spawn EACCES')
+  })
+
+  it('says the recorder is missing, and logs why, when it cannot be run to listen', async () => {
+    const { recorder, open, world, warned } = setup()
+    world.listen = (child) => setImmediate(() => child.emit('error', new Error('spawn EACCES')))
+    await open()
+    await settle()
+    expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'missing' })
+    expect(warned.join()).toContain('spawn EACCES')
+  })
+
+  // Saying there are no inputs would send the DJ to check a cable that is fine.
+  it('does not take a failure of the audio system for a computer with no inputs', async () => {
+    const { recorder, open, world, warned } = setup()
+    world.list = (child) => {
+      child.say('error', { kind: 'open', message: 'audio service down' })
+      child.exit()
+    }
+    await open()
+    expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'device' })
+    expect(warned.join()).toContain('audio service down')
+  })
+
+  it('gives up on an audio system that never answers', async () => {
+    const { recorder, world, warned } = setup()
+    let asked: FakeProcess | undefined
+    world.list = (child) => {
+      asked = child
+    }
+    vi.useFakeTimers()
+    const opening = recorder.open()
+    await vi.advanceTimersByTimeAsync(4900)
+    expect(recorder.state().problem).toBeNull()
+    await vi.advanceTimersByTimeAsync(200)
+    await opening
+    expect(asked?.kill).toHaveBeenCalled()
+    expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'device' })
+    expect(warned).toHaveLength(1)
+  })
+
   it('says the device is gone when it is unplugged while listening', async () => {
     const { recorder, open, child } = setup()
     await open()
