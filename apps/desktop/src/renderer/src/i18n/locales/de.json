@@ -4775,6 +4775,7 @@
     "intro": "Die letzte Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Was in Surco wartet, bleibt bis zum letzten Schritt dort.",
     "opened": "Wenn du es schon geöffnet hast und alles stimmt, geh zum letzten Schritt.",
     "unsure": "Surco weiß nicht, ob die Datenbank oder die Listen betroffen sind. Es ist die mit einer Kopie vom Zeitpunkt des Fehlers, und die spätere, wenn beide eine haben.",
+    "outdated": "Spiel die Kopie nicht zurück, wenn du seitdem Tracks entfernt oder ersetzt hast.",
     "see": "Schritte ansehen",
     "mayHaveChanged": "Seine Bibliothek kann sich geändert haben",
     "step": {
@@ -4786,6 +4787,7 @@
       "database": "Wenn es die Datenbank war, ersetze database.xml durch die aus dieser Kopie, im Ordner virtualdj-backups in den Surco-Daten",
       "lists": "Wenn es die Listen waren, verschiebe den Ordner MyLists woandershin und lege an seine Stelle eine Kopie dessen aus dieser Kopie, im Ordner virtualdj-backups/lists in den Surco-Daten",
       "finish": "Wähle in der Leiste Jetzt anwenden oder Verwerfen",
+      "finishDiscard": "Wähle in der Leiste Verwerfen",
       "finishReplaces": "Wähle erst danach in der Leiste Jetzt anwenden oder Verwerfen, denn Jetzt anwenden ersetzt diese Kopie",
       "out": "Verschiebe aus dem Ordner, falls noch vorhanden\n{{paths}}"
     }

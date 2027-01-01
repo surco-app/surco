@@ -4775,6 +4775,7 @@
     "intro": "Le dernier changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer. Ce qui attend dans Surco attend jusqu’à la dernière étape.",
     "opened": "Si tu l’as déjà ouvert et que tout va bien, passe à la dernière étape.",
     "unsure": "Surco ne sait pas si c’est la base de données ou les listes qui ont souffert. C’est celle dont une copie date de l’échec, et la plus tardive si les deux en ont une.",
+    "outdated": "Ne remets pas la copie si tu as supprimé ou remplacé des morceaux depuis.",
     "see": "Voir les étapes",
     "mayHaveChanged": "Sa bibliothèque a pu changer",
     "step": {
@@ -4786,6 +4787,7 @@
       "database": "Si c’était la base de données, remplace database.xml par celui de cette copie, dans le dossier virtualdj-backups des données de Surco",
       "lists": "Si c’étaient les listes, déplace le dossier MyLists ailleurs et mets à sa place une copie de celui de cette copie, dans le dossier virtualdj-backups/lists des données de Surco",
       "finish": "Choisis Appliquer maintenant ou Abandonner dans la barre",
+      "finishDiscard": "Choisis Abandonner dans la barre",
       "finishReplaces": "Choisis seulement ensuite Appliquer maintenant ou Abandonner dans la barre, car Appliquer maintenant remplace cette copie",
       "out": "Sors de son dossier, si toujours présent\n{{paths}}"
     }

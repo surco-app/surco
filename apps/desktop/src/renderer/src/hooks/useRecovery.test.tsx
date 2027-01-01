@@ -44,13 +44,14 @@ const UNKNOWN: RekordboxEditResult = {
   reason: 'write-unknown',
   broke: [COPY],
 }
+const HOLD = { broke: [COPY], waits: true }
 const QUEUE = { broke: [COPY], queue: true as const }
 
 describe('useRecovery', () => {
   it('opens the steps when a change could be neither saved nor undone, and leaves the way back to them', () => {
     const { open, failures, said, line } = mount()
     act(() => tellEdit('traktor', UNKNOWN))
-    expect(open).toHaveBeenCalledExactlyOnceWith('traktor', [COPY])
+    expect(open).toHaveBeenCalledExactlyOnceWith('traktor', HOLD)
     expect(said()).toEqual(['Changes not saved to Traktor · Its library may have changed'])
     act(() => failures()[0].action?.run())
     expect(open).toHaveBeenCalledTimes(2)
@@ -94,9 +95,9 @@ describe('useRecovery', () => {
 
   it('opens the steps of a hold from another day, which only the pill shows', () => {
     const { open, hook } = mount()
-    hook.rerender({ held: { engine: [COPY] } })
+    hook.rerender({ held: { engine: HOLD } })
     act(() => hook.result.current('engine'))
-    expect(open).toHaveBeenCalledExactlyOnceWith('engine', [COPY])
+    expect(open).toHaveBeenCalledExactlyOnceWith('engine', HOLD)
   })
 
   it.each([
@@ -130,7 +131,7 @@ describe('useRecovery', () => {
   it('takes it away once the hold is over, and the next one is told again', () => {
     const { open, said, hook } = mount()
     act(() => tellEdit('rekordbox', UNKNOWN))
-    hook.rerender({ held: { rekordbox: [COPY] } })
+    hook.rerender({ held: { rekordbox: HOLD } })
     expect(said()).toHaveLength(1)
     hook.rerender({ held: {} })
     expect(said()).toEqual([])

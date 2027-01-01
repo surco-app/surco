@@ -4775,6 +4775,7 @@
     "intro": "The last change was neither saved nor undone, so the library may have changed. What is waiting in Surco stays there until the last step.",
     "opened": "If you have already opened it and everything is right, go to the last step.",
     "unsure": "Surco doesn't know whether the database or the lists broke. It is the one with a copy from when it failed, and the later one if both have it.",
+    "outdated": "Don't put the copy back if you have removed or replaced tracks since then.",
     "see": "See steps",
     "mayHaveChanged": "Its library may have changed",
     "step": {
@@ -4786,6 +4787,7 @@
       "database": "If it was the database, replace database.xml with the one in that copy, in the virtualdj-backups folder of Surco's data",
       "lists": "If it was the lists, move the MyLists folder somewhere else and put in its place a copy of the one in that copy, in the virtualdj-backups/lists folder of Surco's data",
       "finish": "Choose Apply now or Discard in the bar",
+      "finishDiscard": "Choose Discard in the bar",
       "finishReplaces": "Only then choose Apply now or Discard in the bar, since Apply now replaces that copy",
       "out": "Move out of its folder, if still there\n{{paths}}"
     }

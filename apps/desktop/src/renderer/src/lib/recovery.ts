@@ -1,11 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { DjProgram } from '../../../shared/djProgram'
-import {
-  type BrokenFile,
-  type BrokenStore,
-  type LibraryStore,
-  storesOf,
-} from '../../../shared/recovery'
+import type { BrokenFile, Hold, LibraryStore } from '../../../shared/recovery'
 import { LIBRARY_NAME } from './reviewLibraries'
 
 interface Said {
@@ -77,32 +72,34 @@ function unsureSteps(program: DjProgram, store: LibraryStore): Said[] {
 // What to do once a write could be neither saved nor undone, of the parts that main says broke.
 export function recoveryOf(
   program: DjProgram,
-  broke: BrokenStore[],
+  { broke, waits }: Hold,
 ): { title: Said; intro: Said[]; steps: Said[] } {
-  const parts: BrokenStore[] =
-    broke.length > 0
-      ? broke
-      : storesOf(program).map((store) => ({ store, files: [], unknown: true }))
-  const unsure = parts.some(({ unknown }) => unknown) && program === 'virtualdj'
+  const unknown = broke.some((b) => b.unknown)
+  const finish = !waits
+    ? 'finishDiscard'
+    : program in ONE_COPY && unknown
+      ? 'finishReplaces'
+      : 'finish'
   return {
     title: { key: 'recovery.title', values: { program: LIBRARY_NAME[program] } },
     intro: [
       { key: 'recovery.intro' },
       { key: 'recovery.opened' },
-      ...(unsure ? [{ key: 'recovery.unsure' }] : []),
+      ...(unknown && program === 'virtualdj' ? [{ key: 'recovery.unsure' }] : []),
+      ...(unknown ? [{ key: 'recovery.outdated' }] : []),
     ],
     steps: [
-      ...parts.flatMap(({ store, files, unknown }) =>
+      ...broke.flatMap(({ store, files, unknown }) =>
         unknown ? unsureSteps(program, store) : stepsFor(files),
       ),
-      { key: program in ONE_COPY ? 'recovery.step.finishReplaces' : 'recovery.step.finish' },
+      { key: `recovery.step.${finish}` },
     ],
   }
 }
 
 // The whole of it, for who copies it or looks for it later in Activity.
-export function recoveryText(tr: TFunction, program: DjProgram, broke: BrokenStore[]): string {
-  const { title, intro, steps } = recoveryOf(program, broke)
+export function recoveryText(tr: TFunction, program: DjProgram, hold: Hold): string {
+  const { title, intro, steps } = recoveryOf(program, hold)
   const say = ({ key, values }: Said): string => tr(key, values)
   return [
     say(title),

@@ -24,3 +24,13 @@ export interface BrokenStore {
 
 export const storesOf = (program: DjProgram): LibraryStore[] =>
   program === 'virtualdj' ? ['database', 'lists'] : ['library']
+
+// What to say broke when nobody kept it.
+export const unknownStores = (program: DjProgram): BrokenStore[] =>
+  storesOf(program).map((store) => ({ store, files: [], unknown: true }))
+
+// A library on hold. Once nothing waits for it there is nothing to apply, only the hold to end.
+export interface Hold {
+  broke: BrokenStore[]
+  waits: boolean
+}

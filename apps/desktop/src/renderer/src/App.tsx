@@ -78,6 +78,7 @@ import type {
   QueuedCreate,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
+  RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
   ReleaseTrack,
@@ -2115,22 +2116,23 @@ export default function App(): React.JSX.Element {
     PROGRAM_QUEUES.virtualdj.source,
     noteSessionCreated,
   )
-  const held = useMemo(
-    () => ({
-      rekordbox: rekordboxQueue.state.broke,
-      engine: engineCueQueue.state.broke,
-      traktor: traktorCueQueue.state.broke,
-      serato: seratoCueQueue.state.broke,
-      virtualdj: virtualdjCueQueue.state.broke,
-    }),
-    [
-      rekordboxQueue.state.broke,
-      engineCueQueue.state.broke,
-      traktorCueQueue.state.broke,
-      seratoCueQueue.state.broke,
-      virtualdjCueQueue.state.broke,
-    ],
-  )
+  const held = useMemo(() => {
+    const of = ({ broke, items }: RekordboxQueueState) =>
+      broke && { broke, waits: items.length > 0 }
+    return {
+      rekordbox: of(rekordboxQueue.state),
+      engine: of(engineCueQueue.state),
+      traktor: of(traktorCueQueue.state),
+      serato: of(seratoCueQueue.state),
+      virtualdj: of(virtualdjCueQueue.state),
+    }
+  }, [
+    rekordboxQueue.state,
+    engineCueQueue.state,
+    traktorCueQueue.state,
+    seratoCueQueue.state,
+    virtualdjCueQueue.state,
+  ])
   const seeSteps = useRecovery(lineStore, overlays.openRecovery, held)
   const maximizedBar = useMemo((): MaximizedBar => {
     const queues: Record<CueProgram, QueueHandle> = {

@@ -4775,6 +4775,7 @@
     "intro": "L'ultima modifica non si è potuta salvare né annullare, quindi la libreria potrebbe essere cambiata. Quello che è in attesa in Surco aspetta fino all'ultimo passo.",
     "opened": "Se lo hai già aperto ed è tutto a posto, vai all'ultimo passo.",
     "unsure": "Surco non sa se si è rotto il database o le liste. È quello con una copia di quando è fallito, e il più recente se ce l'hanno entrambi.",
+    "outdated": "Non rimettere la copia se da allora hai rimosso o sostituito brani.",
     "see": "Vedi i passi",
     "mayHaveChanged": "La sua libreria potrebbe essere cambiata",
     "step": {
@@ -4786,6 +4787,7 @@
       "database": "Se era il database, sostituisci database.xml con quello di quella copia, nella cartella virtualdj-backups dei dati di Surco",
       "lists": "Se erano le liste, sposta la cartella MyLists altrove e metti al suo posto una copia di quella di quella copia, nella cartella virtualdj-backups/lists dei dati di Surco",
       "finish": "Scegli «Applica ora» o «Scarta» nella barra",
+      "finishDiscard": "Scegli «Scarta» nella barra",
       "finishReplaces": "Solo allora scegli «Applica ora» o «Scarta» nella barra, perché «Applica ora» sostituisce quella copia",
       "out": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}"
     }

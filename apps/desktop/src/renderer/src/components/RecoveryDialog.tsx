@@ -3,7 +3,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
-import type { BrokenStore } from '../../../shared/recovery'
+import type { Hold } from '../../../shared/recovery'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { recoveryOf, recoveryText } from '../lib/recovery'
@@ -16,11 +16,11 @@ import { ScrollFade } from './ScrollFade'
 // program closed and its folder in front, so the text can be selected and copied.
 export function RecoveryDialog({
   program,
-  broke,
+  hold,
   onClose,
 }: {
   program: DjProgram
-  broke: BrokenStore[]
+  hold: Hold
   onClose: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -30,9 +30,9 @@ export function RecoveryDialog({
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => closeRef.current?.focus(), [])
   const { ref: bodyRef, moreBelow } = useScrollAffordance()
-  const { title, intro, steps } = recoveryOf(program, broke)
+  const { title, intro, steps } = recoveryOf(program, hold)
   const onCopy = (): void => {
-    void window.api.copyText(recoveryText(tr, program, broke))
+    void window.api.copyText(recoveryText(tr, program, hold))
     setCopied(true)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)

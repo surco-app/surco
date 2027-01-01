@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DJ_PROGRAMS } from '../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
+import { unknownStores } from '../../../shared/recovery'
 import i18n from '../i18n'
 import ca from '../i18n/locales/ca.json'
 import de from '../i18n/locales/de.json'
@@ -20,14 +21,16 @@ function fixedT(lng: keyof typeof LOCALES) {
   return i18n.getFixedT(lng)
 }
 
+const UNKNOWN = (program: DjProgram) => ({ broke: unknownStores(program), waits: true })
+
 describe.each(NAMES)('what to do about a library left half written, in %s', (lng) => {
   const tr = fixedT(lng)
-  const stepsOf = (...args: Parameters<typeof recoveryOf>) =>
-    recoveryOf(...args).steps.map(({ key, values }) => tr(key, values))
+  const stepsOf = (program: DjProgram, broke = unknownStores(program), waits = true) =>
+    recoveryOf(program, { broke, waits }).steps.map(({ key, values }) => tr(key, values))
 
   // master.db put back beside a -wal that still holds frames: SQLite would play them over the copy.
   it('takes the -wal and the -shm of rekordbox away before its copy is put back', () => {
-    const [aside, replace] = stepsOf('rekordbox', [])
+    const [aside, replace] = stepsOf('rekordbox')
     expect(aside).toContain('master.db-wal')
     expect(aside).toContain('master.db-shm')
     expect(replace).toContain('master.db.surco-backup')
@@ -38,22 +41,22 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     ['engine', 'm.db.surco-backup'],
     ['serato', 'serato-backups'],
   ] as const)('names the copy of %s', (program, copy) => {
-    expect(stepsOf(program, [])[0]).toContain(copy)
+    expect(stepsOf(program)[0]).toContain(copy)
   })
 
   // A hold of Surco 1.62 says nothing of what broke, and the wrong one of the two would take away
   // work that is fine.
   it('gives both copies of VirtualDJ when nobody knows which broke, and how to tell', () => {
-    const [database, lists] = stepsOf('virtualdj', [])
+    const [database, lists] = stepsOf('virtualdj')
     expect(database).toContain('database.xml')
     expect(database).toContain('virtualdj-backups')
     expect(lists).toContain('MyLists')
     expect(lists).toContain('virtualdj-backups/lists')
-    expect(recoveryText(tr, 'virtualdj', [])).toContain(tr('recovery.unsure'))
+    expect(recoveryText(tr, 'virtualdj', UNKNOWN('virtualdj'))).toContain(tr('recovery.unsure'))
   })
 
   it('says where everything of an unknown copy of Serato goes, and not only its crates', () => {
-    const [step] = stepsOf('serato', [])
+    const [step] = stepsOf('serato')
     for (const name of ['database V2', '_Serato_', 'Subcrates']) expect(step).toContain(name)
   })
 
@@ -117,7 +120,7 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
   it.each(['rekordbox', 'traktor', 'engine'] as const)(
     'leaves Apply now for the end in %s, since it replaces that copy',
     (program) => {
-      const last = stepsOf(program, []).at(-1)
+      const last = stepsOf(program).at(-1)
       expect(last).toContain(tr('rekordboxQueue.applyNow'))
       expect(last).toContain(tr('rekordboxQueue.discard'))
       expect(last).toBe(tr('recovery.step.finishReplaces'))
@@ -127,16 +130,43 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
   it.each(['serato', 'virtualdj'] as const)(
     'does not say so of %s, which keeps every copy',
     (program) => {
-      expect(stepsOf(program, []).at(-1)).toBe(tr('recovery.step.finish'))
+      expect(stepsOf(program).at(-1)).toBe(tr('recovery.step.finish'))
     },
   )
 
+  // With nothing left waiting the bar only has Discard, and Apply now is looked for in vain.
+  it.each(DJ_PROGRAMS)('asks only for Discard in %s when nothing waits', (program) => {
+    for (const broke of [unknownStores(program), []]) {
+      const last = stepsOf(program, broke, false).at(-1)
+      expect(last).toContain(tr('rekordboxQueue.discard'))
+      expect(last).not.toContain(tr('rekordboxQueue.applyNow'))
+    }
+  })
+
+  // Nothing was left to put back, which is not the same as nobody knowing what.
+  it('has only the last step when it is known that nothing has to be put back', () => {
+    for (const broke of [[], [{ store: 'lists' as const, files: [] }]]) {
+      expect(stepsOf('virtualdj', broke)).toEqual([tr('recovery.step.finish')])
+      expect(recoveryText(tr, 'virtualdj', { broke, waits: true })).not.toContain(
+        tr('recovery.unsure'),
+      )
+    }
+  })
+
+  // That version let Surco write on while it was on hold, and the copy is older than those writes.
+  it.each(DJ_PROGRAMS)('says when the copy of an old hold of %s is no longer good', (program) => {
+    expect(recoveryText(tr, program, UNKNOWN(program))).toContain(tr('recovery.outdated'))
+    expect(
+      recoveryText(tr, program, { broke: [{ store: 'library', files: [] }], waits: true }),
+    ).not.toContain(tr('recovery.outdated'))
+  })
+
   it('has the whole of it as text, with each step numbered, for who copies it', () => {
     for (const program of DJ_PROGRAMS) {
-      const text = recoveryText(tr, program, [])
-      for (const [i, step] of stepsOf(program, []).entries())
+      const text = recoveryText(tr, program, UNKNOWN(program))
+      for (const [i, step] of stepsOf(program).entries())
         expect(text).toContain(`${i + 1}. ${step}`)
-      expect(text).not.toMatch(/—|: /)
+      expect(text).not.toMatch(/—|: |recovery\./)
     }
   })
 })

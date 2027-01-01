@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CueProgram, DJ_PROGRAMS } from '../../../shared/djProgram'
+import { unknownStores } from '../../../shared/recovery'
 import type {
   QueuedCreate,
   RekordboxQueueApplied,
@@ -234,7 +235,7 @@ export function useRekordboxQueue(
         // One failure says both things: that the last write is not known and what went in before.
         const refused = left.find(({ key }) => key === REFUSED_KEY)
         announceUnknown(source.program, {
-          broke: applied.broke ?? [],
+          broke: applied.broke ?? unknownStores(source.program),
           queue: true,
           ...(asked && { asked }),
           ...(refused && { text: refused.text, why: refused.why }),

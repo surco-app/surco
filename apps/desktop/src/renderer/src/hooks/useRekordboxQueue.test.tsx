@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { unknownStores } from '../../../shared/recovery'
 import type {
   RekordboxQueueApplied,
   RekordboxQueueState,
@@ -556,14 +557,17 @@ describe('useRekordboxQueue', () => {
     act(() => applied({ ...LANDED, tracks: 300, rest: 'write-unknown' }))
     expect(hook.result.current.notices).toMatchObject([{ why: 'Done in rekordbox · 300 tracks' }])
     expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', {
-      broke: [],
+      broke: unknownStores('rekordbox'),
       queue: true,
       text: 'Not all saved to rekordbox',
       why: 'Done in rekordbox · 300 tracks',
     })
     act(() => applied({ refused: 'write-unknown' }))
     stop()
-    expect(unknown).toHaveBeenLastCalledWith('rekordbox', { broke: [], queue: true })
+    expect(unknown).toHaveBeenLastCalledWith('rekordbox', {
+      broke: unknownStores('rekordbox'),
+      queue: true,
+    })
     expect(line.announce).not.toHaveBeenCalled()
     expect(line.record).not.toHaveBeenCalled()
   })
@@ -575,7 +579,7 @@ describe('useRekordboxQueue', () => {
     await act(() => hook.result.current.applyNow())
     stop()
     expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', {
-      broke: [],
+      broke: unknownStores('rekordbox'),
       queue: true,
       asked: true,
     })

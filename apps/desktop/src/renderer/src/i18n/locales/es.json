@@ -4775,6 +4775,7 @@
     "intro": "El último cambio no se pudo guardar ni deshacer, así que la biblioteca puede haber cambiado. Lo que espera en Surco sigue esperando hasta el último paso.",
     "opened": "Si ya lo has abierto y todo está bien, ve al último paso.",
     "unsure": "Surco no sabe si se rompió la base de datos o las listas. Es la que tenga una copia de cuando falló, y si la tienen las dos, la más tardía.",
+    "outdated": "No pongas la copia si desde entonces has eliminado o sustituido pistas.",
     "see": "Ver pasos",
     "mayHaveChanged": "Su biblioteca puede haber cambiado",
     "step": {
@@ -4786,6 +4787,7 @@
       "database": "Si fue la base de datos, sustituye database.xml por el de esa copia, en la carpeta virtualdj-backups de los datos de Surco",
       "lists": "Si fueron las listas, mueve la carpeta MyLists a otro sitio y pon en su lugar una copia de la que hay en esa copia, en la carpeta virtualdj-backups/lists de los datos de Surco",
       "finish": "Elige Aplicar ahora o Descartar en la barra",
+      "finishDiscard": "Elige Descartar en la barra",
       "finishReplaces": "Solo entonces elige Aplicar ahora o Descartar en la barra, porque Aplicar ahora sustituye esa copia",
       "out": "Saca de su carpeta, si sigue ahí\n{{paths}}"
     }

@@ -326,8 +326,10 @@ function app(program: DjProgram, { library, data, write }: Bench) {
       )
       const see = useRecovery(
         line,
-        (of, broke) => opened.push(recoveryText(i18n.t, of, broke)),
-        handle.state.halted ? { [program]: handle.state.broke } : {},
+        (of, hold) => opened.push(recoveryText(i18n.t, of, hold)),
+        handle.state.broke
+          ? { [program]: { broke: handle.state.broke, waits: handle.state.items.length > 0 } }
+          : {},
       )
       return { handle, see }
     },

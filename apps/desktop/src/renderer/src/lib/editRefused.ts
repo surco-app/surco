@@ -1,5 +1,5 @@
 import type { DjProgram } from '../../../shared/djProgram'
-import type { BrokenStore } from '../../../shared/recovery'
+import { type BrokenStore, unknownStores } from '../../../shared/recovery'
 import type { RekordboxEditRefusal, RekordboxEditResult } from '../../../shared/types'
 import { announceAppliesLater } from './appliesLater'
 
@@ -62,7 +62,7 @@ export function tellEdit(program: DjProgram, result: RekordboxEditResult, list?:
     announceAppliesLater(program)
     return
   }
-  const { reason, told, broke = [] } = result
+  const { reason, told, broke = unknownStores(program) } = result
   if (told || reason === 'nothing-to-add') return
   // Its queue keeps the change, which is not a failure.
   if (reason === 'cancelled' || reason === 'rekordbox-running') announceAppliesLater(program)

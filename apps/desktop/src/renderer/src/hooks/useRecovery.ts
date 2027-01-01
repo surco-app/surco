@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
-import type { BrokenStore } from '../../../shared/recovery'
+import { type Hold, unknownStores } from '../../../shared/recovery'
 import type { ActionLineStore } from '../lib/actionLine'
 import { onUnknown } from '../lib/editRefused'
 import { isTypingTarget } from '../lib/keymap'
@@ -23,15 +23,20 @@ const busyElsewhere = (): boolean =>
 // who told the failure. Returns what opens the steps from the pill.
 export function useRecovery(
   line: ActionLineStore,
-  open: (program: DjProgram, broke: BrokenStore[]) => void,
-  held: Partial<Record<DjProgram, BrokenStore[]>>,
+  open: (program: DjProgram, hold: Hold) => void,
+  held: Partial<Record<DjProgram, Hold>>,
 ): (program: DjProgram) => void {
   const { t: tr } = useTranslation()
-  const told = useRef(new Map<DjProgram, BrokenStore[]>())
+  const told = useRef(new Map<DjProgram, Hold>())
   const now = useRef(held)
   now.current = held
   const see = useCallback(
-    (program: DjProgram) => open(program, now.current[program] ?? told.current.get(program) ?? []),
+    (program: DjProgram) =>
+      open(
+        program,
+        now.current[program] ??
+          told.current.get(program) ?? { broke: unknownStores(program), waits: true },
+      ),
     [open],
   )
   useEffect(
@@ -40,16 +45,17 @@ export function useRecovery(
         const before = told.current.has(program)
         // On hold, the queue answers it again each time the program closes, with nothing tried.
         if (before && queue && !asked) return
-        told.current.set(program, broke)
+        const hold = { broke, waits: true }
+        told.current.set(program, hold)
         line.fail({
           key: keyOf(program),
           text: text ?? { key: 'queueNotice.notSaved', values: { program: LIBRARY_NAME[program] } },
           why: why ?? { key: 'recovery.mayHaveChanged' },
-          whole: recoveryText(tr, program, broke),
+          whole: recoveryText(tr, program, hold),
           action: { label: { key: 'recovery.see' }, run: () => see(program) },
           testid: 'write-unknown',
         })
-        if ((!before || asked) && !busyElsewhere()) open(program, broke)
+        if ((!before || asked) && !busyElsewhere()) open(program, hold)
       }),
     [line, open, see, tr],
   )
