@@ -1,6 +1,13 @@
 import { Check, CircleAlert, Copy, type LucideIcon, TriangleAlert, X } from 'lucide-react'
 import type React from 'react'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useMenuEscape } from '../hooks/useMenuEscape'
@@ -72,7 +79,7 @@ function Surface({
   fixed = false,
   children,
 }: {
-  said: object
+  said: { id: number }
   tone: Tone | 'plain'
   up: boolean
   testid: string | undefined
@@ -80,12 +87,25 @@ function Surface({
   children: React.ReactNode
 }): React.JSX.Element {
   const [isNew] = useState(() => !drawn.has(said))
+  const ref = useRef<HTMLDivElement>(null)
+  // A failure that happens again is drawn in place, so its button keeps the focus, and arrives
+  // again. An animation only starts over once it has been gone for a layout.
+  const arrived = useRef(said.id)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || arrived.current === said.id) return
+    arrived.current = said.id
+    el.removeAttribute('data-new')
+    void el.offsetWidth
+    el.setAttribute('data-new', 'true')
+  }, [said.id])
   // A message that loses one of its counts is another object and still the same one.
   useEffect(() => {
     drawn.add(said)
   }, [said])
   return (
     <div
+      ref={ref}
       data-testid={testid}
       data-tone={tone}
       data-new={isNew || undefined}
@@ -418,7 +438,7 @@ function Failures({
   children,
 }: {
   store: ActionLineStore
-  failures: LineFailure[]
+  failures: State['failures']
   shrunk: boolean
   up: boolean
   markRef: React.RefObject<HTMLButtonElement | null>

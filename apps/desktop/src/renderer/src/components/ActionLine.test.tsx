@@ -258,6 +258,34 @@ describe('ActionLine', () => {
       expect(arrives('left out')).toBe(false)
     })
 
+    // Tried again with the same end, a still line would read as a button that does nothing.
+    it('a failure that happens again arrives again and keeps the focus on its button', () => {
+      const first = render(<ActionLine store={store} />)
+      const again = (): void =>
+        store.fail({ key: 'a', text: 'it broke', action: { label: 'Retry', run: again } })
+      act(again)
+      move(first)
+      expect(arrives('it broke')).toBe(false)
+      const retry = screen.getByTestId('action-line-action')
+      act(() => retry.focus())
+      fireEvent.click(retry)
+      expect(arrives('it broke')).toBe(true)
+      expect(screen.getByTestId('action-line-action')).toBe(retry)
+      expect(retry).toHaveFocus()
+    })
+
+    // The mark that starts the animation is already there, so it has to go for it to run again.
+    it('a failure that happens twice where it arrived arrives both times', () => {
+      render(<ActionLine store={store} />)
+      act(() => store.fail({ key: 'a', text: 'it broke' }))
+      const seen = new MutationObserver(() => {})
+      seen.observe(screen.getByTestId('action-line-failed'), { attributeFilter: ['data-new'] })
+      act(() => store.fail({ key: 'a', text: 'it broke' }))
+      expect(seen.takeRecords()).toHaveLength(2)
+      expect(arrives('it broke')).toBe(true)
+      seen.disconnect()
+    })
+
     it('a failure arrives over the one before, and not when a message gives it the line back', () => {
       render(<ActionLine store={store} />)
       act(() => store.fail({ key: 'a', text: 'first broke' }))
