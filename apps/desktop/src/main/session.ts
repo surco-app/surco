@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
@@ -341,11 +341,6 @@ export function loadLastSession(): Promise<SessionData> {
 export async function loadPreviousSession(): Promise<SessionData | null> {
   const session = await loadSessionFile(previousSessionPath())
   return session.paths.length > 0 ? session : null
-}
-
-export function clearPreviousSession(): void {
-  rmSync(previousSessionPath(), { force: true })
-  previousKept = false
 }
 
 let storedPaths: string[] | null = null

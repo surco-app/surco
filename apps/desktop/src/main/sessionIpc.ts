@@ -1,11 +1,6 @@
 import { ipcMain } from 'electron'
 import type { SessionData, SessionEdit } from '../shared/types'
-import {
-  clearPreviousSession,
-  loadLastSession,
-  loadPreviousSession,
-  saveLastSession,
-} from './session'
+import { loadLastSession, loadPreviousSession, saveLastSession } from './session'
 
 export function registerSessionIpc(): void {
   // The reopen-last-session pair: the renderer saves the loaded paths and staged
@@ -13,7 +8,6 @@ export function registerSessionIpc(): void {
   // previous crate — edits included, so a crash never loses unapplied metadata.
   ipcMain.handle('session:get', () => loadLastSession())
   ipcMain.handle('session:get-previous', () => loadPreviousSession())
-  ipcMain.handle('session:clear-previous', () => clearPreviousSession())
   ipcMain.handle(
     'session:set',
     (
