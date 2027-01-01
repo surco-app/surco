@@ -1071,6 +1071,49 @@ describe('trying again while the library is on hold', () => {
     30_000,
   )
 
+  // He took nothing back, as what he opened was right. The copy from before the first failure has
+  // none of what he did since.
+  it.each(KEPT)(
+    'keeps what the DJ did in %s in two weeks of work after opening it and seeing it right',
+    async (program) => {
+      const { library, tracks, data, surco, write, breaks } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      const opened = Date.now()
+      const since = another(program, tracks, 'Two weeks')
+      expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
+      days += 14
+      const worked = everything(library)
+      surco.using(breaks)
+      surco.queue.enqueue(more(program, tracks))
+      await surco.pressesApply()
+      expect(surco.answers.at(-1)).toMatchObject({ reason: 'write-unknown' })
+      const text = surco.fromThePill()
+      expect(text).toContain('or opened it and it was right')
+      follow(text, library, asideOf(data), opened)
+      expect(everything(library)).toEqual(worked)
+    },
+    30_000,
+  )
+
+  // Its database broke only the second time, so its step has no copy from the first failure: the
+  // one it has is the one to use, and there is none to look for.
+  it('gives the database of VirtualDJ back from a failure later than the one of its lists', async () => {
+    const { library, tracks, data, before, surco, write } = await halfWritten(
+      'virtualdj',
+      CHANGES.virtualdj,
+    )
+    surco.queue.dropMany(surco.queue.queuedOps().map((op) => op.id))
+    surco.queue.enqueue([retitle(tracks[0], 'Later')])
+    surco.using(broken(library, 0, write))
+    await surco.pressesApply()
+    const text = surco.fromThePill()
+    expect(text).toContain('Of the copies in each step')
+    follow(text, library, asideOf(data))
+    expect(everything(library)).toEqual(before)
+  })
+
   // The second try never gets to what the first one broke, which the DJ had put back by then.
   it('leaves alone a crate put back that only the first try broke', async () => {
     const { library, tracks, data, surco, write } = await halfWritten('serato', ([one]) => [

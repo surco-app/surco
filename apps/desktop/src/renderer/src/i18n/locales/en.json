@@ -4778,7 +4778,7 @@
     "intro": "The last change was neither saved nor undone, so the library may have changed.",
     "waiting": "What is waiting in Surco stays there until the last step.",
     "opened": "If you have already opened it and everything is right, go to the last step.",
-    "again": "In each step, use the copy from the first failure after you last put the library back, or from the first of all if you never did. If there is none after that, skip the step.",
+    "again": "Of the copies in each step, use the oldest one from after you last put the library back, or opened it and it was right. If you never did either, use the oldest. If there is none after that, skip the step.",
     "unsure": "Surco doesn't know whether the database or the lists broke. It is the one with a copy from when it failed, and the later one if both have it.",
     "outdated": "Don't put the copy back if you have removed or replaced tracks since then.",
     "see": "See steps",

@@ -4778,7 +4778,7 @@
     "intro": "A última mudança não pôde ser salva nem desfeita, então a biblioteca pode ter mudado.",
     "waiting": "O que está esperando no Surco continua lá até o último passo.",
     "opened": "Se você já abriu e está tudo certo, vá para o último passo.",
-    "again": "Em cada passo, use a cópia da primeira falha depois da última vez que você recuperou a biblioteca, ou da primeira de todas se nunca a recuperou. Se não houver nenhuma depois, pule o passo.",
+    "again": "Entre as cópias de cada passo, use a mais antiga que seja posterior à última vez que você recuperou a biblioteca, ou que a abriu e estava tudo certo. Se você nunca fez nenhuma das duas coisas, use a mais antiga. Se não houver nenhuma posterior, pule o passo.",
     "unsure": "O Surco não sabe se quebrou o banco de dados ou as listas. É o que tiver uma cópia de quando falhou, e o mais tardio se os dois tiverem.",
     "outdated": "Não coloque a cópia de volta se desde então você removeu ou substituiu faixas.",
     "see": "Ver passos",

@@ -4778,7 +4778,7 @@
     "intro": "Le dernier changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer.",
     "waiting": "Ce qui attend dans Surco attend jusqu’à la dernière étape.",
     "opened": "Si tu l’as déjà ouvert et que tout va bien, passe à la dernière étape.",
-    "again": "À chaque étape, prends la copie du premier échec survenu après la dernière fois où tu as récupéré la bibliothèque, ou du tout premier si tu ne l’as jamais récupérée. S’il n’y en a aucun après, passe l’étape.",
+    "again": "Parmi les copies de chaque étape, prends la plus ancienne qui date d’après la dernière fois où tu as récupéré la bibliothèque, ou où tu l’as ouverte et tout allait bien. Si tu n’as jamais fait ni l’un ni l’autre, prends la plus ancienne. S’il n’y en a aucune après, passe l’étape.",
     "unsure": "Surco ne sait pas si c’est la base de données ou les listes qui ont souffert. C’est celle dont une copie date de l’échec, et la plus tardive si les deux en ont une.",
     "outdated": "Ne remets pas la copie si tu as supprimé ou remplacé des morceaux depuis.",
     "see": "Voir les étapes",
