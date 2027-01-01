@@ -49,6 +49,7 @@ import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
 import {
   drawLabel,
   findPrinter,
+  fittingSize,
   hasBluetooth,
   keepInside,
   type LabelBlock,
@@ -232,22 +233,7 @@ function PartButton({
 const PAGER =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
 
-// Drawn with the same hand as the printed ones, so what is seen is what comes out.
-function LabelPreview({
-  label,
-  printer,
-  font,
-  onMove,
-}: {
-  label: VinylLabelText
-  printer: LabelPrinter
-  font: LabelFont
-  // Without a place, the text goes back to the corner.
-  onMove: (spot?: LabelSpot) => void
-}): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  const text = plainLabel(label)
-  const latest = useLatest(label)
+function useLabelFontReady(): boolean {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     let here = true
@@ -259,6 +245,28 @@ function LabelPreview({
       here = false
     }
   }, [])
+  return ready
+}
+
+// Drawn with the same hand as the printed ones, so what is seen is what comes out.
+function LabelPreview({
+  label,
+  printer,
+  font,
+  ready,
+  onMove,
+}: {
+  label: VinylLabelText
+  printer: LabelPrinter
+  font: LabelFont
+  // Whether the font is there to draw with.
+  ready: boolean
+  // Without a place, the text goes back to the corner.
+  onMove: (spot?: LabelSpot) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const text = plainLabel(label)
+  const latest = useLatest(label)
   const blank = (): LabelSheets => ({ page: labelPages(printer)[0], labels: [label] })
   const [{ page, labels }, setSheets] = useState<LabelSheets>(blank)
   const [at, setAt] = useState(0)
@@ -636,6 +644,10 @@ export function VinylLabelModal({
   const write = (action: CountAction): void => {
     writing.current = true
     clear()
+    // The size that fits is of one record. It goes with the first stroke of the next and not when
+    // the sheet is cleared, which can be undone.
+    if (settings.vinylFit && rows.length === 0 && action.type === 'stroke')
+      onSave({ vinylFit: false })
     dispatch(action)
   }
   const correct = (action: CountAction): void => {
@@ -727,6 +739,15 @@ export function VinylLabelModal({
     tab === 'format' && rows.length === 0
       ? vinylLabelText(sampleRows(rows, parts), parts, block, written)
       : label
+  const ready = useLabelFontReady()
+  const text = plainLabel(label)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
+  const fitting = useMemo(() => {
+    const ctx = ready && text ? document.createElement('canvas').getContext('2d') : null
+    return ctx ? fittingSize(ctx, label, printer, font) : null
+  }, [text, ready, printer, font])
+  const fitted = settings.vinylFit ? fitting : null
+  const worn = useMemo(() => (fitted === null ? font : { ...font, size: fitted }), [font, fitted])
   const moveText = (spot?: LabelSpot): void =>
     onSave({
       labelPrinters: printers.map((p) => (p.id === printer.id ? { ...p, spot } : p)),
@@ -738,7 +759,7 @@ export function VinylLabelModal({
     setPrinting('busy')
     onItsWay = {
       printer,
-      label: printLabel(label, printer, copies, font).finally(() => {
+      label: printLabel(label, printer, copies, worn).finally(() => {
         onItsWay = null
       }),
     }
@@ -1038,8 +1059,22 @@ export function VinylLabelModal({
         )}
         <div className="flex min-h-0 flex-col">
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
-            <LabelPreview label={preview} printer={printer} font={font} onMove={moveText} />
-            {tab === 'count' && <LabelLook font={font} copies={copies} onSave={onSave} />}
+            <LabelPreview
+              label={preview}
+              printer={printer}
+              font={worn}
+              ready={ready}
+              onMove={moveText}
+            />
+            {tab === 'count' && (
+              <LabelLook
+                font={font}
+                fitting={fitting}
+                fit={fitted !== null}
+                copies={copies}
+                onSave={onSave}
+              />
+            )}
           </div>
           <ScrollFade testid="vinyl-side-more" show={moreBelow} />
         </div>

@@ -1,3 +1,4 @@
+import { Scaling } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,14 +9,21 @@ import { computerFonts } from '../lib/vinylLabelPrint'
 import { CountStepper } from './CountStepper'
 import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
+import { Tooltip } from './Tooltip'
+import { ICON_BUTTON } from './vinylLabelStyles'
 
 // What a DJ changes while looking at the label, as when a count takes a second one.
 export function LabelLook({
   font,
+  fitting,
+  fit,
   copies,
   onSave,
 }: {
   font: LabelFont
+  // The size that leaves this count in one label, null when none does, and whether it is set.
+  fitting: number | null
+  fit: boolean
   copies: number
   onSave: (patch: Partial<Settings>) => void
 }): React.JSX.Element {
@@ -34,6 +42,7 @@ export function LabelLook({
   const offered =
     font.family && !families.includes(font.family) ? [font.family, ...families] : families
   const tenths = Math.round(font.spacing * 10)
+  const size = fit && fitting !== null ? fitting : font.size
   const change = (patch: Partial<LabelFont>): void => onSave({ labelFont: { ...font, ...patch } })
   return (
     <div data-testid="vinyl-look" className="flex flex-col gap-2">
@@ -62,11 +71,23 @@ export function LabelLook({
         />
       </div>
       <Row name={tr('vinylLabel.fontSize')}>
+        <button
+          type="button"
+          data-testid="vinyl-fit"
+          aria-label={tr('vinylLabel.fit')}
+          aria-pressed={fit}
+          aria-disabled={fitting === null || undefined}
+          onClick={() => fitting !== null && onSave({ vinylFit: !fit })}
+          className={`${ICON_BUTTON} -mr-1.5 ml-auto aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
+        >
+          <Scaling className="h-3.5 w-3.5" aria-hidden="true" />
+          <Tooltip label={tr('vinylLabel.fit')} />
+        </button>
         <CountStepper
-          value={font.size}
-          shown={String(font.size)}
+          value={size}
+          shown={String(size)}
           {...LABEL_FONT_SIZE}
-          onChange={(size) => change({ size })}
+          onChange={(size) => onSave({ labelFont: { ...font, size }, vinylFit: false })}
           labels={{ fewer: tr('vinylLabel.fontSmaller'), more: tr('vinylLabel.fontBigger') }}
           testids={{
             fewer: 'vinyl-font-smaller',
@@ -116,7 +137,7 @@ export function LabelLook({
 function Row({ name, children }: { name: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <div className="flex items-center justify-between gap-2 text-sm">
-      <span className="truncate text-xs text-fg-muted">{name}</span>
+      <span className="-mr-1.5 truncate text-xs text-fg-muted">{name}</span>
       {children}
     </div>
   )

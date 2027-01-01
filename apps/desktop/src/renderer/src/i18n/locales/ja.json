@@ -2099,7 +2099,8 @@
       "close": "比較を閉じる"
     },
     "eachPart": "各パート",
-    "otherText": "その他"
+    "otherText": "その他",
+    "fit": "1枚に収める"
   },
   "splitSide": {
     "title": "トラックに分割",

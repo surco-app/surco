@@ -2099,7 +2099,8 @@
       "close": "Tanca la comparació"
     },
     "eachPart": "Cada part",
-    "otherText": "Un altre"
+    "otherText": "Un altre",
+    "fit": "Ajusta a una etiqueta"
   },
   "splitSide": {
     "title": "Separar en pistes",

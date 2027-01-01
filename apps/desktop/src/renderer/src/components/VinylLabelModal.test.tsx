@@ -957,6 +957,86 @@ describe('where the text goes', () => {
       expect(which()).toBe('2/2')
     })
 
+    describe('and the DJ wants it in one', () => {
+      const size = () => Number(screen.getByTestId('vinyl-font-size').textContent)
+      const fitButton = () => screen.getByTestId('vinyl-fit')
+      const openWith = async (n: number, more: Partial<Settings> = {}) => {
+        const view = open({ vinylParts: PARTS, vinylLastCount: rows(n), ...more })
+        await act(async () => {})
+        return view
+      }
+
+      it('sets the biggest type that fits, prints with it, and gives the usual one back', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        expect(size()).toBe(11)
+        expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
+        await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+        expect(vi.mocked(printLabel).mock.lastCall?.[3]).toMatchObject({ size: 11 })
+        expect(saved.labelFont).toBeUndefined()
+        fireEvent.click(fitButton())
+        expect(size()).toBe(12)
+        expect(which()).toBe('1/2')
+      })
+
+      it('makes a short count bigger, and smaller again as it grows', async () => {
+        await openWith(4)
+        fireEvent.click(fitButton())
+        const four = size()
+        expect(four).toBeGreaterThan(12)
+        for (let i = 0; i < 9; i++) press(i % 2 ? 'ArrowDown' : 'b')
+        press('Enter')
+        expect(size()).toBeLessThan(four)
+        expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
+      })
+
+      it('goes on by hand from the size that is seen', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        fireEvent.click(screen.getByTestId('vinyl-font-smaller'))
+        expect(size()).toBe(10)
+        expect(saved.labelFont?.size).toBe(10)
+        expect(fitButton()).toHaveAttribute('aria-pressed', 'false')
+      })
+
+      it('keeps the usual size when only the weight changes', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        fireEvent.click(screen.getByTestId('vinyl-font-weight-bold'))
+        expect(saved.labelFont).toMatchObject({ size: 12, bold: true })
+        expect(size()).toBe(11)
+      })
+
+      it('is off with the next record, and still on when this one is opened again', async () => {
+        const view = await openWith(12)
+        fireEvent.click(fitButton())
+        view.unmount()
+        await openWith(12, saved)
+        expect(size()).toBe(11)
+        fireEvent.click(screen.getByTestId('vinyl-restart'))
+        press('b')
+        expect(size()).toBe(12)
+        expect(fitButton()).toHaveAttribute('aria-pressed', 'false')
+      })
+
+      it('comes back with the count when starting another was a slip', async () => {
+        await openWith(12)
+        fireEvent.click(fitButton())
+        fireEvent.click(screen.getByTestId('vinyl-restart'))
+        press('Backspace')
+        expect(screen.getAllByTestId('vinyl-row')).toHaveLength(12)
+        expect(size()).toBe(11)
+      })
+
+      it('cannot be asked of a count that fits at no size', async () => {
+        await openWith(40)
+        expect(fitButton()).toHaveAttribute('aria-disabled', 'true')
+        fireEvent.click(fitButton())
+        expect(size()).toBe(12)
+        expect(saved.vinylFit).toBeUndefined()
+      })
+    })
+
     // Counting by ear, nobody has a hand free to turn to the label being written.
     it('goes to the label that changes', async () => {
       open({ vinylParts: PARTS, vinylLastCount: rows(11) })

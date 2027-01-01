@@ -1,4 +1,4 @@
-import { type LabelFont, TIGHT_SPACING } from '../../../shared/labelFont'
+import { LABEL_FONT_SIZE, type LabelFont, TIGHT_SPACING } from '../../../shared/labelFont'
 import {
   DEFAULT_PRINTER,
   type LabelPrinter,
@@ -172,6 +172,30 @@ export function labelSheets(
     return { page, labels, scale: Math.min(...labels.map((l) => layLabel(l, measure, room).scale)) }
   })
   return betterReading(standing, lying)
+}
+
+// The biggest size that leaves the whole count in one label, whichever way it is read, or null when
+// not even the smallest does.
+export function fittingSize(
+  ctx: CanvasRenderingContext2D,
+  label: VinylLabelText,
+  printer: LabelPrinter,
+  font: LabelFont,
+): number | null {
+  const pages = labelPages(printer)
+  const fits = (size: number): boolean => {
+    const type = typeOf({ ...font, size })
+    const measure = measureOn(ctx, type)
+    return pages.some((page) => layLabel(label, measure, roomOf(page, type)).scale >= 1)
+  }
+  let { min, max } = LABEL_FONT_SIZE
+  if (!fits(min)) return null
+  while (min < max) {
+    const middle = Math.ceil((min + max) / 2)
+    if (fits(middle)) min = middle
+    else max = middle - 1
+  }
+  return min
 }
 
 export interface LabelBlock {
