@@ -2023,6 +2023,7 @@
     "newPart": "Part {{n}}",
     "rowCount": "Number of row {{n}}",
     "rowPart": "Part {{n}}",
+    "joinRow": "Join with the one above",
     "removeRow": "Remove row {{n}}",
     "barLess": "One bar less",
     "barMore": "One bar more",

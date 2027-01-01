@@ -2023,6 +2023,7 @@
     "newPart": "Teil {{n}}",
     "rowCount": "Zahl in Zeile {{n}}",
     "rowPart": "Teil {{n}}",
+    "joinRow": "Mit der darüber verbinden",
     "removeRow": "Zeile {{n}} entfernen",
     "barLess": "Ein Takt weniger",
     "barMore": "Ein Takt mehr",

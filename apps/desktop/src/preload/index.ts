@@ -441,8 +441,8 @@ const api: Api = {
   trashEmpty: (): Promise<void> => ipcRenderer.invoke('trash:empty'),
   trashReveal: (): Promise<void> => ipcRenderer.invoke('trash:reveal'),
   copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
-  printLabelPage: (image: string, size: LabelSize): Promise<boolean> =>
-    ipcRenderer.invoke('label:printPage', image, size),
+  printLabelPages: (images: string[], size: LabelSize): Promise<boolean> =>
+    ipcRenderer.invoke('label:printPages', images, size),
   logInfo: (message: string): void => ipcRenderer.send('log:info', message),
   reportSnapshot: (counts: Omit<WindowSnapshot, 'heapUsedMb' | 'heapLimitMb'>): void => {
     const heap = process.getHeapStatistics()

@@ -67,11 +67,16 @@ describe('labelPageHtml', () => {
   const PNG = 'data:image/png;base64,AAAA'
 
   it('makes the page the size of the label', () => {
-    expect(labelPageHtml(PNG, { across: 62, along: 29 })).toContain('@page{size:62mm 29mm')
+    expect(labelPageHtml([PNG], { across: 62, along: 29 })).toContain('@page{size:62mm 29mm')
+  })
+
+  it('puts each label on a page of its own', () => {
+    expect(labelPageHtml([PNG, PNG], { across: 62, along: 29 }).match(/<img/g)).toHaveLength(2)
+    expect(() => labelPageHtml([], { across: 62, along: 29 })).toThrow()
   })
 
   it('takes only a picture and a size, so nothing else is written in the page', () => {
-    expect(() => labelPageHtml(`${PNG}"><b>`, { across: 62, along: 29 })).toThrow()
-    expect(() => labelPageHtml(PNG, { across: '62' as unknown as number, along: 29 })).toThrow()
+    expect(() => labelPageHtml([PNG, `${PNG}"><b>`], { across: 62, along: 29 })).toThrow()
+    expect(() => labelPageHtml([PNG], { across: '62' as unknown as number, along: 29 })).toThrow()
   })
 })

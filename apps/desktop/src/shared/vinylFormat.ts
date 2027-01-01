@@ -57,12 +57,18 @@ export function vinylLabelText(
 export const plainLabel = ({ entries, run }: VinylLabelText): string =>
   entries.join(run ? '' : '\n')
 
+export interface LabelRoom {
+  width: number
+  height: number
+  line: number
+}
+
 // Breaks the text in lines and says how much the type shrinks for it to fit, from its usual size
 // down. `line` is the height of a line at that size.
 export function layLabel(
   { entries, run }: VinylLabelText,
   measure: (text: string) => number,
-  room: { width: number; height: number; line: number },
+  room: LabelRoom,
 ): { lines: string[]; scale: number } {
   const widthOf = (text: string): number => measure(text.trimEnd())
   const scaleOf = (lines: string[]): number =>
@@ -88,6 +94,31 @@ export function layLabel(
     if (scale > best.scale) best = { lines, scale }
   }
   return best
+}
+
+// From 12 points down to 10. Any smaller is not read on the turntable.
+const SMALLEST = 10 / 12
+
+// The labels the count takes. When it does not fit on one even in small type it goes on in
+// another, each filled at the usual size before the next, so what was written stays where it was.
+export function splitLabel(
+  label: VinylLabelText,
+  measure: (text: string) => number,
+  room: LabelRoom,
+): VinylLabelText[] {
+  const { entries, run } = label
+  const scaleOf = (some: string[]): number => layLabel({ entries: some, run }, measure, room).scale
+  // What a part alone on a label gets: more labels do not make a long name fit better.
+  const usual = Math.min(1, ...entries.map((entry) => scaleOf([entry])))
+  if (scaleOf(entries) >= Math.min(SMALLEST, usual)) return [label]
+  return entries
+    .reduce<string[][]>((labels, entry) => {
+      const last = labels.length - 1
+      if (last >= 0 && scaleOf([...labels[last], entry]) >= usual) labels[last].push(entry)
+      else labels.push([entry])
+      return labels
+    }, [])
+    .map((some) => ({ entries: some, run }))
 }
 
 export function normalizeVinylFormat(value: unknown): VinylFormatId | undefined {

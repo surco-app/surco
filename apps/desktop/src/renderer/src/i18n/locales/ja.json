@@ -2023,6 +2023,7 @@
     "newPart": "パート{{n}}",
     "rowCount": "{{n}}行目の数字",
     "rowPart": "パート{{n}}",
+    "joinRow": "上の行とまとめる",
     "removeRow": "{{n}}行目を削除",
     "barLess": "1小節減らす",
     "barMore": "1小節増やす",

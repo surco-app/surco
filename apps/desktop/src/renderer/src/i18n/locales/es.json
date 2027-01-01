@@ -2023,6 +2023,7 @@
     "newPart": "Parte {{n}}",
     "rowCount": "Número de la fila {{n}}",
     "rowPart": "Parte {{n}}",
+    "joinRow": "Juntar con la de arriba",
     "removeRow": "Quitar la fila {{n}}",
     "barLess": "Un compás menos",
     "barMore": "Un compás más",
