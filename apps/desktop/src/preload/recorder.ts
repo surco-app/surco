@@ -26,6 +26,7 @@ export function createRecorderApi(ipc: RecorderIpc): RecorderApi {
     keep: (name) => ipc.invoke('recorder:keep', name),
     discard: () => ipc.invoke('recorder:discard'),
     pending: () => ipc.invoke('recorder:pending'),
+    settle: (path) => ipc.invoke('recorder:settle', path),
     openPrivacy: () => ipc.invoke('recorder:openPrivacy'),
     onState: subscribe('recorder:state'),
     onLevels: subscribe('recorder:levels'),

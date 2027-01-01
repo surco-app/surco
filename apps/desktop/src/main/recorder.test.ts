@@ -682,15 +682,20 @@ describe('keeping and discarding', () => {
 })
 
 describe('the recordings of an earlier run', () => {
-  it('hands over once the ones nobody kept, with their length, if the file is still there', async () => {
+  it('hands over the ones nobody kept, with their length, until the page settles them', async () => {
     const first = setup()
     await first.open()
     const cut = await first.record()
     // Surco dies here, and its recorder with it.
     const again = setup().recorder
-    expect(again.pending()).toMatchObject([{ path: cut, rate: 44_100, seconds: 3, why: 'closed' }])
+    const left = { path: cut, rate: 44_100, seconds: 3, bits: null, lost: null, why: 'closed' }
+    expect(again.pending()).toMatchObject([left])
+    // A page that reloads before it has added them asks again.
+    expect(again.pending()).toMatchObject([left])
+    again.settle(cut)
     expect(again.pending()).toEqual([])
     expect(setup().recorder.pending()).toEqual([])
+    expect(existsSync(cut)).toBe(true)
   })
 
   it('keeps what was measured of one that did end', async () => {
@@ -701,11 +706,16 @@ describe('the recordings of an earlier run', () => {
     expect(setup().recorder.pending()).toMatchObject([{ path, seconds: 2, bits: 24, lost: 9 }])
   })
 
-  it('leaves out the ones whose file is gone', async () => {
+  // The music folder can be on a disk that is not connected today.
+  it('leaves out one whose file is not there now, and hands it over when it is back', async () => {
     const first = setup()
     await first.open()
-    rmSync(await first.record())
-    expect(setup().recorder.pending()).toEqual([])
+    const path = await first.record()
+    rmSync(path)
+    const { recorder } = setup()
+    expect(recorder.pending()).toEqual([])
+    writeFileSync(path, header(44_100, 3))
+    expect(recorder.pending()).toMatchObject([{ path, seconds: 3 }])
   })
 
   it('does not list a recording that was kept', async () => {
@@ -722,6 +732,7 @@ describe('the recordings of an earlier run', () => {
     await s.open()
     const path = await s.record()
     expect(s.recorder.pending()).toEqual([])
+    s.recorder.settle(path)
     expect(setup().recorder.pending()).toMatchObject([{ path }])
   })
 
@@ -733,6 +744,9 @@ describe('the recordings of an earlier run', () => {
     await s.recorder.close()
     await s.stopped('asked', path)
     expect(s.recorder.pending()).toMatchObject([{ path, seconds: 2 }])
+    expect(s.recorder.state().phase).toBe('done')
+    s.recorder.settle(path)
+    expect(s.recorder.pending()).toEqual([])
     expect(s.recorder.state()).toMatchObject({ phase: 'off', recording: null })
   })
 })

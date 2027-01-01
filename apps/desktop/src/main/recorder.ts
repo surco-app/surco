@@ -75,6 +75,7 @@ export interface Recorder {
   keep: (name: string) => Promise<string | null>
   discard: () => Promise<void>
   pending: () => Recording[]
+  settle: (path: string) => void
 }
 
 // A recording from the order to start it until its file is closed.
@@ -439,13 +440,16 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     pending: () => {
       const ours = take?.path ?? (wanted ? state.recording?.path : undefined)
       const left = unsettled.list().filter((r) => r.path !== ours)
-      for (const r of left) forget(r.path)
-      if (state.recording && !wanted) settled(state.recording.path)
       return left.flatMap((r) => {
         if (!existsSync(r.path)) return []
         // It never said how it ended, so its file does.
         return r.why === 'closed' ? [{ ...r, ...readRecordingLength(r.path) }] : [r]
       })
+    },
+    settle: (path) => {
+      if (take?.path === path) return
+      if (state.recording?.path === path) settled(path)
+      else forget(path)
     },
   }
 }

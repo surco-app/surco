@@ -65,6 +65,7 @@ export function registerRecorderIpc(opts: {
   ipcMain.handle('recorder:keep', (_e, name: string) => recorder.keep(name))
   ipcMain.handle('recorder:discard', () => recorder.discard())
   ipcMain.handle('recorder:pending', () => recorder.pending())
+  ipcMain.handle('recorder:settle', (_e, path: string) => recorder.settle(path))
   ipcMain.handle('recorder:openPrivacy', async () => {
     if (privacy) await shell.openExternal(privacy)
   })

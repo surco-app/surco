@@ -62,8 +62,11 @@ export interface RecorderApi {
   // The final path, or null when there is no finished recording to keep.
   keep: (name: string) => Promise<string | null>
   discard: () => Promise<void>
-  // The recordings nobody kept nor discarded. Each one is handed over once.
+  // The recordings nobody kept nor discarded whose file can be read now. Each one comes back
+  // until the page settles it.
   pending: () => Promise<Recording[]>
+  // The page has taken charge of this one.
+  settle: (path: string) => Promise<void>
   openPrivacy: () => Promise<void>
   onState: (cb: (state: RecorderState) => void) => () => void
   onLevels: (cb: (levels: RecorderLevels) => void) => () => void

@@ -125,6 +125,13 @@ describe('registerRecorderIpc', () => {
     expect(electron.openExternal).toHaveBeenLastCalledWith('ms-settings:privacy-microphone')
   })
 
+  it('forgets a recording of an earlier run once the page says it has it', () => {
+    const { recorder, call } = setup()
+    const settle = vi.spyOn(recorder, 'settle')
+    call('recorder:settle', '/m/take.wav')
+    expect(settle).toHaveBeenCalledWith('/m/take.wav')
+  })
+
   it('is not there on Linux', async () => {
     const { recorder, call } = setup('linux')
     await call('recorder:open')

@@ -385,6 +385,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       keep: async () => null,
       discard: async () => {},
       pending: async () => [],
+      settle: async () => {},
       openPrivacy: async () => {},
       onState: unsubscribe,
       onLevels: unsubscribe,
