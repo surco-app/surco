@@ -109,7 +109,7 @@ Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artif
 - `main/webPermissions.ts` niega hoy los permisos web. Se abre Bluetooth para la página de Surco, y el proceso principal solo acepta un aparato `B1-…` y solo mientras hay una impresión pedida (`select-bluetooth-device`).
 - macOS pide `NSBluetoothAlwaysUsageDescription` en `electron-builder.yml`. Hay que comprobar en la app firmada si hace falta además un permiso de Bluetooth en `entitlements.mac.plist`.
 - HarmonyOS Sans Regular va dentro de la app, sin modificar y sin recortar caracteres, con su licencia al lado. La licencia pide decir de forma visible que se usa: va en los créditos de «Acerca de».
-- Textos en los ocho idiomas, con tuteo. Las partes de serie se traducen (Beat, Roll y Breakdown en inglés) con las mismas teclas, B, R y ↓, y son del DJ en cuanto las cambia. Un carácter que HarmonyOS Sans no tenga, como los japoneses, sale con la letra del sistema.
+- Textos en los ocho idiomas, con tuteo. Las partes de serie se traducen (Beat, Roll y Break en inglés), siempre en seis letras como mucho para no encoger la etiqueta, con las mismas teclas, B, R y ↓, y son del DJ en cuanto las cambia. Un carácter que HarmonyOS Sans no tenga, como los japoneses, sale con la letra del sistema.
 
 ## Orden
 

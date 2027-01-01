@@ -2030,7 +2030,7 @@
     "defaults": {
       "base": "Beat",
       "roll": "Roll",
-      "down": "Breakdown"
+      "down": "Break"
     },
     "print": "Print",
     "printProblem": {

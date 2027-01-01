@@ -280,6 +280,17 @@ describe('where the sheet is', () => {
 })
 
 describe('setting the parts', () => {
+  // One long name makes the type of the whole label smaller.
+  it('starts with short names in every language', () => {
+    const locales = import.meta.glob<{ vinylLabel: { defaults: Record<string, string> } }>(
+      '../i18n/locales/*.json',
+      { eager: true, import: 'default' },
+    )
+    const names = Object.values(locales).flatMap((l) => Object.values(l.vinylLabel.defaults))
+    expect(names).toHaveLength(24)
+    expect(names.filter((name) => name.length > 6)).toEqual([])
+  })
+
   it('goes to the name of a part just added, to write over it', () => {
     openFormat()
     fireEvent.click(screen.getByTestId('vinyl-part-add'), { detail: 1 })
