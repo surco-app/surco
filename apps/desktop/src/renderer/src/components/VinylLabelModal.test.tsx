@@ -886,10 +886,12 @@ describe('where the text goes', () => {
 
     // A part adds its separator to the one before, which changes the label already full.
     it('stays on the label being written when the parts go in a run', async () => {
-      open({ vinylParts: PARTS, vinylFormat: 'run' })
+      // Each key draws the whole sheet again, so small type took seconds to fill two labels.
+      const labelFont = { ...DEFAULT_LABEL_FONT, size: 20 }
+      open({ vinylParts: PARTS, vinylFormat: 'run', labelFont })
       await act(async () => {})
       let most = 1
-      for (let i = 0; i < 130; i++) {
+      for (let i = 0; i < 26; i++) {
         press(i % 2 ? 'ArrowDown' : 'b')
         const [at, total] = (screen.queryByTestId('vinyl-label-count')?.textContent ?? '1/1').split(
           '/',
@@ -897,7 +899,7 @@ describe('where the text goes', () => {
         expect(at).toBe(total)
         most = Math.max(most, Number(total))
       }
-      expect(most).toBeGreaterThan(1)
+      expect(most).toBeGreaterThan(3)
     })
   })
 })
