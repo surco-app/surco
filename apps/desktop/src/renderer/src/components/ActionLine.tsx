@@ -276,10 +276,14 @@ function Line({
           up={up}
           testid={message.testid}
         >
-          {/* At the foot of a review three counts and an action leave no room for a letter of it. */}
+          {/* Beside three counts and an action it goes whole where it would cut its figure. */}
           <span
             className={`flex min-w-0 items-center gap-1.5 pl-2.5 ${message.counts ? 'pr-1.5' : ''} ${
-              message.action && message.counts?.length === 3 ? '@max-[17rem]/line:hidden' : ''
+              message.action && message.counts?.length === 3
+                ? newest
+                  ? '@max-[23rem]/line:hidden'
+                  : '@max-[17rem]/line:hidden'
+                : ''
             }`}
           >
             {message.tone !== 'plain' && <Mark tone={message.tone} />}
@@ -364,12 +368,15 @@ function CountButton({
       data-testid={testid}
       aria-label={words}
       onClick={run}
-      className="press flex h-7 shrink-0 items-center rounded-lg px-[3px] whitespace-nowrap tabular-nums"
+      // Three counts, an action and a failure at the foot of a review: a chip apart is all there is.
+      className={`press flex h-7 shrink-0 items-center rounded-lg px-[3px] whitespace-nowrap tabular-nums ${
+        beside === 3 ? '@max-[17rem]/line:px-px' : ''
+      }`}
     >
       <span
         data-testid="action-line-count"
         data-tone={grade}
-        className="line-count flex h-[22px] items-center gap-1 rounded-md px-1.5 @max-[17rem]/line:px-1"
+        className="line-count flex h-[22px] items-center gap-1 rounded-md px-1.5 @max-[17rem]/line:gap-0.5 @max-[17rem]/line:px-1"
       >
         <Mark tone={grade} />
         <span data-count-words="" className={FOLD[beside].words}>
