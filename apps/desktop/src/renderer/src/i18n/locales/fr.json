@@ -716,6 +716,8 @@
     "applyTitleFormat": "Appliquer le format du titre à la sélection",
     "regenerateNames": "Renommer les fichiers depuis les métadonnées",
     "renameKeywords": "renommer",
+    "recorder": "Enregistrer du son…",
+    "recorderKeywords": "enregistrer enregistrement vinyle table mixage session entrée micro audio wav",
     "vinylLabel": "Étiquette de vinyle…",
     "vinylLabelKeywords": "vinyle disque compter parties niimbot imprimer",
     "splitSideKeywords": "couper découper face vinyle disque enregistrement",
@@ -2006,6 +2008,30 @@
       "nothing": "Aucun silence à retirer",
       "unknown": "Aucune coupe"
     }
+  },
+  "recorder": {
+    "title": "Enregistrer du son",
+    "record": "Enregistrer",
+    "stop": "Arrêter",
+    "pause": "Pause",
+    "resume": "Reprendre",
+    "recording": "Enregistrement en cours",
+    "paused": "En pause",
+    "input": "Entrée",
+    "left": "G",
+    "right": "D",
+    "peak": "Le niveau le plus haut atteint",
+    "clipped": "Saturation",
+    "clearClip": "Ça a saturé. Appuie pour l’effacer",
+    "problem": {
+      "permission": "Surco n’a pas l’autorisation d’utiliser le micro",
+      "noInputs": "Aucune entrée audio n’est branchée",
+      "device": "L’entrée ne répond pas. Vérifie qu’elle est branchée",
+      "write": "Impossible d’écrire sur le disque. Vérifie qu’il reste de la place",
+      "missing": "L’enregistreur ne démarre pas. Réinstalle Surco"
+    },
+    "openPrivacy": "Ouvrir Réglages Système",
+    "openPrivacyWin": "Ouvrir les Paramètres"
   },
   "vinylLabel": {
     "title": "Étiquette de vinyle",

@@ -36,7 +36,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 | Acción principal, foco y lo que va a cambiar al convertir | `accent` |
 | Texto, de más a menos fuerte | `fg`, `fg-muted`, `fg-dim`, `fg-faint` |
 
-Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca adornan ni rellenan una gráfica. Cada uno lleva además su forma, círculo, triángulo y cuadrado, para que se distinga sin ver el color (`GRADE_MARK`). Junto a un texto que se lee, un aviso o un fallo llevan el triángulo o el círculo con exclamación de las filas (`TriangleAlert`, `CircleAlert`).
+Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca adornan ni rellenan una gráfica. Cada uno lleva además su forma, círculo, triángulo y cuadrado, para que se distinga sin ver el color (`GRADE_MARK`). Junto a un texto que se lee, un aviso o un fallo llevan el triángulo o el círculo con exclamación de las filas (`TriangleAlert`, `CircleAlert`). El único `danger` que no es un fallo es el punto de grabar, lleno mientras graba y hueco en pausa, siempre junto a su tiempo.
 
 ## Letra, esquinas y movimiento
 
@@ -120,6 +120,10 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Elegir la impresora de etiquetas y la medida de su rollo. Buscar una es la última opción del menú, no un botón aparte | `LabelPrinterPicker` | `components/LabelPrinterPicker.tsx` |
 | Elegir entre pocas formas de escribir algo, cada una enseñada con un ejemplo de verdad. Fondo `strip`, la elegida en `accent-soft`, sin borde ni marca | Las tarjetas de formato | `components/VinylFormatPane.tsx` |
 | Contar con el teclado, una tecla por cada cosa. Lo que se cuenta va con fondo `strip` y su tecla delante, y lo que corrige o deshace es una palabra sin caja. Lo contado se dibuja en `fg` | Las teclas de la ventana | `components/VinylLabelModal.tsx` |
+| Elegir la entrada de la que se graba, cada par con su nivel en vivo | `RecorderInputMenu` | `components/RecorderInputMenu.tsx` |
+| El nivel en vivo de un canal, en decibelios y en acento. Se pinta con `useLevels`, sin volver a dibujar la ventana | `RecorderMeter` | `components/RecorderMeter.tsx` |
+| La onda de lo que se está grabando, que entra por la derecha y en pausa se queda en `fg-faint` | `RecorderWave` | `components/RecorderWave.tsx` |
+| Un botón que cambia de palabra al pulsarlo, como Grabar y Parar. Las dos comparten celda y mide siempre lo que la más larga | El botón principal de la ventana | `components/RecorderModal.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
 ## Dónde se dice cada cosa

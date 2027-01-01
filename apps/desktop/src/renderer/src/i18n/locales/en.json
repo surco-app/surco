@@ -716,6 +716,8 @@
     "applyTitleFormat": "Apply the title format to the selection",
     "regenerateNames": "Rename the files from metadata",
     "renameKeywords": "rename",
+    "recorder": "Record…",
+    "recorderKeywords": "record recording vinyl mixer set input microphone audio wav",
     "vinylLabel": "Vinyl label…",
     "vinylLabelKeywords": "vinyl record count parts niimbot print",
     "splitSideKeywords": "cut vinyl side record recording",
@@ -2006,6 +2008,30 @@
       "nothing": "No silence to remove",
       "unknown": "No cut"
     }
+  },
+  "recorder": {
+    "title": "Record",
+    "record": "Record",
+    "stop": "Stop",
+    "pause": "Pause",
+    "resume": "Resume",
+    "recording": "Recording",
+    "paused": "Paused",
+    "input": "Input",
+    "left": "L",
+    "right": "R",
+    "peak": "The highest it has reached",
+    "clipped": "Clipping",
+    "clearClip": "It has clipped. Press to clear it",
+    "problem": {
+      "permission": "Surco is not allowed to use the microphone",
+      "noInputs": "No audio input is connected",
+      "device": "The input does not respond. Check that it is connected",
+      "write": "The disk cannot be written to. Check that it has room",
+      "missing": "The recorder does not start. Install Surco again"
+    },
+    "openPrivacy": "Open System Settings",
+    "openPrivacyWin": "Open Settings"
   },
   "vinylLabel": {
     "title": "Vinyl label",

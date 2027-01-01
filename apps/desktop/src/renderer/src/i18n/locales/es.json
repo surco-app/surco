@@ -716,6 +716,8 @@
     "applyTitleFormat": "Aplicar el formato del título a la selección",
     "regenerateNames": "Renombrar los archivos con los metadatos",
     "renameKeywords": "renombrar cambiar nombre",
+    "recorder": "Grabar…",
+    "recorderKeywords": "grabar grabación vinilo mesa sesión entrada micrófono audio wav",
     "vinylLabel": "Etiqueta de vinilo…",
     "vinylLabelKeywords": "vinilo disco contar partes niimbot imprimir",
     "splitSideKeywords": "cortar cara vinilo disco grabación",
@@ -2006,6 +2008,30 @@
       "nothing": "Sin silencio que quitar",
       "unknown": "Sin recorte"
     }
+  },
+  "recorder": {
+    "title": "Grabar",
+    "record": "Grabar",
+    "stop": "Parar",
+    "pause": "Pausar",
+    "resume": "Seguir",
+    "recording": "Grabando",
+    "paused": "En pausa",
+    "input": "Entrada",
+    "left": "I",
+    "right": "D",
+    "peak": "Lo más alto que ha llegado",
+    "clipped": "Satura",
+    "clearClip": "Ha saturado. Pulsa para quitarlo",
+    "problem": {
+      "permission": "Surco no tiene permiso para usar el micrófono",
+      "noInputs": "No hay ninguna entrada de audio conectada",
+      "device": "La entrada no responde. Comprueba que está conectada",
+      "write": "El disco no deja escribir. Comprueba que queda espacio",
+      "missing": "La grabadora no arranca. Vuelve a instalar Surco"
+    },
+    "openPrivacy": "Abrir Ajustes del Sistema",
+    "openPrivacyWin": "Abrir Configuración"
   },
   "vinylLabel": {
     "title": "Etiqueta de vinilo",

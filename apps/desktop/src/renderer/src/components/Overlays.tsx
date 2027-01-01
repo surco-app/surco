@@ -60,6 +60,9 @@ const InfoModal = lazyChunk(() => import('./InfoModal').then((m) => ({ default: 
 const ExportModal = lazyChunk(() =>
   import('./ExportModal').then((m) => ({ default: m.ExportModal })),
 )
+const RecorderModal = lazyChunk(() =>
+  import('./RecorderModal').then((m) => ({ default: m.RecorderModal })),
+)
 const VinylLabelModal = lazyChunk(() =>
   import('./VinylLabelModal').then((m) => ({ default: m.VinylLabelModal })),
 )
@@ -274,6 +277,7 @@ export function Overlays({
           />
         )}
       </ModalExit>
+      <ModalExit>{activeModal?.type === 'recorder' && <RecorderModal onClose={close} />}</ModalExit>
       <ModalExit>
         {activeModal?.type === 'vinylLabel' && settings && (
           <VinylLabelModal settings={settings} onSave={saveSettings} onClose={close} />

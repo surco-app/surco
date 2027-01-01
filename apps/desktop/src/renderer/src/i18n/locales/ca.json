@@ -716,6 +716,8 @@
     "applyTitleFormat": "Aplicar el format del títol a la selecció",
     "regenerateNames": "Reanomenar els fitxers amb les metadades",
     "renameKeywords": "canviar el nom reanomenar",
+    "recorder": "Gravar…",
+    "recorderKeywords": "gravar gravació vinil taula sessió entrada micròfon àudio wav",
     "vinylLabel": "Etiqueta de vinil…",
     "vinylLabelKeywords": "vinil disc comptar parts niimbot imprimir",
     "splitSideKeywords": "tallar cara vinil disc enregistrament",
@@ -2006,6 +2008,30 @@
       "nothing": "No hi ha silenci per treure",
       "unknown": "Sense retall"
     }
+  },
+  "recorder": {
+    "title": "Gravar",
+    "record": "Gravar",
+    "stop": "Aturar",
+    "pause": "Posar en pausa",
+    "resume": "Continuar",
+    "recording": "Gravant",
+    "paused": "En pausa",
+    "input": "Entrada",
+    "left": "E",
+    "right": "D",
+    "peak": "El més alt que ha arribat",
+    "clipped": "Satura",
+    "clearClip": "Ha saturat. Prem per treure-ho",
+    "problem": {
+      "permission": "Surco no té permís per fer servir el micròfon",
+      "noInputs": "No hi ha cap entrada d'àudio connectada",
+      "device": "L'entrada no respon. Comprova que està connectada",
+      "write": "El disc no deixa escriure. Comprova que hi queda espai",
+      "missing": "La gravadora no arrenca. Torna a instal·lar Surco"
+    },
+    "openPrivacy": "Obrir la Configuració del Sistema",
+    "openPrivacyWin": "Obrir la Configuració"
   },
   "vinylLabel": {
     "title": "Etiqueta de vinil",

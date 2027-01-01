@@ -716,6 +716,8 @@
     "applyTitleFormat": "Titelformat auf die Auswahl anwenden",
     "regenerateNames": "Dateien aus den Metadaten umbenennen",
     "renameKeywords": "umbenennen",
+    "recorder": "Aufnehmen…",
+    "recorderKeywords": "aufnehmen aufnahme vinyl mixer set eingang mikrofon audio wav",
     "vinylLabel": "Vinyl-Etikett…",
     "vinylLabelKeywords": "vinyl platte zählen teile niimbot drucken",
     "splitSideKeywords": "schneiden Vinyl Schallplatte Seite Aufnahme",
@@ -2006,6 +2008,30 @@
       "nothing": "Keine Stille zu entfernen",
       "unknown": "Kein Schnitt"
     }
+  },
+  "recorder": {
+    "title": "Aufnehmen",
+    "record": "Aufnehmen",
+    "stop": "Stoppen",
+    "pause": "Pause",
+    "resume": "Fortsetzen",
+    "recording": "Nimmt auf",
+    "paused": "Pausiert",
+    "input": "Eingang",
+    "left": "L",
+    "right": "R",
+    "peak": "Der bisher höchste Pegel",
+    "clipped": "Übersteuert",
+    "clearClip": "Übersteuert. Drück zum Zurücksetzen",
+    "problem": {
+      "permission": "Surco darf das Mikrofon nicht verwenden",
+      "noInputs": "Kein Audioeingang angeschlossen",
+      "device": "Der Eingang reagiert nicht. Prüf, ob er angeschlossen ist",
+      "write": "Die Festplatte lässt sich nicht beschreiben. Prüf, ob noch Platz ist",
+      "missing": "Der Rekorder startet nicht. Installier Surco neu"
+    },
+    "openPrivacy": "Systemeinstellungen öffnen",
+    "openPrivacyWin": "Einstellungen öffnen"
   },
   "vinylLabel": {
     "title": "Vinyl-Etikett",

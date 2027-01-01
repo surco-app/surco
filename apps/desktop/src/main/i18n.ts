@@ -23,6 +23,7 @@ interface MenuStrings {
   remove: string
   removeAll: string
   reopenLastSession: string
+  recorder: string
   vinylLabel: string
   splitSide: string
   newSession: string
@@ -156,6 +157,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Quitar de Surco',
     removeAll: 'Vaciar la lista',
     reopenLastSession: 'Reabrir la última sesión',
+    recorder: 'Grabar…',
     vinylLabel: 'Etiqueta de vinilo…',
     splitSide: 'Separar en pistas…',
     newSession: 'Sesión automática…',
@@ -300,6 +302,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Remove from Surco',
     removeAll: 'Remove all',
     reopenLastSession: 'Reopen last session',
+    recorder: 'Record…',
     vinylLabel: 'Vinyl label…',
     splitSide: 'Split into tracks…',
     newSession: 'Automatic session…',
@@ -444,6 +447,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Aus Surco entfernen',
     removeAll: 'Liste leeren',
     reopenLastSession: 'Letzte Sitzung wieder öffnen',
+    recorder: 'Aufnehmen…',
     vinylLabel: 'Vinyl-Etikett…',
     splitSide: 'In Tracks aufteilen…',
     newSession: 'Automatische Session…',
@@ -591,6 +595,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Retirer de Surco',
     removeAll: 'Vider la liste',
     reopenLastSession: 'Rouvrir la dernière session',
+    recorder: 'Enregistrer du son…',
     vinylLabel: 'Étiquette de vinyle…',
     splitSide: 'Séparer en morceaux…',
     newSession: 'Session automatique…',
@@ -739,6 +744,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Remover do Surco',
     removeAll: 'Limpar a lista',
     reopenLastSession: 'Reabrir a última sessão',
+    recorder: 'Gravar…',
     vinylLabel: 'Etiqueta de vinil…',
     splitSide: 'Separar em faixas…',
     newSession: 'Sessão automática…',

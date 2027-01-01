@@ -716,6 +716,8 @@
     "applyTitleFormat": "タイトル形式を選択範囲に適用",
     "regenerateNames": "メタデータでファイル名を変更",
     "renameKeywords": "名前を変更 リネーム",
+    "recorder": "録音…",
+    "recorderKeywords": "録音 レコード ミキサー セッション 入力 マイク オーディオ wav record",
     "vinylLabel": "レコードのラベル…",
     "vinylLabelKeywords": "レコード カウント パート niimbot 印刷 vinyl",
     "splitSideKeywords": "レコード アナログ 片面 録音 カット",
@@ -2006,6 +2008,30 @@
       "nothing": "削除する無音はありません",
       "unknown": "カットなし"
     }
+  },
+  "recorder": {
+    "title": "録音",
+    "record": "録音",
+    "stop": "停止",
+    "pause": "一時停止",
+    "resume": "再開",
+    "recording": "録音中",
+    "paused": "一時停止中",
+    "input": "入力",
+    "left": "L",
+    "right": "R",
+    "peak": "これまでの最大レベル",
+    "clipped": "音割れ",
+    "clearClip": "音割れしました。押すと消えます",
+    "problem": {
+      "permission": "Surco にマイクの使用が許可されていません",
+      "noInputs": "オーディオ入力が接続されていません",
+      "device": "入力が応答しません。接続を確認してください",
+      "write": "ディスクに書き込めません。空き容量を確認してください",
+      "missing": "録音機能が起動しません。Surco を再インストールしてください"
+    },
+    "openPrivacy": "システム設定を開く",
+    "openPrivacyWin": "設定を開く"
   },
   "vinylLabel": {
     "title": "レコードのラベル",
