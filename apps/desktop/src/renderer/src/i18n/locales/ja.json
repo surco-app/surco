@@ -4523,8 +4523,6 @@
     "callsNotSaved_other": "CALL {{count}} 個を保存できませんでした",
     "cuesMoved_one": "キュー {{count}} 個を {{program}} の拍に調整",
     "cuesMoved_other": "キュー {{count}} 個を {{program}} の拍に調整",
-    "cuesNotMoved_one": "{{count}} 曲のキューは未移動",
-    "cuesNotMoved_other": "{{count}} 曲のキューは未移動",
     "cuesOffBeats_one": "キュー {{count}} 個が {{program}} の拍とずれ",
     "cuesOffBeats_other": "キュー {{count}} 個が {{program}} の拍とずれ",
     "notInLibrary_one": "{{count}} トラックはもう {{program}} にない",
@@ -4795,7 +4793,6 @@
       "database": "データベースの場合は、database.xml を別の場所へ移動し、代わりに Surco のデータ内の virtualdj-backups フォルダーにある、失敗した時点の database.xml のコピーを置きます",
       "lists": "リストの場合は、MyLists フォルダーを別の場所へ移動し、代わりに Surco のデータ内の virtualdj-backups/lists フォルダーにある、失敗した時点の MyLists のコピーを置きます",
       "finish": "バーの「今すぐ適用」か「破棄」を選びます",
-      "finishKept": "ライブラリを元に戻した場合はバーの「今すぐ適用」を、そうでなければ「破棄」を選びます",
       "finishDiscard": "バーの「破棄」を選びます"
     }
   }

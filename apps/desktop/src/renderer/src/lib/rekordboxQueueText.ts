@@ -74,7 +74,6 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
     title: 'queueNotice.keptOriginal',
     why: 'queueNotice.why.notWrittenIn',
   },
-  'repoint-unsure': { title: 'queueNotice.cuesNotMoved', why: 'queueNotice.why.leftInPlace' },
   'repoint-song-taken-gone': {
     title: 'queueNotice.oldSongMissing',
     why: 'queueNotice.why.songTakenGone',

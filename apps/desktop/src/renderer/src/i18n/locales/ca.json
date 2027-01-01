@@ -4523,8 +4523,6 @@
     "callsNotSaved_other": "{{count}} CALL sense desar",
     "cuesMoved_one": "{{count}} cue ajustat a la graella de {{program}}",
     "cuesMoved_other": "{{count}} cues ajustats a la graella de {{program}}",
-    "cuesNotMoved_one": "Cues de {{count}} pista sense moure",
-    "cuesNotMoved_other": "Cues de {{count}} pistes sense moure",
     "cuesOffBeats_one": "{{count}} cue lluny dels cops de {{program}}",
     "cuesOffBeats_other": "{{count}} cues lluny dels cops de {{program}}",
     "notInLibrary_one": "{{count}} pista ja no és a {{program}}",
@@ -4795,7 +4793,6 @@
       "database": "Si va ser la base de dades, mou database.xml a un altre lloc i posa al seu lloc una còpia del de quan va fallar, a la carpeta virtualdj-backups de les dades de Surco",
       "lists": "Si van ser les llistes, mou la carpeta MyLists a un altre lloc i posa al seu lloc una còpia de la de quan va fallar, a la carpeta virtualdj-backups/lists de les dades de Surco",
       "finish": "Tria Aplicar ara o Descartar a la barra",
-      "finishKept": "Tria Aplicar ara a la barra si has recuperat la biblioteca, o Descartar si no",
       "finishDiscard": "Tria Descartar a la barra"
     }
   }

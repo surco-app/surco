@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import log from 'electron-log/main'
 import { type EditableGrid, sameGrid } from '../shared/gridEdit'
@@ -12,16 +12,6 @@ import type {
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
 } from '../shared/types'
-import {
-  chainsOf,
-  isIn,
-  type MoveDeps,
-  type MoveMark,
-  type MovePlan,
-  markedSteps,
-  planMoves,
-  wholeMove,
-} from './heldMoves'
 import { keepHeldCopies } from './libraryHistory'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { joinBroken, keepCopiesOf, type LeftStore } from './recoveryFiles'
@@ -83,7 +73,6 @@ export function fileStore(path: string): QueueStore {
 export interface QueuedRepoint {
   from: string
   to: string
-  held?: MoveMark
 }
 
 export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
@@ -110,10 +99,6 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
   // How a repoint for a file already waiting joins the one there; the later replaces it
   // otherwise.
   stack?: (earlier: R, later: R) => R
-  // How its moves join while the library is on hold, and where the library has each file.
-  moves?: MoveDeps<R>
-  // The moves whose cues were left alone, since nobody can tell whether they moved already.
-  onUnsure?: (repoints: R[]) => void
   // The repoints and ops a discard or a restore dropped: those are never written.
   onDiscard?: (repoints: R[], ops: QueueOp[]) => void
   onDrop?: (op: QueueOp) => void
@@ -281,7 +266,6 @@ function stateOf(
   addsTracks: boolean,
   ordered: boolean,
   brokeOf: (q: CollectionQueue<QueuedRepoint>) => BrokenStore[],
-  moves: QueuedRepoint[],
 ): RekordboxQueueState {
   const items = new Map<string, RekordboxQueueItem>()
   const item = (key: string, label: string): RekordboxQueueItem => {
@@ -292,7 +276,8 @@ function stateOf(
     return made
   }
   const filed = new Map<string, RekordboxQueueWritten['wanted']>()
-  for (const { to } of moves) item(`track:${to}`, basename(to)).parts.push({ kind: 'repoint' })
+  for (const r of q?.repoints ?? [])
+    item(`track:${r.to}`, basename(r.to)).parts.push({ kind: 'repoint' })
   for (const op of q?.ops ?? []) {
     if (op.kind === 'edit') {
       item(keyOf(op), op.label ?? '').parts.push({ kind: 'tree', edit: op.edit.kind })
@@ -330,9 +315,6 @@ function stateOf(
     items: all,
     ...(filed.size > 0 && { filed: [...filed].map(([path, wanted]) => ({ path, wanted })) }),
     ...(q?.halted ? { halted: true, broke: brokeOf(q) } : {}),
-    ...(q?.halted && q.ops.length === 0 && moves.length > 0 && moves.every((r) => isIn([r]))
-      ? { kept: true }
-      : {}),
     ...(elsewhere > 0 ? { elsewhere } : {}),
   }
 }
@@ -409,36 +391,16 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   const shown = (): CollectionQueue<R> | undefined =>
     queueFor(here()) ?? (here() ? undefined : file.queues[0])
 
-  // Without a program behind it nothing is known of the library, and nothing is asked twice.
-  const moves: MoveDeps<R> = deps.moves ?? {
-    endOf: (r) => r.to,
-    join: (earlier, later) => ({ ...(deps.stack?.(earlier, later) ?? later), from: earlier.from }),
-    shifts: () => false,
-    still: (r) => r,
-    holds: async (_, paths) => paths.map(() => undefined),
-  }
-  const chains = (q: CollectionQueue<R>): R[][] =>
-    q.halted ? chainsOf(q.repoints, moves) : q.repoints.map((r) => [r])
-  const movesShown = (q: CollectionQueue<R> | undefined): R[] =>
-    q ? chains(q).map((steps) => steps[steps.length - 1]) : []
-
   const state = (): RekordboxQueueState => {
     const own = shown()
     const elsewhere = file.queues
       .filter((q) => q !== own)
       .reduce((sum, q) => {
-        const s = stateOf(q, 0, deps.addsTracks ?? true, ordered, brokeOf, movesShown(q))
+        const s = stateOf(q, 0, deps.addsTracks ?? true, ordered, brokeOf)
         return sum + s.tracks + s.changes
       }, 0)
     const told = own && { ...own, ops: own.ops.filter((o) => !beingWritten.has(o.id)) }
-    const waiting = stateOf(
-      told,
-      elsewhere,
-      deps.addsTracks ?? true,
-      ordered,
-      brokeOf,
-      movesShown(own),
-    )
+    const waiting = stateOf(told, elsewhere, deps.addsTracks ?? true, ordered, brokeOf)
     const unplugged =
       !deps.collection() && !!deps.configured?.() && waiting.tracks + waiting.changes > 0
     if (unplugged) return { ...waiting, unplugged: true }
@@ -458,13 +420,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   }
 
   const clear = (gone: CollectionQueue<R>[]): void => {
-    // A move the library took while it was on hold is in it, and its track was not left behind.
-    const dropped = gone.flatMap((q) =>
-      chains(q).flatMap((steps) => {
-        if (isIn(steps)) return []
-        return steps.some((s) => s.held) ? [wholeMove(steps, moves)] : steps
-      }),
-    )
+    const dropped = gone.flatMap((q) => q.repoints)
     const droppedOps = gone.flatMap((q) => q.ops)
     for (const op of droppedOps) if (op.kind === 'edit') discarded(op.id)
     for (const q of gone) {
@@ -489,13 +445,6 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   const release = (q: CollectionQueue<R>): void => {
     delete q.halted
     delete q.broke
-    q.repoints = q.repoints.filter((r) => r.held === undefined)
-  }
-
-  // The one way an apply ends a hold: what was asked went in with nothing turned down, and it put
-  // something in the library. Finding it all there already says nothing of what broke.
-  const endHold = (q: CollectionQueue<R>, wrote: boolean, turnedDown: boolean): void => {
-    if (q.halted && wrote && !turnedDown) release(q)
   }
 
   // The parts an apply wrote whole are let go: going back to their copy would undo that write.
@@ -597,31 +546,6 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     }
   }
 
-  const planned = async (
-    collection: string,
-    q: CollectionQueue<R>,
-    list: R[],
-  ): Promise<MovePlan<R>[] | null> => {
-    const unread = (err: unknown): null => {
-      log.warn(`the library could not be read before its moves: ${String(err)}`)
-      return null
-    }
-    if (q.halted) return planMoves(collection, chainsOf(list, moves), moves).catch(unread)
-    const alone = list.map((r) => [r])
-    // Off hold only a rewrite in place is looked up: if its own write is left unknown, nothing but
-    // the size the library had says whether its cues moved.
-    const looks = moves.looksFirst && list.some((r) => moves.shifts(r) && moves.endOf(r) === r.from)
-    const blind = {
-      ...moves,
-      holds: async (_: string, paths: string[]) => paths.map(() => undefined),
-    }
-    if (!looks) return planMoves(collection, alone, blind)
-    return (
-      (await planMoves(collection, alone, moves).catch(unread)) ??
-      planMoves(collection, alone, blind)
-    )
-  }
-
   const runBatch = async (
     ensureClosed: () => Promise<boolean>,
     manual: boolean,
@@ -643,9 +567,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         return refused('backup-failed')
       }
     }
-    const held = q.halted === true
     const repoints = [...q.repoints]
-    let movesWrote = false
     let askBatch = ensureClosed
     const repointedTo = new Set<string>()
     const repointNotices: RekordboxQueueNotice[] = []
@@ -657,109 +579,63 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       const restack = () => {
         for (const r of repoints) {
           const at = q.repoints.indexOf(r)
-          if (at === -1 || r.held) continue
-          const later = q.repoints.filter((x, i) => i > at && x.from === r.from && !x.held)
+          if (at === -1) continue
+          const later = q.repoints.filter((x, i) => i > at && x.from === r.from)
           q.repoints[at] = later.reduce((a, b) => (deps.stack ? deps.stack(a, b) : b), r)
           q.repoints = q.repoints.filter((x) => !later.includes(x))
         }
         save()
       }
       for (const r of repoints) writing.add(r)
-      let asked: R[] = []
-      let results: LibraryRepointResult[] = []
-      let plans: MovePlan<R>[]
+      let results: LibraryRepointResult[]
       try {
-        const read = await planned(collectionPath, q, repoints)
-        if (!read) {
-          restack()
-          return refused('unreadable')
-        }
-        plans = read
-        asked = plans.flatMap((p) => p.moves)
-        if (asked.length > 0) results = await deps.repoint(collectionPath, asked)
+        results = await deps.repoint(collectionPath, repoints)
       } catch (err) {
         restack()
         throw err
       } finally {
         for (const r of repoints) writing.delete(r)
       }
-      const sizeOf = ({ steps }: MovePlan<R>): number | null =>
-        statSync(steps[steps.length - 1].to, { throwIfNoEntry: false })?.size ?? null
-      const become = (kept: R[]): void => {
-        q.repoints = [...kept, ...q.repoints.filter((r) => !repoints.includes(r))]
-      }
       const wide = results.find((r) => !r.written && COLLECTION_WIDE.has(r.reason))
       if (wide && !wide.written) {
         if (wide.reason === 'write-unknown') {
-          // It may have gone in all the same, and asked again it would move the cues twice.
-          become(
-            plans.flatMap((p) =>
-              p.moves.length > 0 ? markedSteps(p, sizeOf(p), moves, true) : p.steps,
-            ),
-          )
           await holdFor(q, wide.broke)
+          restack()
           return { status: 'refused', reason: wide.reason, broke: brokeOf(q) }
         }
         restack()
         return refused(wide.reason as RekordboxEditRefusal)
       }
       for (const [i, r] of results.entries()) {
-        if (r.written) continue
-        if (r.reason === 'ambiguous')
-          repointNotices.push({ code: 'ambiguous', track: basename(asked[i].to) })
+        if (r.written) repointedTo.add(repoints[i].to)
+        else if (r.reason === 'ambiguous')
+          repointNotices.push({ code: 'ambiguous', track: basename(repoints[i].to) })
         else if (r.reason === 'output-missing')
-          repointNotices.push({ code: 'file-missing', track: basename(asked[i].to) })
+          repointNotices.push({ code: 'file-missing', track: basename(repoints[i].to) })
         else if (r.reason === 'other-volume')
-          repointNotices.push({ code: 'repoint-other-volume', track: basename(asked[i].to) })
+          repointNotices.push({ code: 'repoint-other-volume', track: basename(repoints[i].to) })
         else if (r.reason === 'song-taken')
-          repointNotices.push({ code: 'repoint-song-taken', track: basename(asked[i].to) })
+          repointNotices.push({ code: 'repoint-song-taken', track: basename(repoints[i].to) })
         else if (r.reason === 'song-taken-gone')
-          repointNotices.push({ code: 'repoint-song-taken-gone', track: basename(asked[i].to) })
+          repointNotices.push({ code: 'repoint-song-taken-gone', track: basename(repoints[i].to) })
         else if (r.reason === 'unwritable')
-          repointNotices.push({ code: 'repoint-unwritable', track: basename(asked[i].to) })
+          repointNotices.push({ code: 'repoint-unwritable', track: basename(repoints[i].to) })
         else if (r.reason === 'occupied')
-          repointNotices.push({ code: 'repoint-occupied', track: basename(asked[i].to) })
+          repointNotices.push({ code: 'repoint-occupied', track: basename(repoints[i].to) })
         else if (r.reason === 'turned-down')
-          repointNotices.push({ code: 'repoint-turned-down', track: basename(asked[i].to) })
+          repointNotices.push({ code: 'repoint-turned-down', track: basename(repoints[i].to) })
         else if (r.reason === 'no-match')
-          log.info(`rekordbox repoint found no match for ${basename(asked[i].to)}`)
+          log.info(`rekordbox repoint found no match for ${basename(repoints[i].to)}`)
       }
-      // Nobody can say the library has it any more.
-      const lost = (steps: R[]): R[] =>
-        steps.map((r, i) =>
-          i === steps.length - 1 && r.held
-            ? { ...r, held: { ...r.held, unsure: true as const } }
-            : r,
-        )
-      const unsure: R[] = []
-      const resultOf = new Map(asked.map((r, i) => [r, results[i]]))
-      // The copy the steps of a hold give may be from before this write, so what it put in waits
-      // on, to go in again if the DJ goes back. It leaves when the hold ends.
-      become(
-        plans.flatMap((plan) => {
-          const { steps } = plan
-          const last = steps[steps.length - 1]
-          const wrote = plan.moves.length > 0 && plan.moves.every((r) => resultOf.get(r)?.written)
-          if (plan.unsure) {
-            unsure.push(wholeMove(steps, moves))
-            repointNotices.push({ code: 'repoint-unsure', track: basename(last.to) })
-            if (!wrote) return lost(steps)
-          } else if (wrote || plan.there) {
-            repointedTo.add(last.to)
-            movesWrote ||= wrote && plan.counts
-          } else if (plan.moves.length > 0) return steps.filter((r) => r.held)
-          else return lost(steps)
-          return held ? markedSteps(plan, wrote ? sizeOf(plan) : undefined, moves, plan.unsure) : []
-        }),
-      )
-      if (unsure.length > 0) deps.onUnsure?.(unsure)
+      q.repoints = q.repoints.filter((r) => !repoints.includes(r))
       save()
     }
     const ops = [...q.ops]
     if (ops.length === 0) {
-      endHold(q, movesWrote, repointNotices.length > 0)
-      save()
-      if (held && q.halted) repointedTo.clear()
+      if (repointedTo.size > 0) {
+        release(q)
+        save()
+      }
       return {
         status: 'applied',
         tracks: repointedTo.size,
@@ -796,14 +672,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       q.ops = q.ops.filter((o) => !given.has(o.id))
       deps.onSettled?.(leaving, done)
       opsChanged(q)
-      if (whole)
-        endHold(
-          q,
-          wrote || movesWrote,
-          repointNotices.length > 0 ||
-            done.some((o) => !o.applied && o.reason !== 'nothing-to-add'),
-        )
-      if (held && q.halted) repointedTo.clear()
+      if (whole && (wrote || repointedTo.size > 0)) release(q)
       save()
       if (wrote && (stamped || before)) {
         try {
@@ -980,7 +849,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         if (ordered) q.ordered = true
       }
       for (const r of repoints) {
-        const at = q.repoints.findIndex((x) => x.from === r.from && !writing.has(x) && !x.held)
+        const at = q.repoints.findIndex((x) => x.from === r.from && !writing.has(x))
         if (at === -1) q.repoints.push(r)
         else q.repoints[at] = deps.stack ? deps.stack(q.repoints[at], r) : r
       }

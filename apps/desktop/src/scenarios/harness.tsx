@@ -31,13 +31,6 @@ import {
   readTags,
   toNmlLocation,
 } from '../main/ffmpeg'
-import {
-  engineRows,
-  rekordboxRows,
-  seratoRows,
-  traktorRows,
-  virtualdjRows,
-} from '../main/heldMoveRows'
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
   currentLibraryStatus,
@@ -71,10 +64,8 @@ import { trashRecoverably } from '../main/recoverableTrash'
 import {
   attachPlaylists,
   beginRekordboxBatch,
-  REPOINT_MOVES,
   redirectRekordboxRepoint,
   rekordboxBatchTargets,
-  SERATO_MOVES,
   stackRepoint,
 } from '../main/rekordboxBatch'
 import { readNodeStamps } from '../main/rekordboxMasterXml'
@@ -95,12 +86,7 @@ import { createSurcoTrash, type SurcoTrash } from '../main/surcoTrash'
 import { createTmpManifest } from '../main/tmpManifest'
 import { applyTraktorBatch } from '../main/traktorCuesWrite'
 import { bootVolumeName, syncCollection } from '../main/traktorNmlLibrary'
-import {
-  heldTraktorPaths,
-  NML_MOVES,
-  type QueuedNmlPatch,
-  syncQueuedPatches,
-} from '../main/traktorPatchQueue'
+import { heldTraktorPaths, type QueuedNmlPatch, syncQueuedPatches } from '../main/traktorPatchQueue'
 import { isTraktorRunning } from '../main/traktorProcess'
 import { registerTrashIpc } from '../main/trashIpc'
 import { checkFile, fileReaders } from '../main/verifyFile'
@@ -689,10 +675,6 @@ function engineQueueInMemory(checks: { current?: QueueChecks }, onHold?: boolean
       checks.current?.repointed('engine', results)
       return results
     },
-    moves: {
-      ...REPOINT_MOVES,
-      holds: (at, paths) => engineRows(at, paths, { realPath: (p: string) => realpathSync(p) }),
-    },
     nodeStamps: async () => ({}),
     onChange: () => {},
     addsTracks: false,
@@ -727,7 +709,6 @@ function traktorQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue
       checks.current?.repointed('traktor', results, write)
       return results
     },
-    moves: { ...NML_MOVES, holds: traktorRows },
     nodeStamps: async () => ({}),
     onChange: () => {},
     addsTracks: false,
@@ -771,11 +752,6 @@ function virtualdjQueueInMemory(checks: { current?: QueueChecks }): RekordboxQue
       checks.current?.repointed('virtualdj', results)
       return results
     },
-    moves: {
-      ...REPOINT_MOVES,
-      looksFirst: true,
-      holds: (_, paths) => virtualdjRows(virtualdjRoots(), paths),
-    },
     nodeStamps: async () => ({}),
     onChange: () => {},
     addsTracks: false,
@@ -806,7 +782,6 @@ function seratoQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue 
       checks.current?.repointed('serato', results)
       return results
     },
-    moves: { ...SERATO_MOVES, holds: (_, paths) => seratoRows(seratoRoots(), paths) },
     nodeStamps: async () => ({}),
     onChange: () => {},
     addsTracks: false,
@@ -847,11 +822,6 @@ function rekordboxQueueInMemory(checks: Checks): RekordboxQueue {
       checks.rekordboxWritten?.(list, results)
       checks.current?.repointed('rekordbox', results)
       return results
-    },
-    moves: {
-      ...REPOINT_MOVES,
-      looksFirst: true,
-      holds: (at, paths) => rekordboxRows(at, paths, { realPath: (p: string) => realpathSync(p) }),
     },
     nodeStamps: async (collectionPath) => readNodeStamps(collectionPath),
     onChange: () => {},

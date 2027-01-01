@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
 import { backupOf } from './libraryBackups'
 import type { LibraryRepointResult } from './libraryRepointFlush'
-import { REPOINT_MOVES, type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
+import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import type { ContentFacts } from './rekordboxContentAdd'
 import {
   appliedPart,
@@ -390,89 +390,6 @@ describe('rekordbox queue', () => {
     })
     await q.apply(closed, { manual: true })
     expect(q.state()).toMatchObject({ halted: true, items: [] })
-  })
-
-  // The same file converted again while its first move, already written, waits for the hold to end.
-  // Apart, the next apply can tell which of the two the library has.
-  it('keeps a later move of a file apart from the one written while it is on hold', async () => {
-    const stack = vi.fn((_earlier: RekordboxRepoint, later: RekordboxRepoint) => later)
-    const d = deps({ stack })
-    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
-    const q = createRekordboxQueue(d)
-    q.enqueue([rename])
-    await q.apply(closed)
-    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.mp3' }])
-    await q.apply(closed, { manual: true })
-    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.mp3' }])
-    expect(stack).not.toHaveBeenCalled()
-    expect(q.queuedRepoints()).toHaveLength(2)
-    expect(q.state().items.find((i) => i.key === 'track:/m/b.mp3')?.parts).toEqual([
-      { kind: 'repoint' },
-    ])
-  })
-
-  describe('with a move that went in while it is on hold', () => {
-    const onMove = async (row: number | null, more: Partial<QueueDeps> = {}) => {
-      let has = true
-      const d = deps({
-        ...more,
-        moves: {
-          ...REPOINT_MOVES,
-          holds: async (_, paths) => paths.map(() => (has ? { row: true, bytes: row } : undefined)),
-        },
-      })
-      d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
-      const q = createRekordboxQueue(d)
-      q.enqueue([rename])
-      await q.apply(closed)
-      q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.mp3', audio: { cueShiftMs: -1000 } }])
-      await q.apply(closed, { manual: true })
-      d.repoint.mockClear()
-      return {
-        d,
-        q,
-        gone: () => {
-          has = false
-        },
-      }
-    }
-
-    // Its file is in the library, so its track is not one that was left behind.
-    it('does not hand it to onDiscard, as the library has it', async () => {
-      const onDiscard = vi.fn()
-      const { q } = await onMove(100, { onDiscard })
-      q.discard()
-      expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
-    })
-
-    // The DJ went back to a library from before the track was in it.
-    it('hands it to onDiscard once the library has none of its files', async () => {
-      const onDiscard = vi.fn()
-      const { q, gone } = await onMove(100, { onDiscard })
-      gone()
-      await q.apply(closed, { manual: true })
-      q.discard()
-      expect(onDiscard.mock.lastCall?.[0]).toMatchObject([{ to: '/m/b.mp3' }])
-    })
-
-    // Moved twice they would be wrong in silence. Left alone and told, he can look.
-    it('moves no cue and tells the track when the library is at neither state it knows', async () => {
-      const onUnsure = vi.fn()
-      const { d, q } = await onMove(100, { onUnsure })
-      d.applyBatch.mockImplementation(async (_c, ops) => applied(ops))
-      d.repoint.mockClear()
-      const held = q.queuedRepoints()[0]
-      expect(held.held).toMatchObject({ was: 100 })
-      if (held.held) held.held.was = 99
-      const result = await q.apply(closed, { manual: true })
-      expect(d.repoint).not.toHaveBeenCalled()
-      expect(result).toMatchObject({
-        status: 'applied',
-        notices: [{ code: 'repoint-unsure', track: 'b.mp3' }],
-      })
-      expect(onUnsure).toHaveBeenCalledWith([expect.objectContaining({ to: '/m/b.mp3' })])
-      expect(q.state().halted).toBe(true)
-    })
   })
 
   // The write would take the place of the one copy that puts the library back.

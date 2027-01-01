@@ -4523,8 +4523,6 @@
     "callsNotSaved_other": "{{count}} CALL non salvati",
     "cuesMoved_one": "{{count}} cue adattato alla griglia di {{program}}",
     "cuesMoved_other": "{{count}} cue adattati alla griglia di {{program}}",
-    "cuesNotMoved_one": "Cue di {{count}} brano non spostati",
-    "cuesNotMoved_other": "Cue di {{count}} brani non spostati",
     "cuesOffBeats_one": "{{count}} cue lontano dai beat di {{program}}",
     "cuesOffBeats_other": "{{count}} cue lontani dai beat di {{program}}",
     "notInLibrary_one": "{{count}} brano non c'è più in {{program}}",
@@ -4795,7 +4793,6 @@
       "database": "Se era il database, sposta database.xml altrove e metti al suo posto una copia di quello di quando è fallito, che è nella cartella virtualdj-backups dei dati di Surco",
       "lists": "Se erano le liste, sposta la cartella MyLists altrove e metti al suo posto una copia di quella di quando è fallito, che è nella cartella virtualdj-backups/lists dei dati di Surco",
       "finish": "Scegli «Applica ora» o «Scarta» nella barra",
-      "finishKept": "Scegli «Applica ora» nella barra se hai recuperato la libreria, altrimenti «Scarta»",
       "finishDiscard": "Scegli «Scarta» nella barra"
     }
   }

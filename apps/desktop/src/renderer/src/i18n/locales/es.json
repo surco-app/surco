@@ -4523,8 +4523,6 @@
     "callsNotSaved_other": "{{count}} CALL sin guardar",
     "cuesMoved_one": "{{count}} cue ajustado a la rejilla de {{program}}",
     "cuesMoved_other": "{{count}} cues ajustados a la rejilla de {{program}}",
-    "cuesNotMoved_one": "Cues de {{count}} pista sin mover",
-    "cuesNotMoved_other": "Cues de {{count}} pistas sin mover",
     "cuesOffBeats_one": "{{count}} cue lejos de los golpes de {{program}}",
     "cuesOffBeats_other": "{{count}} cues lejos de los golpes de {{program}}",
     "notInLibrary_one": "{{count}} pista ya no está en {{program}}",
@@ -4795,7 +4793,6 @@
       "database": "Si fue la base de datos, mueve database.xml a otro sitio y pon en su lugar una copia del de cuando falló, que está en la carpeta virtualdj-backups de los datos de Surco",
       "lists": "Si fueron las listas, mueve la carpeta MyLists a otro sitio y pon en su lugar una copia de la de cuando falló, que está en la carpeta virtualdj-backups/lists de los datos de Surco",
       "finish": "Elige Aplicar ahora o Descartar en la barra",
-      "finishKept": "Elige Aplicar ahora en la barra si has recuperado la biblioteca, o Descartar si no",
       "finishDiscard": "Elige Descartar en la barra"
     }
   }
