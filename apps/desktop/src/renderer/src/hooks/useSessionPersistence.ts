@@ -124,7 +124,8 @@ export function useSessionPersistence({
     const found = await window.api.expandPaths(session.paths)
     if (found.length === 0) {
       if (applied) takeViewBack(applied, before)
-      reportNothingReopened()
+      // Other files came in while the disk answered, and it would be read as being about them.
+      if (!tracksRef.current.some((t) => t.inFiles)) reportNothingReopened()
       return
     }
     pendingSessionRef.current = null

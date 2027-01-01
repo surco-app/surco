@@ -27,10 +27,11 @@ async function offer(session: SessionData) {
   const seedRestoredEdits = vi.fn()
   const seedRestoredBaked = vi.fn()
   const reportNothingReopened = vi.fn()
+  const tracksRef: { current: TrackItem[] } = { current: [] }
   const { result } = renderHook(() =>
     useSessionPersistence({
       tracks: [],
-      tracksRef: { current: [] },
+      tracksRef,
       addPaths: vi.fn().mockResolvedValue(undefined),
       reportNothingReopened,
       seedRestoredEdits,
@@ -51,6 +52,7 @@ async function offer(session: SessionData) {
   return {
     store,
     result,
+    tracksRef,
     reportNothingReopened,
     saveLastSession,
     showTracks,
@@ -188,6 +190,18 @@ describe('useSessionPersistence', () => {
       sortBy: 'artist',
       search: 'typed meanwhile',
     })
+  })
+
+  // On a slow disk the DJ gives up and drops something else: «those files are no longer there»
+  // over files that have just come in would be said of them.
+  it('says nothing of the old session once other files are in Tracks', async () => {
+    const { result, reportNothingReopened, tracksRef } = await offer(withEdits)
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(async () => {
+      tracksRef.current = [{ id: 'n', inputPath: '/music/n.wav', inFiles: true } as TrackItem]
+      return []
+    })
+    await act(async () => result.current.reopen())
+    expect(reportNothingReopened).not.toHaveBeenCalled()
   })
 
   it('takes the offer away while it is being reopened, so it cannot be pressed twice', async () => {
