@@ -2044,7 +2044,26 @@
       "folder": "Your folder is not available. Saving in the usual one"
     },
     "openPrivacy": "Open System Settings",
-    "openPrivacyWin": "Open Settings"
+    "openPrivacyWin": "Open Settings",
+    "hear": "Listen to the recording",
+    "name": "Name",
+    "proposedName": "Recording {{date}}",
+    "addWhole": "Add whole",
+    "discard": "Discard",
+    "discardTitle": "Discard the recording?",
+    "discardBody": "It goes to the trash",
+    "discardFailed": "It could not be moved to the trash",
+    "stoppedDevice": "Stopped when the input was disconnected",
+    "stoppedWrite": "Stopped because the disk cannot be written to",
+    "gap": "Sound is missing, {{span}} in all",
+    "gapUnder": "Sound is missing, less than {{span}} in all",
+    "gapMaybe": "Some sound may be missing",
+    "gapUnknown": "Nobody knows whether sound is missing",
+    "bits": "Only {{bits}} bits came in",
+    "silent": "Nothing sounded",
+    "recovered_one": "Recording recovered",
+    "recovered_other": "{{count}} recordings recovered",
+    "back": "Back to the recorder"
   },
   "vinylLabel": {
     "title": "Vinyl label",

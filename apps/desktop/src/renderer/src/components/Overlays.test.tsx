@@ -33,6 +33,8 @@ function overlays(over: Partial<React.ComponentProps<typeof Overlays>>): React.J
         editorFormatRef={{ current: null }}
         close={vi.fn()}
         closeIfPalette={vi.fn()}
+        onFinishRecording={vi.fn()}
+        onNameRecording={vi.fn()}
         closeSettings={vi.fn()}
         saveSettings={vi.fn()}
         setSettings={vi.fn()}

@@ -167,6 +167,7 @@ import {
 } from './hooks/useEditorSections'
 import { useEjectedExport } from './hooks/useEjectedExport'
 import { useExitPresence } from './hooks/useExitPresence'
+import { useFinishedRecordings } from './hooks/useFinishedRecordings'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
 import { useGridReviews } from './hooks/useGridReviews'
@@ -9875,6 +9876,20 @@ export default function App(): React.JSX.Element {
     startImport()
     await addToWorkingList(paths)
   })
+  const { finishRecording, nameRecording } = useFinishedRecordings({
+    shown: activeModal?.type === 'recorder',
+    addToTracks: async (paths) => {
+      await openFromOs(paths)
+      const asked = new Set(paths)
+      return tracksRef.current.filter((t) => t.inFiles && asked.has(t.inputPath))
+    },
+    onSplit: openSplitSide,
+    line: lineStore,
+  })
+  const onFinishRecording = useStableCallback((name: string, then: 'split' | 'add'): void => {
+    void finishRecording(name, then)
+    overlays.close()
+  })
   useEffect(() => {
     void window.api.takePendingFiles().then(openFromOs)
     return window.api.onOpenFiles(openFromOs)
@@ -11033,6 +11048,8 @@ export default function App(): React.JSX.Element {
               editorFormatRef={editorFormatRef}
               close={overlays.close}
               closeIfPalette={overlays.closeIfPalette}
+              onFinishRecording={onFinishRecording}
+              onNameRecording={nameRecording}
               closeSettings={closeSettings}
               saveSettings={saveSettings}
               setSettings={setSettings}

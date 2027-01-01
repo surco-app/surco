@@ -1,19 +1,23 @@
 import { Circle, Pause } from 'lucide-react'
 import type React from 'react'
-import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecorderLevels, RecorderProblem, RecorderState } from '../../../shared/recorder'
+import { useMenuEscape } from '../hooks/useMenuEscape'
 import { useLevels, useRecorder } from '../hooks/useRecorder'
 import { useActionLine } from '../lib/actionLine'
+import { stopAuditionsOf } from '../lib/auditionHolds'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { formatTime } from '../lib/duration'
-import { formatUpTo } from '../lib/numberFormat'
 import { isWindows } from '../lib/platform'
 import { formatDb } from '../lib/quality'
+import { FULL_BITS, recordingFormat } from '../lib/recording'
+import { ConfirmDialog } from './ConfirmDialog'
 import { FailureNote } from './FailureNote'
 import { GRADE_MARK } from './LoudnessReadout'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
-import { ModalShell } from './ModalShell'
+import { ModalExit, ModalShell, useModalLeaving } from './ModalShell'
+import { RecorderDone } from './RecorderDone'
 import { RecorderInputMenu } from './RecorderInputMenu'
 import { RecorderMeter } from './RecorderMeter'
 import { RecorderOptions } from './RecorderOptions'
@@ -22,8 +26,6 @@ import { Tooltip } from './Tooltip'
 import { useFocusHandBack } from './useFocusTrap'
 import { ICON_BUTTON } from './vinylLabelStyles'
 
-// The file is always written like this, whatever the input brings (native/surco-rec).
-const FILE_BITS = 24
 const WAVE_HEIGHT = 136
 const DOT = 'h-3 w-3 shrink-0 rounded-full'
 
@@ -31,10 +33,24 @@ type Levels = RefObject<RecorderLevels | null>
 
 // Records what comes in by an input of the computer. The recorder is in the main process: this
 // draws it, and closing the window leaves a recording going.
-export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function RecorderModal({
+  onClose,
+  onFinish,
+  onName,
+}: {
+  // With a recording finished in it, whoever closes it also keeps the recording.
+  onClose: () => void
+  onFinish: (name: string, then: 'split' | 'add') => void
+  onName: (path: string, name: string) => void
+}): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const line = useActionLine()
-  const { state, levels } = useRecorder()
+  const { state: now, levels } = useRecorder()
+  // What it was closed with sends the recorder back to listening while the window still fades.
+  const leaving = useModalLeaving()
+  const last = useRef(now)
+  if (!leaving) last.current = now
+  const state = last.current
   const { phase, pair, rate, problem, notice, clipped } = state
   useEffect(() => {
     void window.api.recorder.open()
@@ -43,16 +59,31 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
 
   // Nothing is ready to press yet when it opens, and the focus would stay on the ✕.
   const content = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => content.current?.focus(), [])
+  const finished = phase === 'done' ? state.recording : null
+  const done = finished !== null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a recording thrown away takes its buttons with it
+  useLayoutEffect(() => content.current?.focus(), [done])
 
-  const wrong = problem && tr(`recorder.problem.${problem}`)
+  const [asking, setAsking] = useState(false)
+  useMenuEscape(asking, () => setAsking(false))
+  // The recording that could not be thrown away.
+  const [stuck, setStuck] = useState<string | null>(null)
+  const discard = (path: string): void => {
+    setStuck(null)
+    // Windows throws away no file that somebody has open.
+    stopAuditionsOf(path)
+    void window.api.recorder.discard().catch(() => setStuck(path))
+  }
+
+  // Once it is stopped, what went wrong is said of the recording.
+  const wrong = !done && problem && tr(`recorder.problem.${problem}`)
   useEffect(() => {
     if (wrong) line.announce(wrong)
   }, [wrong, line])
   useEffect(() => {
     if (phase === 'recording' || phase === 'waiting') line.announce(tr(`recorder.${phase}`))
   }, [phase, line, tr])
-  const noted = notice && tr(`recorder.notice.${notice}`)
+  const noted = !done && notice && tr(`recorder.notice.${notice}`)
   useEffect(() => {
     if (noted) line.announce(noted)
   }, [noted, line])
@@ -69,122 +100,151 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
   const recording = phase === 'recording' || phase === 'paused'
   const taking = recording || phase === 'waiting'
   const pauseLabel = tr(phase === 'paused' ? 'recorder.resume' : 'recorder.pause')
-  const format = [
-    'WAV',
-    tr('editor.propBitDepthValue', { bits: FILE_BITS }),
-    `${formatUpTo(rate / 1000, 3, i18n.language)} kHz`,
-  ].join(' · ')
 
   return (
-    <ModalShell
-      onClose={onClose}
-      backdropTestId="recorder-backdrop"
-      dialogTestId="recorder-modal"
-      labelledBy="recorder-title"
-      className="flex h-[464px] w-[720px] max-w-[94vw] flex-col rounded-2xl bg-[var(--color-panel)] p-6"
-    >
-      <ModalHeader id="recorder-title" title={tr('recorder.title')}>
-        <ModalCloseButton testid="recorder-close" onClose={onClose} />
-      </ModalHeader>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: it only follows the focus of what it holds */}
-      <div
-        ref={content}
-        tabIndex={-1}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-none"
+    <>
+      <ModalShell
+        onClose={onClose}
+        backdropTestId="recorder-backdrop"
+        dialogTestId="recorder-modal"
+        labelledBy="recorder-title"
+        className="flex h-[464px] w-[720px] max-w-[94vw] flex-col rounded-2xl bg-[var(--color-panel)] p-6"
       >
-        <div className="flex h-12 shrink-0 items-center gap-3">
-          <Dot phase={phase} />
-          <Time state={state} levels={levels} />
-          <span
-            data-testid="recorder-format"
-            className="ml-auto shrink-0 text-xs whitespace-nowrap text-fg-dim tabular-nums"
-          >
-            {phase === 'waiting' ? tr('recorder.waiting') : rate > 0 && format}
-          </span>
-        </div>
-        <div className="mt-3 mb-4">
-          <RecorderWave levels={levels} height={WAVE_HEIGHT} phase={phase} pair={pair} />
-        </div>
-        {problem && wrong ? (
-          <Problem problem={problem} text={wrong} />
+        <ModalHeader id="recorder-title" title={tr('recorder.title')}>
+          <ModalCloseButton testid="recorder-close" onClose={onClose} />
+        </ModalHeader>
+        {finished ? (
+          <RecorderDone
+            key={finished.path}
+            recording={finished}
+            elsewhere={notice === 'folder'}
+            notDiscarded={stuck === finished.path}
+            onName={onName}
+            onFinish={onFinish}
+            onDiscard={() => setAsking(true)}
+          />
         ) : (
-          <div data-testid="recorder-levels" className="flex h-10 shrink-0 gap-3 text-xs">
-            <div className="flex min-w-0 flex-1 flex-col text-fg-dim">
-              {(['left', 'right'] as const).map((side) => (
-                <div key={side} className="flex h-5 items-center gap-2">
-                  <span aria-hidden="true" className="w-3 shrink-0">
-                    {tr(`recorder.${side}`)}
-                  </span>
-                  <Side levels={levels} state={state} side={side} />
+          <>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: it only follows the focus of what it holds */}
+            <div
+              ref={content}
+              tabIndex={-1}
+              onFocus={onFocus}
+              onBlur={onBlur}
+              className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-none"
+            >
+              <div className="flex h-12 shrink-0 items-center gap-3">
+                <Dot phase={phase} />
+                <Time state={state} levels={levels} />
+                <span
+                  data-testid="recorder-format"
+                  className="ml-auto shrink-0 text-xs whitespace-nowrap text-fg-dim tabular-nums"
+                >
+                  {phase === 'waiting'
+                    ? tr('recorder.waiting')
+                    : rate > 0 && recordingFormat(FULL_BITS, rate, tr, i18n.language)}
+                </span>
+              </div>
+              <div className="mt-3 mb-4">
+                <RecorderWave levels={levels} height={WAVE_HEIGHT} phase={phase} pair={pair} />
+              </div>
+              {problem && wrong ? (
+                <Problem problem={problem} text={wrong} />
+              ) : (
+                <div data-testid="recorder-levels" className="flex h-10 shrink-0 gap-3 text-xs">
+                  <div className="flex min-w-0 flex-1 flex-col text-fg-dim">
+                    {(['left', 'right'] as const).map((side) => (
+                      <div key={side} className="flex h-5 items-center gap-2">
+                        <span aria-hidden="true" className="w-3 shrink-0">
+                          {tr(`recorder.${side}`)}
+                        </span>
+                        <Side levels={levels} state={state} side={side} />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex w-26 shrink-0 items-center justify-end">
+                    {clipped ? <Clipped /> : <Peak levels={levels} />}
+                  </div>
                 </div>
-              ))}
+              )}
+              <div className="relative mt-6 flex shrink-0 items-center gap-3">
+                <span className="shrink-0 text-xs text-fg-dim">{tr('recorder.input')}</span>
+                <div className="w-60 shrink-0">
+                  <RecorderInputMenu
+                    state={state}
+                    levels={levels}
+                    onChoose={(id, next) => void window.api.recorder.choose(id, next)}
+                  />
+                </div>
+                {noted && (
+                  <div className="min-w-0 text-xs">
+                    <FailureNote mild testid="recorder-notice" text={noted} />
+                  </div>
+                )}
+                <RecorderOptions state={state} />
+              </div>
             </div>
-            <div className="flex w-26 shrink-0 items-center justify-end">
-              {clipped ? <Clipped /> : <Peak state={state} levels={levels} />}
-            </div>
-          </div>
-        )}
-        <div className="relative mt-6 flex shrink-0 items-center gap-3">
-          <span className="shrink-0 text-xs text-fg-dim">{tr('recorder.input')}</span>
-          <div className="w-60 shrink-0">
-            <RecorderInputMenu
-              state={state}
-              levels={levels}
-              onChoose={(id, next) => void window.api.recorder.choose(id, next)}
-            />
-          </div>
-          {noted && (
-            <div className="min-w-0 text-xs">
-              <FailureNote mild testid="recorder-notice" text={noted} />
-            </div>
-          )}
-          <RecorderOptions state={state} />
-        </div>
-      </div>
-      <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center justify-end gap-2 border-t border-[var(--color-line)] px-6 pt-3">
-        <button
-          type="button"
-          data-testid="recorder-pause"
-          disabled={!recording}
-          aria-label={pauseLabel}
-          onClick={() =>
-            void (phase === 'paused' ? window.api.recorder.resume() : window.api.recorder.pause())
-          }
-          className={ICON_BUTTON}
-        >
-          {phase === 'paused' ? (
-            <Circle className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Pause className="h-4 w-4" aria-hidden="true" />
-          )}
-          <Tooltip label={pauseLabel} />
-        </button>
-        <button
-          type="button"
-          data-testid="recorder-toggle"
-          disabled={!taking && phase !== 'listening'}
-          onClick={() => void (taking ? window.api.recorder.stop() : window.api.recorder.start())}
-          className={`${PRIMARY_BUTTON} grid min-w-24 shrink-0 whitespace-nowrap`}
-        >
-          {/* Both words share one cell, so the button is as wide as the longer one from the start. */}
-          {(['record', 'stop'] as const).map((word) => {
-            const shown = (word === 'stop') === taking
-            return (
-              <span
-                key={word}
-                data-shown={shown}
-                aria-hidden={!shown}
-                className={`col-start-1 row-start-1 ${shown ? '' : 'invisible'}`}
+            <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center justify-end gap-2 border-t border-[var(--color-line)] px-6 pt-3">
+              <button
+                type="button"
+                data-testid="recorder-pause"
+                disabled={!recording}
+                aria-label={pauseLabel}
+                onClick={() =>
+                  void (phase === 'paused'
+                    ? window.api.recorder.resume()
+                    : window.api.recorder.pause())
+                }
+                className={ICON_BUTTON}
               >
-                {tr(`recorder.${word}`)}
-              </span>
-            )
-          })}
-        </button>
-      </div>
-    </ModalShell>
+                {phase === 'paused' ? (
+                  <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Pause className="h-4 w-4" aria-hidden="true" />
+                )}
+                <Tooltip label={pauseLabel} />
+              </button>
+              <button
+                type="button"
+                data-testid="recorder-toggle"
+                disabled={!taking && phase !== 'listening'}
+                onClick={() =>
+                  void (taking ? window.api.recorder.stop() : window.api.recorder.start())
+                }
+                className={`${PRIMARY_BUTTON} grid min-w-24 shrink-0 whitespace-nowrap`}
+              >
+                {/* Both words share one cell, so the button is as wide as the longer one from the start. */}
+                {(['record', 'stop'] as const).map((word) => {
+                  const shown = (word === 'stop') === taking
+                  return (
+                    <span
+                      key={word}
+                      data-shown={shown}
+                      aria-hidden={!shown}
+                      className={`col-start-1 row-start-1 ${shown ? '' : 'invisible'}`}
+                    >
+                      {tr(`recorder.${word}`)}
+                    </span>
+                  )
+                })}
+              </button>
+            </div>
+          </>
+        )}
+      </ModalShell>
+      <ModalExit>
+        {asking && finished && (
+          <ConfirmDialog
+            title={tr('recorder.discardTitle')}
+            message={tr('recorder.discardBody')}
+            confirmLabel={tr('recorder.discard')}
+            destructive
+            onConfirm={() => discard(finished.path)}
+            onClose={() => setAsking(false)}
+          />
+        )}
+      </ModalExit>
+    </>
   )
 }
 
@@ -248,21 +308,13 @@ function Side({
   return <RecorderMeter levels={levels} channels={[channel]} />
 }
 
-function Peak({ state, levels }: { state: RecorderState; levels: Levels }): React.JSX.Element {
+function Peak({ levels }: { levels: Levels }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const words = useRef<HTMLSpanElement>(null)
-  const { phase, recording } = state
-  const write = (peak: number): void => {
+  useLevels(levels, ({ peak }) => {
     if (words.current)
       words.current.textContent = `${formatDb(20 * Math.log10(peak), i18n.language)} dB`
-  }
-  useLevels(levels, ({ peak }) => {
-    if (phase !== 'done') write(peak)
   })
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the end of a recording writes it from here
-  useLayoutEffect(() => {
-    if (recording) write(recording.peak)
-  }, [recording])
   return (
     <span className="relative whitespace-nowrap text-fg-dim tabular-nums">
       <span ref={words} data-testid="recorder-peak" />

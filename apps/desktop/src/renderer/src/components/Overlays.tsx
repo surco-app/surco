@@ -96,6 +96,8 @@ interface Props {
   // Dismisses the palette only if it is STILL the active modal: a command's run() may have
   // opened another overlay, and closing blindly would clobber it.
   closeIfPalette: () => void
+  onFinishRecording: (name: string, then: 'split' | 'add') => void
+  onNameRecording: (path: string, name: string) => void
   // Settings closes through its own handler: it must also drop any live theme preview, or
   // a previewed-but-unsaved theme would stick after the modal is gone.
   closeSettings: () => void
@@ -132,6 +134,8 @@ export function Overlays({
   editorFormatRef,
   close,
   closeIfPalette,
+  onFinishRecording,
+  onNameRecording,
   closeSettings,
   saveSettings,
   setSettings,
@@ -278,7 +282,11 @@ export function Overlays({
           />
         )}
       </ModalExit>
-      <ModalExit>{activeModal?.type === 'recorder' && <RecorderModal onClose={close} />}</ModalExit>
+      <ModalExit>
+        {activeModal?.type === 'recorder' && (
+          <RecorderModal onClose={close} onFinish={onFinishRecording} onName={onNameRecording} />
+        )}
+      </ModalExit>
       <ModalExit>
         {activeModal?.type === 'vinylLabel' && settings && (
           <VinylLabelModal

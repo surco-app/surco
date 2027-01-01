@@ -2044,7 +2044,26 @@
       "folder": "フォルダーが使えないため、いつもの場所に保存"
     },
     "openPrivacy": "システム設定を開く",
-    "openPrivacyWin": "設定を開く"
+    "openPrivacyWin": "設定を開く",
+    "hear": "録音を聴く",
+    "name": "名前",
+    "proposedName": "録音 {{date}}",
+    "addWhole": "そのまま追加",
+    "discard": "破棄",
+    "discardTitle": "録音を破棄しますか？",
+    "discardBody": "ゴミ箱へ移動します",
+    "discardFailed": "ゴミ箱に移動できませんでした",
+    "stoppedDevice": "入力が切断されたため停止しました",
+    "stoppedWrite": "ディスクに書き込めないため停止しました",
+    "gap": "音が合計 {{span}} 欠けています",
+    "gapUnder": "音が合計 {{span}} 未満欠けています",
+    "gapMaybe": "音が欠けている可能性があります",
+    "gapUnknown": "音の欠けがあるかは不明です",
+    "bits": "{{bits}} ビットしか届いていません",
+    "silent": "音が入っていません",
+    "recovered_one": "録音を復元しました",
+    "recovered_other": "{{count}} 件の録音を復元しました",
+    "back": "録音画面に戻る"
   },
   "vinylLabel": {
     "title": "レコードのラベル",

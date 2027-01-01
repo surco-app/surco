@@ -2044,7 +2044,26 @@
       "folder": "La teva carpeta no es pot usar. Va a la de sempre"
     },
     "openPrivacy": "Obrir la Configuració del Sistema",
-    "openPrivacyWin": "Obrir la Configuració"
+    "openPrivacyWin": "Obrir la Configuració",
+    "hear": "Escoltar la gravació",
+    "name": "Nom",
+    "proposedName": "Gravació {{date}}",
+    "addWhole": "Afegir sencera",
+    "discard": "Descartar",
+    "discardTitle": "Vols descartar la gravació?",
+    "discardBody": "Va a la paperera",
+    "discardFailed": "No s'ha pogut moure a la paperera",
+    "stoppedDevice": "S'ha aturat en desconnectar-se l'entrada",
+    "stoppedWrite": "S'ha aturat perquè el disc no deixa escriure",
+    "gap": "Falta so, {{span}} en total",
+    "gapUnder": "Falta so, menys de {{span}} en total",
+    "gapMaybe": "Pot ser que falti so",
+    "gapUnknown": "No se sap si falta so",
+    "bits": "Només han arribat {{bits}} bits",
+    "silent": "No ha sonat res",
+    "recovered_one": "Gravació recuperada",
+    "recovered_other": "{{count}} gravacions recuperades",
+    "back": "Tornar a la gravadora"
   },
   "vinylLabel": {
     "title": "Etiqueta de vinil",

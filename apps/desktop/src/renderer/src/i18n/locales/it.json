@@ -2044,7 +2044,26 @@
       "folder": "Cartella non disponibile. Si salva nella solita"
     },
     "openPrivacy": "Apri Impostazioni di Sistema",
-    "openPrivacyWin": "Apri Impostazioni"
+    "openPrivacyWin": "Apri Impostazioni",
+    "hear": "Ascolta la registrazione",
+    "name": "Nome",
+    "proposedName": "Registrazione {{date}}",
+    "addWhole": "Aggiungi intera",
+    "discard": "Scarta",
+    "discardTitle": "Scartare la registrazione?",
+    "discardBody": "Va nel cestino",
+    "discardFailed": "Non è stato possibile spostarla nel cestino",
+    "stoppedDevice": "Interrotta quando l'ingresso si è scollegato",
+    "stoppedWrite": "Interrotta perché il disco non si lascia scrivere",
+    "gap": "Manca del suono, {{span}} in tutto",
+    "gapUnder": "Manca del suono, meno di {{span}} in tutto",
+    "gapMaybe": "Forse manca del suono",
+    "gapUnknown": "Non si sa se manca del suono",
+    "bits": "Sono arrivati solo {{bits}} bit",
+    "silent": "Non è arrivato alcun suono",
+    "recovered_one": "Registrazione recuperata",
+    "recovered_other": "{{count}} registrazioni recuperate",
+    "back": "Torna al registratore"
   },
   "vinylLabel": {
     "title": "Etichetta del vinile",

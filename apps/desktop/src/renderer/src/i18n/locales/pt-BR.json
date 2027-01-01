@@ -2044,7 +2044,26 @@
       "folder": "Sua pasta não está disponível. Vai para a de sempre"
     },
     "openPrivacy": "Abrir Ajustes do Sistema",
-    "openPrivacyWin": "Abrir Configurações"
+    "openPrivacyWin": "Abrir Configurações",
+    "hear": "Ouvir a gravação",
+    "name": "Nome",
+    "proposedName": "Gravação {{date}}",
+    "addWhole": "Adicionar inteira",
+    "discard": "Descartar",
+    "discardTitle": "Descartar a gravação?",
+    "discardBody": "Ela vai para a Lixeira",
+    "discardFailed": "Não foi possível mover para a Lixeira",
+    "stoppedDevice": "Parou quando a entrada foi desconectada",
+    "stoppedWrite": "Parou porque não dá para gravar no disco",
+    "gap": "Falta som, {{span}} no total",
+    "gapUnder": "Falta som, menos de {{span}} no total",
+    "gapMaybe": "Pode faltar som",
+    "gapUnknown": "Não se sabe se falta som",
+    "bits": "Só chegaram {{bits}} bits",
+    "silent": "Nada tocou",
+    "recovered_one": "Gravação recuperada",
+    "recovered_other": "{{count}} gravações recuperadas",
+    "back": "Voltar ao gravador"
   },
   "vinylLabel": {
     "title": "Etiqueta de vinil",

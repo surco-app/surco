@@ -2044,7 +2044,26 @@
       "folder": "Dossier indisponible. Enregistré dans l’habituel"
     },
     "openPrivacy": "Ouvrir Réglages Système",
-    "openPrivacyWin": "Ouvrir les Paramètres"
+    "openPrivacyWin": "Ouvrir les Paramètres",
+    "hear": "Écouter l’enregistrement",
+    "name": "Nom",
+    "proposedName": "Enregistrement {{date}}",
+    "addWhole": "Ajouter en entier",
+    "discard": "Supprimer",
+    "discardTitle": "Supprimer l’enregistrement ?",
+    "discardBody": "Il part à la corbeille",
+    "discardFailed": "Impossible de le mettre à la corbeille",
+    "stoppedDevice": "Arrêté quand l’entrée a été débranchée",
+    "stoppedWrite": "Arrêté car le disque ne se laisse pas écrire",
+    "gap": "Il manque du son, {{span}} au total",
+    "gapUnder": "Il manque du son, moins de {{span}} au total",
+    "gapMaybe": "Il manque peut-être du son",
+    "gapUnknown": "On ne sait pas s’il manque du son",
+    "bits": "Seuls {{bits}} bits sont arrivés",
+    "silent": "Aucun son n’est arrivé",
+    "recovered_one": "Enregistrement récupéré",
+    "recovered_other": "{{count}} enregistrements récupérés",
+    "back": "Revenir à l’enregistreur"
   },
   "vinylLabel": {
     "title": "Étiquette de vinyle",

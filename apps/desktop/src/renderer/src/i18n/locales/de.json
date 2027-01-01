@@ -2044,7 +2044,26 @@
       "folder": "Ordner nicht verfügbar. Gespeichert im üblichen"
     },
     "openPrivacy": "Systemeinstellungen öffnen",
-    "openPrivacyWin": "Einstellungen öffnen"
+    "openPrivacyWin": "Einstellungen öffnen",
+    "hear": "Aufnahme anhören",
+    "name": "Name",
+    "proposedName": "Aufnahme {{date}}",
+    "addWhole": "Ganz hinzufügen",
+    "discard": "Verwerfen",
+    "discardTitle": "Aufnahme verwerfen?",
+    "discardBody": "Sie kommt in den Papierkorb",
+    "discardFailed": "Sie ließ sich nicht in den Papierkorb legen",
+    "stoppedDevice": "Gestoppt, weil der Eingang getrennt wurde",
+    "stoppedWrite": "Gestoppt, weil die Festplatte nicht mehr schreibt",
+    "gap": "Es fehlt Ton, insgesamt {{span}}",
+    "gapUnder": "Es fehlt Ton, insgesamt weniger als {{span}}",
+    "gapMaybe": "Vielleicht fehlt etwas Ton",
+    "gapUnknown": "Nicht bekannt, ob Ton fehlt",
+    "bits": "Nur {{bits}} Bit sind angekommen",
+    "silent": "Es kam kein Ton",
+    "recovered_one": "Aufnahme wiederhergestellt",
+    "recovered_other": "{{count}} Aufnahmen wiederhergestellt",
+    "back": "Zurück zum Rekorder"
   },
   "vinylLabel": {
     "title": "Vinyl-Etikett",

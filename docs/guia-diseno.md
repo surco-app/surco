@@ -125,6 +125,8 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Lo que solo ajusta un experto, sin cargar la ventana de los demás. Un icono `SlidersHorizontal` al final de su fila, en acento si algo no está como viene y con «con cambios» en su nombre. Abre hacia arriba un panel flotante de 368 px con una fila por opción, el rótulo a la izquierda y un `Select` de 208 px a la derecha. Nada de la ventana se mueve, y mientras graba o espera está apagado | `RecorderOptions` | `components/RecorderOptions.tsx` |
 | La onda de lo que se está grabando, que entra por la derecha y en pausa se queda en `fg-faint`. Su fondo es `spectrum-floor`, el del espectro, porque `field` en claro es el blanco de la ventana y vacía no se vería | `RecorderWave` | `components/RecorderWave.tsx` |
 | Un botón que cambia de palabra al pulsarlo, como Grabar y Parar. Las dos comparten celda y mide siempre lo que la más larga | El botón principal de la ventana | `components/RecorderModal.tsx` |
+| Oír un archivo entero en una ventana, con su onda para moverse por él | `AuditionButton` sin aro y `Waveform` con `tall` | `components/RecorderDone.tsx` |
+| Lo que hay que saber de un resultado, cuando puede ser más de una cosa. Una `FailureNote` por cosa, en dos columnas que guardan su alto también vacías | El pie de la grabación terminada | `components/RecorderDone.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
 ## Dónde se dice cada cosa

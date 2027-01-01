@@ -2044,7 +2044,26 @@
       "folder": "No se puede usar tu carpeta. Va a la de siempre"
     },
     "openPrivacy": "Abrir Ajustes del Sistema",
-    "openPrivacyWin": "Abrir Configuración"
+    "openPrivacyWin": "Abrir Configuración",
+    "hear": "Oír la grabación",
+    "name": "Nombre",
+    "proposedName": "Grabación {{date}}",
+    "addWhole": "Añadir entera",
+    "discard": "Descartar",
+    "discardTitle": "¿Descartar la grabación?",
+    "discardBody": "Va a la papelera",
+    "discardFailed": "No se ha podido mover a la papelera",
+    "stoppedDevice": "Se ha parado al desconectarse la entrada",
+    "stoppedWrite": "Se ha parado porque el disco no deja escribir",
+    "gap": "Falta sonido, {{span}} en total",
+    "gapUnder": "Falta sonido, menos de {{span}} en total",
+    "gapMaybe": "Puede que falte sonido",
+    "gapUnknown": "No se sabe si falta sonido",
+    "bits": "Solo han llegado {{bits}} bits",
+    "silent": "No ha sonado nada",
+    "recovered_one": "Grabación recuperada",
+    "recovered_other": "{{count}} grabaciones recuperadas",
+    "back": "Volver a la grabadora"
   },
   "vinylLabel": {
     "title": "Etiqueta de vinilo",
