@@ -18778,6 +18778,21 @@ describe('App error surfacing', () => {
       expect(why).toHaveTextContent(i18n.t('queueNotice.why.fileGone'))
   })
 
+  // The same file name in two folders is two files, and the DJ has to look for both.
+  it('keeps the two files of one name that did not go to the Trash', async () => {
+    setApi({
+      pickFiles: vi.fn<Api['pickFiles']>().mockResolvedValue(['/one/a.wav', '/two/a.wav']),
+      trashFiles: oneByOne(vi.fn<TrashOne>(async () => ({ where: 'failed' }))),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    runMenu('select-all')
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(saidFailures()).toHaveLength(2))
+  })
+
   // A failed settings read leaves the whole session on defaults with onboarding
   // suppressed; it must say so rather than looking like a fresh, working install.
   it('surfaces a settings load failure', async () => {

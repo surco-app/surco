@@ -1079,13 +1079,15 @@ export default function App(): React.JSX.Element {
       testid: 'app-error',
     })
   })
-  const reportTrashFailure = useStableCallback((name: string, missing?: boolean): void =>
-    lineStore.fail({
-      key: `trash:${name}`,
-      text: { key: 'errors.trash', values: { name } },
-      ...(missing && { why: { key: 'queueNotice.why.fileGone' } }),
-      testid: 'app-error',
-    }),
+  const reportTrashFailure = useStableCallback(
+    (path: string, name: string, missing?: boolean): void =>
+      lineStore.fail({
+        key: `trash:${path}`,
+        text: { key: 'errors.trash', values: { name } },
+        detail: path,
+        ...(missing && { why: { key: 'queueNotice.why.fileGone' } }),
+        testid: 'app-error',
+      }),
   )
   const raiseUndo = useCallback(
     (
