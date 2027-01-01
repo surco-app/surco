@@ -2,7 +2,15 @@
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { app } from 'electron'
 import type React from 'react'
 import { afterEach, beforeAll, describe, expect, it, type Mock, vi } from 'vitest'
@@ -25,13 +33,18 @@ import { entryStates } from '../../main/traktorNml'
 import { bootVolumeName } from '../../main/traktorNmlLibrary'
 import { isTraktorRunning } from '../../main/traktorProcess'
 import { isVirtualdjRunning } from '../../main/virtualdjProcess'
+import { CuesBatchSection } from '../../renderer/src/components/CuesBatchSection'
+import { useCopyPlaylistEdits } from '../../renderer/src/hooks/useCopyPlaylistEdits'
 import { useMatchingEdit } from '../../renderer/src/hooks/useMatchingEdit'
 import { useRekordboxEdits } from '../../renderer/src/hooks/useRekordboxEdits'
+import { useSessionWrite } from '../../renderer/src/hooks/useSessionWrite'
 import { askToApply } from '../../renderer/src/lib/appliesLater'
 import { cueDraftKey, keepDraft, resetCueSession } from '../../renderer/src/lib/cueSession'
 import { fromDestination } from '../../renderer/src/lib/destination'
 import { listReviewSource } from '../../renderer/src/lib/listReviewSource'
 import { saveCueDrafts } from '../../renderer/src/lib/saveCueDrafts'
+import { SettingsProvider } from '../../renderer/src/lib/settingsContext'
+import { testSettings } from '../../renderer/src/test/api'
 import { startDraft } from '../../shared/cueDraft'
 import { MIX_IN, normalizeCueFlows } from '../../shared/cueFlows'
 import { DJ_PROGRAMS, type DjProgram } from '../../shared/djProgram'
@@ -143,6 +156,7 @@ beforeAll(async () => {
 }, 120_000)
 
 afterEach(() => {
+  cleanup()
   resetCueSession()
   for (const program of DJ_PROGRAMS) RUNNING[program].mockResolvedValue(false)
 })
@@ -193,16 +207,52 @@ async function saveCues(program: DjProgram): Promise<void> {
   expect(saved).toMatchObject({ ok: true, programs: [program] })
 }
 
-// Batch writes the comment of its phrases in place, with these two calls and nothing between.
+// The playlist ticked in the editor for the copy a library holds of the track.
+async function tickPlaylist(program: DjProgram): Promise<void> {
+  await open(program)
+  const edit = renderHook(() => useCopyPlaylistEdits(program, undefined), { wrapper })
+  const target = { name: 'Marcada' }
+  await act(() => edit.result.current.toggle([pair[0].path], target, true))
+}
+
+async function saveSession(program: DjProgram): Promise<void> {
+  await open(program)
+  const session = renderHook(() => useSessionWrite(useRekordboxEdits(notify, program), program), {
+    wrapper,
+  })
+  const refs = pair.map(({ path }) => ({ paths: [path] }))
+  const made = await act(() => session.result.current.create('root', 'Sesión', refs))
+  expect(made).toEqual({ queued: expect.any(String) })
+}
+
 async function saveComment(program: DjProgram): Promise<void> {
   await open(program)
   const { path, title } = pair[0]
   const contentId = await contentIdOf(program, path)
-  await askToApply([program])
-  await window.api.cues.saveComments(
-    [{ contentId, path, label: title, count: '4', mode: 'replace' }],
-    false,
+  const comment = { id: 'c', contentId, path, label: title, count: '4', before: '', after: '4' }
+  const nothing = () => {}
+  render(
+    <SettingsProvider settings={{ ...testSettings, cuePhrasesShown: true }}>
+      <CuesBatchSection
+        targets={[{ contentId, path, label: title }]}
+        onMark={nothing}
+        onFlow={nothing}
+        gridCheckOf={() => null}
+        onShowBadGrid={nothing}
+        onShowMarked={nothing}
+        inReview={false}
+        onPhrases={async () => ({ done: 1, skipped: 0, comments: [comment] })}
+        onRestoreComments={nothing}
+        onRecomposeComments={(comments) => comments}
+        onCommentsSaved={nothing}
+        onSaveSettings={nothing}
+      />
+    </SettingsProvider>,
+    { wrapper },
   )
+  fireEvent.click(screen.getByTestId('cues-batch-phrases'))
+  fireEvent.click(await screen.findByTestId('cues-batch-comments-save'))
+  await waitFor(() => expect(surco.queues[program].isEmpty()).toBe(false))
 }
 
 async function reviewTags(program: DjProgram): Promise<void> {
@@ -265,6 +315,8 @@ async function convert(program: DjProgram): Promise<void> {
 // for rekordbox nor Engine DJ: open, they refuse it and the review says so in its result.
 const SAVES: [name: string, programs: readonly DjProgram[], (p: DjProgram) => Promise<void>][] = [
   ['a playlist edit', DJ_PROGRAMS, editPlaylist],
+  ['a playlist ticked in the editor', DJ_PROGRAMS, tickPlaylist],
+  ['a session', DJ_PROGRAMS, saveSession],
   ['a pair', ['rekordbox'], matchPair],
   ['cues', DJ_PROGRAMS, saveCues],
   ['a comment', ['rekordbox'], saveComment],
