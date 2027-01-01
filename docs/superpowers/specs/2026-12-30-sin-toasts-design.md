@@ -165,7 +165,7 @@ Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los
 | Lo que la cola no pudo guardar (`queueNotice.*`) | La misma pastilla, en ámbar, con las filas y «Ir al cue» en su menú. Se queda hasta cerrarla, y sus botones y sus avisos no salen nunca de la vista. Si falta altura ceden las filas. Los cues que se han movido solos a la rejilla no son un fallo y se dicen en la línea |
 | `rekordboxIssue.*`, `engineIssue.*`, y la cola entera rechazada o a medias (`backupFailed`, `writeFailed`, `unreadable`, `appliedPartly`) | La misma pastilla del programa, como fallo. Sale aunque la cola esté vacía. Si rekordbox no sabe si llegó a escribir, su cola queda en pausa y lo dice ella |
 | `newTracks.prompt` | Nueva, `NewTracksPill`. «12 nuevas» con Cargar. Su ✕ las descarta y no caduca |
-| `usbExport.connected`, `progress.done`, `errors.*` | `UsbExportPill`, que gana esos tres estados. El de conectado se va al desconectarlo, y el de acabado sin fallos también. Uno en ámbar o en rojo se queda hasta abrirlo o cerrarlo, y el siguiente USB se ofrece en su menú |
+| `usbExport.connected`, `progress.done`, `errors.*` | `UsbExportPill`, que gana esos tres estados. El de conectado se va al desconectarlo, y el de acabado sin fallos también. Uno en ámbar o en rojo se queda hasta abrirlo o cerrarlo, y el siguiente USB se ofrece en su menú. Ahí espera también el que se conectó durante la exportación, aunque acabara bien. Sin rekordbox no se ofrece ninguno |
 
 Un cambio que espera siempre tiene que dejar una entrada en la cola. Si algún camino anuncia `appliesLater` sin dejarla, se corrige ese camino antes de quitar el aviso.
 
