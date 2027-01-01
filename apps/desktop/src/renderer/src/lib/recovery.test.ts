@@ -119,6 +119,17 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     expect(recoveryText(tr, 'virtualdj', { broke, waits: true })).toContain(tr('recovery.again'))
   })
 
+  // A step gives its time once: a file that broke at another moment would be told with a wrong one.
+  it('does not put together files that broke at different times', () => {
+    const last = Date.UTC(2027, 0, 3, 9)
+    const files = [
+      at('/c/A.crate', ['/1/A.crate', Date.UTC(2027, 0, 1, 9)], ['/2/A.crate', last]),
+      at('/c/B.crate', ['/1/B.crate', Date.UTC(2027, 0, 2, 9)], ['/2/B.crate', last]),
+    ]
+    const steps = stepsOf('serato', [{ store: 'library', files }])
+    expect(steps.filter((step) => step.includes('.crate'))).toHaveLength(2)
+  })
+
   it('only takes out what was not there before the first failure, unless it was put right since', () => {
     const [step] = stepsOf('serato', [
       {
