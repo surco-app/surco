@@ -317,6 +317,8 @@ export interface Settings {
   labelPrinter?: string
   labelCopies?: number
   labelFont?: LabelFont
+  // The last count is set as big as fits in one label, and not at the size of the font.
+  vinylFit?: boolean
   // The last record counted, so closing the window does not lose it.
   vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean

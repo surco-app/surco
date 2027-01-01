@@ -203,6 +203,7 @@ describe('the way a DJ counts a record', () => {
       labelPrinters: [{ ...DEFAULT_PRINTER, size: { across: 40, along: 30 } }],
       labelPrinter: 'B1-',
       labelCopies: 2,
+      vinylFit: true,
       labelFont: { family: 'Futura', size: 14, bold: true, spacing: 0 },
     } satisfies Partial<Settings>
     saveSettings(kept)

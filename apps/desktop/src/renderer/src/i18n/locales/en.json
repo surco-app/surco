@@ -2099,7 +2099,8 @@
       "close": "Close the comparison"
     },
     "eachPart": "Each part",
-    "otherText": "Other"
+    "otherText": "Other",
+    "fit": "Fit on one label"
   },
   "splitSide": {
     "title": "Split into tracks",

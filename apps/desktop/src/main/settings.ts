@@ -485,6 +485,7 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     vinylOwnFormat: normalizeVinylOwnFormat(patch.vinylOwnFormat ?? base.vinylOwnFormat),
     labelPrinters: normalizeLabelPrinters(patch.labelPrinters ?? base.labelPrinters),
     labelFont: normalizeLabelFont(patch.labelFont ?? base.labelFont),
+    vinylFit: (patch.vinylFit ?? base.vinylFit) === true || undefined,
     labelCopies: normalizeLabelCopies(patch.labelCopies ?? base.labelCopies),
     labelPrinter: typeof patch.labelPrinter === 'string' ? patch.labelPrinter : base.labelPrinter,
     vinylLastCount: normalizeVinylRows(patch.vinylLastCount ?? base.vinylLastCount),

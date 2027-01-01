@@ -2099,7 +2099,8 @@
       "close": "Vergleich schließen"
     },
     "eachPart": "Jeder Teil",
-    "otherText": "Anderes"
+    "otherText": "Anderes",
+    "fit": "An ein Etikett anpassen"
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

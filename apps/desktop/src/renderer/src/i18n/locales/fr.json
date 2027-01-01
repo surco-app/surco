@@ -2099,7 +2099,8 @@
       "close": "Fermer la comparaison"
     },
     "eachPart": "Chaque partie",
-    "otherText": "Autre"
+    "otherText": "Autre",
+    "fit": "Ajuster à une étiquette"
   },
   "splitSide": {
     "title": "Séparer en morceaux",

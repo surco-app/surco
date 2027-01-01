@@ -2099,7 +2099,8 @@
       "close": "Chiudi il confronto"
     },
     "eachPart": "Ogni parte",
-    "otherText": "Altro"
+    "otherText": "Altro",
+    "fit": "Adatta a un’etichetta"
   },
   "splitSide": {
     "title": "Dividi in brani",
