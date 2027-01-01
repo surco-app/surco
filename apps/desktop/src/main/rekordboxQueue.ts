@@ -724,6 +724,13 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         else if (r.reason === 'no-match')
           log.info(`rekordbox repoint found no match for ${basename(asked[i].to)}`)
       }
+      // Nobody can say the library has it any more.
+      const lost = (steps: R[]): R[] =>
+        steps.map((r, i) =>
+          i === steps.length - 1 && r.held
+            ? { ...r, held: { ...r.held, unsure: true as const } }
+            : r,
+        )
       const unsure: R[] = []
       const resultOf = new Map(asked.map((r, i) => [r, results[i]]))
       // The copy the steps of a hold give may be from before this write, so what it put in waits
@@ -736,17 +743,12 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           if (plan.unsure) {
             unsure.push(wholeMove(steps, moves))
             repointNotices.push({ code: 'repoint-unsure', track: basename(last.to) })
-            if (!wrote)
-              return last.held
-                ? [
-                    ...steps.slice(0, -1),
-                    { ...last, held: { ...last.held, unsure: true as const } },
-                  ]
-                : steps
+            if (!wrote) return lost(steps)
           } else if (wrote || plan.there) {
             repointedTo.add(last.to)
             movesWrote ||= wrote && plan.counts
-          } else return plan.moves.length > 0 ? steps.filter((s) => s.held) : steps
+          } else if (plan.moves.length > 0) return steps.filter((r) => r.held)
+          else return lost(steps)
           return held ? markedSteps(plan, wrote ? sizeOf(plan) : undefined, moves, plan.unsure) : []
         }),
       )

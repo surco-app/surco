@@ -413,11 +413,12 @@ describe('rekordbox queue', () => {
 
   describe('with a move that went in while it is on hold', () => {
     const onMove = async (row: number | null, more: Partial<QueueDeps> = {}) => {
+      let has = true
       const d = deps({
         ...more,
         moves: {
           ...REPOINT_MOVES,
-          holds: async (_, paths) => paths.map(() => ({ row: true, bytes: row })),
+          holds: async (_, paths) => paths.map(() => (has ? { row: true, bytes: row } : undefined)),
         },
       })
       d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
@@ -427,7 +428,13 @@ describe('rekordbox queue', () => {
       q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.mp3', audio: { cueShiftMs: -1000 } }])
       await q.apply(closed, { manual: true })
       d.repoint.mockClear()
-      return { d, q }
+      return {
+        d,
+        q,
+        gone: () => {
+          has = false
+        },
+      }
     }
 
     // Its file is in the library, so its track is not one that was left behind.
@@ -436,6 +443,16 @@ describe('rekordbox queue', () => {
       const { q } = await onMove(100, { onDiscard })
       q.discard()
       expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
+    })
+
+    // The DJ went back to a library from before the track was in it.
+    it('hands it to onDiscard once the library has none of its files', async () => {
+      const onDiscard = vi.fn()
+      const { q, gone } = await onMove(100, { onDiscard })
+      gone()
+      await q.apply(closed, { manual: true })
+      q.discard()
+      expect(onDiscard.mock.lastCall?.[0]).toMatchObject([{ to: '/m/b.mp3' }])
     })
 
     // Moved twice they would be wrong in silence. Left alone and told, he can look.
