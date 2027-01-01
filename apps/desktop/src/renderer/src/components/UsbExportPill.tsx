@@ -127,7 +127,7 @@ export function UsbExportPill({
               menu: (close: () => void) => (
                 <>
                   <section className="py-2 first:pt-0">
-                    {ended.map((text) => (
+                    {(reason ? ended : ended.slice(1)).map((text) => (
                       <PillSentence key={text} text={text} />
                     ))}
                     <div className="mt-2 flex justify-end">

@@ -110,6 +110,18 @@ describe('UsbExportPill', () => {
     expect(onOpen).toHaveBeenCalledOnce()
   })
 
+  // Beside another stick there is one line for each fact: that most of it went in was cut short,
+  // and hid the reason of the amber under it.
+  it('says beside another stick only what was left out', () => {
+    const { start, send } = setup({ offers: [STICK] })
+    start()
+    send({ ...DONE, failed: 2 })
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    const menu = screen.getByTestId('usb-ended-menu')
+    expect(menu).toHaveTextContent('2 could not be exported')
+    expect(menu).not.toHaveTextContent('You can eject the USB now')
+  })
+
   it('says it can be ejected once it is done, and opens the result', () => {
     const { start, send, onOpen, heard } = setup()
     start()
