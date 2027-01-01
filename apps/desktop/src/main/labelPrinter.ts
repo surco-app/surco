@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { BrowserWindow, type WebContents } from 'electron'
 import {
   isLabelPrinterName,
@@ -44,12 +47,16 @@ export function labelPageHtml(images: string[], { across, along }: LabelSize): s
 // closed without printing.
 export async function printLabelPages(images: string[], size: LabelSize): Promise<boolean> {
   const html = labelPageHtml(images, size)
+  // From a file: Chromium refuses an address over 2 MB, which a few copies of a big label go past.
+  const folder = await mkdtemp(join(tmpdir(), 'surco-label-'))
   const page = new BrowserWindow({
     show: false,
     webPreferences: { sandbox: true, javascript: false },
   })
   try {
-    await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const file = join(folder, 'label.html')
+    await writeFile(file, html)
+    await page.loadFile(file)
     return await new Promise<boolean>((resolve, reject) => {
       page.webContents.print(
         {
@@ -67,5 +74,6 @@ export async function printLabelPages(images: string[], size: LabelSize): Promis
     })
   } finally {
     page.destroy()
+    await rm(folder, { recursive: true, force: true })
   }
 }
