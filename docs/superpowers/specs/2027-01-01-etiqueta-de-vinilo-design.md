@@ -172,3 +172,4 @@ Capturada a 384×240 e impresa con `niimblue-cli print -t ble -a B1-… -p B1 -o
 5<sup>+1</sup>. BAJA
 4. ROLLO</div>
 ```
+- Un compás o más de música antes de la primera línea, que empieza en un cambio, es una línea que la cuenta se saltó y no una primera línea más larga. Surco propone añadirla delante con el nombre de las líneas que suenan como ella, y la onda la pinta aparte. Salió con «Vámonos!» el 01/01: Vicent suele saltarse ese ⁺¹ de baja y la propuesta decía 4⁺¹.

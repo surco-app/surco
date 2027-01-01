@@ -2095,7 +2095,9 @@
       "unknown": "確認できません",
       "failed": "曲を読み込めませんでした",
       "put": "{{n}}にする",
-      "close": "比較を閉じる"
+      "close": "比較を閉じる",
+      "before": "前に{{n}} {{part}}を追加",
+      "missing": "1行足りません"
     },
     "eachPart": "各パート",
     "otherText": "その他",

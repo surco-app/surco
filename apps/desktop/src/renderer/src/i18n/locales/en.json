@@ -2095,7 +2095,9 @@
       "unknown": "I can’t check this one",
       "failed": "The track could not be read",
       "put": "Use {{n}}",
-      "close": "Close the comparison"
+      "close": "Close the comparison",
+      "before": "Add {{n}} {{part}} before",
+      "missing": "1 line missing"
     },
     "eachPart": "Each part",
     "otherText": "Other",

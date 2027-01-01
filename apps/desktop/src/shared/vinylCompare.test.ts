@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareCount, type TrackProfile } from './vinylCompare'
+import { compareCount, partOfLead, type TrackProfile } from './vinylCompare'
 
 const LINES = [64, 32, 96, 32, 128, 52, 96, 64]
 // Lows that come and go every line, then the tail that follows the last one.
@@ -23,6 +23,32 @@ describe('compareCount', () => {
         kind: 'differs',
         beats: LINES,
       })
+  })
+
+  // Vicent skips a bar of breakdown before the first base. Laid on the first line it read 4⁺¹,
+  // which is not what the record does.
+  describe('with a bar the count skips before its first line', () => {
+    const skipped: TrackProfile = {
+      bands: track().bands.map((band, i) => [...Array<number>(4).fill(i ? 1 : 0.0001), ...band]),
+    }
+
+    it('says a line is missing before the first, which lasts what was counted', () => {
+      expect(compareCount(LINES, skipped)).toMatchObject({
+        kind: 'differs',
+        beats: LINES,
+        lead: 4,
+      })
+    })
+
+    it('names it as the lines that sound like it', () => {
+      const verdict = compareCount(LINES, skipped)
+      const parts = LINES.map((_, i) => (i % 2 ? 'Baja' : 'Base'))
+      expect(partOfLead(parts, verdict, skipped)).toBe('Baja')
+    })
+
+    it('matches once that line is counted', () => {
+      expect(compareCount([4, ...LINES], skipped)).toMatchObject({ kind: 'match', lead: 0 })
+    })
   })
 
   it('blames the last line, and no other, for music that goes on after the count', () => {

@@ -2095,7 +2095,9 @@
       "unknown": "Lässt sich nicht prüfen",
       "failed": "Track konnte nicht gelesen werden",
       "put": "{{n}} setzen",
-      "close": "Vergleich schließen"
+      "close": "Vergleich schließen",
+      "before": "{{n}} {{part}} davor einfügen",
+      "missing": "Eine Zeile fehlt"
     },
     "eachPart": "Jeder Teil",
     "otherText": "Anderes",

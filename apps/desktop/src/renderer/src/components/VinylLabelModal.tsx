@@ -24,7 +24,12 @@ import {
   SYSTEM_PRINTER_ID,
 } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
-import { compareCount, type TrackProfile, type VinylVerdict } from '../../../shared/vinylCompare'
+import {
+  compareCount,
+  partOfLead,
+  type TrackProfile,
+  type VinylVerdict,
+} from '../../../shared/vinylCompare'
 import {
   blockLabel,
   type CountAction,
@@ -555,6 +560,15 @@ export function VinylLabelModal({
     )
   }, [compared, profile, rows])
   const inTrack = verdict && 'beats' in verdict ? verdict.beats : null
+  const lead = verdict && 'beats' in verdict ? verdict.lead : 0
+  const leadPart =
+    lead && verdict && profile
+      ? partOfLead(
+          rows.map((r) => r.part),
+          verdict,
+          profile,
+        )
+      : ''
 
   const saveParts = (next: VinylPart[]): void => {
     setParts(next)
@@ -1021,19 +1035,38 @@ export function VinylLabelModal({
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </span>
-                    {differs && (
-                      <span className="absolute inset-y-0 right-0 flex w-24 items-center justify-end bg-[var(--color-panel)] group-data-lit:bg-[var(--color-strip)]">
-                        <button
-                          type="button"
-                          data-testid={`vinyl-put-${i}`}
-                          onClick={() => {
-                            correct({ type: 'set', index: i, beats: inTrack[i] })
-                            contentRef.current?.focus()
-                          }}
-                          className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
-                        >
-                          {tr('vinylLabel.compare.put', { n: blockLabel(inTrack[i], block) })}
-                        </button>
+                    {(differs || (i === 0 && lead > 0)) && (
+                      <span className="absolute inset-y-0 right-0 flex min-w-24 items-center justify-end bg-[var(--color-panel)] pl-3 group-data-lit:bg-[var(--color-strip)]">
+                        {i === 0 && lead > 0 ? (
+                          <button
+                            type="button"
+                            data-testid="vinyl-put-lead"
+                            onClick={() => {
+                              correct({ type: 'lead', part: leadPart, beats: lead })
+                              contentRef.current?.focus()
+                            }}
+                            className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                          >
+                            {tr('vinylLabel.compare.before', {
+                              n: blockLabel(lead, block),
+                              part: leadPart,
+                            })}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`vinyl-put-${i}`}
+                            onClick={() => {
+                              correct({ type: 'set', index: i, beats: (inTrack ?? [])[i] })
+                              contentRef.current?.focus()
+                            }}
+                            className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                          >
+                            {tr('vinylLabel.compare.put', {
+                              n: blockLabel((inTrack ?? [])[i], block),
+                            })}
+                          </button>
+                        )}
                       </span>
                     )}
                   </div>

@@ -1122,6 +1122,26 @@ describe('the count against the track', () => {
     expect(screen.queryByTestId('vinyl-put-4')).toBeNull()
   })
 
+  it('offers the line the count skipped before its first, and not a longer first line', async () => {
+    installApi({
+      vinylProfile: vi.fn(async () => ({
+        bands: profile.bands.map((band, i) => [...Array<number>(4).fill(i ? 1 : 0.0001), ...band]),
+      })),
+    })
+    render(<Harness initial={{ vinylParts: PARTS, vinylLastCount: sheet() }} tracks={[track]} />)
+    fireEvent.click(screen.getByTestId('vinyl-compare'))
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare-track')))
+    expect(verdict()).toHaveTextContent('Falta una línea')
+    expect(screen.queryByTestId('vinyl-put-0')).toBeNull()
+    expect(screen.getByTestId('vinyl-segment-lead')).toHaveTextContent('⁺¹')
+    fireEvent.click(screen.getByTestId('vinyl-put-lead'))
+    expect(saved.vinylLastCount?.slice(0, 2)).toEqual([
+      { part: 'Baja', beats: 4 },
+      { part: 'Base', beats: 64 },
+    ])
+    expect(verdict()).toHaveTextContent('Coincide')
+  })
+
   it('does not correct a count against another song', async () => {
     await compare([...sheet().reverse(), ...sheet()])
     expect(verdict()).toHaveTextContent('No es la misma versión')

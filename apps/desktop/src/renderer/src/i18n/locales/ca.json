@@ -2095,7 +2095,9 @@
       "unknown": "No ho puc comprovar",
       "failed": "No s’ha pogut llegir la pista",
       "put": "Posa {{n}}",
-      "close": "Tanca la comparació"
+      "close": "Tanca la comparació",
+      "before": "Afegeix {{n}} {{part}} davant",
+      "missing": "Falta una línia"
     },
     "eachPart": "Cada part",
     "otherText": "Un altre",

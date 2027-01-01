@@ -2095,7 +2095,9 @@
       "unknown": "Non riesco a verificarlo",
       "failed": "Impossibile leggere il brano",
       "put": "Metti {{n}}",
-      "close": "Chiudi il confronto"
+      "close": "Chiudi il confronto",
+      "before": "Aggiungi {{n}} {{part}} prima",
+      "missing": "Manca una riga"
     },
     "eachPart": "Ogni parte",
     "otherText": "Altro",

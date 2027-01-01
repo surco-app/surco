@@ -42,6 +42,7 @@ export type CountAction =
   | { type: 'split'; index: number; block: VinylBlock }
   | { type: 'cut'; index: number; beats: number }
   | { type: 'insert'; index: number; block: VinylBlock }
+  | { type: 'lead'; part: string; beats: number }
   | { type: 'rename'; from: string; to: string }
   | { type: 'restart' }
 
@@ -53,7 +54,10 @@ const RAISED = ['', '⁺¹', '⁺²', '⁺³']
 
 export function blockLabel(beats: number, block: VinylBlock): string {
   if (block === 32) return phraseLabel(beats)
-  return `${Math.floor(beats / block)}${RAISED[(beats % block) / BAR]}`
+  const blocks = Math.floor(beats / block)
+  const raised = RAISED[(beats % block) / BAR]
+  // A line of a bar or two is ⁺¹, as it is said, and not 0⁺¹.
+  return `${blocks || !raised ? blocks : ''}${raised}`
 }
 
 // The same count as it is typed, which has no raised figures nor phrases short of some beats.
@@ -153,6 +157,9 @@ export function countReducer(state: CountState, action: CountAction): CountState
       if (!above) return state
       return to(rows.toSpliced(action.index + 1, 0, { ...above, beats: action.block }), newLine)
     }
+    // A line the count skipped before its first one.
+    case 'lead':
+      return to([{ part: action.part, beats: action.beats }, ...rows], newLine)
     case 'remove':
       return to(rows.filter((_, i) => i !== action.index))
     // The same part under another name, in what can be undone to as well.

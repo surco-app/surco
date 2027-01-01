@@ -2095,7 +2095,9 @@
       "unknown": "No lo puedo comprobar",
       "failed": "No se ha podido leer la pista",
       "put": "Poner {{n}}",
-      "close": "Quitar la comparación"
+      "close": "Quitar la comparación",
+      "before": "Añadir {{n}} {{part}} delante",
+      "missing": "Falta una línea"
     },
     "eachPart": "Cada parte",
     "otherText": "Otro",

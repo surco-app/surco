@@ -2095,7 +2095,9 @@
       "unknown": "Impossible à vérifier",
       "failed": "Le morceau n’a pas pu être lu",
       "put": "Mettre {{n}}",
-      "close": "Fermer la comparaison"
+      "close": "Fermer la comparaison",
+      "before": "Ajouter {{n}} {{part}} avant",
+      "missing": "Il manque une ligne"
     },
     "eachPart": "Chaque partie",
     "otherText": "Autre",

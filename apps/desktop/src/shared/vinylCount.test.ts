@@ -20,7 +20,7 @@ describe('blockLabel', () => {
       '5⁺¹',
       '4⁺²',
       '4⁺³',
-      '0⁺¹',
+      '⁺¹',
     ])
   })
 
@@ -51,6 +51,23 @@ describe('parseBlocks', () => {
 
   it('takes nothing that leaves the line without beats', () => {
     expect(['', '0', '-3', 'B', '5+'].map((t) => parseBlocks(t, 16))).toEqual(Array(5).fill(null))
+  })
+})
+
+describe('a line shorter than a block', () => {
+  it('is written with its bars alone', () => {
+    expect(blockLabel(4, 16)).toBe('⁺¹')
+    expect(blockLabel(16, 16)).toBe('1')
+  })
+
+  it('goes before the first one, under its own name, and can be undone', () => {
+    const counted = { ...EMPTY_COUNT, rows: [{ part: 'Base', beats: 64 }] }
+    const led = countReducer(counted, { type: 'lead', part: 'Baja', beats: 4 })
+    expect(led.rows).toEqual([
+      { part: 'Baja', beats: 4 },
+      { part: 'Base', beats: 64 },
+    ])
+    expect(countReducer(led, { type: 'undo' }).rows).toEqual(counted.rows)
   })
 })
 
@@ -150,7 +167,7 @@ describe('countReducer', () => {
 
   it('corrects a line by whole bars and by part, and never leaves it with no length', () => {
     const less: CountAction = { type: 'step', index: 0, bars: -1 }
-    expect(sheet(count(B, less))).toEqual(['0⁺³ Base'])
+    expect(sheet(count(B, less))).toEqual(['⁺³ Base'])
     expect(count(B, less, less, less, less).rows[0].beats).toBe(4)
     expect(sheet(count(B, R, { type: 'part', index: 0, part: 'Baja' }))[0]).toBe('1 Baja')
     expect(sheet(count(B, R, { type: 'remove', index: 0 }))).toEqual(['1 Rollo'])

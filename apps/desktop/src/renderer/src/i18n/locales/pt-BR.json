@@ -2095,7 +2095,9 @@
       "unknown": "Não consigo conferir",
       "failed": "Não foi possível ler a faixa",
       "put": "Pôr {{n}}",
-      "close": "Fechar a comparação"
+      "close": "Fechar a comparação",
+      "before": "Adicionar {{n}} {{part}} antes",
+      "missing": "Falta uma linha"
     },
     "eachPart": "Cada parte",
     "otherText": "Outro",
