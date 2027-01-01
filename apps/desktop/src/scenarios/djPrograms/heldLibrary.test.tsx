@@ -31,7 +31,6 @@ import {
   flushConversionBatch,
   type LibraryHost,
   removalLibraryDeps,
-  restoreUnlessHeld,
   syncTagsInLibraries,
 } from '../../main/libraryFlushes'
 import { createMediaAccess } from '../../main/mediaAccess'
@@ -397,19 +396,6 @@ describe.each(DJ_PROGRAMS)('a library of %s on hold', (program) => {
       expect(everything(b.library)).not.toEqual(before)
     },
   )
-
-  it('is not put back by the Undo of a transfer, which would take the copy of its steps', async () => {
-    const b = await bench(program, true)
-    const restore = vi.fn(async () => ({ ok: true }) as const)
-    expect(await restoreUnlessHeld(b.host, program, restore)).toEqual({
-      ok: false,
-      reason: 'write-unknown',
-    })
-    expect(restore).not.toHaveBeenCalled()
-    expect(b.told).toEqual([[program, { ...ON_HOLD, hold: b.host.held(program) }]])
-    const free = await bench(program, false)
-    expect(await restoreUnlessHeld(free.host, program, restore)).toEqual({ ok: true })
-  })
 })
 
 // From the first of its files written, the disk takes nothing more: nor the undo.

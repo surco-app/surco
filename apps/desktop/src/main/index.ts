@@ -124,7 +124,7 @@ import { AUDIO_ONLY_NAMESPACES } from './carriedAnalysis'
 import { createQuitIntent, handleGuardedClose } from './closeToQuit'
 import { writeCommentToFile } from './commentFileWrite'
 import { convertAudioArgs } from './convertAudioArgs'
-import { type CopiesProgram, registerCopiesIpc, restoreProgramCopy } from './copiesIpc'
+import { type CopiesProgram, registerCopiesIpc, transferRestore } from './copiesIpc'
 import { createCoverMemo, hasCoverSource, prepareProcessedCover } from './cover'
 import { registerCoverIpc } from './coverIpc'
 import { pruneCoverThumbs } from './coverThumbs'
@@ -233,13 +233,13 @@ import {
   removalLibraryDeps,
   repointEngineQueued,
   repointRekordbox,
-  restoreUnlessHeld,
   SYNC_BLOCKED_KEY,
   SYNC_ISSUE_PROGRAMS,
   syncTagsInLibraries,
   tagSyncPrograms,
   traktorFlushDeps,
   traktorWrite,
+  turnsDown,
   usedByAnyLibrary,
 } from './libraryFlushes'
 import { listCopies, takeCopy } from './libraryHistory'
@@ -3340,16 +3340,19 @@ function registerIpc(): void {
       },
       store: fileStore(join(app.getPath('userData'), 'transfer-pending.json')),
     },
-    restore: (program, copyId, win) =>
-      restoreUnlessHeld(
-        {
-          held: heldBy,
-          reportIssue: (of, issue) => broadcast(DJ_SYNC_ISSUE, { program: of, value: issue }),
-        },
-        program,
-        () =>
-          restoreProgramCopy(copiesPrograms[program], copyId, win, rekordboxBatchOpen, broadcast),
-      ),
+    restore: transferRestore(
+      copiesPrograms,
+      (program) =>
+        turnsDown(
+          {
+            held: heldBy,
+            reportIssue: (of, issue) => broadcast(DJ_SYNC_ISSUE, { program: of, value: issue }),
+          },
+          program,
+        ),
+      rekordboxBatchOpen,
+      broadcast,
+    ),
     broadcast,
   })
   transferRunner = transfer.runner

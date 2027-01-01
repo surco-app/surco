@@ -161,7 +161,7 @@ export interface LibraryHost {
 type Holds = Pick<LibraryHost, 'held' | 'reportIssue'>
 
 // For a writer that cannot wait in the queue: nothing is written, and the DJ is told why.
-function turnsDown(host: Holds, program: DjProgram): boolean {
+export function turnsDown(host: Holds, program: DjProgram): boolean {
   const hold = host.held(program)
   if (!hold) return false
   host.reportIssue(program, { blocked: 'write-unknown', ambiguous: [], hold })
@@ -182,14 +182,6 @@ async function holdIfBroken<R>(
     turnsDown(host, program)
   }
   return result
-}
-
-export async function restoreUnlessHeld<R>(
-  host: Holds,
-  program: DjProgram,
-  restore: () => Promise<R>,
-): Promise<R | { ok: false; reason: 'write-unknown' }> {
-  return turnsDown(host, program) ? { ok: false, reason: 'write-unknown' } : restore()
 }
 
 type SessionBackup = ReturnType<typeof createSessionBackup>

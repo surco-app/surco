@@ -24,7 +24,7 @@ import { join } from 'node:path'
 import { ipcMain } from 'electron'
 import type { LibraryProgram } from '../shared/djProgram'
 import type { ProgramCopies } from '../shared/types'
-import { type CopiesProgram, registerCopiesIpc } from './copiesIpc'
+import { type CopiesProgram, registerCopiesIpc, transferRestore } from './copiesIpc'
 import { withEngineDatabase } from './engineLibrary'
 import { setLibraryBackupRoot } from './libraryBackups'
 import { stageRestoreCopy, takeCopy } from './libraryHistory'
@@ -624,5 +624,59 @@ describe('Serato copies', () => {
     expect(restore.mock.calls[0][0]).toBe(copy.id)
     expect(order).toEqual(['close', 'discard', 'settled'])
     expect(virtualdjDiscard).not.toHaveBeenCalled()
+  })
+})
+
+describe("the transfer's Undo", () => {
+  const start = async () => {
+    const nml = collection('collection.nml')
+    await takeCopy(nml, [], 'transfer', 1000)
+    writeFileSync(nml, 'after the transfer')
+    let held = false
+    const restore = transferRestore(
+      programs({ traktor: { collectionPath: () => nml } }),
+      () => held,
+      () => false,
+      broadcast,
+    )
+    return {
+      nml,
+      undo: () => restore('traktor', '1000', null),
+      breaks: () => {
+        held = true
+      },
+    }
+  }
+
+  // It waits for the write before it, and that one is what breaks: asked on the way in, the copy
+  // would go over a library that only its steps put back.
+  it('is turned down when the library goes on hold while it waits for its turn', async () => {
+    const { nml, undo, breaks } = await start()
+    let end = (): void => {}
+    const writing = new Promise<void>((resolve) => {
+      end = resolve
+    })
+    const before = serialLibraryFlush(async () => {
+      await writing
+      breaks()
+    })
+    const undone = undo()
+    end()
+    await before
+    expect(await undone).toEqual({ ok: false, reason: 'write-unknown' })
+    expect(readFileSync(nml, 'utf8')).toBe('after the transfer')
+  })
+
+  it('puts the copy back when nothing is on hold', async () => {
+    const { nml, undo } = await start()
+    expect(await undo()).toMatchObject({ ok: true })
+    expect(readFileSync(nml, 'utf8')).toBe('collection.nml')
+  })
+
+  it('is the one the app gives to the transfer, with what each library is on hold for', () => {
+    const main = readFileSync(join(__dirname, 'index.ts'), 'utf8')
+    expect(main).toMatch(
+      /restore: transferRestore\(\s*copiesPrograms,\s*\(program\) =>\s*turnsDown\(\s*\{\s*held: heldBy,/,
+    )
   })
 })
