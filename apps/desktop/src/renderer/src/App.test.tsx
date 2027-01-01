@@ -30576,6 +30576,37 @@ describe('App reopen last session', () => {
     expect(screen.getByTestId('add-files').outerHTML).toBe(before)
   })
 
+  // Pressed from the keyboard, the offer goes with the focus on it and comes back without: the DJ
+  // who wants to try again had to walk the window from the top.
+  it('gives the focus back to the offer that failed, unless the DJ took it elsewhere', async () => {
+    let expand: (paths: string[]) => void = () => {}
+    setApi({
+      getLastSession: lastSessionOf('/music/a.wav'),
+      expandPaths: vi.fn<Api['expandPaths']>(
+        () =>
+          new Promise<string[]>((resolve) => {
+            expand = resolve
+          }),
+      ),
+    })
+    await renderApp()
+    const press = async (): Promise<void> => {
+      const offer = await screen.findByTestId('reopen-session')
+      offer.focus()
+      fireEvent.click(offer)
+      await waitFor(() => expect(screen.queryByTestId('reopen-session')).toBeNull())
+    }
+    await press()
+    await act(async () => expand([]))
+    expect(await screen.findByTestId('reopen-session')).toHaveFocus()
+
+    await press()
+    screen.getByTestId('open-palette').focus()
+    await act(async () => expand([]))
+    await screen.findByTestId('reopen-session')
+    expect(screen.getByTestId('open-palette')).toHaveFocus()
+  })
+
   it('takes files dropped over the offer as anywhere else on the panel', async () => {
     setApi({
       getLastSession: lastSessionOf('/music/old.wav'),
