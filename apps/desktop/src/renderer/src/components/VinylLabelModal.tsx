@@ -328,18 +328,21 @@ function LabelPreview({
       </div>
       {/* Its room is kept with a single label too, so the printer under it does not move. */}
       <div className="relative flex h-9 items-center justify-center gap-0.5">
-        <button
-          type="button"
-          data-testid="vinyl-fit"
-          aria-label={tr('vinylLabel.fit')}
-          aria-pressed={fit === true}
-          aria-disabled={fit === null || undefined}
-          onClick={() => fit !== null && onFit()}
-          className={`${ICON_BUTTON} absolute right-0 aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
-        >
-          <Fullscreen className="h-3.5 w-3.5" aria-hidden="true" />
-          <Tooltip label={tr('vinylLabel.fit')} />
-        </button>
+        {/* At the edge of the label, so the count of labels stays in its middle. */}
+        <span className="absolute right-0">
+          <button
+            type="button"
+            data-testid="vinyl-fit"
+            aria-label={tr('vinylLabel.fit')}
+            aria-pressed={fit === true}
+            aria-disabled={fit === null || undefined}
+            onClick={() => fit !== null && onFit()}
+            className={`${ICON_BUTTON} aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
+          >
+            <Fullscreen className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('vinylLabel.fit')} />
+          </button>
+        </span>
         {total > 1 && (
           <>
             <button
