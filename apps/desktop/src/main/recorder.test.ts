@@ -47,10 +47,10 @@ class FakeProcess extends EventEmitter {
     this.stdout.write(`${JSON.stringify({ event, ...rest })}\n`)
   }
 
-  exit(): void {
+  exit(code = 0): void {
     if (this.exited) return
     this.exited = true
-    this.stdout.end(() => this.emit('close', 0))
+    this.stdout.end(() => this.emit('close', code))
   }
 
   get closing(): boolean {
@@ -319,6 +319,16 @@ describe('opening', () => {
     await open()
     expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'device' })
     expect(warned.join()).toContain('audio service down')
+    expect(warned).toHaveLength(1)
+  })
+
+  // A crash says nothing of its own: without the exit code the log would hold no trace of it.
+  it('logs the exit code of a list that ends with no inputs and no error', async () => {
+    const { recorder, open, world, warned } = setup()
+    world.list = (child) => child.exit(101)
+    await open()
+    expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'device' })
+    expect(warned).toEqual([expect.stringContaining('101')])
   })
 
   it('gives up on an audio system that never answers', async () => {

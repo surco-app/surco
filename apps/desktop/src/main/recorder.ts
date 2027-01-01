@@ -38,7 +38,7 @@ export interface RecorderProcess {
   stdin: Writable
   stdout: Readable
   kill: () => boolean
-  on(event: 'close', cb: () => void): unknown
+  on(event: 'close', cb: (code: number | null) => void): unknown
   on(event: 'error', cb: (err: Error) => void): unknown
 }
 
@@ -104,12 +104,12 @@ const HEAR_TICKS = 20
 // -60 dB. Under it a pair brings only the noise of its own inputs.
 const AUDIBLE = 0.001
 
-// Resolves once the process is gone, and says whether it ever ran.
+// Resolves once the process is gone, with its exit code if it ever ran.
 function listenTo(
   child: RecorderProcess,
   onEvent: (e: RecorderEvent) => void,
   warn: (message: string) => void,
-): Promise<'left' | 'unrunnable'> {
+): Promise<{ code: number | null } | 'unrunnable'> {
   // An order written to a process that has just died must not take Surco with it.
   child.stdin.on('error', () => {})
   createInterface({ input: child.stdout }).on('line', (line) => {
@@ -122,7 +122,7 @@ function listenTo(
     onEvent(e)
   })
   return new Promise((gone) => {
-    child.on('close', () => gone('left'))
+    child.on('close', (code) => gone({ code }))
     child.on('error', (err) => {
       warn(`surco-rec did not run: ${err}`)
       gone('unrunnable')
@@ -314,11 +314,15 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     const child = deps.run(['list'])
     if (!child) return 'missing'
     let inputs: RecorderInput[] | null = null
+    let explained = false
     const gone = listenTo(
       child,
       (e) => {
         if (e.event === 'devices') inputs = e.devices
-        else if (e.event === 'error') onError(e.kind, e.message)
+        else if (e.event === 'error') {
+          explained = true
+          onError(e.kind, e.message)
+        }
       },
       deps.warn,
     )
@@ -332,7 +336,10 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     })
     const how = await Promise.race([gone, late])
     clearTimeout(timer)
-    return how === 'unrunnable' ? 'missing' : (inputs ?? 'device')
+    if (how === 'unrunnable') return 'missing'
+    if (how !== 'late' && !inputs && !explained)
+      deps.warn(`surco-rec left without listing the inputs, exit code ${how.code}`)
+    return inputs ?? 'device'
   }
 
   const open = async (): Promise<void> => {
