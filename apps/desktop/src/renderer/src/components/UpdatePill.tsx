@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type LineText, useActionLine } from '../lib/actionLine'
 import { FailureRow, Mark } from './ActionLine'
-import { PILL_ACTION, PILL_MENU_MAIN, Pill } from './Pill'
+import { PILL_ACTION, PILL_MENU_MAIN, PILL_WORDS, Pill } from './Pill'
 
 // As keys, so what is on screen follows a change of language: the launch check can fail before
 // the settings bring the DJ's.
@@ -71,21 +71,24 @@ export function UpdatePill(): React.JSX.Element | null {
       menu={(close) => (
         <>
           {failure && (
-            <FailureRow
-              failure={{
-                text: failure.text,
-                detail: failure.detail && read(failure.detail),
-                action: {
-                  label: { key: 'update.retry' },
-                  run: () => {
-                    close()
-                    setFailure(null)
-                    void window.api.checkForUpdates()
+            // Lined up with the sentence of the version below it.
+            <div className="-mt-1.5 -ml-1.5">
+              <FailureRow
+                failure={{
+                  text: failure.text,
+                  detail: failure.detail && read(failure.detail),
+                  action: {
+                    label: { key: 'update.retry' },
+                    run: () => {
+                      close()
+                      setFailure(null)
+                      void window.api.checkForUpdates()
+                    },
                   },
-                },
-              }}
-              onClose={() => setFailure(null)}
-            />
+                }}
+                onClose={() => setFailure(null)}
+              />
+            </div>
           )}
           {version && (
             <section className="py-2 first:pt-0 last:pb-0">
@@ -110,7 +113,7 @@ export function UpdatePill(): React.JSX.Element | null {
       ) : (
         <CircleArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
       )}
-      {version && <span className="tabular-nums @max-[74rem]:hidden">{version}</span>}
+      {version && <span className={`tabular-nums ${PILL_WORDS}`}>{version}</span>}
     </Pill>
   )
 }

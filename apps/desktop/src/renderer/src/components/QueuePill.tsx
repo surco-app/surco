@@ -81,7 +81,7 @@ export function QueuePill({
   const writing = waiting.some(({ queue }) => queue.state.writing)
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only remembers which of its buttons has the focus.
-    <div ref={rootRef} onFocus={onFocus} onBlur={onBlur} className="relative">
+    <div ref={rootRef} data-pill="" onFocus={onFocus} onBlur={onBlur} className="relative">
       <button
         ref={pillRef}
         type="button"
@@ -90,7 +90,7 @@ export function QueuePill({
         aria-label={said}
         data-tone={tone}
         onClick={() => setOpen((v) => !v)}
-        className={`press flex items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
+        className={`press flex items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 text-xs @max-[90rem]:px-2 ${
           tone
             ? 'line-surface border-transparent text-fg'
             : 'border-[var(--color-line-strong)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg'

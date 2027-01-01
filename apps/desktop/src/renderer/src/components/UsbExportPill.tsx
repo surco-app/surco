@@ -7,7 +7,8 @@ import { useActionLine } from '../lib/actionLine'
 import { exportCounts, formatSpan, isRunning } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
 import { Mark } from './ActionLine'
-import { PILL_ACTION, Pill, PillClose } from './Pill'
+import { PILL_ACTION, PILL_WORDS, Pill, PillClose } from './Pill'
+import { Tooltip } from './Tooltip'
 
 // The USB export with its window closed: how far it is, how it ended and, with none, the stick
 // just plugged in. Hidden while the window is open, which says it all.
@@ -28,7 +29,7 @@ export function UsbExportPill({
   onDismissOffers: () => void
   store?: UsbExportStore
 }): React.JSX.Element | null {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const line = useActionLine()
   const running = useUsbExportState(isRunning, store)
   const done = useUsbExportState((s) => exportCounts(s).done, store)
@@ -59,15 +60,20 @@ export function UsbExportPill({
       <button
         type="button"
         data-testid="usb-export-progress"
+        data-pill=""
         aria-label={label}
         onClick={onOpen}
-        className="press flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-[var(--color-accent)] tabular-nums hover:bg-[var(--color-hover)]"
+        className="press flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-[var(--color-accent)] tabular-nums hover:bg-[var(--color-hover)]"
       >
         <Usb size={14} aria-hidden="true" />
-        <span className="@max-[85rem]:hidden">{label}</span>
-        <span aria-hidden="true" className="hidden @max-[85rem]:inline">
-          {done}/{total}
+        {/* As wide at the end as at the start, so nothing at its left moves with the count,
+            which its name and its tooltip give. */}
+        <span data-testid="usb-export-percent" className="min-w-[4.5ch] text-left">
+          {new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(
+            total ? done / total : 0,
+          )}
         </span>
+        <Tooltip label={label} />
       </button>
     )
   }
@@ -121,7 +127,7 @@ export function UsbExportPill({
       }
     >
       <Usb className="h-3.5 w-3.5" aria-hidden="true" />
-      <span className="max-w-24 truncate @max-[74rem]:hidden">{offer.name}</span>
+      <span className={`max-w-20 truncate ${PILL_WORDS}`}>{offer.name}</span>
     </Pill>
   )
 }

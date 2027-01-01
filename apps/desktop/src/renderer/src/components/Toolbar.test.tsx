@@ -71,7 +71,7 @@ function sizing(el: HTMLElement): string[] {
 }
 
 describe('Toolbar', () => {
-  // Below 74rem the sweeps show only their icons: a running sweep that grew its button pushed
+  // Below 77rem the sweeps show only their icons: a running sweep that grew its button pushed
   // the next one and the review button along the title bar the moment it started and back
   // when it ended. Running only recolours the button.
   it.each([
@@ -462,10 +462,13 @@ describe('Toolbar', () => {
     expect(chord).toHaveClass('text-fg-faint')
   })
 
-  // The chord already shows ⌘; a ⌘ glyph before the word said it twice in one button.
-  it('says ⌘ once on the palette button, in its chord', () => {
+  // The chord already shows ⌘, and a magnifier reads as the list search: the icon the word
+  // leaves behind in a narrow bar is a prompt.
+  it('has a prompt for the palette where its word does not fit', () => {
     renderBar({ hintFor: (id) => (id === 'palette' ? '⌘K' : '') })
-    expect(screen.getByTestId('open-palette').querySelector('svg')).toBeNull()
+    const palette = screen.getByTestId('open-palette')
+    expect(within(palette).getByTestId('palette-icon')).toBeInTheDocument()
+    expect(palette.textContent?.match(/⌘/g)).toHaveLength(1)
   })
 
   it('opens the palette and the activity log from the bar', () => {

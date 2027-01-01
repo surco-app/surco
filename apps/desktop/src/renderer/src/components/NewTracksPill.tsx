@@ -5,7 +5,15 @@ import { useTranslation } from 'react-i18next'
 import type { PendingNew } from '../hooks/useTrackLibrary'
 import { useActionLine } from '../lib/actionLine'
 import { isCut } from './ActionLine'
-import { PILL_ACTION, PILL_MENU_MAIN, PILL_MENU_SECOND, Pill, PillClose } from './Pill'
+import {
+  PILL_ACTION,
+  PILL_FIGURE,
+  PILL_MENU_MAIN,
+  PILL_MENU_SECOND,
+  PILL_WORDS,
+  Pill,
+  PillClose,
+} from './Pill'
 import { Tooltip } from './Tooltip'
 
 // The root is a raw OS path, backslashed on Windows.
@@ -85,8 +93,8 @@ export function NewTracksPill({
     >
       <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
       <span className="tabular-nums">
-        <span className="@max-[74rem]:hidden">{tr('newTracks.pill', { count })}</span>
-        <span aria-hidden="true" className="hidden @max-[74rem]:inline">
+        <span className={PILL_WORDS}>{tr('newTracks.pill', { count })}</span>
+        <span aria-hidden="true" className={PILL_FIGURE}>
           {count}
         </span>
       </span>

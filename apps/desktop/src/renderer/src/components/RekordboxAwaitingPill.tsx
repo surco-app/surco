@@ -28,7 +28,7 @@ export function RekordboxAwaitingPill({
   if (hidden) return null
   const openBlocked = running || !canOpen
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} data-pill="" className="relative">
       <button
         type="button"
         data-testid="rekordbox-awaiting-pill"
@@ -38,7 +38,7 @@ export function RekordboxAwaitingPill({
           if (!open) onMenuOpen?.()
           setOpen(!open)
         }}
-        className="press flex min-w-12 items-center justify-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+        className="press flex min-w-12 items-center justify-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted @max-[90rem]:px-2 hover:bg-[var(--color-hover)] hover:text-fg"
       >
         <UnanalyzedRing className="size-3" aria-hidden="true" />
         <span className="tabular-nums">{state.tracks}</span>

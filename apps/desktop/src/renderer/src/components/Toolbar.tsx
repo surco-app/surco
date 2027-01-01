@@ -8,6 +8,7 @@ import {
   Snail,
   Sparkles,
   SpellCheck,
+  SquareChevronRight,
 } from 'lucide-react'
 import type React from 'react'
 import { memo } from 'react'
@@ -173,7 +174,7 @@ export const Toolbar = memo(function Toolbar({
       </div>
       <div
         data-testid="toolbar-list-actions"
-        className="flex items-center gap-2"
+        className="flex items-center gap-2 @max-[77rem]:gap-1"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         <PlayerSwitch
@@ -194,17 +195,17 @@ export const Toolbar = memo(function Toolbar({
               onClick={analysis ? onCancelAnalyze : onAnalyzeAll}
               disabled={!analysis && allAnalyzed}
               aria-label={analysis ? tr('header.cancelAnalyze') : analyzeName}
-              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
+              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium @max-[77rem]:px-2 hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
               {analysisSlowed ? (
                 <Snail data-testid="analyze-slowed" className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <Gauge className="h-4 w-4" aria-hidden="true" />
               )}
-              {/* Below 74rem the Lista and Reproductor switch and the line of what was done leave no
+              {/* Below 77rem the Lista and Reproductor switch and the line of what was done leave no
                   room for the words: the sweeps keep their icons, and the words stay in the
                   tooltip and the name. */}
-              <span className="@max-[74rem]:sr-only">{tr('header.analyzeQualityLabel')}</span>
+              <span className="@max-[77rem]:sr-only">{tr('header.analyzeQualityLabel')}</span>
               <Tooltip
                 label={analysisLabel || analyzeName}
                 hint={analysis ? undefined : hintFor('analyze-quality')}
@@ -224,7 +225,7 @@ export const Toolbar = memo(function Toolbar({
               }
               // Mid-run a press cancels, so the name has to say that and not offer the start.
               aria-label={matching ? tr('header.cancelAutoMatch') : matchName}
-              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
+              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium @max-[77rem]:px-2 hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               {/* Auto-match on, token missing: name the gap inline so it reads without a
@@ -236,7 +237,7 @@ export const Toolbar = memo(function Toolbar({
                 </>
               )}
               {(matching || !needsToken) && (
-                <span className="@max-[74rem]:sr-only">{tr('header.autoMatchLabel')}</span>
+                <span className="@max-[77rem]:sr-only">{tr('header.autoMatchLabel')}</span>
               )}
               <Tooltip
                 label={matching ? spoken('match') : matchName}
@@ -250,10 +251,10 @@ export const Toolbar = memo(function Toolbar({
               onClick={onReview}
               disabled={!canReview}
               aria-label={reviewName}
-              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
+              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium @max-[77rem]:px-2 text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
             >
               <SpellCheck className="h-4 w-4" aria-hidden="true" />
-              <span className="@max-[74rem]:sr-only">{tr('header.reviewLabel')}</span>
+              <span className="@max-[77rem]:sr-only">{tr('header.reviewLabel')}</span>
               <Tooltip label={reviewName} hint={hintFor('list-review')} align="end" />
             </button>
           </>
@@ -261,13 +262,13 @@ export const Toolbar = memo(function Toolbar({
       </div>
       {/* Takes only what the two groups leave and tells the bar it is 0 wide, so a message, as
           long as it may be, cannot squeeze a button. Empty, it goes on moving the window. */}
-      <div className="@container/line mx-2 flex min-w-0 flex-1 justify-end">
+      <div className="@container/line mx-2 @max-[77rem]:mx-1 flex min-w-0 flex-1 justify-end">
         <div className="flex min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           {line}
         </div>
       </div>
       <div
-        className="flex items-center gap-2"
+        className="flex items-center gap-2 @max-[90rem]:gap-1"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         {/* First in a group set against the window's edge: what appears here pushes nothing,
@@ -288,20 +289,25 @@ export const Toolbar = memo(function Toolbar({
         {usbPill}
         {awaitingPill}
         {queuePill}
-        {/* Below 85rem what the bar says twice gives way here and in the pills, whether or not
+        {/* Below 90rem what the bar says twice gives way here and in the pills, whether or not
             there is a message, so the line has room for its longest one beside all of them. */}
-        <div aria-hidden="true" className="w-2 @max-[85rem]:hidden" />
+        <div aria-hidden="true" className="w-2 @max-[90rem]:hidden" />
         <button
           type="button"
           data-testid="open-palette"
           onClick={onPalette}
           disabled={paletteOff}
-          className="press group relative flex h-8 items-center gap-1.5 rounded-lg pr-[7px] pl-[11px] text-xs font-medium text-fg-muted enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
+          className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg pr-[7px] pl-[11px] text-xs font-medium text-fg-muted @max-[90rem]:w-8 @max-[90rem]:px-0 enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
           aria-label={tr('header.palette')}
         >
-          <span>{tr('header.paletteLabel')}</span>
+          <SquareChevronRight
+            data-testid="palette-icon"
+            className="hidden h-4 w-4 @max-[90rem]:block"
+            aria-hidden="true"
+          />
+          <span className="@max-[90rem]:hidden">{tr('header.paletteLabel')}</span>
           {hintFor('palette') && (
-            <kbd className="rounded px-[5px] font-sans text-label text-fg-faint @max-[85rem]:hidden">
+            <kbd className="rounded px-[5px] font-sans text-label text-fg-faint @max-[90rem]:hidden">
               {hintFor('palette')}
             </kbd>
           )}
@@ -311,7 +317,7 @@ export const Toolbar = memo(function Toolbar({
             so the header reads as three groups (track actions, command, app) instead of one
             undifferentiated run of icons. Space does the grouping, as in a macOS toolbar;
             the one hairline left is the one before the main action. */}
-        <div aria-hidden="true" className="w-2" />
+        <div aria-hidden="true" className="w-2 @max-[77rem]:hidden" />
         <button
           type="button"
           data-testid="open-activity"

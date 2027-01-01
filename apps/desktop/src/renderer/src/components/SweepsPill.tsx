@@ -84,7 +84,7 @@ export function SweepsPill({
         aria-expanded={open}
         aria-label={tr('header.sweeps')}
         onClick={() => setOpen((v) => !v)}
-        className={`press flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] ${
+        className={`press flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs @max-[90rem]:px-2 font-medium hover:bg-[var(--color-hover)] ${
           open ? 'bg-[var(--color-hover)]' : ''
         }`}
       >
@@ -96,12 +96,12 @@ export function SweepsPill({
                 key={task.kind}
                 data-testid={`sweep-icon-${task.kind}`}
                 aria-hidden="true"
-                className={`h-4 w-4 ${i === 0 ? 'text-[var(--color-accent)]' : 'text-fg-faint @max-[90rem]:hidden'}`}
+                className={`h-4 w-4 ${i === 0 ? 'text-[var(--color-accent)]' : 'text-fg-faint @max-[95rem]:hidden'}`}
               />
             )
           })}
         </span>
-        <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--color-line-strong)] @max-[85rem]:hidden">
+        <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--color-line-strong)] @max-[90rem]:hidden">
           <span
             data-testid="sweeps-fill"
             className="block h-full origin-left bg-[var(--color-accent)] transition-transform duration-200 ease-standard motion-reduce:transition-none"

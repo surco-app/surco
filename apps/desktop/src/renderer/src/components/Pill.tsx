@@ -4,10 +4,15 @@ import { usePillMenu } from '../hooks/usePillMenu'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { Tooltip } from './Tooltip'
 
-// The one thing a pill offers, at hand beside it while the bar has room. Below that it is only
-// in its menu.
-export const PILL_ACTION =
-  'press rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap text-[var(--color-accent)] hover:bg-[var(--color-hover)] @max-[74rem]:hidden'
+// The words of a pill go where the bar is narrow, and at any width once another pill stands at
+// its right: all of them with their words leave the line no room on any laptop. It is always
+// the one at the left that gives way, so a pill that appears moves nothing at its right.
+export const PILL_WORDS = '@max-[77rem]:hidden group-[:has(~[data-pill])]/pill:hidden'
+// The figure left in their place.
+export const PILL_FIGURE = 'hidden @max-[77rem]:inline group-[:has(~[data-pill])]/pill:inline'
+
+// The one thing a pill offers, at hand beside it. Without its words it is only in its menu.
+export const PILL_ACTION = `${PILL_WORDS} press rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap text-[var(--color-accent)] hover:bg-[var(--color-hover)]`
 
 // At the foot of its menu.
 export const PILL_MENU_MAIN =
@@ -15,7 +20,7 @@ export const PILL_MENU_MAIN =
 export const PILL_MENU_SECOND =
   'press rounded px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)]'
 
-// The cross that puts it away, in the menu as a word below the width of PILL_ACTION.
+// The cross that puts it away, which goes with the words.
 export function PillClose({
   testid,
   label,
@@ -31,7 +36,7 @@ export function PillClose({
       data-testid={testid}
       aria-label={label}
       onClick={onClose}
-      className="press mr-0.5 flex h-5 w-5 items-center justify-center rounded-full text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg @max-[74rem]:hidden"
+      className={`${PILL_WORDS} press mr-0.5 flex h-5 w-5 items-center justify-center rounded-full text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg`}
     >
       <X className="h-3 w-3" aria-hidden="true" />
       <Tooltip label={label} />
@@ -65,7 +70,7 @@ export function Pill({
   const { open, setOpen, keyed, rootRef } = usePillMenu(hidden)
   if (hidden) return null
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} data-pill="" className="group/pill relative">
       <div
         data-testid={testid}
         data-tone={tone}
@@ -79,7 +84,7 @@ export function Pill({
           aria-expanded={menu ? open : undefined}
           aria-label={said}
           onClick={onPress ?? (() => setOpen((v) => !v))}
-          className={`press flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs whitespace-nowrap hover:bg-[var(--color-hover)] ${
+          className={`press flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs whitespace-nowrap @max-[90rem]:px-2 hover:bg-[var(--color-hover)] ${
             tone ? 'text-fg' : 'text-fg-muted hover:text-fg'
           }`}
         >
