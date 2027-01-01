@@ -101,8 +101,9 @@ export function applyActivity(rows: ActivityRow[], event: ActivityEvent): Activi
 // skips the start/done fold and lands as a single finished row.
 export interface LocalActivityReport {
   kind: ActivityEvent['kind']
-  labelKey: string
+  labelKey?: string
   labelParams?: ActivityParams
+  label?: string
   labelMore?: ActivityRow['labelMore']
   // How it ended, when it is not a plain success.
   status?: 'warn' | 'error'

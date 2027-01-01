@@ -256,6 +256,7 @@ import {
   ActionLineContext,
   type ActionLineStore,
   createActionLineStore,
+  type FailureTold,
   type LineCount,
   type LineMessage,
 } from './lib/actionLine'
@@ -274,7 +275,7 @@ import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/an
 import { withinAnswerLimit } from './lib/answerLimit'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { askToApply, onAppliesLater } from './lib/appliesLater'
-import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
+import { type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { askTraktorCanSave } from './lib/askTraktorCanSave'
 import { routeAudio, setAudioOutput } from './lib/audioOutput'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
@@ -335,7 +336,7 @@ import { gridNote } from './lib/gridNote'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { createImportLine } from './lib/importNotices'
-import { mainErrorMessage } from './lib/ipcError'
+import { cleanIpcError, mainErrorMessage, reasonOf } from './lib/ipcError'
 import {
   columnOf,
   cycleRegion,
@@ -992,7 +993,23 @@ export default function App(): React.JSX.Element {
   const storeRef = useRef<AppStore | null>(null)
   if (storeRef.current === null) storeRef.current = createAppStore()
   const store = storeRef.current
-  const [lineStore] = useState(createActionLineStore)
+  // The activity log: always-accumulating feed of background work, shown in a
+  // movable floating panel the user toggles.
+  const { store: activityStore, clear: clearActivity, report: reportActivity } = useActivityLog()
+  // Every failure ends here, wherever it is told, and only what the line draws goes away.
+  const keepFailure = useStableCallback(({ text, why, detail }: FailureTold): void => {
+    reportActivity({
+      kind: 'batch',
+      status: 'error',
+      ...(typeof text === 'string'
+        ? { label: text }
+        : { labelKey: text.key, labelParams: text.values }),
+      detail: [why && (typeof why === 'string' ? why : tr(why.key, why.values)), detail]
+        .filter(Boolean)
+        .join('\n'),
+    })
+  })
+  const [lineStore] = useState(() => createActionLineStore(keepFailure))
   // A section at full window covers the bar and draws the line in its own heading.
   const maximizedOpen = useMaximizedOpen()
   const line = useMemo(
@@ -1056,17 +1073,22 @@ export default function App(): React.JSX.Element {
     })
     if (line) sayResult(line, 'warn')
   })
-  // A surfaced background failure: red, keyed so a repeat collapses onto one card, and
-  // persistent (no duration) since the user should see it before it goes.
-  const setAppError = useCallback(
-    (e: AppError) =>
-      pushToast(store, {
-        key: 'app-error',
-        tone: 'danger',
-        message: tr(`errors.${e.kind}`, { detail: e.detail ?? '' }),
-        testid: 'app-error',
-      }),
-    [store, tr],
+  const sayUnexpected = useStableCallback((error: unknown): void => {
+    const said = error instanceof Error ? error.message : String(error)
+    lineStore.fail({
+      key: `unexpected:${said}`,
+      text: { key: 'errors.unexpected' },
+      detail: cleanIpcError(said),
+      testid: 'app-error',
+    })
+  })
+  const reportTrashFailure = useStableCallback((name: string, missing?: boolean): void =>
+    lineStore.fail({
+      key: `trash:${name}`,
+      text: { key: 'errors.trash', values: { name } },
+      ...(missing && { why: { key: 'queueNotice.why.fileGone' } }),
+      testid: 'app-error',
+    }),
   )
   const raiseUndo = useCallback(
     (
@@ -1184,9 +1206,6 @@ export default function App(): React.JSX.Element {
     }),
     [store, offerStep, sayResult],
   )
-  // The activity log: always-accumulating feed of background work, shown in a
-  // movable floating panel the user toggles.
-  const { store: activityStore, clear: clearActivity, report: reportActivity } = useActivityLog()
   const [activityOpen, setActivityOpen] = useState(false)
   const [visitedActivity, setVisitedActivity] = useState<{ id: string; count: number } | null>(null)
   const closeActivity = useCallback(() => {
@@ -1241,8 +1260,23 @@ export default function App(): React.JSX.Element {
     // Fired async after the first read lands, so closing over the hook defined right
     // below is safe — the launch decision itself lives in useLaunchModals.
     onFirstLoad: (s) => decideOnLoad(s),
-    onLoadError: () => setAppError({ kind: 'settingsLoad' }),
-    onSaveError: () => setAppError({ kind: 'settingsSave' }),
+    onLoadError: (error) =>
+      lineStore.fail({
+        key: 'settings-load',
+        text: { key: 'errors.settingsLoad' },
+        why: { key: 'errors.settingsLoadWhy' },
+        detail: reasonOf(error, tr).detail,
+        testid: 'app-error',
+      }),
+    onSaveError: (error) =>
+      lineStore.fail({
+        key: 'settings-save',
+        text: { key: 'errors.settingsSave' },
+        why: { key: 'errors.settingsSaveWhy' },
+        ...reasonOf(error, tr),
+        testid: 'app-error',
+      }),
+    onSaved: () => lineStore.settle('settings-save'),
   })
   useEffect(() => setAudioOutput(settings?.audioOutput?.id ?? ''), [settings?.audioOutput?.id])
   useEffect(() => setHeadphones(settings?.headphones ?? null), [settings?.headphones])
@@ -1582,15 +1616,10 @@ export default function App(): React.JSX.Element {
   // would otherwise vanish into the devtools console — a failure indistinguishable
   // from success. Surface them.
   useEffect(() => {
-    const onRejection = (e: PromiseRejectionEvent): void => {
-      setAppError({
-        kind: 'unexpected',
-        detail: e.reason instanceof Error ? e.reason.message : String(e.reason),
-      })
-    }
+    const onRejection = (e: PromiseRejectionEvent): void => sayUnexpected(e.reason)
     window.addEventListener('unhandledrejection', onRejection)
     return () => window.removeEventListener('unhandledrejection', onRejection)
-  }, [setAppError])
+  }, [sayUnexpected])
 
   // The native menu triggers actions by command id, the same registry the
   // palette and keyboard shortcuts use, so the three surfaces never drift apart.
@@ -3149,14 +3178,11 @@ export default function App(): React.JSX.Element {
 
   useBakedReport(tracks)
   useVerificationUpdates({ tracksRef, updateTrack, heldTrack })
-  const reportRetireFailure = useStableCallback((fileName: string) =>
-    setAppError({ kind: 'trash', detail: fileName }),
-  )
   useRetireSuperseded({
     tracks,
     updateTrack,
     removeTracks,
-    reportTrashFailure: reportRetireFailure,
+    reportTrashFailure,
     onTrimDropped: reportTrimDropped,
     onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
@@ -3488,13 +3514,12 @@ export default function App(): React.JSX.Element {
     covers: (string | undefined)[]
     offered?: OfferedUndo
   } | null>(null)
-  const failureOf = (e: unknown): string =>
-    mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' }))
+  const failureOf = (e: unknown): string => mainErrorMessage(e, tr, tr('errors.unexpected'))
   // What an undo could not bring back stays in Copies, so it is said until each file is dealt with
   // there. One failure per undo: ten files of an unplugged disk are one thing to tell.
   const notPutBack = useRef(new Map<string, { backupId: string; name: string; reason: string }[]>())
   const sayNotPutBack = useStableCallback(
-    (key: string, files: { backupId: string; name: string; reason: string }[]) => {
+    (key: string, files: { backupId: string; name: string; reason: string }[], told?: true) => {
       if (files.length === 0) {
         notPutBack.current.delete(key)
         lineStore.settle(key)
@@ -3506,8 +3531,10 @@ export default function App(): React.JSX.Element {
         key,
         text:
           files.length === 1
-            ? tr('trash.restoreFailed', { name, reason })
-            : tr('trash.restoreFailedMany', { name, count: files.length - 1, reason }),
+            ? { key: 'trash.notPutBack', values: { name } }
+            : { key: 'trash.notPutBackMany', values: { name, count: files.length - 1 } },
+        why: reason,
+        ...(told && { told }),
         testid: 'trash-undo-failed',
         onClose: () => notPutBack.current.delete(key),
       })
@@ -3517,7 +3544,7 @@ export default function App(): React.JSX.Element {
   const dealtWithBackups = useStableCallback((listed: Set<string>) => {
     for (const [key, files] of [...notPutBack.current]) {
       const left = files.filter(({ backupId }) => listed.has(backupId))
-      if (left.length < files.length) sayNotPutBack(key, left)
+      if (left.length < files.length) sayNotPutBack(key, left, true)
     }
   })
   const offerTrashUndo = useStableCallback((kept: { track: TrackItem; backupId: string }[]) => {
@@ -3662,8 +3689,7 @@ export default function App(): React.JSX.Element {
     saveSettings,
     processAll,
     openConfirm: overlays.openConfirm,
-    reportTrashFailure: (name, missing) =>
-      setAppError({ kind: missing ? 'trashMissing' : 'trash', detail: name }),
+    reportTrashFailure,
     offerTrashUndo,
     // The old entry left the snapshot's library, so refresh it — that recompute is
     // also what retires the footer's "remove the old copy" link. The line confirms
@@ -5343,7 +5369,12 @@ export default function App(): React.JSX.Element {
       await addToWorkingList(paths, recording.id)
     } catch (e) {
       releaseAutoMatchPaths(paths)
-      setNotice(mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })))
+      lineStore.fail({
+        key: 'cuts-added',
+        text: { key: 'notices.cutsNotAdded' },
+        ...reasonOf(e, tr),
+        testid: 'app-error',
+      })
       return
     }
     setCutSides((prev) => [...prev, { recordingId: recording.id, result }])
@@ -6815,6 +6846,7 @@ export default function App(): React.JSX.Element {
       if (joins) last.offered?.join()
       prepareRun.current = run
       run.steps.push({ count, takeBack })
+      lineStore.settle('prepare')
       const total = run.steps.reduce((sum, step) => sum + step.count, 0)
       const one = kind === 'sent' ? 'notices.prepared' : 'notices.unprepared'
       const many = kind === 'sent' ? 'notices.preparedMany' : 'notices.unpreparedMany'
@@ -6827,13 +6859,20 @@ export default function App(): React.JSX.Element {
             for (const step of run.steps.toReversed())
               if (!(await step.takeBack())) {
                 went = false
-                toastReporter.reportError(tr('notices.prepareFailed'))
+                sayNotPrepared()
               }
             return went
           },
         },
       )
     },
+  )
+  const sayNotPrepared = useStableCallback((): void =>
+    lineStore.fail({
+      key: 'prepare',
+      text: { key: 'notices.prepareFailed' },
+      testid: 'app-error',
+    }),
   )
   const sendToPrepare = useStableCallback(
     async (
@@ -6843,7 +6882,7 @@ export default function App(): React.JSX.Element {
     ): Promise<void> => {
       const added = await window.api.prepare.add(program, tracks)
       if (added === null) {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared()
         return
       }
       if (added.length === 0) {
@@ -6869,7 +6908,7 @@ export default function App(): React.JSX.Element {
       onRemoved?.()
       const removed = await removal
       if (removed === null) {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared()
         return
       }
       if (removed.length === 0) return
@@ -6886,10 +6925,11 @@ export default function App(): React.JSX.Element {
     async (program: DjProgram, held: PreparedTrack[], savedIn?: string): Promise<void> => {
       const removed = await window.api.prepare.remove(program, held)
       if (removed === null) {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared()
         return
       }
       if (removed.length === 0) return
+      lineStore.settle('prepare')
       prepareRun.current = null
       // It says where the tracks went: «Prepare emptied» after saving read as the picks thrown
       // away.
@@ -6900,7 +6940,7 @@ export default function App(): React.JSX.Element {
         {
           undo: async () => {
             const went = await window.api.prepare.restore(program, removed)
-            if (!went) toastReporter.reportError(tr('notices.prepareFailed'))
+            if (!went) sayNotPrepared()
             return went
           },
         },
@@ -8049,7 +8089,7 @@ export default function App(): React.JSX.Element {
         })
         collection = reviewableByPath(entries)
       } catch {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared()
         return
       }
     }
@@ -8745,7 +8785,12 @@ export default function App(): React.JSX.Element {
           void queryClient.invalidateQueries({ queryKey: [read, program] })
         void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
         if (left.length < count)
-          toastReporter.reportError(tr('lostFiles.notDeleted', { count: count - left.length }))
+          lineStore.fail({
+            key: `lost-files:${program}`,
+            text: { key: 'lostFiles.notDeleted', values: { count: count - left.length } },
+            testid: 'app-error',
+          })
+        else lineStore.settle(`lost-files:${program}`)
       },
     })
   })
@@ -9264,8 +9309,16 @@ export default function App(): React.JSX.Element {
           tr('notices.copiedTracklistWithout', { count: skipped }),
           'warn',
         )
-    } catch {
-      if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
+      lineStore.settle('tracklist')
+    } catch (error) {
+      if (copy !== lastTracklistCopy.current) return
+      lineStore.fail({
+        key: 'tracklist',
+        text: { key: 'notices.tracklistNotCopied', values: { name: node.name } },
+        why: { key: 'notices.programUnread', values: { program: tr(`sources.${source}`) } },
+        detail: reasonOf(error, tr).detail,
+        testid: 'app-error',
+      })
     }
   })
   const hideToReview = useStableCallback(() => {

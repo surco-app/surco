@@ -79,7 +79,7 @@ import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import i18n from './i18n'
-import type { ActionLineStore } from './lib/actionLine'
+import { type ActionLineStore, type LineText, wholeText } from './lib/actionLine'
 import {
   clearActionUndo,
   MAX_ACTION_UNDO,
@@ -227,8 +227,8 @@ vi.mock('./lib/actionLine', async (importOriginal) => {
   const real = await importOriginal<typeof import('./lib/actionLine')>()
   return {
     ...real,
-    createActionLineStore: () => {
-      lineStore.last = real.createActionLineStore()
+    createActionLineStore: (...args: Parameters<typeof real.createActionLineStore>) => {
+      lineStore.last = real.createActionLineStore(...args)
       return lineStore.last
     },
   }
@@ -570,6 +570,12 @@ const inLine = (text: string, testid = 'app-notice'): Promise<void> =>
     const toasts = [...document.querySelectorAll('[data-testid="toast-slot"]')]
     expect(toasts.filter((toast) => toast.textContent?.includes(text))).toEqual([])
   })
+
+// What the line says failed, with its reason.
+const saidFailures = (): string[] =>
+  lineStore.last?.getState().failures.map((failure) => wholeText(failure, readLineText)) ?? []
+const readLineText = (text: LineText): string =>
+  typeof text === 'string' ? text : i18n.t(text.key, text.values)
 
 function runMenu(id: string): void {
   act(() => menuListener?.(id))
@@ -1347,9 +1353,9 @@ describe('App Engine DJ cues', () => {
 
     await ask()
     await waitFor(() => expect(remove).toHaveBeenCalledWith('engine', ['engine:12']))
-    expect(
-      await screen.findByText(i18n.t('lostFiles.notDeleted', { count: 1 })),
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('app-error')).toHaveTextContent(
+      i18n.t('lostFiles.notDeleted', { count: 1 }),
+    )
 
     remove.mockImplementation(async () => {
       tracks = []
@@ -1357,6 +1363,7 @@ describe('App Engine DJ cues', () => {
     })
     await ask()
     expect(await screen.findByTestId('lost-list-none')).toBeInTheDocument()
+    expect(saidFailures()).toEqual([])
   })
 
   // The remembered way lives in Settings and the step is the list's own arrow-down, so the
@@ -2455,6 +2462,40 @@ describe('App Engine DJ cues', () => {
     expect(screen.queryByTestId('action-line')).toBeNull()
   })
 
+  // What is on the clipboard is still what was there before: unread, the DJ pastes that.
+  it('says a tracklist was not copied until one is', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    const pray = { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' }
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockRejectedValueOnce(new Error('database is locked'))
+            .mockResolvedValue([pray]),
+          collection: vi
+            .fn<ProgramReads['collection']>()
+            .mockResolvedValue([
+              { contentId: 'engine:11', path: '/m/a.wav', artist: 'Tina Cousins', title: 'Pray' },
+            ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    const copy = async () => {
+      fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+      fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    }
+    await copy()
+    await waitFor(() => expect(saidFailures()).toHaveLength(1))
+    expect(lineStore.last?.getState().failures[0].detail).toBe('database is locked')
+    await copy()
+    await waitFor(() => expect(copyText).toHaveBeenCalledOnce())
+    await waitFor(() => expect(saidFailures()).toEqual([]))
+  })
+
   // Copying nothing would wipe what the DJ had on the clipboard and still claim it worked.
   it('leaves the clipboard alone when no track of the playlist is on disk', async () => {
     const copyText = vi.fn().mockResolvedValue(undefined)
@@ -2667,7 +2708,11 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
     fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
     fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
-    expect(await screen.findByText(/Couldn't read the Engine DJ library/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(saidFailures()).toEqual([
+        'Tracklist not copied · Friday · Surco can’t read Engine DJ right now',
+      ]),
+    )
     expect(copyText).not.toHaveBeenCalled()
   })
 
@@ -18629,6 +18674,16 @@ describe('App import skeleton', () => {
 })
 
 describe('App error surfacing', () => {
+  const openFailures = (): HTMLElement => {
+    fireEvent.click(screen.getByTestId('action-line-failure'))
+    return screen.getByTestId('action-line-failures')
+  }
+  const reject = (message: string): void => {
+    const event = new Event('unhandledrejection') as unknown as PromiseRejectionEvent
+    Object.defineProperty(event, 'reason', { value: new Error(message) })
+    act(() => void window.dispatchEvent(event))
+  }
+
   // If the OS trash call fails, the row
   // must stay AND the failure must be said out loud — a silent catch reads as success
   // and the user walks away believing the file is gone.
@@ -18644,11 +18699,31 @@ describe('App error surfacing', () => {
     fireEvent.contextMenu(screen.getByTestId('track-row'))
     fireEvent.click(screen.getByTestId('track-menu-trash'))
 
-    expect(await screen.findByTestId('app-error')).toBeInTheDocument()
+    expect(await screen.findByTestId('app-error')).toHaveTextContent(
+      i18n.t('errors.trash', { name: 'a' }),
+    )
     expect(screen.getByTestId('track-row')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('app-error-dismiss'))
+    fireEvent.click(screen.getByTestId('action-line-close'))
     await waitFor(() => expect(screen.queryByTestId('app-error')).toBeNull())
+  })
+
+  // With a hard drive unplugged both fail at once: the second took the place of the first, and the
+  // DJ put back one file and lost the other.
+  it('keeps each file that did not go to the Trash, and says why where it is known', async () => {
+    setApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>(async () => ({ where: 'failed', missing: true }))),
+    })
+    await renderApp()
+    await addTwoTracks()
+    runMenu('select-all')
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(lineStore.last?.getState().failures).toHaveLength(2))
+    const menu = openFailures()
+    expect(within(menu).getAllByTestId('failure-what')).toHaveLength(2)
+    for (const why of within(menu).getAllByTestId('failure-why'))
+      expect(why).toHaveTextContent(i18n.t('queueNotice.why.fileGone'))
   })
 
   // A failed settings read leaves the whole session on defaults with onboarding
@@ -18656,19 +18731,60 @@ describe('App error surfacing', () => {
   it('surfaces a settings load failure', async () => {
     setApi({ getSettings: vi.fn().mockRejectedValue(new Error('corrupt')) })
     await renderApp()
-    expect(await screen.findByTestId('app-error')).toBeInTheDocument()
+    expect(await screen.findByTestId('app-error')).toHaveTextContent(i18n.t('errors.settingsLoad'))
+    expect(openFailures()).toHaveTextContent(i18n.t('errors.settingsLoadWhy'))
+  })
+
+  it('saving Settings again clears its failure, as it is no longer true', async () => {
+    const saveSettings = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('ENOSPC: no space left on device'))
+      .mockResolvedValue(settings())
+    setApi({ saveSettings })
+    await renderApp()
+    act(() => runMenu('toggle-theme'))
+    expect(await screen.findByTestId('app-error')).toHaveTextContent(i18n.t('errors.settingsSave'))
+    const menu = openFailures()
+    expect(within(menu).getByTestId('failure-why')).toHaveTextContent(i18n.t('errors.diskFull'))
+    expect(menu).toHaveTextContent('ENOSPC')
+    act(() => runMenu('toggle-theme'))
+    await waitFor(() => expect(screen.queryByTestId('app-error')).toBeNull())
   })
 
   // Anything IPC-shaped that rejects outside a catch (shell calls, fire-and-forget
   // writes) must surface instead of vanishing into the devtools console.
   it('surfaces unhandled promise rejections', async () => {
     await renderApp()
-    const event = new Event('unhandledrejection') as unknown as PromiseRejectionEvent
-    Object.defineProperty(event, 'reason', { value: new Error('boom') })
-    act(() => {
-      window.dispatchEvent(event)
-    })
-    expect(await screen.findByTestId('app-error')).toHaveTextContent('boom')
+    reject('boom')
+    // What the system says means nothing to a DJ: it is behind the failure, not its words.
+    expect(await screen.findByTestId('app-error')).toHaveTextContent(
+      new RegExp(`^${i18n.t('errors.unexpected')}$`),
+    )
+    expect(openFailures()).toHaveTextContent('boom')
+  })
+
+  // The line lets it go when it is closed, and by then the DJ may want to send us what it said.
+  it('a failure leaves its row in Activity with the technical detail', async () => {
+    await renderApp()
+    reject('boom')
+    await screen.findByTestId('app-error')
+    fireEvent.click(screen.getByTestId('action-line-close'))
+    fireEvent.click(screen.getByTestId('open-activity'))
+    const row = screen.getByTestId('activity-row')
+    expect(row).toHaveTextContent(i18n.t('errors.unexpected'))
+    fireEvent.click(row)
+    expect(screen.getByTestId('activity-row-detail')).toHaveTextContent('boom')
+  })
+
+  it('a failure raised under an open modal is still there when it closes', async () => {
+    await renderApp()
+    runMenu('settings')
+    await screen.findByTestId('settings-search')
+    reject('boom')
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(i18n.t('errors.unexpected'))
+    fireEvent.click(screen.getByTestId('settings-close'))
+    await waitFor(() => expect(screen.queryByTestId('settings-search')).toBeNull())
+    expect(screen.getByTestId('app-error')).toHaveTextContent(i18n.t('errors.unexpected'))
   })
 })
 
@@ -33684,8 +33800,9 @@ describe('App list header', () => {
     // The rows it would be said on are not in the list, and the files are not where they were: the
     // line keeps it until it is closed.
     expect(await screen.findByTestId('trash-undo-failed')).toHaveTextContent(
-      'Could not restore “a” and 1 more. gone',
+      'Not restored · a and 1 more',
     )
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent('gone')
     expect(screen.queryByTestId('app-notice')).toBeNull()
   })
 
@@ -33713,7 +33830,7 @@ describe('App list header', () => {
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    const said = () => lineStore.last?.getState().failures.map((f) => f.text)
+    const said = saidFailures
     const trashAndUndo = async (rows: number, name: string) => {
       const row = screen
         .getAllByTestId('track-row')
@@ -33724,17 +33841,17 @@ describe('App list header', () => {
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     }
     await trashAndUndo(2, 'a')
-    await waitFor(() => expect(said()).toEqual(['Could not restore “a”. gone']))
+    await waitFor(() => expect(said()).toEqual(['Not restored · a · gone']))
     await trashAndUndo(1, 'b')
     await waitFor(() =>
-      expect(said()).toEqual(['Could not restore “a”. gone', 'Could not restore “b”. gone']),
+      expect(said()).toEqual(['Not restored · a · gone', 'Not restored · b · gone']),
     )
     await trashAndUndo(0, 'c')
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     expect(said()).toHaveLength(2)
     act(() => menuListener?.('backups'))
     fireEvent.click((await screen.findAllByTestId('trash-restore'))[0])
-    await waitFor(() => expect(said()).toEqual(['Could not restore “b”. gone']))
+    await waitFor(() => expect(said()).toEqual(['Not restored · b · gone']))
     fireEvent.click(screen.getAllByTestId('trash-remove')[0])
     fireEvent.click(screen.getByTestId('trash-remove-confirm'))
     await waitFor(() => expect(said()).toEqual([]))
@@ -33757,8 +33874,8 @@ describe('App list header', () => {
     fireEvent.click(screen.getByTestId('track-menu-trash'))
     await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
-    const said = () => lineStore.last?.getState().failures.map((f) => f.text)
-    await waitFor(() => expect(said()).toEqual(['Could not restore “a”. gone']))
+    const said = saidFailures
+    await waitFor(() => expect(said()).toEqual(['Not restored · a · gone']))
     vi.mocked(window.api.trashList).mockResolvedValue([])
     act(() => menuListener?.('backups'))
     await waitFor(() => expect(said()).toEqual([]))
@@ -33825,12 +33942,12 @@ describe('App list header', () => {
     fireEvent.click(screen.getByTestId('track-menu-trash'))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
-    const said = () => lineStore.last?.getState().failures.map((f) => f.text)
-    await waitFor(() => expect(said()).toEqual(['Could not restore “a” and 1 more. gone']))
+    const said = saidFailures
+    await waitFor(() => expect(said()).toEqual(['Not restored · a and 1 more · gone']))
     act(() => menuListener?.('backups'))
     fireEvent.click((await screen.findAllByTestId('trash-remove'))[0])
     fireEvent.click(screen.getByTestId('trash-remove-confirm'))
-    await waitFor(() => expect(said()).toEqual(['Could not restore “b”. gone']))
+    await waitFor(() => expect(said()).toEqual(['Not restored · b · gone']))
     vi.mocked(window.api.trashList).mockResolvedValue([])
     fireEvent.click(await screen.findByTestId('trash-empty-button'))
     fireEvent.click(screen.getByTestId('trash-empty-confirm'))
@@ -39358,7 +39475,9 @@ describe('splitting a recorded side', () => {
 
     it('lets them be looked for when the list could not be walked, and says so', async () => {
       const { looked } = await splitWith(() => Promise.reject(new Error('EIO')))
-      expect(await screen.findByTestId('app-notice')).toBeInTheDocument()
+      // The songs are cut and on the disk, in no list: a line that left by itself left the DJ
+      // looking for them.
+      await waitFor(() => expect(saidFailures()).toEqual([i18n.t('notices.cutsNotAdded')]))
       fireEvent.click(screen.getAllByTestId('track-row')[1])
       await waitFor(() => expect(looked()).toContain(namedPieces[0]))
     })

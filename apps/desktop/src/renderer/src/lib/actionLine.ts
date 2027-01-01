@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
+import type { ActivityParams } from '../../../shared/types'
 
-export type LineText = string | { key: string; values?: Record<string, unknown> }
+export type LineText = string | { key: string; values?: ActivityParams }
 
 export interface LineAction {
   label: LineText
@@ -30,11 +31,16 @@ export interface LineMessage {
   testid?: string
 }
 
-export interface LineFailure {
-  key: string
+// What failed, in a few words, and why in a few more.
+export interface FailureTold {
   text: LineText
-  // The technical reason, shown in the menu and copied with the text.
+  why?: LineText
+  // What the system said, shown in the menu and copied with the text.
   detail?: string
+}
+
+export interface LineFailure extends FailureTold {
+  key: string
   action?: LineAction
   // Closing it by hand lets go of what a retry was holding.
   onClose?: () => void
@@ -65,7 +71,10 @@ export interface ActionLineStore {
   recount(testid: string, count: number, text: LineText): void
   // Its time is up, it was closed or its action was used.
   leave(id: number): void
-  fail(failure: LineFailure): void
+  // `told` for one only brought up to date: Activity has its row already.
+  fail(failure: LineFailure & { told?: true }): void
+  // What failed and is drawn in its own place: only Activity gets it from here.
+  record(failure: FailureTold): void
   settle(key: string): void
   close(key: string): void
   announce(text: LineText): void
@@ -77,7 +86,11 @@ const EMPTY: ActionLineState = { message: null, waiting: [], failures: [], annou
 // more than one, because a batch announces several before the next render.
 const ANNOUNCEMENTS_KEPT = 5
 
-export function createActionLineStore(): ActionLineStore {
+// Every failure goes through `onFailure` once each time it happens, which is how Activity keeps it
+// after the line lets it go.
+export function createActionLineStore(
+  onFailure: (failure: FailureTold) => void = () => {},
+): ActionLineStore {
   let state = EMPTY
   let lastId = 0
   const listeners = new Set<() => void>()
@@ -160,7 +173,12 @@ export function createActionLineStore(): ActionLineStore {
       })
     },
     leave,
-    fail: (failure) => set({ failures: [...without(failure.key), { ...failure, id: ++lastId }] }),
+    fail: ({ told, ...failure }) => {
+      set({ failures: [...without(failure.key), { ...failure, id: ++lastId }] })
+      const { text, why, detail } = failure
+      if (!told) onFailure({ text, ...(why && { why }), ...(detail && { detail }) })
+    },
+    record: onFailure,
     settle,
     close: (key) => {
       const failure = state.failures.find((f) => f.key === key)
@@ -181,6 +199,7 @@ const FALLBACK: ActionLineStore = {
   recount: () => {},
   leave: () => {},
   fail: ({ text, detail }) => console.error(typeof text === 'string' ? text : text.key, detail),
+  record: () => {},
   settle: () => {},
   close: () => {},
   announce: () => {},
@@ -196,9 +215,9 @@ const LONG_TEXT = 60
 
 // All it says, for whoever hears it or reads it whole.
 export const wholeText = (
-  { text, counts = [] }: { text: LineText; counts?: LineCount[] },
+  { text, why, counts = [] }: { text: LineText; why?: LineText; counts?: LineCount[] },
   read: (text: LineText) => string,
-): string => [text, ...counts.map((c) => c.text)].map(read).join(' · ')
+): string => [text, ...(why ? [why] : []), ...counts.map((c) => c.text)].map(read).join(' · ')
 
 export function lineDuration(text: string): number {
   return text.length > LONG_TEXT ? 8000 : 6000

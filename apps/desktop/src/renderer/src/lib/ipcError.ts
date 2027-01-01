@@ -36,6 +36,17 @@ const KNOWN_FAILURES: [RegExp, string][] = [
   ],
 ]
 
+// The same for a failure told in two parts: why, when it is one a DJ can do something about, and
+// always what the system said.
+export function reasonOf(
+  e: unknown,
+  translate: (key: string) => string,
+): { why?: string; detail?: string } {
+  const raw = e instanceof Error ? cleanIpcError(e.message) : ''
+  const said = mainErrorMessage(e, translate, '')
+  return { ...(said !== raw && { why: said }), ...(raw && { detail: raw }) }
+}
+
 // One way to turn a rejected IPC call into something worth showing: peel the plumbing,
 // name a dropped connection (even inside a stamped "unavailable" detail), translate a key
 // the main process stamped, and otherwise keep the raw text — ffmpeg's own stderr says

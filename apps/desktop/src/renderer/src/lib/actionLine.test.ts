@@ -56,6 +56,38 @@ describe('actionLine', () => {
     ])
   })
 
+  // In the line a repeat takes the place of the one before. Activity is where both times are.
+  it('tells each time something failed, so Activity keeps them all', () => {
+    const told = vi.fn()
+    const store = createActionLineStore(told)
+    store.fail({ key: 'save', text: 'not saved', why: 'disk full', detail: 'ENOSPC' })
+    store.fail({ key: 'save', text: 'not saved', why: 'disk full', detail: 'ENOSPC' })
+    expect(store.getState().failures).toHaveLength(1)
+    expect(told.mock.calls.map(([said]) => said)).toEqual([
+      { text: 'not saved', why: 'disk full', detail: 'ENOSPC' },
+      { text: 'not saved', why: 'disk full', detail: 'ENOSPC' },
+    ])
+  })
+
+  // One with fewer files left to put back is the same failure.
+  it('does not tell again a failure that is only brought up to date', () => {
+    const told = vi.fn()
+    const store = createActionLineStore(told)
+    store.fail({ key: 'undo', text: '2 not back' })
+    store.fail({ key: 'undo', text: '1 not back', told: true })
+    expect(store.getState().failures.map((f) => f.text)).toEqual(['1 not back'])
+    expect(told).toHaveBeenCalledOnce()
+  })
+
+  // What failed in a section is drawn there and not in the line.
+  it('tells what failed in another place without taking the line', () => {
+    const told = vi.fn()
+    const store = createActionLineStore(told)
+    store.record({ text: 'the report was not saved' })
+    expect(told).toHaveBeenCalledWith({ text: 'the report was not saved' })
+    expect(store.getState().failures).toEqual([])
+  })
+
   it('keeps a failure when an action goes well, so it is not lost before it is seen', () => {
     const store = createActionLineStore()
     store.fail({ key: 'save', text: 'could not save' })

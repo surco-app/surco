@@ -14,7 +14,7 @@ import {
   type QueueNotice,
   type QueueWords,
 } from '../lib/rekordboxQueueText'
-import { CloseButton, isCut, Mark } from './ActionLine'
+import { CloseButton, Cut, Mark } from './ActionLine'
 import { Tooltip } from './Tooltip'
 import { returnFocusTo } from './useFocusTrap'
 
@@ -388,21 +388,5 @@ function Notice({
       </div>
       <CloseButton onClose={onClose} testid={`${testid}-close`} />
     </div>
-  )
-}
-
-function Cut({
-  className = '',
-  children,
-}: {
-  className?: string
-  children: string
-}): React.JSX.Element {
-  const ref = useRef<HTMLSpanElement>(null)
-  return (
-    <span ref={ref} className={`block truncate ${className}`}>
-      {children}
-      <Tooltip label={children} showIf={() => isCut(ref.current)} />
-    </span>
   )
 }

@@ -505,7 +505,7 @@ function Failures({
   const count = failures.length
   const newest = failures[count - 1]
   const words = text(newest.text)
-  const name = shrunk && count > 1 ? tr('header.failures', { count }) : words
+  const name = shrunk && count > 1 ? tr('header.failures', { count }) : wholeText(newest, text)
   return (
     <>
       <Surface
@@ -534,7 +534,7 @@ function Failures({
               {words}
             </span>
           )}
-          <Tooltip label={name} showIf={() => shrunk || isCut(textRef.current)} />
+          <Tooltip label={name} showIf={() => shrunk || !!newest.why || isCut(textRef.current)} />
         </button>
         {!shrunk && children}
       </Surface>
@@ -573,8 +573,9 @@ export function FailureRow({
   const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(copiedTimer.current), [])
   const words = text(failure.text)
+  const why = failure.why && text(failure.why)
   const onCopy = (): void => {
-    void window.api.copyText(failure.detail ? `${words}\n${failure.detail}` : words)
+    void window.api.copyText([words, why, failure.detail].filter(Boolean).join('\n'))
     setCopied(true)
     clearTimeout(copiedTimer.current)
     copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
@@ -583,7 +584,14 @@ export function FailureRow({
   return (
     <div className="py-1.5 pl-3">
       <div className="flex items-start gap-1">
-        <p className="min-w-0 flex-1 whitespace-pre-line break-words py-1.5">{words}</p>
+        <div className="min-w-0 flex-1 space-y-1 py-1.5">
+          <Cut testid="failure-what">{words}</Cut>
+          {why && (
+            <Cut testid="failure-why" className="text-fg-muted">
+              {why}
+            </Cut>
+          )}
+        </div>
         <CloseButton onClose={onClose} />
       </div>
       {failure.detail && (
@@ -607,6 +615,25 @@ export function FailureRow({
         </button>
       </div>
     </div>
+  )
+}
+
+// One line, whole in its tooltip.
+export function Cut({
+  className = '',
+  testid,
+  children,
+}: {
+  className?: string
+  testid?: string
+  children: string
+}): React.JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null)
+  return (
+    <span ref={ref} data-testid={testid} className={`block truncate ${className}`}>
+      {children}
+      <Tooltip label={children} showIf={() => isCut(ref.current)} />
+    </span>
   )
 }
 

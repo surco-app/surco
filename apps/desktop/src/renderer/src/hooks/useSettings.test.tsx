@@ -48,6 +48,7 @@ describe('useSettings modal-open refresh', () => {
           onFirstLoad: noop,
           onLoadError: noop,
           onSaveError: noop,
+          onSaved: noop,
         }),
       { initialProps: { open: false } },
     )
@@ -91,6 +92,7 @@ describe('useSettings modal-open refresh', () => {
           onFirstLoad: noop,
           onLoadError: noop,
           onSaveError: noop,
+          onSaved: noop,
         }),
       { initialProps: { open: false } },
     )
@@ -130,7 +132,13 @@ describe('useSettings optimistic saves', () => {
 
     const noop = (): void => {}
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
     await waitFor(() => expect(result.current.settings).toEqual(initial))
 
@@ -162,7 +170,13 @@ describe('useSettings optimistic saves', () => {
     ;(window as any).api = { getSettings, saveSettings }
     const noop = (): void => {}
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
     await waitFor(() => expect(result.current.settings).toEqual(initial))
 
@@ -193,7 +207,13 @@ describe('useSettings optimistic saves', () => {
     const noop = (): void => {}
     const onSaveError = vi.fn()
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError,
+        onSaved: noop,
+      }),
     )
     await waitFor(() => expect(result.current.settings).toEqual(initial))
 
@@ -230,7 +250,13 @@ describe('useSettings optimistic layout width', () => {
 
     const noop = (): void => {}
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
     await waitFor(() => expect(result.current.settings).toEqual(initial))
 
@@ -259,7 +285,13 @@ describe('useSettings first-paint snapshot', () => {
     window.localStorage.setItem(SETTINGS_SNAPSHOT_KEY, JSON.stringify(snapshot))
 
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
 
     expect(result.current.settings).toEqual(snapshot)
@@ -275,7 +307,13 @@ describe('useSettings first-paint snapshot', () => {
     ;(window as any).api = { getSettings: vi.fn().mockResolvedValue(fresh) }
 
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
 
     expect(result.current.settings?.theme).toBe('dark')
@@ -289,7 +327,13 @@ describe('useSettings first-paint snapshot', () => {
     window.localStorage.setItem(SETTINGS_SNAPSHOT_KEY, '{not json')
 
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
 
     expect(result.current.settings).toBeNull()
@@ -297,7 +341,13 @@ describe('useSettings first-paint snapshot', () => {
 
   it('starts null when no snapshot is stored', () => {
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
 
     expect(result.current.settings).toBeNull()
@@ -310,7 +360,13 @@ describe('useSettings first-paint snapshot', () => {
     ;(window as any).api = { getSettings: vi.fn().mockResolvedValue(loaded) }
 
     renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
 
     await waitFor(() =>
@@ -331,7 +387,13 @@ describe('useSettings first-paint snapshot', () => {
     ;(window as any).api = { getSettings, saveSettings }
 
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
     await waitFor(() => expect(result.current.settings).toEqual(initial))
 
@@ -363,7 +425,13 @@ describe('useSettings first-paint snapshot', () => {
       })
 
     const { result } = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
 
     await waitFor(() => expect(result.current.settings).toEqual(loaded))
@@ -389,7 +457,13 @@ describe('switching the theme cross-fades instead of jumping the whole window fr
     // biome-ignore lint/suspicious/noExplicitAny: minimal bridge stub for the hook under test
     ;(window as any).api = { getSettings: vi.fn().mockResolvedValue(loaded) }
     const hook = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
     await waitFor(() => expect(hook.result.current.settings).toEqual(loaded))
     return hook
@@ -484,7 +558,13 @@ describe('density is painted on the root, so every column can tighten from CSS a
       saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...loaded, ...patch })),
     }
     const hook = renderHook(() =>
-      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+      useSettings({
+        settingsOpen: false,
+        onFirstLoad: noop,
+        onLoadError: noop,
+        onSaveError: noop,
+        onSaved: noop,
+      }),
     )
     await waitFor(() => expect(hook.result.current.settings).toEqual(loaded))
     return hook
