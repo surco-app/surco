@@ -71,11 +71,20 @@ vi.mock('node:fs/promises', async (original) => {
 })
 vi.mock('../../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
+import Database from 'better-sqlite3-multiple-ciphers'
 import { applyEngineCuesBatch } from '../../main/engineCuesWrite'
-import { rekordboxRows, seratoRows, virtualdjRows } from '../../main/heldMoveRows'
+import { quickCuesBlob } from '../../main/enginePerformanceFixture'
+import { toNmlLocation } from '../../main/ffmpeg'
+import {
+  engineRows,
+  rekordboxRows,
+  seratoRows,
+  traktorRows,
+  virtualdjRows,
+} from '../../main/heldMoveRows'
 import type { MoveDeps } from '../../main/heldMoves'
 import { libraryBackupRoot } from '../../main/libraryBackups'
-import { repointRekordbox } from '../../main/libraryFlushes'
+import { repointEngineQueued, repointRekordbox } from '../../main/libraryFlushes'
 import { applyEditOps } from '../../main/playlistEditApply'
 import { REPOINT_MOVES, type RekordboxRepoint, SERATO_MOVES } from '../../main/rekordboxBatch'
 import { openRekordboxDb } from '../../main/rekordboxDb'
@@ -92,6 +101,14 @@ import { createSessionBackup } from '../../main/rekordboxSessionBackup'
 import { applySeratoBatch } from '../../main/seratoBatch'
 import { repointSerato } from '../../main/seratoRepoint'
 import { applyTraktorBatch } from '../../main/traktorCuesWrite'
+import type { NmlPatch } from '../../main/traktorNml'
+import { bootVolumeName, syncCollection } from '../../main/traktorNmlLibrary'
+import {
+  NML_MOVES,
+  type QueuedNmlPatch,
+  queuedNmlPatch,
+  syncQueuedPatches,
+} from '../../main/traktorPatchQueue'
 import { applyVirtualdjBatch } from '../../main/virtualdjBatch'
 import { virtualdjDriveRoots } from '../../main/virtualdjLibrary'
 import { repointVirtualdjTracks } from '../../main/virtualdjTrackWrite'
@@ -1556,6 +1573,105 @@ describe('every sequence of applies while a library is on hold', () => {
     'takes %s to the last file of a track converted twice, with the one between gone',
     (program) => play(program, 'renamed', [turn('broken', true), turn('broken', true)]),
     60_000,
+  )
+
+  // Their writers put the whole file in place at once and leave nothing unknown today, so the batch
+  // only answers that it did. Each row is where the library is found, its cues and its file, by
+  // the writers of each.
+  const putsCueIn = (program: 'engine' | 'traktor', path: string): void => {
+    if (program === 'traktor') {
+      const nml = readFileSync(path, 'utf8')
+      const cue = `<CUE_V2 NAME="A" DISPL_ORDER="0" TYPE="0" START="${BASE_MS}.000000" LEN="0.000000" REPEATS="-1" HOTCUE="0"></CUE_V2>`
+      writeFileSync(path, nml.replace('</TEMPO>\n', `</TEMPO>\n${cue}\n`))
+      return
+    }
+    const db = new Database(path)
+    db.prepare('UPDATE PerformanceData SET quickCues = ? WHERE trackId = 1').run(
+      quickCuesBlob([{ label: 'A', sample: (BASE_MS / 1000) * 44_100, argb: 0xffff0000 }]),
+    )
+    db.close()
+  }
+  it.each(['engine', 'traktor'] as const)(
+    'moves the cues of a track converted twice in %s once for each, put back or not',
+    async (program) => {
+      const { library, tracks, cuesAt } = bench(program)
+      const path = join(library, program === 'engine' ? 'm.db' : 'collection.nml')
+      const session = createSessionBackup({})
+      putsCueIn(program, path)
+      const sound = readFileSync(path)
+      const from = tracks[0].path
+      const to = [join(dirname(from), 'One 1.aiff'), join(dirname(from), 'One 2.aiff')]
+      let result: BatchResult = { ok: false, reason: 'write-unknown' }
+      const common = {
+        store: { read: () => null, write: () => {}, setAside: () => {} },
+        applyBatch: async (_at: string, ops: QueueOp[]) =>
+          result.ok
+            ? { ...result, outcomes: ops.map(({ id }) => ({ id, applied: true, notices: [] })) }
+            : result,
+        nodeStamps: async () => ({}),
+        onChange: () => {},
+      }
+      const engineDir = dirname(library)
+      const queue =
+        program === 'engine'
+          ? createRekordboxQueue({
+              ...common,
+              collection: () => engineDir,
+              repoint: (at, list) => repointEngineQueued(at, list, { engine: session }),
+              moves: { ...REPOINT_MOVES, holds: engineRows },
+            })
+          : createRekordboxQueue<QueuedNmlPatch>({
+              ...common,
+              collection: () => path,
+              repoint: (at, list) =>
+                syncQueuedPatches(
+                  at,
+                  list,
+                  (nml, patches) => syncCollection(nml, patches, session),
+                  bootVolumeName(),
+                ),
+              moves: { ...NML_MOVES, holds: traktorRows },
+            })
+      const converts = (n: number): void => {
+        const source = n === 0 ? from : to[0]
+        const fromBytes = statSync(source).size
+        rmSync(source)
+        writeFileSync(to[n], 'x'.repeat(100 * (n + 1)))
+        const at = toNmlLocation(source)
+        const moved =
+          program === 'engine'
+            ? { from: source, to: to[n], fromBytes, engineShift: { trimmedMs: 1000 } }
+            : queuedNmlPatch({
+                volume: at.volume || bootVolumeName(),
+                dir: at.dir,
+                file: at.file,
+                newFile: basename(to[n]),
+                cueShift: { shiftMs: 1000 },
+              } as NmlPatch)
+        queue.enqueue([create(`Turn ${n}`)], [moved as never])
+      }
+      const cue = (): number => Math.round(cuesAt(to[1])[0])
+      queue.enqueue([create('First')])
+      await queue.apply(closed)
+      for (const n of [0, 1]) {
+        converts(n)
+        await queue.apply(closed, { manual: true })
+      }
+      expect(queue.state().halted).toBe(true)
+      expect(queue.queuedRepoints().length).toBeGreaterThan(0)
+      await queue.apply(closed, { manual: true })
+      expect(cue()).toBe(BASE_MS - 2000)
+      writeFileSync(path, sound)
+      result = { ok: true, wrote: true, outcomes: [] }
+      expect(await queue.apply(closed, { manual: true })).toMatchObject({
+        status: 'applied',
+        tracks: 1,
+        notices: [],
+      })
+      expect(cue()).toBe(BASE_MS - 2000)
+      expect(queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+    },
+    30_000,
   )
 
   const RUNS = [

@@ -135,11 +135,21 @@ export function stackRepoint(
 // Two moves of one track while its library is on hold (see heldMoves.ts): from the first file to
 // the last, owing what each of them owed.
 function joinRepoint(earlier: RekordboxRepoint, later: RekordboxRepoint): RekordboxRepoint {
-  const { held: _, fromBytes: __, ...move } = { ...earlier, ...stackRepoint(earlier, later) }
+  const {
+    held: _,
+    fromBytes: __,
+    expectTrackData: ___,
+    ...move
+  } = {
+    ...earlier,
+    ...stackRepoint(earlier, later),
+  }
+  // What tells the row still is at the first file is what the first move knew of it.
   return {
     ...move,
     from: earlier.from,
     ...(earlier.fromBytes !== undefined && { fromBytes: earlier.fromBytes }),
+    ...(earlier.expectTrackData && { expectTrackData: earlier.expectTrackData }),
   }
 }
 
