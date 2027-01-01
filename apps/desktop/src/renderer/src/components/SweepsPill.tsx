@@ -115,12 +115,12 @@ export function SweepsPill({
                 key={task.kind}
                 data-testid={`sweep-icon-${task.kind}`}
                 aria-hidden="true"
-                className={`h-4 w-4 ${i === 0 ? 'text-[var(--color-accent)]' : 'text-fg-faint'}`}
+                className={`h-4 w-4 ${i === 0 ? 'text-[var(--color-accent)]' : 'text-fg-faint @max-[83rem]:hidden'}`}
               />
             )
           })}
         </span>
-        <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--color-line-strong)]">
+        <span className="h-1 w-14 overflow-hidden rounded-full bg-[var(--color-line-strong)] @max-[83rem]:hidden">
           <span
             data-testid="sweeps-fill"
             className="block h-full origin-left bg-[var(--color-accent)] transition-transform duration-200 ease-standard motion-reduce:transition-none"

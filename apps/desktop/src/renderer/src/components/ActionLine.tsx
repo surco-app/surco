@@ -43,7 +43,7 @@ function Mark({ tone }: { tone: Tone }): React.JSX.Element {
 }
 
 const LINE_ACTION =
-  'press line-action flex h-7 shrink-0 items-center rounded-lg px-2.5 font-semibold whitespace-nowrap @max-[17rem]/line:px-1.5 hover:bg-[var(--color-hover)]'
+  'press line-action flex h-7 shrink-0 items-center rounded-lg px-2.5 font-semibold whitespace-nowrap @max-[18rem]/line:px-1.5 hover:bg-[var(--color-hover)]'
 
 type State = ReturnType<ActionLineStore['getState']>
 
@@ -390,13 +390,13 @@ function CountButton({
       onClick={run}
       // Three counts, an action and a failure at the foot of a review: a chip apart is all there is.
       className={`press flex h-7 shrink-0 items-center rounded-lg px-[3px] whitespace-nowrap tabular-nums ${
-        beside === 3 ? '@max-[17rem]/line:px-px' : ''
+        beside === 3 ? '@max-[18rem]/line:px-px' : ''
       }`}
     >
       <span
         data-testid="action-line-count"
         data-tone={grade}
-        className="line-count flex h-[22px] items-center gap-1 rounded-md px-1.5 @max-[17rem]/line:gap-0.5 @max-[17rem]/line:px-1"
+        className="line-count flex h-[22px] items-center gap-1 rounded-md px-1.5 @max-[18rem]/line:gap-0.5 @max-[18rem]/line:px-1"
       >
         <Mark tone={grade} />
         <span data-count-words="" className={FOLD[beside].words}>
