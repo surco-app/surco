@@ -1,11 +1,26 @@
 import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RecorderInput, RecorderLevels, RecorderState } from '../shared/recorder'
+import {
+  RECORDER_DEFAULTS,
+  type RecorderInput,
+  type RecorderLevels,
+  type RecorderOptions,
+  type RecorderState,
+} from '../shared/recorder'
 import { createRecorder, type RecorderDeps, type RecorderProcess } from './recorder'
 import { recorderPath } from './recorderPath'
 import { readRecordingLength } from './recordingFiles'
@@ -15,9 +30,17 @@ const MIXER: RecorderInput = {
   name: 'DJM-V10',
   channels: 12,
   rate: 44_100,
+  rates: [44_100, 48_000, 96_000],
   default: false,
 }
-const MIC: RecorderInput = { id: 'mic', name: 'Webcam', channels: 1, rate: 48_000, default: true }
+const MIC: RecorderInput = {
+  id: 'mic',
+  name: 'Webcam',
+  channels: 1,
+  rate: 48_000,
+  rates: [48_000],
+  default: true,
+}
 
 // surco-rec as seen from outside: lines in, lines out, and gone once its stdin closes.
 class FakeProcess extends EventEmitter {
@@ -69,11 +92,12 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function setup(over: Partial<RecorderDeps> = {}) {
+function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOptions> = {}) {
   const world = {
     inputs: [MIC, MIXER] as RecorderInput[],
     granted: true,
     saved: undefined as string | undefined,
+    options: { ...RECORDER_DEFAULTS, ...options },
     awake: 0,
     moves: 0,
     deaf: false,
@@ -83,7 +107,8 @@ function setup(over: Partial<RecorderDeps> = {}) {
     },
     listen: (child: FakeProcess, id: string): void => {
       const input = world.inputs.find((i) => i.id === id)
-      child.say('listening', { channels: input?.channels, rate: input?.rate })
+      const rate = child.args.includes('--rate') ? Number(child.args.at(-1)) : input?.rate
+      child.say('listening', { channels: input?.channels, rate })
     },
   }
   const warned: string[] = []
@@ -107,6 +132,10 @@ function setup(over: Partial<RecorderDeps> = {}) {
     savedInput: () => world.saved,
     saveInput: (id) => {
       world.saved = id
+    },
+    savedOptions: () => world.options,
+    saveOptions: (options) => {
+      world.options = options
     },
     folder: () => join(dir, 'Surco Recordings'),
     unsettledFile: join(dir, 'recordings.json'),
@@ -842,6 +871,291 @@ describe('the end of a recording', () => {
   })
 })
 
+describe('the options', () => {
+  const MUSIC = '/Volumes/Crates/Takes'
+  const record = (child: FakeProcess) =>
+    child.orders.find((o) => o.cmd === 'record') as { path: string; spare: string }
+
+  it('starts with the ones of the last time', async () => {
+    const first = setup()
+    await first.recorder.setOptions({ onSound: true, rate: 96_000, folder: MUSIC })
+    const { recorder } = setup({ savedOptions: () => first.world.options })
+    expect(recorder.state().options).toEqual({ onSound: true, rate: 96_000, folder: MUSIC })
+  })
+
+  it('change one at a time', async () => {
+    const { recorder, world } = setup()
+    await recorder.setOptions({ folder: MUSIC })
+    await recorder.setOptions({ onSound: true })
+    expect(world.options).toEqual({ onSound: true, rate: null, folder: MUSIC })
+    expect(recorder.state().options).toEqual(world.options)
+  })
+
+  // Another rate would cut the recording, and the rest would only hold for the next one.
+  it.each(['recording', 'waiting', 'done'])('do not change while it is %s', async (phase) => {
+    const s = setup({}, { onSound: phase === 'waiting' })
+    await s.open()
+    if (phase === 'waiting') {
+      await s.recorder.start()
+      s.child().say('waiting')
+      await settle()
+    } else {
+      const path = await s.record()
+      if (phase === 'done') await s.stopped('asked', path)
+    }
+    expect(s.recorder.state().phase).toBe(phase)
+    const before = s.recorder.state().options
+    await s.recorder.setOptions({ rate: 96_000, folder: MUSIC, onSound: false })
+    expect(s.recorder.state().options).toEqual(before)
+    expect(s.world.options).toEqual(before)
+    expect(s.listening).toHaveLength(1)
+  })
+
+  describe('the rate', () => {
+    it('is asked of an input that offers it', async () => {
+      const { recorder, open, child } = setup({}, { rate: 96_000 })
+      await open()
+      expect(child().args).toEqual(['listen', '--device', 'mixer', '--rate', '96000'])
+      expect(recorder.state().rate).toBe(96_000)
+    })
+
+    // Asking would leave the DJ with no input at all.
+    it('is left out with an input that does not, and kept for the one that does', async () => {
+      const { recorder, open, world, child } = setup({}, { rate: 96_000 })
+      world.saved = 'mic'
+      await open()
+      expect(child().args).toEqual(['listen', '--device', 'mic'])
+      expect(recorder.state()).toMatchObject({ rate: 48_000, options: { rate: 96_000 } })
+      await recorder.choose('mixer', 0)
+      await settle()
+      expect(child().args).toEqual(['listen', '--device', 'mixer', '--rate', '96000'])
+    })
+
+    it('listens again when it changes, on the same pair', async () => {
+      const { recorder, open, listening } = setup()
+      await open()
+      await recorder.choose('mixer', 5)
+      await recorder.setOptions({ rate: 48_000 })
+      await settle()
+      expect(listening).toHaveLength(2)
+      expect(listening[0].exited).toBe(true)
+      expect(recorder.state()).toMatchObject({ phase: 'listening', pair: 5, rate: 48_000 })
+    })
+
+    it('does not listen again for a rate it already has, nor for another option', async () => {
+      const { recorder, open, listening } = setup()
+      await open()
+      await recorder.setOptions({ rate: 44_100 })
+      await recorder.setOptions({ onSound: true, folder: MUSIC })
+      await settle()
+      expect(listening).toHaveLength(1)
+    })
+
+    // The system leaves the device at the last rate it was asked for, so to go back is to ask.
+    it('puts the input back at its own rate after another one', async () => {
+      const { recorder, open, child } = setup()
+      await open()
+      expect(child().args).toEqual(['listen', '--device', 'mixer'])
+      await recorder.setOptions({ rate: 96_000 })
+      await settle()
+      await recorder.setOptions({ rate: null })
+      await settle()
+      expect(child().args).toEqual(['listen', '--device', 'mixer', '--rate', '44100'])
+      expect(recorder.state().rate).toBe(44_100)
+    })
+
+    it('tries again with another rate after the input did not take one', async () => {
+      const { recorder, open, world, listening } = setup()
+      await open()
+      const ready = world.listen
+      world.listen = (child) => child.exit(1)
+      await recorder.setOptions({ rate: 96_000 })
+      await settle()
+      expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'device' })
+      world.listen = ready
+      await recorder.setOptions({ rate: 48_000 })
+      await settle()
+      expect(listening).toHaveLength(3)
+      expect(recorder.state()).toMatchObject({ phase: 'listening', rate: 48_000, problem: null })
+    })
+
+    it('opens nothing when no window shows the recorder', async () => {
+      const { recorder, open, listening } = setup()
+      await open()
+      await recorder.close()
+      await recorder.setOptions({ rate: 96_000 })
+      expect(listening).toHaveLength(1)
+    })
+  })
+
+  describe('the folder', () => {
+    it('takes the recording, with the usual one in reserve', async () => {
+      const { recorder, open, child } = setup({}, { folder: MUSIC })
+      await open()
+      await recorder.start()
+      await settle()
+      const { path, spare } = record(child())
+      expect(path.startsWith(MUSIC)).toBe(true)
+      expect(spare).toBe(join(dir, 'Surco Recordings', basename(path)))
+      // A folder nobody has needed yet is not left empty in the music of the DJ.
+      expect(existsSync(join(dir, 'Surco Recordings'))).toBe(false)
+      child().say('recording', { path, rate: 44_100 })
+      await settle()
+      expect(recorder.state()).toMatchObject({ phase: 'recording', notice: null })
+    })
+
+    it('is the usual one when that is the one picked', async () => {
+      const { recorder } = setup()
+      await recorder.setOptions({ folder: MUSIC })
+      await recorder.setOptions({ folder: join(dir, 'Surco Recordings') })
+      expect(recorder.state().options.folder).toBeNull()
+    })
+
+    it('says so when it was not there and the recording went to the usual one', async () => {
+      const s = setup({}, { folder: MUSIC })
+      await s.open()
+      await s.recorder.start()
+      await settle()
+      const { spare } = record(s.child())
+      s.child().say('recording', { path: spare, rate: 44_100 })
+      await settle()
+      expect(s.recorder.state()).toMatchObject({
+        phase: 'recording',
+        notice: 'folder',
+        problem: null,
+      })
+      await s.stopped('asked', spare)
+      expect(s.recorder.state()).toMatchObject({ phase: 'done', notice: 'folder' })
+      s.recorder.settle(spare)
+      expect(s.recorder.state()).toMatchObject({ phase: 'listening', notice: null })
+      expect(s.recorder.state().options.folder).toBe(MUSIC)
+    })
+
+    it('finds the recording where it went after a crash', async () => {
+      const s = setup({}, { folder: MUSIC })
+      await s.open()
+      await s.recorder.start()
+      await settle()
+      const { spare } = record(s.child())
+      mkdirSync(join(dir, 'Surco Recordings'), { recursive: true })
+      writeFileSync(spare, header(44_100, 3))
+      s.child().say('recording', { path: spare, rate: 44_100 })
+      await settle()
+      expect(setup().recorder.pending()).toMatchObject([{ path: spare, seconds: 3 }])
+      expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toHaveLength(1)
+    })
+  })
+
+  describe('starting when it sounds', () => {
+    const wait = async () => {
+      const s = setup({}, { onSound: true })
+      await s.open()
+      await s.recorder.start()
+      s.child().say('waiting')
+      await settle()
+      return { ...s, path: record(s.child()).path }
+    }
+
+    it('waits with the input still listening, and records once it sounds', async () => {
+      const { recorder, child, levels, peaks, path, listening } = await wait()
+      expect(child().orders).toEqual([{ cmd: 'record', path, pair: 0, onSound: true }])
+      expect(recorder.state()).toMatchObject({ phase: 'waiting', seconds: 0, clipped: false })
+      child().say('levels', { peaks: peaks([0, 0.002]), frames: 0, clips: 0 })
+      await settle()
+      expect(levels.at(-1)).toEqual({ peaks: peaks([0, 0.002]), peak: 0.002, seconds: 0 })
+      child().say('recording', { path, rate: 44_100 })
+      child().say('levels', { peaks: peaks([0, 0.5]), frames: 46_305, clips: 0 })
+      await settle()
+      expect(recorder.state().phase).toBe('recording')
+      expect(levels.at(-1)).toMatchObject({ peak: 0.5, seconds: 1.05 })
+      expect(listening).toHaveLength(1)
+    })
+
+    it('shows neither the clip nor the peak of before', async () => {
+      const s = setup({}, { onSound: true })
+      await s.open()
+      await s.recorder.choose('mixer', 0)
+      s.child().say('levels', { peaks: Array(12).fill(1), frames: 0, clips: 0 })
+      await s.recorder.start()
+      s.child().say('waiting')
+      s.child().say('levels', { peaks: s.peaks(), frames: 0, clips: 0 })
+      await settle()
+      expect(s.recorder.state().clipped).toBe(false)
+      expect(s.levels.at(-1)?.peak).toBe(0)
+    })
+
+    it('goes back to listening when it is stopped, with nothing to keep', async () => {
+      const { recorder, child, world } = await wait()
+      const stopping = recorder.finish()
+      await settle()
+      expect(child().orders.at(-1)).toEqual({ cmd: 'stop' })
+      child().say('unheard')
+      await stopping
+      expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null, problem: null })
+      expect(recorder.pending()).toEqual([])
+      expect(existsSync(join(dir, 'recordings.json'))).toBe(false)
+      expect(world.awake).toBe(0)
+    })
+
+    // It can sound in the very moment it is stopped, and then there is a file.
+    it('keeps what it recorded when the sound came before the order to stop', async () => {
+      const { recorder, child, stopped, path } = await wait()
+      const stopping = recorder.finish()
+      child().say('recording', { path, rate: 44_100 })
+      await stopped('asked', path)
+      await stopping
+      expect(recorder.state()).toMatchObject({ phase: 'done', recording: { path } })
+    })
+
+    it('changes neither the input nor the pair, and has nothing to pause', async () => {
+      const { recorder, child } = await wait()
+      await recorder.choose('mixer', 3)
+      await recorder.choose('mic', 0)
+      recorder.pause()
+      await recorder.start()
+      await settle()
+      expect(recorder.state()).toMatchObject({ phase: 'waiting', input: 'mixer', pair: 0 })
+      expect(child().orders).toHaveLength(1)
+    })
+
+    it('goes on waiting with the window closed, and the computer awake', async () => {
+      const { recorder, child, world } = await wait()
+      await recorder.close()
+      expect(child().closing).toBe(false)
+      expect(recorder.state().phase).toBe('waiting')
+      expect(world.awake).toBe(1)
+    })
+
+    // There is nothing to lose yet, so quitting does not ask.
+    it('is not a recording until it sounds', async () => {
+      const { recorder, child, path } = await wait()
+      expect(recorder.recording()).toBe(false)
+      child().say('recording', { path, rate: 44_100 })
+      await settle()
+      expect(recorder.recording()).toBe(true)
+    })
+
+    it('leaves nothing to offer after a crash, and the recording once it has begun', async () => {
+      const { child, path } = await wait()
+      const list = join(dir, 'recordings.json')
+      expect(existsSync(list)).toBe(false)
+      writeFileSync(path, header(44_100, 3))
+      child().say('recording', { path, rate: 44_100 })
+      await settle()
+      expect(setup().recorder.pending()).toMatchObject([{ path, seconds: 3, why: 'closed' }])
+    })
+
+    it('says the device is gone when it is unplugged meanwhile', async () => {
+      const { recorder, child, world } = await wait()
+      child().say('error', { kind: 'device', message: 'gone' })
+      child().exit()
+      await settle()
+      expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'device' })
+      expect(world.awake).toBe(0)
+    })
+  })
+})
+
 describe('keeping and discarding', () => {
   const done = async (over: Partial<RecorderDeps> = {}) => {
     const s = setup(over)
@@ -988,20 +1302,23 @@ describe('with the real surco-rec', () => {
     exists: existsSync,
   })
 
+  // `pretend` opens no device, so nobody is asked for the microphone.
+  const pretending = (options: Partial<RecorderOptions> = {}, ...pretend: string[]) => {
+    const run: RecorderDeps['run'] = (args) => {
+      if (args[0] !== 'list') return spawn(binary as string, ['pretend', ...pretend])
+      const list = new FakeProcess(args)
+      setImmediate(() => {
+        list.say('devices', { devices: [{ ...MIXER, rate: 48_000 }] })
+        list.exit()
+      })
+      return list as unknown as RecorderProcess
+    }
+    return setup({ run }, options)
+  }
+
   it('records a second of a mixer that is not there', async ({ skip }) => {
     skip(!binary, 'surco-rec is not built: run node scripts/build-rec.mjs')
-    const { recorder } = setup({
-      // `pretend` opens no device, so nobody is asked for the microphone.
-      run: (args) => {
-        if (args[0] !== 'list') return spawn(binary as string, ['pretend'])
-        const list = new FakeProcess(args)
-        setImmediate(() => {
-          list.say('devices', { devices: [{ ...MIXER, rate: 48_000 }] })
-          list.exit()
-        })
-        return list as unknown as RecorderProcess
-      },
-    })
+    const { recorder } = pretending()
     await recorder.open()
     await vi.waitFor(() => expect(recorder.state().phase).toBe('listening'), 5000)
     await recorder.choose('mixer', 5)
@@ -1019,5 +1336,26 @@ describe('with the real surco-rec', () => {
     expect(statSync(path).size).toBe(80 + Math.round((recording?.seconds ?? 0) * 48_000) * 6)
     await recorder.close()
     expect(readdirSync(join(dir, 'Surco Recordings'))).toEqual(['Pretended.wav'])
+  })
+
+  it('starts the file a second before the sound it waited for, in the usual folder when the other is gone', async ({
+    skip,
+  }) => {
+    skip(!binary, 'surco-rec is not built: run node scripts/build-rec.mjs')
+    const { recorder } = pretending({ onSound: true, folder: join(dir, 'gone') }, '--silence', '2')
+    await recorder.open()
+    await vi.waitFor(() => expect(recorder.state().phase).toBe('listening'), 5000)
+    await recorder.choose('mixer', 5)
+    await recorder.start()
+    await vi.waitFor(() => expect(recorder.state().phase).toBe('waiting'), 5000)
+    await vi.waitFor(() => expect(recorder.state().phase).toBe('recording'), 5000)
+    expect(recorder.state().notice).toBe('folder')
+    await recorder.finish()
+    const path = recorder.state().recording?.path ?? ''
+    const samples = readFileSync(path).subarray(80)
+    expect(samples.findIndex((byte) => byte !== 0)).toBeGreaterThanOrEqual(48_000 * 6)
+    expect(samples.findIndex((byte) => byte !== 0)).toBeLessThan(48_001 * 6)
+    expect(readdirSync(join(dir, 'Surco Recordings'))).toEqual([basename(path)])
+    await recorder.close()
   })
 })

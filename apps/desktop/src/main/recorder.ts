@@ -7,6 +7,7 @@ import {
   preferredInput,
   type RecorderInput,
   type RecorderLevels,
+  type RecorderOptions,
   type RecorderProblem,
   type RecorderState,
   type Recording,
@@ -16,6 +17,7 @@ import {
   createUnsettledLog,
   newRecordingPath,
   readRecordingLength,
+  recordingPath,
   renameRecording,
 } from './recordingFiles'
 
@@ -24,12 +26,16 @@ type RecorderEvent =
   | { event: 'devices'; devices: RecorderInput[] }
   | { event: 'listening'; channels: number; rate: number }
   | { event: 'levels'; peaks: number[]; frames: number; clips: number }
+  | { event: 'waiting' }
+  // Stopped while it waited, so there is no file.
+  | { event: 'unheard' }
   | { event: 'recording'; path: string; rate: number }
   | ({ event: 'stopped'; frames: number } & Omit<Recording, 'seconds'>)
   | { event: 'error'; kind: 'open' | 'device' | 'write' | 'busy' | 'order'; message: string }
 
 type Order =
-  | { cmd: 'record'; path: string; pair: number }
+  // It goes to `spare` when `path` cannot be written.
+  | { cmd: 'record'; path: string; spare?: string; pair: number; onSound?: boolean }
   | { cmd: 'pause' }
   | { cmd: 'resume' }
   | { cmd: 'stop' }
@@ -49,6 +55,9 @@ export interface RecorderDeps {
   askPermission: () => Promise<boolean>
   savedInput: () => string | undefined
   saveInput: (id: string) => void
+  savedOptions: () => RecorderOptions
+  saveOptions: (options: RecorderOptions) => void
+  // The usual one, for who has not chosen another.
   folder: () => string
   // Where the recordings nobody has kept nor discarded are listed.
   unsettledFile: string
@@ -61,7 +70,8 @@ export interface RecorderDeps {
 
 export interface Recorder {
   state: () => RecorderState
-  // Whether a recording is going on, paused or not, its first and last moments included.
+  // Whether a recording is going on, paused or not, its first and last moments included. One that
+  // waits for the sound has nothing to lose yet.
   recording: () => boolean
   open: () => Promise<void>
   close: () => Promise<void>
@@ -72,6 +82,7 @@ export interface Recorder {
   // Stops the recording and resolves once its file is closed.
   finish: () => Promise<void>
   clearClip: () => void
+  setOptions: (patch: Partial<RecorderOptions>) => Promise<void>
   keep: (name: string) => Promise<string | null>
   discard: () => Promise<void>
   pending: () => Recording[]
@@ -81,6 +92,10 @@ export interface Recorder {
 // A recording from the order to start it until its file is closed.
 interface Take {
   path: string
+  // Where surco-rec records if it cannot do it there.
+  spare?: string
+  // It has no file until something sounds.
+  waits: boolean
   begun: boolean
   // The disk failed. surco-rec closes the file next, unless that fails as well.
   broken: boolean
@@ -105,6 +120,28 @@ const HEAR_TICKS = 20
 const AUDIBLE = 0.001
 // The last step of 24 bits, as surco-rec counts the clips of a recording (take.rs).
 const CLIP = 8_388_607 / 8_388_608
+
+// Windows can have no music folder at all. That is for whoever records in it to say, and not a
+// reason for Surco not to open.
+const usualFolder = (deps: RecorderDeps): string => {
+  try {
+    return deps.folder()
+  } catch {
+    return ''
+  }
+}
+
+// What is known of a recording from its first moment, for when nobody can say how it ended.
+const cutShort = (path: string, rate: number): Recording => ({
+  path,
+  rate,
+  seconds: 0,
+  bits: null,
+  peak: 0,
+  clips: 0,
+  lost: null,
+  why: 'closed',
+})
 
 // Resolves once the process is gone, with its exit code if it ever ran.
 function listenTo(
@@ -145,6 +182,9 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     clipped: false,
     recording: null,
     problem: null,
+    notice: null,
+    options: deps.savedOptions(),
+    usualFolder: usualFolder(deps),
   }
   let listening: { child: RecorderProcess; gone: Promise<unknown> } | null = null
   let take: Take | null = null
@@ -156,12 +196,25 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let heard: { peaks: number[]; ticks: number } | null = null
   // The highest the chosen pair has brought since it is listened to. A recording counts its own.
   let highest = 0
+  // The inputs Surco has asked for a rate other than their own. The system leaves them there, so
+  // going back to their own has to be asked for too.
+  const moved = new Set<string>()
+
+  const askedRate = (input: RecorderInput): number | null => {
+    const { rate } = state.options
+    return rate !== null && input.rates.includes(rate) ? rate : null
+  }
+  const rateOf = (input: RecorderInput): number => askedRate(input) ?? input.rate
 
   const set = (patch: Partial<RecorderState>): void => {
     // What was measured belongs to the pair it came by, and is over once nobody listens.
-    const anew = patch.pair !== undefined || patch.phase === 'listening' || patch.phase === 'off'
+    const anew =
+      patch.pair !== undefined ||
+      patch.phase === 'listening' ||
+      patch.phase === 'waiting' ||
+      patch.phase === 'off'
     if (anew) highest = 0
-    state = { ...state, ...(anew && { clipped: false }), ...patch }
+    state = { ...state, ...(anew && { clipped: false, notice: null }), ...patch }
     deps.sendState(state)
   }
   const tell = (order: Order): void => {
@@ -204,10 +257,10 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   }
 
   // There is no file to show for it.
-  const dropTake = (problem: RecorderProblem): void => {
+  const dropTake = (problem: RecorderProblem | null): void => {
     const dropped = take
     take = null
-    if (dropped) forget(dropped.path)
+    if (dropped && !dropped.waits) forget(dropped.path)
     const phase = listening && wanted ? 'listening' : 'off'
     set({ phase, seconds: 0, clipped: false, problem })
     dropped?.end()
@@ -246,7 +299,10 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   const onLevels = (peaks: number[], frames: number, clips: number): void => {
     if (take?.broken) endFromFile(take, 'write')
     const loudest = Math.max(0, ...peaks.slice(state.pair * 2, state.pair * 2 + 2))
-    if (take) {
+    if (take?.waits) {
+      take.moved()
+      highest = Math.max(highest, loudest)
+    } else if (take) {
       take.moved()
       take.frames = frames
       take.clips = clips
@@ -259,7 +315,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     }
     deps.sendLevels({
       peaks,
-      peak: take ? take.peak : highest,
+      peak: take && !take.waits ? take.peak : highest,
       seconds: take ? frames / take.rate : 0,
     })
   }
@@ -281,9 +337,26 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         break
       case 'recording':
         if (!take) break
+        // Listed already, unless it waited for this or it is not where it was going to be.
+        if (take.waits || e.path !== take.path) remember(cutShort(e.path, e.rate))
+        if (!take.waits && e.path !== take.path) forget(take.path)
+        take.waits = false
+        take.path = e.path
         take.begun = true
         take.rate = e.rate
-        set({ phase: 'recording', seconds: 0, clipped: false, problem: null })
+        set({
+          phase: 'recording',
+          seconds: 0,
+          clipped: false,
+          problem: null,
+          notice: e.path === take.spare ? 'folder' : null,
+        })
+        break
+      case 'waiting':
+        if (take) set({ phase: 'waiting', problem: null })
+        break
+      case 'unheard':
+        if (take) dropTake(null)
         break
       case 'stopped': {
         if (!take) break
@@ -305,7 +378,16 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     const mine = turn
     await hush()
     if (mine !== turn) return
-    const child = deps.run(['listen', '--device', id])
+    const input = state.inputs.find((i) => i.id === id)
+    const asked = input ? askedRate(input) : null
+    const rate = asked ?? (moved.has(id) ? input?.rate : undefined)
+    if (asked !== null && asked !== input?.rate) moved.add(id)
+    const child = deps.run([
+      'listen',
+      '--device',
+      id,
+      ...(rate === undefined ? [] : ['--rate', String(rate)]),
+    ])
     if (!child) return set({ phase: 'off', problem: 'missing' })
     const gone = listenTo(
       child,
@@ -370,11 +452,12 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     if (typeof inputs === 'string') return set({ problem: inputs })
     const input = preferredInput(inputs, deps.savedInput())
     heard = { peaks: [], ticks: 0 }
+    moved.clear()
     set({
       inputs,
       input: input?.id ?? null,
       pair: 0,
-      rate: input?.rate ?? 0,
+      rate: input ? rateOf(input) : 0,
       problem: input ? null : 'noInputs',
     })
     if (input) await listen(input.id)
@@ -395,7 +478,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   return {
     // Its seconds go with the levels, and who has just opened has had none yet.
     state: () => (take ? { ...state, seconds: take.frames / take.rate } : state),
-    recording: () => take !== null,
+    recording: () => take !== null && !take.waits,
     open,
     close: async () => {
       wanted = false
@@ -412,14 +495,22 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       deps.saveInput(id)
       if (id === state.input && listening) return set({ pair, problem: null })
       turn++
-      set({ phase: 'off', input: id, pair, rate: input.rate, problem: null })
+      set({ phase: 'off', input: id, pair, rate: rateOf(input), problem: null })
       await listen(id)
     },
     start: async () => {
       if (take || !listening || state.phase !== 'listening') return
+      const { onSound, folder } = state.options
+      const now = new Date()
       let path: string
+      let spare: string | undefined
       try {
-        path = newRecordingPath(deps.folder(), new Date())
+        // surco-rec finds out whether a folder of the DJ can be written, as it can go at any time
+        // while it waits for the sound.
+        if (folder) {
+          path = recordingPath(folder, now)
+          if (state.usualFolder) spare = recordingPath(state.usualFolder, now)
+        } else path = newRecordingPath(deps.folder(), now)
       } catch (err) {
         deps.warn(`no folder to record in: ${err}`)
         return set({ problem: 'write' })
@@ -433,6 +524,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       })
       const started: Take = {
         path,
+        spare,
+        waits: onSound,
         begun: false,
         broken: false,
         rate: state.rate,
@@ -449,9 +542,9 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         started.moved = moved
         return ended
       })
-      const { rate } = state
-      remember({ path, rate, seconds: 0, bits: null, peak: 0, clips: 0, lost: null, why: 'closed' })
-      tell({ cmd: 'record', path, pair: state.pair })
+      // One that waits has no file to come back to, and may never have it.
+      if (!onSound) remember(cutShort(path, state.rate))
+      tell({ cmd: 'record', path, spare, pair: state.pair, ...(onSound && { onSound }) })
     },
     pause: () => {
       if (!take || state.phase !== 'recording') return
@@ -471,6 +564,24 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     clearClip: () => {
       if (take) take.seenClips = take.clips
       if (state.clipped) set({ clipped: false })
+    },
+    setOptions: async (patch) => {
+      if (take || state.phase === 'done') return
+      // The usual one picked by hand is still the usual one.
+      const folder = patch.folder === state.usualFolder ? null : patch.folder
+      deps.saveOptions({
+        ...state.options,
+        ...patch,
+        ...(folder !== undefined && { folder }),
+      })
+      set({ options: deps.savedOptions() })
+      const input = state.inputs.find((i) => i.id === state.input)
+      if (patch.rate === undefined || !input || !wanted) return
+      const rate = rateOf(input)
+      if (listening && rate === state.rate) return
+      turn++
+      set({ phase: 'off', rate, problem: null })
+      await listen(input.id)
     },
     keep: async (name) => {
       if (!state.recording) return null

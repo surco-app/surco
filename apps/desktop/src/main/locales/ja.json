@@ -106,6 +106,7 @@
   "dialogConfigDir": "設定フォルダー",
   "dialogPickTracks": "トラックを選択",
   "dialogOutputDir": "出力フォルダー",
+  "dialogRecordingsDir": "録音の保存先",
   "dialogLostFiles": "ファイルを探すフォルダー",
   "dialogEngineLibrary": "Engine DJ ライブラリ",
   "dialogVirtualdjLibrary": "VirtualDJ フォルダー",

@@ -1,5 +1,9 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { RecorderLevels, RecorderState } from '../../../shared/recorder'
+import {
+  RECORDER_DEFAULTS,
+  type RecorderLevels,
+  type RecorderState,
+} from '../../../shared/recorder'
 import { useLatest } from './useLatest'
 
 // Until main answers.
@@ -14,6 +18,9 @@ const UNKNOWN: RecorderState = {
   clipped: false,
   recording: null,
   problem: null,
+  notice: null,
+  options: RECORDER_DEFAULTS,
+  usualFolder: '',
 }
 
 type Draw = (levels: RecorderLevels) => void

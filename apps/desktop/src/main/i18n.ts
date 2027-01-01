@@ -119,6 +119,7 @@ interface MenuStrings {
   dialogConfigDir: string
   dialogPickTracks: string
   dialogOutputDir: string
+  dialogRecordingsDir: string
   dialogLostFiles: string
   dialogEngineLibrary: string
   dialogVirtualdjLibrary: string
@@ -269,6 +270,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Carpeta de configuración',
     dialogPickTracks: 'Selecciona pistas',
     dialogOutputDir: 'Carpeta de salida',
+    dialogRecordingsDir: 'Carpeta de las grabaciones',
     dialogLostFiles: 'Carpeta donde buscar los archivos',
     dialogEngineLibrary: 'Biblioteca de Engine DJ',
     dialogVirtualdjLibrary: 'Carpeta de VirtualDJ',
@@ -414,6 +416,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Settings folder',
     dialogPickTracks: 'Choose tracks',
     dialogOutputDir: 'Output folder',
+    dialogRecordingsDir: 'Recordings folder',
     dialogLostFiles: 'Folder to look for the files in',
     dialogEngineLibrary: 'Engine DJ library',
     dialogVirtualdjLibrary: 'VirtualDJ folder',
@@ -562,6 +565,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Einstellungsordner',
     dialogPickTracks: 'Tracks auswählen',
     dialogOutputDir: 'Ausgabeordner',
+    dialogRecordingsDir: 'Ordner für Aufnahmen',
     dialogLostFiles: 'Ordner, in dem die Dateien gesucht werden',
     dialogEngineLibrary: 'Engine-DJ-Bibliothek',
     dialogVirtualdjLibrary: 'VirtualDJ-Ordner',
@@ -711,6 +715,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Dossier de configuration',
     dialogPickTracks: 'Choisis des morceaux',
     dialogOutputDir: 'Dossier de sortie',
+    dialogRecordingsDir: 'Dossier des enregistrements',
     dialogLostFiles: 'Dossier où chercher les fichiers',
     dialogEngineLibrary: 'Bibliothèque Engine DJ',
     dialogVirtualdjLibrary: 'Dossier VirtualDJ',
@@ -856,6 +861,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Pasta de configuração',
     dialogPickTracks: 'Escolha faixas',
     dialogOutputDir: 'Pasta de saída',
+    dialogRecordingsDir: 'Pasta das gravações',
     dialogLostFiles: 'Pasta onde procurar os arquivos',
     dialogEngineLibrary: 'Biblioteca do Engine DJ',
     dialogVirtualdjLibrary: 'Pasta do VirtualDJ',

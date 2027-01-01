@@ -6,6 +6,7 @@ const input = (id: string, channels: number, name = id): RecorderInput => ({
   name,
   channels,
   rate: 48_000,
+  rates: [48_000],
   default: false,
 })
 

@@ -106,6 +106,7 @@
   "dialogConfigDir": "Cartella di configurazione",
   "dialogPickTracks": "Seleziona i brani",
   "dialogOutputDir": "Cartella di uscita",
+  "dialogRecordingsDir": "Cartella delle registrazioni",
   "dialogLostFiles": "Cartella in cui cercare i file",
   "dialogEngineLibrary": "Libreria di Engine DJ",
   "dialogVirtualdjLibrary": "Cartella di VirtualDJ",

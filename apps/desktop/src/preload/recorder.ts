@@ -23,6 +23,8 @@ export function createRecorderApi(ipc: RecorderIpc): RecorderApi {
     resume: () => ipc.invoke('recorder:resume'),
     stop: () => ipc.invoke('recorder:stop'),
     clearClip: () => ipc.invoke('recorder:clearClip'),
+    setOptions: (patch) => ipc.invoke('recorder:setOptions', patch),
+    pickFolder: () => ipc.invoke('recorder:pickFolder'),
     keep: (name) => ipc.invoke('recorder:keep', name),
     discard: () => ipc.invoke('recorder:discard'),
     pending: () => ipc.invoke('recorder:pending'),

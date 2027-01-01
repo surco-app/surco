@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { BrowserWindow, ipcMain, shell, systemPreferences } from 'electron'
 import log from 'electron-log/main'
+import type { RecorderOptions } from '../shared/recorder'
 import type { KeepAwake } from './keepAwake'
 import { createRecorder, type Recorder } from './recorder'
 
@@ -20,6 +21,10 @@ export function registerRecorderIpc(opts: {
   userData: string
   savedInput: () => string | undefined
   saveInput: (id: string) => void
+  savedOptions: () => RecorderOptions
+  saveOptions: (options: RecorderOptions) => void
+  // Null when the dialog is cancelled.
+  pickFolder: () => Promise<string | null>
   keepAwake: Pick<KeepAwake, 'hold'>
 }): Recorder {
   const privacy = PRIVACY[opts.platform]
@@ -45,6 +50,8 @@ export function registerRecorderIpc(opts: {
         : systemPreferences.getMediaAccessStatus('microphone') !== 'denied',
     savedInput: opts.savedInput,
     saveInput: opts.saveInput,
+    savedOptions: opts.savedOptions,
+    saveOptions: opts.saveOptions,
     folder: opts.folder,
     unsettledFile: join(opts.userData, 'recordings.json'),
     trash: (path) => shell.trashItem(path),
@@ -62,6 +69,13 @@ export function registerRecorderIpc(opts: {
   ipcMain.handle('recorder:resume', () => recorder.resume())
   ipcMain.handle('recorder:stop', () => recorder.finish())
   ipcMain.handle('recorder:clearClip', () => recorder.clearClip())
+  ipcMain.handle('recorder:setOptions', (_e, patch: Partial<RecorderOptions>) =>
+    recorder.setOptions(patch),
+  )
+  ipcMain.handle('recorder:pickFolder', async () => {
+    const folder = await opts.pickFolder()
+    if (folder) await recorder.setOptions({ folder })
+  })
   ipcMain.handle('recorder:keep', (_e, name: string) => recorder.keep(name))
   ipcMain.handle('recorder:discard', () => recorder.discard())
   ipcMain.handle('recorder:pending', () => recorder.pending())

@@ -23,16 +23,20 @@ describe('createRecorderApi', () => {
     expect(ipc.removeListener).toHaveBeenCalledWith(channel, listener)
   })
 
-  it('sends the input with its pair, and the name of the recording', () => {
+  it('sends the input with its pair, the name of the recording and the options', () => {
     const ipc = fakeIpc()
     const api = createRecorderApi(ipc)
     void api.choose('mixer', 5)
     void api.keep('Warehouse')
     void api.settle('/m/take.wav')
+    void api.setOptions({ rate: null })
+    void api.pickFolder()
     expect(ipc.invoke.mock.calls).toEqual([
       ['recorder:choose', 'mixer', 5],
       ['recorder:keep', 'Warehouse'],
       ['recorder:settle', '/m/take.wav'],
+      ['recorder:setOptions', { rate: null }],
+      ['recorder:pickFolder'],
     ])
   })
 })

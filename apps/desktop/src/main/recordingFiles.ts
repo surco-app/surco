@@ -20,13 +20,17 @@ const freePath = (dir: string, name: string): string => {
   return path
 }
 
-export function newRecordingPath(dir: string, at: Date): string {
-  mkdirSync(dir, { recursive: true })
+export function recordingPath(dir: string, at: Date): string {
   const two = (n: number): string => String(n).padStart(2, '0')
   const day = [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate())].join('-')
   // Windows takes no colon in a file name.
   const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join('.')
   return freePath(dir, `${day} ${time}`)
+}
+
+export function newRecordingPath(dir: string, at: Date): string {
+  mkdirSync(dir, { recursive: true })
+  return recordingPath(dir, at)
 }
 
 export function renameRecording(path: string, name: string): string {

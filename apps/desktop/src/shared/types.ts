@@ -12,6 +12,7 @@ import type { EditableGrid } from './gridEdit'
 import type { LabelFont } from './labelFont'
 import type { LabelPrinter } from './labelPrinters'
 import type { CommentMode } from './phraseCount'
+import type { RecorderOptions } from './recorder'
 import type { ReplaceShift } from './replaceShift'
 import type { SessionWizardSettings } from './sessionTypes'
 import type { Chord } from './shortcuts'
@@ -319,6 +320,8 @@ export interface Settings {
   labelFont?: LabelFont
   // The audio input chosen the last time to record from, by its id: two can share a name.
   recorderInput?: string
+  // Absent until one is changed.
+  recorderOptions?: RecorderOptions
   // The last record counted, so closing the window does not lose it.
   vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean

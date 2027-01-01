@@ -31,6 +31,7 @@ import { normalizeLabelFont } from '../shared/labelFont'
 import { normalizeLabelCopies, normalizeLabelPrinters } from '../shared/labelPrinters'
 import { normalizeMatchingDismissed } from '../shared/matchingSuggestions'
 import { FORMAT_SETTINGS } from '../shared/outputFormats'
+import { normalizeRecorderOptions } from '../shared/recorder'
 import {
   DEFAULT_SESSION_WIZARD,
   normalizeSessionsMade,
@@ -270,6 +271,7 @@ export const LOCAL_KEYS = [
   'labelPrinters',
   'labelPrinter',
   'recorderInput',
+  'recorderOptions',
   'completeCuesOnClose',
   'hasSeenOnboarding',
   'conversionCount',
@@ -490,6 +492,7 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     labelPrinter: typeof patch.labelPrinter === 'string' ? patch.labelPrinter : base.labelPrinter,
     recorderInput:
       typeof patch.recorderInput === 'string' ? patch.recorderInput : base.recorderInput,
+    recorderOptions: normalizeRecorderOptions(patch.recorderOptions ?? base.recorderOptions),
     vinylLastCount: normalizeVinylRows(patch.vinylLastCount ?? base.vinylLastCount),
     cuePhrasesShown: (patch.cuePhrasesShown ?? base.cuePhrasesShown) !== false,
     cuePhrasesAuto: (patch.cuePhrasesAuto ?? base.cuePhrasesAuto) === true,
@@ -722,6 +725,7 @@ const MACHINE_STATE_KEYS = [
   'labelPrinters',
   'labelPrinter',
   'recorderInput',
+  'recorderOptions',
   'donateNudgeMilestone',
 ] as const satisfies readonly (keyof Settings)[]
 

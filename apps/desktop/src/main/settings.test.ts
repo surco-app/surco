@@ -196,6 +196,25 @@ describe('the way a DJ counts a record', () => {
     expect(getSettings().recorderInput).toBe('coreaudio:mixer')
   })
 
+  // A rate of the mixer on this desk, and a folder of this disk.
+  it('does not take the options of the recorder to another computer', () => {
+    expect(LOCAL_KEYS).toContain('recorderOptions')
+    const recorderOptions = { onSound: true, rate: 96_000, folder: '/Volumes/Crates' }
+    saveSettings({ recorderOptions })
+    saveSettings({ theme: 'dark' })
+    replaceSettings({ recorderOptions: { onSound: false, rate: 48_000, folder: 'D:\\Takes' } })
+    expect(getSettings().recorderOptions).toEqual(recorderOptions)
+  })
+
+  it('takes each option of the recorder only as what it is', () => {
+    saveSettings({
+      recorderOptions: { onSound: 'yes', rate: '96', folder: 3 },
+    } as unknown as Partial<Settings>)
+    expect(getSettings().recorderOptions).toEqual({ onSound: false, rate: null, folder: null })
+    saveSettings({ recorderOptions: 'none' } as unknown as Partial<Settings>)
+    expect(getSettings().recorderOptions).toBeUndefined()
+  })
+
   // A settings.json edited by hand, or written by a version that kept something else there.
   it('takes no input that is not an id', () => {
     saveSettings({ recorderInput: 3 } as unknown as Partial<Settings>)

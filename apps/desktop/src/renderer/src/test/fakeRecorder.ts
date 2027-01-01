@@ -1,9 +1,10 @@
 import { vi } from 'vitest'
-import type {
-  RecorderApi,
-  RecorderInput,
-  RecorderLevels,
-  RecorderState,
+import {
+  RECORDER_DEFAULTS,
+  type RecorderApi,
+  type RecorderInput,
+  type RecorderLevels,
+  type RecorderState,
 } from '../../../shared/recorder'
 
 export const MIXER: RecorderInput = {
@@ -11,6 +12,7 @@ export const MIXER: RecorderInput = {
   name: 'Xone:96',
   channels: 12,
   rate: 44_100,
+  rates: [44_100, 48_000, 96_000],
   default: false,
 }
 
@@ -27,6 +29,9 @@ export function createFakeRecorder(initial: Partial<RecorderState> = {}) {
     clipped: false,
     recording: null,
     problem: null,
+    notice: null,
+    options: RECORDER_DEFAULTS,
+    usualFolder: '/Users/dj/Music/Surco Recordings',
     ...initial,
   }
   const onState = new Set<(state: RecorderState) => void>()
@@ -49,6 +54,8 @@ export function createFakeRecorder(initial: Partial<RecorderState> = {}) {
     resume: vi.fn(async () => {}),
     stop: vi.fn(async () => {}),
     clearClip: vi.fn(async () => {}),
+    setOptions: vi.fn(async () => {}),
+    pickFolder: vi.fn(async () => {}),
     keep: vi.fn(async () => null),
     discard: vi.fn(async () => {}),
     pending: vi.fn(async () => []),

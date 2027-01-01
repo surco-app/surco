@@ -5,8 +5,34 @@ export interface RecorderInput {
   id: string
   name: string
   channels: number
+  // The one the device has now, whatever program chose it.
   rate: number
+  // The ones it can be asked for, out of those for music.
+  rates: number[]
   default: boolean
+}
+
+// What an expert sets and everybody else leaves alone. It holds for every recording, whichever
+// window it is started from.
+export interface RecorderOptions {
+  // Not before the input sounds.
+  onSound: boolean
+  // Null leaves the device at the one it has.
+  rate: number | null
+  // Null is the usual folder.
+  folder: string | null
+}
+
+export const RECORDER_DEFAULTS: RecorderOptions = { onSound: false, rate: null, folder: null }
+
+export function normalizeRecorderOptions(value: unknown): RecorderOptions | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { onSound, rate, folder } = value as Record<string, unknown>
+  return {
+    onSound: onSound === true,
+    rate: typeof rate === 'number' ? rate : null,
+    folder: typeof folder === 'string' && folder ? folder : null,
+  }
 }
 
 export interface Recording {
@@ -27,7 +53,8 @@ export type RecorderProblem = 'permission' | 'noInputs' | 'device' | 'write' | '
 
 export interface RecorderState {
   supported: boolean
-  phase: 'off' | 'listening' | 'recording' | 'paused' | 'done'
+  // Waiting is a recording asked for that has not begun, as nothing sounds yet.
+  phase: 'off' | 'listening' | 'waiting' | 'recording' | 'paused' | 'done'
   inputs: RecorderInput[]
   input: string | null
   // Counted from 0, as in pairsOf.
@@ -38,6 +65,11 @@ export interface RecorderState {
   clipped: boolean
   recording: Recording | null
   problem: RecorderProblem | null
+  // Something the DJ has to know of a recording that goes on all the same: the folder chosen could
+  // not be written, and it is in the usual one.
+  notice: 'folder' | null
+  options: RecorderOptions
+  usualFolder: string
 }
 
 export interface RecorderLevels {
@@ -61,6 +93,10 @@ export interface RecorderApi {
   // Done once the file is closed.
   stop: () => Promise<void>
   clearClip: () => Promise<void>
+  // Nothing changes while there is a recording, waiting or not.
+  setOptions: (patch: Partial<RecorderOptions>) => Promise<void>
+  // Asks for a folder in the dialog of the system and keeps it.
+  pickFolder: () => Promise<void>
   // The final path, or null when there is no finished recording to keep.
   keep: (name: string) => Promise<string | null>
   discard: () => Promise<void>

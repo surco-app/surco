@@ -5,6 +5,7 @@ import type { DjApi, DjExportPayload, ExportProgram, MatchingPairEdit } from '..
 import type { CueProgram, DjProgram } from '../../../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../shared/editorSections'
 import { emptyMetadata } from '../../../shared/metadata'
+import { RECORDER_DEFAULTS } from '../../../shared/recorder'
 import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
 import type {
   CollectionTrack,
@@ -373,6 +374,9 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
         clipped: false,
         recording: null,
         problem: null,
+        notice: null,
+        options: RECORDER_DEFAULTS,
+        usualFolder: '',
       }),
       open: async () => {},
       close: async () => {},
@@ -382,6 +386,8 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       resume: async () => {},
       stop: async () => {},
       clearClip: async () => {},
+      setOptions: async () => {},
+      pickFolder: async () => {},
       keep: async () => null,
       discard: async () => {},
       pending: async () => [],

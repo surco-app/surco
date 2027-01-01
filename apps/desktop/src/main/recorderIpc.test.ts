@@ -2,7 +2,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RecorderLevels, RecorderState } from '../shared/recorder'
+import {
+  RECORDER_DEFAULTS,
+  type RecorderLevels,
+  type RecorderOptions,
+  type RecorderState,
+} from '../shared/recorder'
 import { registerRecorderIpc } from './recorderIpc'
 
 const electron = vi.hoisted(() => ({
@@ -42,7 +47,7 @@ vi.mock('electron', () => ({
 const FAKE_REC = `
 const say = (o) => console.log(JSON.stringify(o))
 if (process.argv[2] === 'list') {
-  say({ event: 'devices', devices: [{ id: 'mixer', name: 'V10', channels: 12, rate: 44100, default: true }] })
+  say({ event: 'devices', devices: [{ id: 'mixer', name: 'V10', channels: 12, rate: 44100, rates: [44100], default: true }] })
 } else {
   say({ event: 'listening', channels: 12, rate: 44100 })
   const beat = setInterval(() => say({ event: 'levels', peaks: Array(12).fill(0), frames: 0, clips: 0 }), 20)
@@ -54,6 +59,8 @@ function setup(platform: NodeJS.Platform = 'darwin') {
   const dir = mkdtempSync(join(tmpdir(), 'surco-rec-ipc-'))
   const script = join(dir, 'rec.cjs')
   writeFileSync(script, FAKE_REC)
+  let options: RecorderOptions = RECORDER_DEFAULTS
+  const pickFolder = vi.fn(async (): Promise<string | null> => null)
   const recorder = registerRecorderIpc({
     platform,
     command: () => ({ file: process.execPath, prefixArgs: [script] }),
@@ -61,11 +68,16 @@ function setup(platform: NodeJS.Platform = 'darwin') {
     userData: dir,
     savedInput: () => undefined,
     saveInput: () => {},
+    savedOptions: () => options,
+    saveOptions: (next) => {
+      options = next
+    },
+    pickFolder,
     keepAwake: { hold: (work) => work(() => {}) },
   })
   const call = (channel: string, ...args: unknown[]): unknown =>
     electron.handlers.get(channel)?.({}, ...args)
-  return { recorder, call }
+  return { recorder, call, pickFolder }
 }
 
 beforeEach(() => {
@@ -130,6 +142,17 @@ describe('registerRecorderIpc', () => {
     const settle = vi.spyOn(recorder, 'settle')
     call('recorder:settle', '/m/take.wav')
     expect(settle).toHaveBeenCalledWith('/m/take.wav')
+  })
+
+  it('keeps the folder picked in the dialog of the system, and the one of before when it is cancelled', async () => {
+    const { recorder, call, pickFolder } = setup()
+    pickFolder.mockResolvedValueOnce('/Volumes/Crates')
+    await call('recorder:pickFolder')
+    expect(recorder.state().options.folder).toBe('/Volumes/Crates')
+    await call('recorder:pickFolder')
+    expect(recorder.state().options.folder).toBe('/Volumes/Crates')
+    await call('recorder:setOptions', { folder: null })
+    expect(recorder.state().options.folder).toBeNull()
   })
 
   it('is not there on Linux', async () => {

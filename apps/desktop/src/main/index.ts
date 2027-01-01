@@ -57,6 +57,7 @@ import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
 import { isMenuTool, MENU_TOOLS, type MenuTool } from '../shared/menuTools'
+import { RECORDER_DEFAULTS } from '../shared/recorder'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import { smartPlaylistIds } from '../shared/smartList'
@@ -2481,6 +2482,11 @@ function registerIpc(): void {
     userData: app.getPath('userData'),
     savedInput: () => getSettings().recorderInput,
     saveInput: (recorderInput) => saveSettings({ recorderInput }),
+    savedOptions: () => getSettings().recorderOptions ?? RECORDER_DEFAULTS,
+    saveOptions: (recorderOptions) => saveSettings({ recorderOptions }),
+    pickFolder: pickLibraryPath('dialogRecordingsDir', {
+      properties: ['openDirectory', 'createDirectory'],
+    }),
     keepAwake,
   })
 
