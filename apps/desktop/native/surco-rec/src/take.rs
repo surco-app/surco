@@ -1,9 +1,13 @@
 use crate::wav::{to_i24, Wav};
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::io::{self, Seek, Write};
 
 // The last step of 24 bits. A converter that reaches it has run out of room.
 const CLIP: f32 = 8_388_607.0 / 8_388_608.0;
+// -50 dB. Measured on a mixer with a record on: about -100 dB with the needle up and -29 with the
+// music. In between, the noise of the mixer does not start it and a quiet beginning does.
+const SOUND: f32 = 0.003_162_277_7;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Summary {
@@ -15,12 +19,79 @@ pub struct Summary {
     pub lost: u64,
 }
 
-// One recording: a pair of channels out of all those of the device, into one stereo file.
-pub struct Take<W: Write + Seek> {
-    wav: Wav<W>,
+// The channels of a pair, which counts from 0. A device with an odd last channel gives it to both
+// sides.
+#[derive(Clone, Copy)]
+struct Sides {
     channels: usize,
     left: usize,
     right: usize,
+}
+
+impl Sides {
+    fn new(channels: usize, pair: usize) -> io::Result<Self> {
+        let left = pair * 2;
+        if left >= channels {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "no such pair"));
+        }
+        let right = (left + 1).min(channels - 1);
+        Ok(Sides {
+            channels,
+            left,
+            right,
+        })
+    }
+
+    fn of(self, interleaved: &[f32]) -> impl Iterator<Item = [f32; 2]> + '_ {
+        interleaved
+            .chunks_exact(self.channels)
+            .map(move |frame| [frame[self.left], frame[self.right]])
+    }
+}
+
+// A pair that is to be recorded once it sounds, and its last second.
+pub struct Wait {
+    sides: Sides,
+    second: usize,
+    before: VecDeque<[f32; 2]>,
+}
+
+impl Wait {
+    pub fn new(rate: u32, channels: usize, pair: usize) -> io::Result<Self> {
+        let second = rate as usize;
+        Ok(Wait {
+            sides: Sides::new(channels, pair)?,
+            second,
+            before: VecDeque::with_capacity(second),
+        })
+    }
+
+    // Where in the block it begins to sound. All before that is kept here.
+    pub fn hear(&mut self, interleaved: &[f32]) -> Option<usize> {
+        for (n, frame) in self.sides.of(interleaved).enumerate() {
+            if frame.iter().any(|x| x.abs() >= SOUND) {
+                return Some(n * self.sides.channels);
+            }
+            if self.before.len() == self.second {
+                self.before.pop_front();
+            }
+            self.before.push_back(frame);
+        }
+        None
+    }
+
+    // What came before a hole is not what comes before the music.
+    pub fn lose(&mut self, frames: u64) {
+        if frames > 0 {
+            self.before.clear();
+        }
+    }
+}
+
+// One recording: a pair of channels out of all those of the device, into one stereo file.
+pub struct Take<W: Write + Seek> {
+    wav: Wav<W>,
+    sides: Sides,
     paused: bool,
     used: i32,
     peak: f32,
@@ -29,17 +100,10 @@ pub struct Take<W: Write + Seek> {
 }
 
 impl<W: Write + Seek> Take<W> {
-    // `pair` counts from 0. A device with an odd last channel records it on both sides.
     pub fn new(out: W, rate: u32, channels: usize, pair: usize) -> io::Result<Self> {
-        let left = pair * 2;
-        if left >= channels {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "no such pair"));
-        }
         Ok(Take {
+            sides: Sides::new(channels, pair)?,
             wav: Wav::new(out, rate)?,
-            channels,
-            left,
-            right: (left + 1).min(channels - 1),
             paused: false,
             used: 0,
             peak: 0.0,
@@ -64,15 +128,22 @@ impl<W: Write + Seek> Take<W> {
         if self.paused {
             return Ok(());
         }
-        let mut out = Vec::with_capacity(interleaved.len() / self.channels * 2);
-        for frame in interleaved.chunks_exact(self.channels) {
-            for x in [frame[self.left], frame[self.right]] {
-                let v = to_i24(x);
-                self.used |= v;
-                self.peak = self.peak.max(x.abs());
-                self.clips += (x.abs() >= CLIP) as u64;
-                out.push(v);
-            }
+        self.put(self.sides.of(interleaved))
+    }
+
+    // What came before the sound it was waiting for.
+    pub fn lead(&mut self, wait: &Wait) -> io::Result<()> {
+        self.put(wait.before.iter().copied())
+    }
+
+    fn put(&mut self, pairs: impl Iterator<Item = [f32; 2]>) -> io::Result<()> {
+        let mut out = Vec::with_capacity(pairs.size_hint().0 * 2);
+        for x in pairs.flatten() {
+            let v = to_i24(x);
+            self.used |= v;
+            self.peak = self.peak.max(x.abs());
+            self.clips += (x.abs() >= CLIP) as u64;
+            out.push(v);
         }
         self.wav.write(&out)
     }
@@ -182,5 +253,74 @@ mod tests {
         t.push(&[1.0, 0.5, -1.0, 0.99]).unwrap();
         let (_, summary) = t.finish().unwrap();
         assert_eq!((summary.clips, summary.peak), (2, 1.0));
+    }
+
+    // A second of four samples, each with a value of its own that says when it came.
+    const RATE: u32 = 4;
+    const LOUD: f32 = 0.5;
+
+    fn wait() -> Wait {
+        Wait::new(RATE, 4, 1).unwrap()
+    }
+
+    // Frames of four channels with these samples on the second pair.
+    fn frames(pairs: &[f32]) -> Vec<f32> {
+        pairs.iter().flat_map(|x| [LOUD, LOUD, *x, 0.0]).collect()
+    }
+
+    fn recorded(wait: &Wait, block: &[f32], at: usize) -> Vec<i32> {
+        let mut t = take(4, 1);
+        t.lead(wait).unwrap();
+        t.push(&block[at..]).unwrap();
+        let (out, _) = t.finish().unwrap();
+        samples(&out.into_inner()).into_iter().step_by(2).collect()
+    }
+
+    #[test]
+    fn starts_a_second_before_the_first_loud_sample() {
+        let mut w = wait();
+        assert_eq!(w.hear(&frames(&[1.0, 2.0, 3.0].map(|n| n * STEP))), None);
+        let block = frames(&[4.0 * STEP, 5.0 * STEP, LOUD, 6.0 * STEP]);
+        let at = w.hear(&block).unwrap();
+        assert_eq!(recorded(&w, &block, at), [2, 3, 4, 5, to_i24(LOUD), 6]);
+    }
+
+    #[test]
+    fn starts_with_what_there_was_when_it_sounds_before_a_second() {
+        let mut w = wait();
+        let block = frames(&[STEP, -LOUD]);
+        let at = w.hear(&block).unwrap();
+        assert_eq!(recorded(&w, &block, at), [1, to_i24(-LOUD)]);
+    }
+
+    #[test]
+    fn hears_only_its_own_pair_and_either_side_of_it() {
+        let mut w = wait();
+        assert_eq!(w.hear(&[LOUD, LOUD, 0.0, 0.0]), None);
+        assert_eq!(w.hear(&[0.0, 0.0, 0.0, LOUD]), Some(0));
+    }
+
+    // -50 dB, between the -100 of a needle that is up and the -29 of the music.
+    #[test]
+    fn a_hum_is_not_sound_yet() {
+        assert_eq!(wait().hear(&frames(&[0.0031])), None);
+        assert_eq!(wait().hear(&frames(&[0.0032])), Some(0));
+    }
+
+    // Joined, what came before and after a hole would be a cut nobody is told of.
+    #[test]
+    fn starts_after_what_was_lost_while_waiting() {
+        let mut w = wait();
+        w.hear(&frames(&[STEP, STEP]));
+        w.lose(3);
+        w.hear(&frames(&[2.0 * STEP]));
+        let block = frames(&[LOUD]);
+        let at = w.hear(&block).unwrap();
+        assert_eq!(recorded(&w, &block, at), [2, to_i24(LOUD)]);
+    }
+
+    #[test]
+    fn cannot_wait_for_a_pair_the_device_does_not_have() {
+        assert!(Wait::new(RATE, 4, 2).is_err());
     }
 }
