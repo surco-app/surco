@@ -179,6 +179,7 @@ De arriba abajo:
 La cinta da el veredicto de la sección, y leídas de arriba abajo las secciones forman una columna.
 
 - **Acaban en la misma línea.** La ⓘ va junto al título. Una sección sin botón de ampliar guarda su hueco (`section-maximize-place`).
+- **En el editor más estrecho, cerrada solo lleva título y veredicto.** La ⓘ y el botón de ampliar vuelven al abrirla.
 - **Gris es lo encontrado y acento lo que se le hará al convertir**, en ese orden. Lo que está apagado o no tiene nada que decir baja a `fg-faint`. Si lo encontrado ya deja claro que no se hará nada, no se dice «Desactivada».
 - **Las dos partes salen de `SectionVerdict`.** Cuando falta sitio cede antes lo encontrado. Una cifra de más, como el techo de pico del volumen, va en `planDetail` y se ve entera o no se ve.
 - **El ámbar y el rojo van solo en el problema.** «Buena calidad» en gris y «Pico alto» en ámbar, nunca la frase entera.
