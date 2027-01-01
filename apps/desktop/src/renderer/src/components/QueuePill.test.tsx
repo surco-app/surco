@@ -393,6 +393,13 @@ describe('QueuePill', () => {
     expect(screen.queryByTestId('rekordbox-queue-still-open')).toBeNull()
   })
 
+  // The program is closed by then, so asking to close it contradicts the line below.
+  it('does not ask to close a program that is closed while the change still waits', () => {
+    closable({ stillWaits: true, isOpen: async () => false })
+    expect(screen.getByTestId('queue-menu')).not.toHaveTextContent(/for you to close|to close/)
+    expect(screen.getByRole('heading', { name: 'rekordbox' })).toBeInTheDocument()
+  })
+
   // Nothing to close: after a write that failed the change waits with the program closed.
   it('writes from the menu when the program is already closed', async () => {
     const queue = closable({ isOpen: async () => false })

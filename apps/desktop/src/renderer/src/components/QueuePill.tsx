@@ -121,7 +121,8 @@ export function QueuePill({
               {i > 0 && <div className="my-2 h-px shrink-0 bg-[var(--color-line)]" />}
               <QueuePart
                 queue={queue}
-                title={text ?? queue.words.program}
+                // With it closed, a title that asks to close it would be false.
+                title={text === null || queue.stillWaits ? queue.words.program : text}
                 waits={text !== null}
                 onDone={() => setOpen(false)}
               />
