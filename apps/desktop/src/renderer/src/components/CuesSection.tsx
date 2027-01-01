@@ -2658,14 +2658,15 @@ function Editing({
     const saved = await saveDraft(draft)
     // rekordbox refuses some saves with a notice and no error, so the DJ's save counts only
     // once the track reads as saved, or the save waits. Unread, it counts unless the program turned
-    // it down. Not one on Surco's own grid, whose cues rekordbox moves onto its beats once it
-    // analyses the track.
+    // it down. One on Surco's own grid is not read, as rekordbox moves its cues onto its beats once
+    // it analyses the track.
+    if (saved && onSurcoGrid) await window.api.cues.settle(savedOn).catch(() => {})
     const seen =
       saved && !onSurcoGrid
         ? await saveTaken(queryClient, savedOn, left, storedBy(cueProgramOf(savedOn)))
         : null
     const answer = hear()
-    const taken = saved && (onSurcoGrid || (seen ?? answer !== 'turnedDown'))
+    const taken = saved && (seen ?? answer !== 'turnedDown')
     savingRef.current = false
     setSaving(false)
     if (saved && !taken) keepRefused(savedOn, draft)
