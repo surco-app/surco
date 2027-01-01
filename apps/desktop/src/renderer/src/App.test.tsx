@@ -5750,16 +5750,17 @@ describe('App USB export', () => {
         lastKey: null,
       }),
     )
-    expect(screen.getAllByTestId('usb-connected')).toHaveLength(1)
-    expect(screen.getByTestId('usb-connected')).toHaveTextContent('Stick B')
-    fireEvent.click(screen.getByTestId('usb-connected-action'))
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
+    expect(screen.getByTestId('usb-connected-face')).toHaveAccessibleName('USB Stick B connected')
+    saidNothing()
+    fireEvent.click(screen.getByTestId('usb-connected-export'))
     expect(await screen.findByTestId('usb-export-modal')).toBeInTheDocument()
     expect(screen.getByTestId('usb-volume-pick-B')).toBeChecked()
   })
 
-  // Closed, the modal is not there to say how the export ended, so a notice does; a stick
+  // Closed, the modal is not there to say how the export ended, so the pill does; a stick
   // whose sync files failed must say rekordbox may not see its playlists.
-  it('says how a background export ended', async () => {
+  it('says how a background export ended, and opens its result', async () => {
     const feed = usbApi()
     await renderApp()
     await waitFor(() => expect(feed.event).toBeDefined())
@@ -5774,10 +5775,18 @@ describe('App USB export', () => {
         syncFiles: false,
       })
     })
-    expect(screen.getByTestId('usb-done-notice')).toHaveTextContent('12 tracks')
-    expect(screen.getByTestId('usb-sync-files-notice')).toHaveTextContent(
+    const face = screen.getByTestId('usb-ended-face')
+    expect(face).toHaveAccessibleName(expect.stringContaining('12 tracks'))
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
       'rekordbox may not recognise its playlists',
     )
+    saidNothing()
+    fireEvent.click(face)
+    expect(await screen.findByTestId('usb-done')).toHaveTextContent('12 tracks')
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+    fireEvent.click(screen.getByTestId('usb-close'))
+    await waitFor(() => expect(screen.queryByTestId('usb-export-modal')).toBeNull())
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
   })
 
   // The toolbar is memoized so App's renders do not reach it; a pill slot built fresh on

@@ -172,7 +172,16 @@ describe('UsbExportPill and UsbTopProgress', () => {
   it('shows the running export as a pill that reopens the modal', () => {
     const store = storeWith(STARTED, { type: 'track', index: 0, state: 'done' })
     const onOpen = vi.fn()
-    render(<UsbExportPill store={store} hidden={false} onOpen={onOpen} />)
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffers={vi.fn()}
+        store={store}
+        hidden={false}
+        onOpen={onOpen}
+      />,
+    )
     expect(screen.getByTestId('usb-export-progress')).toHaveTextContent('USB 1/3')
     fireEvent.click(screen.getByTestId('usb-export-progress'))
     expect(onOpen).toHaveBeenCalled()
@@ -181,13 +190,40 @@ describe('UsbExportPill and UsbTopProgress', () => {
   // A screen reader read the pill's name twice: the button's text and a status copy
   // inside it.
   it('names the pill once', () => {
-    render(<UsbExportPill store={storeWith(STARTED)} hidden={false} onOpen={() => {}} />)
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffers={vi.fn()}
+        store={storeWith(STARTED)}
+        hidden={false}
+        onOpen={() => {}}
+      />,
+    )
     expect(screen.getByRole('button', { name: 'USB 0/3' })).toBeInTheDocument()
   })
 
   it('has no pill while the modal is open or nothing runs', () => {
-    render(<UsbExportPill store={storeWith(STARTED)} hidden onOpen={() => {}} />)
-    render(<UsbExportPill store={storeWith()} hidden={false} onOpen={() => {}} />)
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffers={vi.fn()}
+        store={storeWith(STARTED)}
+        hidden
+        onOpen={() => {}}
+      />,
+    )
+    render(
+      <UsbExportPill
+        offers={[]}
+        onExport={vi.fn()}
+        onDismissOffers={vi.fn()}
+        store={storeWith()}
+        hidden={false}
+        onOpen={() => {}}
+      />,
+    )
     expect(screen.queryByTestId('usb-export-progress')).toBeNull()
   })
 

@@ -243,7 +243,7 @@ import { type LeftRow, useTrackLibrary } from './hooks/useTrackLibrary'
 import { useTrackProcessing } from './hooks/useTrackProcessing'
 import { useTracksView, type ViewCacheEntry } from './hooks/useTracksView'
 import { useTriageFilters } from './hooks/useTriageFilters'
-import { useUsbExportToasts } from './hooks/useUsbExportToasts'
+import { useUsbOffers } from './hooks/useUsbOffers'
 import { useUsbVolumes } from './hooks/useUsbVolumes'
 import { useVerificationUpdates } from './hooks/useVerificationUpdates'
 import { waveformOptions } from './hooks/useWaveform'
@@ -2157,8 +2157,8 @@ export default function App(): React.JSX.Element {
     }
   }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue])
   const queuePill = useMemo(() => maximizedBar.queuePill(), [maximizedBar])
-  // Its state lives in usbExportStore, outside React; App reads only the phase (for
-  // the notices), so a byte tick never re-renders the app.
+  // Its state lives in usbExportStore, outside React; App reads only whether one runs, so a
+  // byte tick never re-renders the app.
   useEffect(() => connectUsbExportFeed(), [])
   // Kept outside React like the USB export's, so En segundo plano can close the modal while
   // main goes on reporting.
@@ -2169,14 +2169,16 @@ export default function App(): React.JSX.Element {
   const openSplitSide = (track: TrackItem | null, side?: Side): void => {
     if (track) setSplitSide({ track, side, key: ++splitSideOpenings.current })
   }
-  const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
   const { list: usbVolumes } = useUsbVolumes(
     usbAvailable || (usbModal !== null && usbModal.source !== 'rekordbox'),
   )
-  // Opening after a finished background export starts again at the chooser: its result was
-  // already announced.
+  const { offers: usbOffers, dismiss: dismissUsbOffers } = useUsbOffers(
+    usbVolumes,
+    usbModal !== null || usbRunning,
+  )
+  // Asked for a new export after one that ended unseen, it starts again at the chooser.
   const openUsbExport = useCallback(
     (preselect: string | null = null, source: UsbProgram = 'rekordbox') => {
       if (!isRunning(usbExportStore.getState()) && usbExportStore.getState().phase !== 'idle')
@@ -2189,12 +2191,25 @@ export default function App(): React.JSX.Element {
     setUsbModal(null)
     if (!isRunning(usbExportStore.getState())) usbExportStore.dispatch({ type: 'reset' })
   }, [])
-  // Built once per open/close, so the memoized toolbar it goes into is not re-rendered by
-  // every App render. The arrow keeps the click event from reaching openUsbExport as a
-  // preselected stick.
+  // The window of the export that runs or has just ended, with the program it came from.
+  const usbSourceRef = useRef<UsbProgram>('rekordbox')
+  const openUsbResult = useCallback(
+    () => setUsbModal({ preselect: null, source: usbSourceRef.current }),
+    [],
+  )
+  // Built only when what it is given changes, so the memoized toolbar it goes into is not
+  // re-rendered by every App render.
   const usbPill = useMemo(
-    () => <UsbExportPill hidden={usbModal !== null} onOpen={() => openUsbExport()} />,
-    [usbModal, openUsbExport],
+    () => (
+      <UsbExportPill
+        hidden={usbModal !== null}
+        offers={usbOffers}
+        onOpen={openUsbResult}
+        onExport={openUsbExport}
+        onDismissOffers={dismissUsbOffers}
+      />
+    ),
+    [usbModal, usbOffers, openUsbExport, openUsbResult, dismissUsbOffers],
   )
   // The same query key the source browser uses for rekordbox's tree, so an open tree is
   // reused and a tree read here is there when the user opens rekordbox in the rail.
@@ -2216,15 +2231,6 @@ export default function App(): React.JSX.Element {
       ),
     [lineStore],
   )
-  useUsbExportToasts({
-    store,
-    usbVolumes,
-    usbModal,
-    usbRunning,
-    usbPhase,
-    openUsbExport,
-    tr,
-  })
   // Each source is its own list with its own selection: the row picked in Tracks is not in
   // Music, and leaving it selected there kept its editor open beside a list without it.
   // What is kept was picked before leaving, so rows removed meanwhile are left out.
@@ -11049,7 +11055,10 @@ export default function App(): React.JSX.Element {
                     volumes={usbVolumes}
                     preselect={usbModal.preselect}
                     program={usbModal.source}
-                    onStart={(req) => window.api.usbExport(req)}
+                    onStart={(req) => {
+                      usbSourceRef.current = usbModal.source
+                      return window.api.usbExport(req)
+                    }}
                     onCancelExport={() => void window.api.usbCancel()}
                     onClose={closeUsbExport}
                   />

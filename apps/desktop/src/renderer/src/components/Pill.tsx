@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import type React from 'react'
 import { usePillMenu } from '../hooks/usePillMenu'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
@@ -14,6 +15,30 @@ export const PILL_MENU_MAIN =
 export const PILL_MENU_SECOND =
   'press rounded px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)]'
 
+// The cross that puts it away, in the menu as a word below the width of PILL_ACTION.
+export function PillClose({
+  testid,
+  label,
+  onClose,
+}: {
+  testid: string
+  label: string
+  onClose: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      data-testid={testid}
+      aria-label={label}
+      onClick={onClose}
+      className="press mr-0.5 flex h-5 w-5 items-center justify-center rounded-full text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg @max-[74rem]:hidden"
+    >
+      <X className="h-3 w-3" aria-hidden="true" />
+      <Tooltip label={label} />
+    </button>
+  )
+}
+
 // Something pending that the DJ answers when he wants: a mark, at most a figure, and a menu that
 // says it whole. What it says is also its name and its tooltip.
 export function Pill({
@@ -23,6 +48,7 @@ export function Pill({
   hidden = false,
   actions,
   menu,
+  onPress,
   children,
 }: {
   testid: string
@@ -31,7 +57,9 @@ export function Pill({
   hidden?: boolean
   // Beside the face, inside the same edge.
   actions?: React.ReactNode
-  menu: (close: () => void) => React.ReactNode
+  menu?: (close: () => void) => React.ReactNode
+  // In place of the menu, for what opens a window of its own.
+  onPress?: () => void
   children: React.ReactNode
 }): React.JSX.Element | null {
   const { open, setOpen, keyed, rootRef } = usePillMenu(hidden)
@@ -48,9 +76,9 @@ export function Pill({
         <button
           type="button"
           data-testid={`${testid}-face`}
-          aria-expanded={open}
+          aria-expanded={menu ? open : undefined}
           aria-label={said}
-          onClick={() => setOpen((v) => !v)}
+          onClick={onPress ?? (() => setOpen((v) => !v))}
           className={`press flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs whitespace-nowrap hover:bg-[var(--color-hover)] ${
             tone ? 'text-fg' : 'text-fg-muted hover:text-fg'
           }`}
@@ -60,7 +88,7 @@ export function Pill({
         </button>
         {actions}
       </div>
-      {open && (
+      {open && menu && (
         <div
           data-testid={`${testid}-menu`}
           data-bare={keyed}
