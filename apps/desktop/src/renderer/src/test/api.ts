@@ -412,6 +412,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     clearCache: async () => {},
     pickConfigDir: async () => null,
     pickFiles: async () => [],
+    vinylProfile: async () => null,
     pickOutputDir: async () => null,
     detectTraktorNmlPath: async () => null,
     traktorCollectionInUse: async () => null,

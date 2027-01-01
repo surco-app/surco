@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_LABEL_FONT, type LabelFont } from '../../../shared/labelFont'
 import {
@@ -22,6 +22,7 @@ import {
   SYSTEM_PRINTER_ID,
 } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
+import { compareCount, type TrackProfile, type VinylVerdict } from '../../../shared/vinylCompare'
 import {
   blockLabel,
   type CountAction,
@@ -73,6 +74,7 @@ import { ScrollFade } from './ScrollFade'
 import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
+import { CompareButton, type ComparedTrack, CompareStrip } from './VinylCompare'
 import { sampleRows, VinylFormatPane } from './VinylFormatPane'
 import { ICON_BUTTON, ROW_TOOLS } from './vinylLabelStyles'
 
@@ -491,10 +493,13 @@ let follower = 0
 // stroke each time a block of beats goes by.
 export function VinylLabelModal({
   settings,
+  tracks = [],
   onSave,
   onClose,
 }: {
   settings: Settings
+  // Those a count may be compared with, the selected one first.
+  tracks?: ComparedTrack[]
   onSave: (patch: Partial<Settings>) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -525,6 +530,19 @@ export function VinylLabelModal({
   })
   const { rows, newLine, past } = state
   const [copied, setCopied] = useState(false)
+  const [compared, setCompared] = useState<ComparedTrack | null>(null)
+  // Undefined while the track is being heard, and null when it has no beat to go by.
+  const [profile, setProfile] = useState<TrackProfile | null | undefined>()
+  const [lit, setLit] = useState<number | null>(null)
+  const verdict = useMemo<VinylVerdict | null>(() => {
+    if (!compared || profile === undefined) return null
+    if (profile === null) return { kind: 'unknown' }
+    return compareCount(
+      rows.map((r) => r.beats),
+      profile,
+    )
+  }, [compared, profile, rows])
+  const inTrack = verdict && 'beats' in verdict ? verdict.beats : null
 
   const saveParts = (next: VinylPart[]): void => {
     setParts(next)
@@ -627,6 +645,25 @@ export function VinylLabelModal({
 
   const [fresh, setFresh] = useState<FreshRow | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const asked = useRef<ComparedTrack | null>(null)
+  const compare = async (track: ComparedTrack | null): Promise<void> => {
+    clear()
+    asked.current = track
+    setCompared(track)
+    setProfile(undefined)
+    setLit(null)
+    contentRef.current?.focus()
+    if (!track) return
+    try {
+      const heard = await window.api.vinylProfile(track.path)
+      if (asked.current === track) setProfile(heard)
+    } catch (error) {
+      console.error('[vinylLabel] track not heard', error)
+      if (asked.current !== track) return
+      setCompared(null)
+      say(tr('vinylLabel.compare.failed'))
+    }
+  }
   // The focus would start on the close button, and the Return of a new line would press it.
   useLayoutEffect(() => contentRef.current?.focus(), [])
   const onKey = useLatest((e: KeyboardEvent): void => {
@@ -830,13 +867,17 @@ export function VinylLabelModal({
                 </p>
               )}
               {rows.map((r, i) => {
+                const differs = inTrack !== null && inTrack[i] !== r.beats
                 const names = [...new Set([...parts.map((p) => p.name), r.part])]
                 return (
                   <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: a row has no name of its own, its place is what it is
                     key={i}
                     data-testid="vinyl-row"
-                    className="group relative flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm"
+                    data-lit={lit === i || undefined}
+                    onPointerEnter={() => inTrack && setLit(i)}
+                    onPointerLeave={() => setLit(null)}
+                    className="group relative flex h-10 items-center gap-2 border-b border-[var(--color-line)] text-sm data-lit:bg-[var(--color-strip)]"
                   >
                     <RowCount
                       testid={`vinyl-count-${i}`}
@@ -869,7 +910,7 @@ export function VinylLabelModal({
                     <Strokes beats={r.beats} block={block} dense={dense} />
                     {/* Over the end of a long line, which would lose strokes if this took room from them. */}
                     <span
-                      className={`${ROW_TOOLS} absolute inset-y-0 right-0 bg-[var(--color-panel)] pl-2`}
+                      className={`${ROW_TOOLS} absolute inset-y-0 bg-[var(--color-panel)] pl-2 group-data-lit:bg-[var(--color-strip)] ${differs ? 'right-24' : 'right-0'}`}
                     >
                       <button
                         type="button"
@@ -940,6 +981,21 @@ export function VinylLabelModal({
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </span>
+                    {differs && (
+                      <span className="absolute inset-y-0 right-0 flex w-24 items-center justify-end bg-[var(--color-panel)] group-data-lit:bg-[var(--color-strip)]">
+                        <button
+                          type="button"
+                          data-testid={`vinyl-put-${i}`}
+                          onClick={() => {
+                            correct({ type: 'set', index: i, beats: inTrack[i] })
+                            contentRef.current?.focus()
+                          }}
+                          className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                        >
+                          {tr('vinylLabel.compare.put', { n: blockLabel(inTrack[i], block) })}
+                        </button>
+                      </span>
+                    )}
                   </div>
                 )
               })}
@@ -950,19 +1006,34 @@ export function VinylLabelModal({
                 />
               )}
               {rows.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="vinyl-restart"
-                  onClick={() => {
-                    write({ type: 'restart' })
-                    contentRef.current?.focus()
-                  }}
-                  className={`${SECONDARY_BUTTON_SMALL} my-2 -ml-3 whitespace-nowrap`}
-                >
-                  {tr('vinylLabel.restart')}
-                </button>
+                <div className="my-2 -ml-3 flex">
+                  <button
+                    type="button"
+                    data-testid="vinyl-restart"
+                    onClick={() => {
+                      write({ type: 'restart' })
+                      void compare(null)
+                    }}
+                    className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+                  >
+                    {tr('vinylLabel.restart')}
+                  </button>
+                  <CompareButton tracks={tracks} onPick={(track) => void compare(track)} />
+                </div>
               )}
             </div>
+            {compared && rows.length > 0 && (
+              <CompareStrip
+                track={compared}
+                profile={profile ?? null}
+                verdict={verdict}
+                rows={rows.map((r) => r.beats)}
+                block={block}
+                lit={lit}
+                onLit={setLit}
+                onClose={() => void compare(null)}
+              />
+            )}
           </div>
         )}
         <div className="flex min-h-0 flex-col">

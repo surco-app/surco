@@ -89,7 +89,7 @@ Imprimir:
 Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artifact/EqKqjqzwYrFh6FD7BuhAna el 01/01/2027.
 
 - La ventana tiene dos pestañas, Contar y Ajustes. En la segunda va lo que se configura una vez: formato, golpes por bloque, partes, impresora y medida de la etiqueta. Lo que se cambia mirando la pegatina, que son la letra y las copias, va debajo de ella, solo en Contar. Ajustes son cuatro filas, con su título a la izquierda y una línea entre ellas, como los Ajustes de Surco.
-- Tres formatos hechos, `12. BASE` en líneas (el de Vicent y el de serie), `12B-4S-8R` seguido y `BASE 12`, y «A mi manera», con qué va primero, nombre o tecla, qué hay entre número y parte, y otra línea o seguido con su separador.
+- Tres formatos hechos, `12. BASE` en líneas (el de Vicent y el de serie), `12B-4S-8R` seguido y `BASE 12`, y «A mi manera», donde se elige viendo el resultado: cómo se escribe cada parte, qué va entre número y parte, y qué va entre partes. Lo que no está entre las opciones se escribe en la última casilla.
 - Lo seguido se parte entre partes, nunca dentro de una. La letra baja solo lo que haga falta.
 - Cambiar el nombre de una parte cambia también sus líneas en la cuenta abierta.
 
@@ -108,6 +108,19 @@ Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artif
 - Al pulsar la etiqueta sale un recuadro alrededor del texto, que se arrastra o se mueve con las flechas, medio milímetro cada vez. Doble clic lo devuelve a la esquina.
 - El sitio se guarda en cada impresora y vale para todas las pegatinas de la cuenta. Nunca corta ni encoge el texto, así que una cuenta más larga se acerca sola a la esquina.
 - Las partes se ordenan con el asa de su fila, arrastrando o con las flechas.
+
+### Comparar con una pista
+
+Debajo de la última línea, junto a «Contar otro disco». Se elige una pista de la lista, la seleccionada primero, o un archivo. Surco la escucha y dice una de estas cosas:
+
+- **Coincide.**
+- **N líneas distintas**, con «Poner 7» en la fila que no cuadra.
+- **No es la misma versión**, sin proponer cambios.
+- **No lo puedo comprobar**, cuando la música no marca los cambios.
+
+Nunca cambia la cuenta por su cuenta, porque el vinilo puede llevar otra versión. Comprueba los golpes y no los nombres, que son criterio del DJ. La respuesta se rehace con cada cambio de la cuenta.
+
+La regla mira dónde cambia la música y coloca encima las líneas contadas. Está medida con una sola etiqueta real, la de «So Right», y con etiquetas sacadas de los cambios de otras 37 pistas. Si dos líneas seguidas no tienen un cambio claro entre ellas, puede señalar las dos.
 
 ### Otras impresoras
 
