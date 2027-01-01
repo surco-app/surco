@@ -4581,6 +4581,7 @@
       "badNameVirtualdj": "名前が空か重複、または / や : を含みます"
     },
     "notSaved": "{{program}} に未保存の変更があります",
+    "listNotSaved": "{{list}} は {{program}} に未保存です",
     "notUpdated": "{{program}} は更新されませんでした",
     "restNotSaved": "一部が {{program}} に未保存"
   },

@@ -4581,6 +4581,7 @@
       "badNameVirtualdj": "Nom vide, en double ou avec / ou :"
     },
     "notSaved": "Non enregistré dans {{program}}",
+    "listNotSaved": "{{list}} non enregistrée dans {{program}}",
     "notUpdated": "{{program}} n’a pas été mis à jour",
     "restNotSaved": "Enregistré en partie dans {{program}}"
   },

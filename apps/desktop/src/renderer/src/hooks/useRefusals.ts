@@ -35,13 +35,19 @@ export function useRefusals(line: ActionLineStore): void {
   useEffect(
     () =>
       onEdits({
-        refused: (program, reason, list) => {
+        refused: (program, reason, list, name) => {
           line.fail({
             key: keyOf(program, reason, list),
-            text: {
-              key: 'queueNotice.notSaved',
-              values: { program: LIBRARY_NAME[program] },
-            },
+            text:
+              name && OF_ONE_LIST.has(reason)
+                ? {
+                    key: 'queueNotice.listNotSaved',
+                    values: { list: name, program: LIBRARY_NAME[program] },
+                  }
+                : {
+                    key: 'queueNotice.notSaved',
+                    values: { program: LIBRARY_NAME[program] },
+                  },
             why: { key: reason === 'bad-name' ? BAD_NAME[program] : WHY[reason] },
             testid: 'edit-refused',
           })

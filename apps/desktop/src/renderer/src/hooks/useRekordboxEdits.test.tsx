@@ -676,7 +676,7 @@ describe('useRekordboxEdits on Traktor', () => {
       await edit.current({ kind: 'rename', playlistId: 'fri', name: 'Sat' }, 'Friday')
     })
     stop()
-    expect(refused).toHaveBeenCalledExactlyOnceWith('traktor', 'read-only', 'fri')
+    expect(refused).toHaveBeenCalledExactlyOnceWith('traktor', 'read-only', 'fri', 'Friday')
     expect(notify).not.toHaveBeenCalled()
   })
 

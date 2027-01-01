@@ -86,6 +86,24 @@ describe('useRefusals', () => {
     },
   )
 
+  // Both lines read the same, and the DJ could not tell which of the two lists to open.
+  it('names each list when two are refused for the same reason', () => {
+    const { said } = mount()
+    tellEdit('rekordbox', refused('stale'), 'house', 'House')
+    tellEdit('rekordbox', refused('stale'), 'techno', 'Techno')
+    expect(said()).toEqual([
+      'House not saved to rekordbox · The list changed there. Try again',
+      'Techno not saved to rekordbox · The list changed there. Try again',
+    ])
+  })
+
+  // Every other change is turned down too, and with a name it would read as being of that list.
+  it('names no list when it is the whole library that takes no change', () => {
+    const { said } = mount()
+    tellEdit('rekordbox', refused('read-only'), 'house', 'House')
+    expect(said()).toEqual(['Changes not saved to rekordbox · Its library is read-only'])
+  })
+
   // That the program takes a change says its library can be written, and nothing of a name it did
   // not take or of a list that changed there.
   it('lets go of what was wrong with the whole library once the program takes any change', () => {

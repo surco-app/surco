@@ -4581,6 +4581,7 @@
       "badNameVirtualdj": "Nome vazio, repetido ou com / ou :"
     },
     "notSaved": "Alterações não salvas no {{program}}",
+    "listNotSaved": "{{list}} não salva no {{program}}",
     "notUpdated": "O {{program}} não foi atualizado",
     "restNotSaved": "Parte não salva no {{program}}"
   },

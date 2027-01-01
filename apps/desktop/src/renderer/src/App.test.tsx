@@ -12078,7 +12078,7 @@ describe('App source playlists', () => {
         undo()
         await waitFor(() =>
           expect(saidFailures()).toEqual([
-            'Changes not saved to rekordbox · The list changed there. Try again',
+            'Factory not saved to rekordbox · The list changed there. Try again',
           ]),
         )
         expect(edit).toHaveBeenCalledTimes(1)

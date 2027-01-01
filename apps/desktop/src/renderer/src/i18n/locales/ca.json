@@ -4581,6 +4581,7 @@
       "badNameVirtualdj": "Nom buit, repetit o amb / o :"
     },
     "notSaved": "Canvis sense desar a {{program}}",
+    "listNotSaved": "{{list}} sense desar a {{program}}",
     "notUpdated": "{{program}} no s'ha actualitzat",
     "restNotSaved": "Part sense desar a {{program}}"
   },

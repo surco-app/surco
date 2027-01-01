@@ -8505,7 +8505,7 @@ export default function App(): React.JSX.Element {
       }
       const linkIds = linksBefore(change, now)
       if (!linkIds) {
-        tellEdit(editProgram, { applied: false, reason: 'stale' }, playlistId)
+        tellEdit(editProgram, { applied: false, reason: 'stale' }, playlistId, name)
         return 'gone'
       }
       const edit: OrderEdit = { kind: 'reorder', playlistId, linkIds }
