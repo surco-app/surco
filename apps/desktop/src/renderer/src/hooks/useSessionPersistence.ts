@@ -121,7 +121,7 @@ export function useSessionPersistence({
     if (applied) store.setState(applied)
     // The staged edits ride along so each track's read overlays what the user had
     // retagged but not yet applied when the last session ended.
-    const found = await window.api.expandPaths(session.paths)
+    const found = await window.api.expandPaths(session.paths).catch(() => [])
     if (found.length === 0) {
       if (applied) takeViewBack(applied, before)
       // Other files came in while the disk answered, and it would be read as being about them.

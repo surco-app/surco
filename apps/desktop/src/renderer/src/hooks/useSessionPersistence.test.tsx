@@ -204,6 +204,14 @@ describe('useSessionPersistence', () => {
     expect(reportNothingReopened).not.toHaveBeenCalled()
   })
 
+  it('says so and offers the session again when the files cannot even be asked for', async () => {
+    const { result, reportNothingReopened } = await offer(withEdits)
+    window.api.expandPaths = vi.fn<Api['expandPaths']>().mockRejectedValue(new Error('EIO'))
+    await act(async () => result.current.reopen())
+    expect(reportNothingReopened).toHaveBeenCalledTimes(1)
+    expect(result.current.offered).toBe(1)
+  })
+
   it('takes the offer away while it is being reopened, so it cannot be pressed twice', async () => {
     const { result, reportNothingReopened } = await offer(withEdits)
     let expand: (paths: string[]) => void = () => {}
