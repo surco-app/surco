@@ -6,6 +6,7 @@ import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { LabelSize } from '../shared/labelPrinters'
+import type { MenuTool } from '../shared/menuTools'
 import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { SimilarStatus } from '../shared/similar'
@@ -589,6 +590,7 @@ const api: Api = {
   setDockFrames: (frames: DockIconFrames): void => ipcRenderer.send('dock:frames', frames),
   setDockPlaying: (playing: boolean): void => ipcRenderer.send('dock:playing', playing),
   setPlaybackSounding: (sounding: boolean): void => ipcRenderer.send('playback:sounding', sounding),
+  setMenuTools: (ids: MenuTool[]): void => ipcRenderer.send('menu:tools', ids),
   setHeldPaths: (paths: string[]): void => ipcRenderer.send('playback:held', paths),
 }
 

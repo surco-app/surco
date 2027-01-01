@@ -669,6 +669,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     setDockFrames: noop,
     setDockPlaying: noop,
     setPlaybackSounding: noop,
+    setMenuTools: noop,
     setHeldPaths: noop,
     reportBaked: noop,
     ...over,

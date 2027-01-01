@@ -24,6 +24,10 @@ interface MenuStrings {
   removeAll: string
   reopenLastSession: string
   vinylLabel: string
+  splitSide: string
+  newSession: string
+  exportUsb: string
+  musicDuplicates: string
   processCurrent: string
   processAll: string
   tools: string
@@ -150,6 +154,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     removeAll: 'Vaciar la lista',
     reopenLastSession: 'Reabrir la última sesión',
     vinylLabel: 'Etiqueta de vinilo…',
+    splitSide: 'Separar en pistas…',
+    newSession: 'Sesión automática…',
+    exportUsb: 'Exportar a USB…',
+    musicDuplicates: 'Duplicados en Apple Music…',
     processCurrent: 'Convertir pista',
     processAll: 'Convertir todo',
     tools: 'Herramientas',
@@ -287,6 +295,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     removeAll: 'Remove all',
     reopenLastSession: 'Reopen last session',
     vinylLabel: 'Vinyl label…',
+    splitSide: 'Split into tracks…',
+    newSession: 'Automatic session…',
+    exportUsb: 'Export to USB…',
+    musicDuplicates: 'Duplicates in Apple Music…',
     processCurrent: 'Convert track',
     processAll: 'Convert all',
     tools: 'Tools',
@@ -424,6 +436,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     removeAll: 'Liste leeren',
     reopenLastSession: 'Letzte Sitzung wieder öffnen',
     vinylLabel: 'Vinyl-Etikett…',
+    splitSide: 'In Tracks aufteilen…',
+    newSession: 'Automatische Session…',
+    exportUsb: 'Auf USB exportieren…',
+    musicDuplicates: 'Duplikate in Apple Music…',
     processCurrent: 'Track konvertieren',
     processAll: 'Alle konvertieren',
     tools: 'Werkzeuge',
@@ -563,6 +579,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     removeAll: 'Vider la liste',
     reopenLastSession: 'Rouvrir la dernière session',
     vinylLabel: 'Étiquette de vinyle…',
+    splitSide: 'Séparer en morceaux…',
+    newSession: 'Session automatique…',
+    exportUsb: 'Exporter vers USB…',
+    musicDuplicates: 'Doublons dans Apple Music…',
     processCurrent: 'Convertir le morceau',
     processAll: 'Tout convertir',
     tools: 'Outils',
@@ -703,6 +723,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     removeAll: 'Limpar a lista',
     reopenLastSession: 'Reabrir a última sessão',
     vinylLabel: 'Etiqueta de vinil…',
+    splitSide: 'Separar em faixas…',
+    newSession: 'Sessão automática…',
+    exportUsb: 'Exportar para USB…',
+    musicDuplicates: 'Duplicatas no Apple Music…',
     processCurrent: 'Converter faixa',
     processAll: 'Converter tudo',
     tools: 'Ferramentas',

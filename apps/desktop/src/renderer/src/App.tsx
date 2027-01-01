@@ -39,6 +39,7 @@ import type { LostFiles, LostTrack } from '../../shared/lostFiles'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
+import { isMenuTool, MENU_TOOLS } from '../../shared/menuTools'
 import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
 import { PREPARE_ID, type PreparedTrack, samePrepared } from '../../shared/prepare'
@@ -302,6 +303,7 @@ import {
   buildCommands,
   type Command,
   type CueActions,
+  canSplitSide,
   type NewPlaylist,
   type PaletteTree,
   runCommand,
@@ -9542,6 +9544,19 @@ export default function App(): React.JSX.Element {
       newPlaylistRef,
     }),
   )
+
+  const menuTools = MENU_TOOLS.filter(
+    (id) =>
+      ({
+        'split-side': !inPlayer && canSplitSide(selected, selectedTracks.length),
+        'new-session': !!sessionProgram,
+        'export-usb': usbAvailable,
+        'music-duplicates': isMacOS() && musicInSetup,
+      })[id],
+  ).join()
+  useEffect(() => {
+    window.api.setMenuTools(menuTools.split(',').filter(isMenuTool))
+  }, [menuTools])
 
   // Escape closes the topmost overlay if one is open; otherwise it clears the selection so
   // a stray highlight (and its editor pane) can be dismissed with the same key. Onboarding

@@ -1,3 +1,4 @@
+import type { MenuTool } from '../shared/menuTools'
 import type { createMenuT } from './i18n'
 import { keymapMenuClick } from './menuCommand'
 
@@ -9,6 +10,7 @@ interface Params {
   checkForUpdates: () => void
   mac: boolean
   windows: boolean
+  toolsReady: ReadonlySet<MenuTool>
   view: {
     listWaves: boolean
     stackedWaves: boolean
@@ -26,6 +28,7 @@ export function appMenuTemplate({
   checkForUpdates,
   mac,
   windows,
+  toolsReady,
   view,
 }: Params): Electron.MenuItemConstructorOptions[] {
   const keymapItem = (label: string, id: string): Electron.MenuItemConstructorOptions => ({
@@ -33,6 +36,12 @@ export function appMenuTemplate({
     accelerator: accel(id),
     registerAccelerator: false,
     click: keymapMenuClick(run, id),
+  })
+  const toolItem = (label: string, id: MenuTool): Electron.MenuItemConstructorOptions => ({
+    id,
+    label,
+    enabled: toolsReady.has(id),
+    click: () => run(id),
   })
   return [
     {
@@ -148,7 +157,14 @@ export function appMenuTemplate({
     },
     {
       label: t('tools'),
-      submenu: [{ label: t('vinylLabel'), click: () => run('vinyl-label') }],
+      submenu: [
+        { label: t('vinylLabel'), click: () => run('vinyl-label') },
+        toolItem(t('splitSide'), 'split-side'),
+        { type: 'separator' },
+        toolItem(t('newSession'), 'new-session'),
+        toolItem(t('exportUsb'), 'export-usb'),
+        ...(mac ? [toolItem(t('musicDuplicates'), 'music-duplicates')] : []),
+      ],
     },
     { role: 'windowMenu' },
     {

@@ -722,6 +722,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     cancelJob: vi.fn(),
     reportUnsavedCues: vi.fn<Api['reportUnsavedCues']>(),
     setPlaybackSounding: vi.fn<Api['setPlaybackSounding']>(),
+    setMenuTools: vi.fn<Api['setMenuTools']>(),
     setHeldPaths: vi.fn<Api['setHeldPaths']>(),
     reportBaked: vi.fn<Api['reportBaked']>(),
     quit: stubApi().quit,
@@ -4836,6 +4837,21 @@ describe('App auto-match in a DJ library tab', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-automatched')).toHaveLength(1))
     expect(JSON.stringify(search.mock.calls)).toContain('Alpha')
     expect(JSON.stringify(search.mock.calls)).not.toContain('Bravo')
+  })
+})
+
+describe('App Tools menu', () => {
+  // The menu bar cannot see the list: without being told, it would offer to split nothing.
+  it('says which tools can be used as the selection changes', async () => {
+    const setMenuTools = vi.fn<Api['setMenuTools']>()
+    setApi({ setMenuTools })
+    await renderApp()
+    expect(setMenuTools.mock.lastCall?.[0]).not.toContain('split-side')
+    const [first, second] = await addTwoTracks()
+    fireEvent.click(first)
+    await waitFor(() => expect(setMenuTools.mock.lastCall?.[0]).toContain('split-side'))
+    fireEvent.click(second, { metaKey: true })
+    await waitFor(() => expect(setMenuTools.mock.lastCall?.[0]).not.toContain('split-side'))
   })
 })
 

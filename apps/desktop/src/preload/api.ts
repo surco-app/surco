@@ -16,6 +16,7 @@ import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { LabelSize } from '../shared/labelPrinters'
 import type { LostFilesApi } from '../shared/lostFiles'
+import type { MenuTool } from '../shared/menuTools'
 import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
@@ -678,6 +679,8 @@ export interface Api {
   // The file's embedded art at its original resolution, for the cover lightbox.
   readCoverFull: (path: string) => Promise<string | null>
   onMenuCommand: (cb: (id: string) => void) => () => void
+  // Which of the Tools menu can be used right now.
+  setMenuTools: (ids: MenuTool[]) => void
   onProcessProgress: (cb: (progress: ProcessProgress) => void) => () => void
   // Background-work feed for the activity panel: each Discogs/Bandcamp search,
   // cover download and conversion reports start/done/error as it happens.
