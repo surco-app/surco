@@ -44,6 +44,22 @@ describe('createImportLine', () => {
     expect(line.getState().message?.tone).toBe('warn')
   })
 
+  // Left there, it would deny the audio that comes in now.
+  it('takes back that nothing was audio when another import starts', () => {
+    const { line, said } = setup()
+    said.noAudio('No audio Surco can read')
+    said.start()
+    expect(line.getState().message).toBeNull()
+  })
+
+  it('starts another import without taking what else the line says', () => {
+    const { line, said, text } = setup()
+    said.noAudio('No audio Surco can read')
+    line.say({ text: '2 left out', tone: 'warn' })
+    said.start()
+    expect(text()).toBe('2 left out')
+  })
+
   it('takes the count back when it was said somewhere else that nothing was audio', () => {
     const { line, said } = setup()
     said.say('not-audio-skipped', '1 skipped, not audio')

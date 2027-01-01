@@ -9229,11 +9229,14 @@ export default function App(): React.JSX.Element {
   // clipboard after it.
   const lastTracklistCopy = useRef(0)
   const tracklistCopyReads = useRef<AbortController | null>(null)
+  const takeCopyWarningBack = useRef<(() => void) | undefined>(undefined)
   const copyTracklist = useStableCallback(async (node: SourceNode) => {
     const source = browser.source
     if (!source) return
     const copy = ++lastTracklistCopy.current
     tracklistCopyReads.current?.abort()
+    // A whole copy says nothing, so this would go on standing over it.
+    takeCopyWarningBack.current?.()
     const reads = new AbortController()
     tracklistCopyReads.current = reads
     try {
@@ -9251,11 +9254,15 @@ export default function App(): React.JSX.Element {
       )
       if (copy !== lastTracklistCopy.current) return
       if (!text) {
-        sayResult(tr('notices.tracklistNotOnDisk'), 'warn')
+        takeCopyWarningBack.current = sayResult(tr('notices.tracklistNotOnDisk'), 'warn')
         return
       }
       await window.api.copyText(text)
-      if (skipped) sayResult(tr('notices.copiedTracklistWithout', { count: skipped }), 'warn')
+      if (skipped)
+        takeCopyWarningBack.current = sayResult(
+          tr('notices.copiedTracklistWithout', { count: skipped }),
+          'warn',
+        )
     } catch {
       if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
     }

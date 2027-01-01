@@ -3,7 +3,8 @@ import type { ActionLineStore, LineAction, LineMessage } from './actionLine'
 type ImportPart = 'duplicates-skipped' | 'not-audio-skipped' | 'review'
 
 export interface ImportLine {
-  // What was said of an earlier import has nothing to do with this one.
+  // What was said of an earlier import has nothing to do with this one. That nothing was audio is
+  // a warning, which would stand over the files that come in now, so it goes.
   start: () => void
   say: (part: ImportPart, text: string, action?: LineAction) => void
   // Nothing brought in was audio, so how many were left out says it twice. With no text it was
@@ -22,6 +23,7 @@ export function createImportLine(line: ActionLineStore): ImportLine {
   let action: LineAction | undefined
   let standing = false
   let takeBack = (): void => {}
+  let takeNoAudioBack = (): void => {}
   let unread: { names: string[]; row?: string } = { names: [] }
   const clear = (): void => {
     parts = new Map()
@@ -41,6 +43,7 @@ export function createImportLine(line: ActionLineStore): ImportLine {
   }
   return {
     start: () => {
+      takeNoAudioBack()
       clear()
       unread = { names: [] }
     },
@@ -57,7 +60,9 @@ export function createImportLine(line: ActionLineStore): ImportLine {
     noAudio: (text) => {
       if (parts.has('not-audio-skipped')) takeBack()
       clear()
-      if (text) show(text, 'warn')
+      if (!text) return
+      show(text, 'warn')
+      takeNoAudioBack = takeBack
     },
   }
 }

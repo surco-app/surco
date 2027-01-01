@@ -2361,6 +2361,39 @@ describe('App Engine DJ cues', () => {
     expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
   })
 
+  // Left there, it would say that the whole copy the DJ is about to paste lacks a track.
+  it('takes the warning of a copy back when another copy starts', async () => {
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    const pray = { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' }
+    openEngine({
+      copyText,
+      dj: djReads({
+        engine: {
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValueOnce([pray, { path: null, separator: false, meta: {} }])
+            .mockResolvedValue([pray]),
+          collection: vi
+            .fn<ProgramReads['collection']>()
+            .mockResolvedValue([
+              { contentId: 'engine:11', path: '/m/a.wav', artist: 'Tina Cousins', title: 'Pray' },
+            ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    const copy = async () => {
+      fireEvent.contextMenu(await screen.findByTestId('source-node-7'))
+      fireEvent.click(screen.getByTestId('source-tree-copy-tracklist'))
+    }
+    await copy()
+    await inLine('Copied without 1 track that is not on disk')
+    await copy()
+    await waitFor(() => expect(copyText).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId('action-line')).toBeNull()
+  })
+
   // Copying nothing would wipe what the DJ had on the clipboard and still claim it worked.
   it('leaves the clipboard alone when no track of the playlist is on disk', async () => {
     const copyText = vi.fn().mockResolvedValue(undefined)
@@ -28974,6 +29007,29 @@ describe('App metadata undo', () => {
     const percent = (n: number) => new Intl.NumberFormat('en', { style: 'percent' }).format(n)
 
     it('is counted in the pill of the jobs until the last track', async () => {
+  it('stops saying that no file name has tags once one gives them', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/01.wav'])
+        .mockResolvedValueOnce(['/music/Ann - Alpha.wav']),
+      readTags: vi.fn().mockResolvedValue({}),
+    })
+    await renderApp()
+    await addOneTrack()
+    const fillAll = () => {
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      fireEvent.click(screen.getByTestId('fill-all'))
+    }
+    fillAll()
+    await inLine(i18n.t('confirm.fillNone'))
+    fireEvent.click(screen.getByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fillAll()
+    await inLine(i18n.t('notices.updatedMeta', { count: 1 }))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
+  })
+
       const { answer } = await detect(2)
       expect(await screen.findByTestId('sweep-icon-trim')).toBeInTheDocument()
       saidNothing()
@@ -34891,6 +34947,22 @@ describe('App from the search to the list', () => {
   async function searchHidingTheSelection(): Promise<HTMLElement> {
     setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']) })
     await renderApp()
+  it('stops naming the empty field once a title gets the format', async () => {
+    await loadBoth('({trackNumber}) {title}', {
+      '/music/a.wav': { title: 'Alpha', artist: 'Ann', trackNumber: '1' },
+      '/music/b.wav': { title: 'Bravo', artist: 'Bob' },
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    applyFromPalette()
+    await inLine(
+      i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 1 }),
+    )
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    applyFromPalette()
+    await inLine(i18n.t('notices.titleFormatted', { count: 1 }))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
+  })
+
     const rows = await addTwoTracks()
     fireEvent.click(rows[1])
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
