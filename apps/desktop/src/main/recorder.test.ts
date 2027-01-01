@@ -570,6 +570,50 @@ describe('recording', () => {
     expect(recorder.state().clipped).toBe(true)
   })
 
+  // The level of the mixer is set before anything is recorded.
+  it('marks a clip of the chosen pair while listening too, until it is pressed', async () => {
+    const { recorder, open, child, peaks } = setup()
+    await open()
+    await recorder.choose('mixer', 1)
+    const hear = async (...loud: [number, number][]): Promise<boolean> => {
+      child().say('levels', { peaks: peaks(...loud), frames: 0, clips: 0 })
+      await settle()
+      return recorder.state().clipped
+    }
+    // The next step down of 24 bits is still sound.
+    expect(await hear([0, 1], [2, 8_388_606 / 8_388_608])).toBe(false)
+    // The highest a 24-bit sample can be, which falls short of 1.
+    expect(await hear([3, 8_388_607 / 8_388_608])).toBe(true)
+    expect(await hear([3, 0.1])).toBe(true)
+    recorder.clearClip()
+    expect(await hear([3, 0.1])).toBe(false)
+    expect(await hear([2, 1])).toBe(true)
+  })
+
+  it('begins a recording, and any other pair or input, without the clip of before', async () => {
+    const { recorder, open, record, child, peaks } = setup()
+    await open()
+    const clip = async (): Promise<void> => {
+      child().say('levels', { peaks: Array(12).fill(1), frames: 0, clips: 0 })
+      await settle()
+      expect(recorder.state().clipped).toBe(true)
+    }
+    await recorder.choose('mixer', 1)
+    await clip()
+    await recorder.choose('mixer', 2)
+    expect(recorder.state().clipped).toBe(false)
+    await clip()
+    await recorder.choose('mic', 0)
+    expect(recorder.state().clipped).toBe(false)
+    await recorder.choose('mixer', 0)
+    await clip()
+    await record()
+    expect(recorder.state()).toMatchObject({ phase: 'recording', clipped: false })
+    child().say('levels', { peaks: peaks(), frames: 1, clips: 0 })
+    await settle()
+    expect(recorder.state().clipped).toBe(false)
+  })
+
   it('keeps the computer awake from the start to the end, pauses included', async () => {
     const { recorder, open, record, stopped, world, child, peaks } = setup()
     await open()

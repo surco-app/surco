@@ -103,6 +103,8 @@ const LIST_MS = 5000
 const HEAR_TICKS = 20
 // -60 dB. Under it a pair brings only the noise of its own inputs.
 const AUDIBLE = 0.001
+// The last step of 24 bits, as surco-rec counts the clips of a recording (take.rs).
+const CLIP = 8_388_607 / 8_388_608
 
 // Resolves once the process is gone, with its exit code if it ever ran.
 function listenTo(
@@ -156,8 +158,10 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let highest = 0
 
   const set = (patch: Partial<RecorderState>): void => {
-    if (patch.pair !== undefined || patch.phase === 'listening') highest = 0
-    state = { ...state, ...patch }
+    // What was measured belongs to the pair it came by.
+    const anew = patch.pair !== undefined || patch.phase === 'listening'
+    if (anew) highest = 0
+    state = { ...state, ...(anew && { clipped: false }), ...patch }
     deps.sendState(state)
   }
   const tell = (order: Order): void => {
@@ -250,6 +254,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       if (clips > take.seenClips && !state.clipped) set({ clipped: true })
     } else if (state.phase === 'listening') {
       highest = Math.max(highest, loudest)
+      if (loudest >= CLIP && !state.clipped) set({ clipped: true })
       hear(peaks)
     }
     deps.sendLevels({
@@ -278,7 +283,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         if (!take) break
         take.begun = true
         take.rate = e.rate
-        set({ phase: 'recording', seconds: 0, problem: null })
+        set({ phase: 'recording', seconds: 0, clipped: false, problem: null })
         break
       case 'stopped': {
         if (!take) break
