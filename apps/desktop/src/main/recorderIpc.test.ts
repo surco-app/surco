@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -136,5 +136,17 @@ describe('registerRecorderIpc', () => {
     const { recorder, call } = setup('linux')
     await call('recorder:open')
     expect(recorder.state()).toMatchObject({ supported: false, phase: 'off' })
+  })
+})
+
+// A page that reloads, dies or closes sends no close, and the microphone light would stay on.
+describe('recorder wiring in index.ts', () => {
+  const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
+
+  it('stops listening when the page that opened it goes', () => {
+    expect(source).toContain('const letRecorderGo = (): void => void recorder?.close()')
+    expect(source).toContain("win.on('closed', letRecorderGo)")
+    expect(source).toContain("win.webContents.on('render-process-gone', letRecorderGo)")
+    expect(source).toContain("win.webContents.on('did-start-loading', letRecorderGo)")
   })
 })
