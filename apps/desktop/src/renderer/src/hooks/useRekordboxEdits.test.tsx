@@ -7,6 +7,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import '../i18n'
 import { onAppliesLater } from '../lib/appliesLater'
+import { onEdits } from '../lib/editRefused'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import { djReads, type ProgramReads } from '../test/api'
 import { useRekordboxEdits } from './useRekordboxEdits'
@@ -95,10 +96,7 @@ describe('useRekordboxEdits', () => {
     await waitFor(() =>
       expect(result.current.entries?.map((e) => e.linkId)).toEqual(['a', 'b', 'c']),
     )
-    expect(notify).toHaveBeenCalledWith(
-      'rekordbox is still open. The change will apply when you close it',
-      'neutral',
-    )
+    expect(notify).not.toHaveBeenCalled()
   })
 
   // A renumber is drawn like a move: the rows must not sit in the old order while the program
@@ -672,13 +670,14 @@ describe('useRekordboxEdits on Traktor', () => {
 
   it('names Traktor, not rekordbox, when Traktor refuses an edit', async () => {
     const { edit, notify } = traktorEdits({ applied: false, reason: 'read-only' })
+    const refused = vi.fn()
+    const stop = onEdits({ refused, saved: () => {} })
     await act(async () => {
       await edit.current({ kind: 'rename', playlistId: 'fri', name: 'Sat' }, 'Friday')
     })
-    expect(notify).toHaveBeenCalledWith(
-      'The Traktor collection is read-only, so nothing changed',
-      'danger',
-    )
+    stop()
+    expect(refused).toHaveBeenCalledExactlyOnceWith('traktor', 'read-only')
+    expect(notify).not.toHaveBeenCalled()
   })
 
   it('re-reads which rekordbox, Traktor and Engine DJ playlists hold each track after an edit, since any of them may have changed', async () => {

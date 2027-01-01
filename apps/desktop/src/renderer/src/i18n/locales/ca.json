@@ -573,6 +573,7 @@
     "orderBack": "«{{name}}» torna al seu ordre anterior",
     "orderRedone": "«{{name}}» torna al seu ordre nou",
     "orderNotMade": "No s'ha mogut res a «{{name}}»",
+    "orderNotBack": "Ha tornat a «{{name}}», però no al seu lloc",
     "metaReadFailed_one": "No s'han pogut llegir les metadades de {{count}} fitxer, així que només se'n mostra el nom.",
     "metaReadFailed_other": "No s'han pogut llegir les metadades de {{count}} fitxers, així que només se'n mostren els noms.",
     "appliesLater": "S'aplica en tancar {{program}}",
@@ -3434,16 +3435,8 @@
       "ambiguous_one": "{{count}} és dues vegades a la col·lecció i no se sap quina fer servir",
       "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir",
       "refused": {
-        "cancelled": "rekordbox continua obert. El canvi s'aplicarà quan el tanquis",
-        "running": "rekordbox s'ha obert abans de desar. El canvi s'aplicarà quan el tanquis",
-        "unreadable": "Surco no pot canviar ara els fitxers de la col·lecció de rekordbox i no s'ha canviat res",
-        "backupFailed": "No s'ha pogut copiar la col·lecció abans de canviar-la i no s'ha canviat res",
-        "writeFailed": "No s'ha pogut desar el canvi. La col·lecció continua com estava",
-        "readOnly": "La col·lecció de rekordbox és de només lectura i no s'ha canviat res",
-        "stale": "La playlist ha canviat a rekordbox. Revisa-la i torna-ho a provar",
         "noSeparator": "La teva col·lecció no té cap separador per copiar",
-        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que la col·lecció pot haver canviat. Abans d'obrir rekordbox, treu master.db-wal i master.db-shm de la seva carpeta i després substitueix master.db per la còpia master.db.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions",
-        "badName": "Aquest nom no serveix per a una playlist. No pot ser buit ni repetir-se"
+        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que la col·lecció pot haver canviat. Abans d'obrir rekordbox, treu master.db-wal i master.db-shm de la seva carpeta i després substitueix master.db per la còpia master.db.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions"
       }
     },
     "editTraktor": {
@@ -3457,16 +3450,7 @@
       "ambiguous_one": "{{count}} és dues vegades a la col·lecció i no se sap quina fer servir",
       "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir",
       "refused": {
-        "cancelled": "Traktor continua obert. El canvi s'aplicarà quan el tanquis",
-        "running": "Traktor s'ha obert abans de desar. El canvi s'aplicarà quan el tanquis",
-        "unreadable": "Surco no pot canviar ara els fitxers de la col·lecció de Traktor i no s'ha canviat res",
-        "backupFailed": "No s'ha pogut copiar la col·lecció abans de canviar-la i no s'ha canviat res",
-        "writeFailed": "No s'ha pogut desar el canvi. La col·lecció continua com estava",
-        "readOnly": "La col·lecció de Traktor és de només lectura i no s'ha canviat res",
-        "stale": "La playlist ha canviat a Traktor. Revisa-la i torna-ho a provar",
-        "noSeparator": "La teva col·lecció no té cap separador per copiar",
-        "writeUnknown": "No s'ha pogut desar ni desfer el canvi, així que la col·lecció pot haver canviat. Abans d'obrir Traktor, substitueix collection.nml per la còpia collection.nml.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions",
-        "badName": "Aquest nom no serveix per a una playlist. No pot ser buit ni repetir-se"
+        "writeUnknown": "No s'ha pogut desar ni desfer el canvi, així que la col·lecció pot haver canviat. Abans d'obrir Traktor, substitueix collection.nml per la còpia collection.nml.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions"
       }
     },
     "editEngine": {
@@ -3480,16 +3464,7 @@
       "ambiguous_one": "{{count}} és dues vegades a la col·lecció i no se sap quina fer servir",
       "ambiguous_other": "{{count}} són dues vegades a la col·lecció i no se sap quines fer servir",
       "refused": {
-        "cancelled": "Engine DJ continua obert. El canvi s'aplicarà quan el tanquis",
-        "running": "Engine DJ s'ha obert abans de desar. El canvi s'aplicarà quan el tanquis",
-        "unreadable": "Surco no pot canviar ara els fitxers de la col·lecció d'Engine DJ i no s'ha canviat res",
-        "backupFailed": "No s'ha pogut copiar la col·lecció abans de canviar-la i no s'ha canviat res",
-        "writeFailed": "No s'ha pogut desar el canvi. La col·lecció continua com estava",
-        "readOnly": "La col·lecció d'Engine DJ és de només lectura i no s'ha canviat res",
-        "stale": "La playlist ha canviat a Engine DJ. Revisa-la i torna-ho a provar",
-        "noSeparator": "La teva col·lecció no té cap separador per copiar",
-        "writeUnknown": "No s'ha pogut desar ni desfer el canvi, així que la col·lecció pot haver canviat. Abans d'obrir Engine DJ, substitueix m.db per la còpia m.db.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions",
-        "badName": "Aquest nom no serveix per a una playlist d'Engine DJ. No pot ser buit ni repetir-se a la mateixa carpeta"
+        "writeUnknown": "No s'ha pogut desar ni desfer el canvi, així que la col·lecció pot haver canviat. Abans d'obrir Engine DJ, substitueix m.db per la còpia m.db.surco-backup que tens a Configuració → Avançat → Còpies de les col·leccions"
       }
     },
     "tree": {
@@ -3556,15 +3531,8 @@
       "ambiguous_one": "{{count}} és dues vegades a la biblioteca i no se sap quina fer servir",
       "ambiguous_other": "{{count}} són dues vegades a la biblioteca i no se sap quines fer servir",
       "refused": {
-        "cancelled": "VirtualDJ continua obert. El canvi s'aplicarà quan el tanquis",
-        "running": "VirtualDJ s'ha obert abans de desar. El canvi s'aplicarà quan el tanquis",
-        "unreadable": "Surco no pot canviar ara les llistes de VirtualDJ i no s'ha canviat res",
-        "backupFailed": "No s'han pogut copiar les llistes abans de canviar-les i no s'ha canviat res",
         "writeFailed": "No s'ha pogut desar el canvi. Les llistes continuen com estaven",
-        "readOnly": "Les llistes de VirtualDJ són de només lectura i no s'ha canviat res",
-        "stale": "La llista ha canviat a VirtualDJ. Revisa-la i torna-ho a provar",
-        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que les llistes poden haver canviat. Abans d'obrir VirtualDJ, recupera la carpeta MyLists de la còpia més recent a la carpeta virtualdj-backups/lists de les dades de Surco",
-        "badName": "Aquest nom no serveix per a una llista. No pot ser buit, repetir-se ni contenir / o :"
+        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que les llistes poden haver canviat. Abans d'obrir VirtualDJ, recupera la carpeta MyLists de la còpia més recent a la carpeta virtualdj-backups/lists de les dades de Surco"
       }
     },
     "editSerato": {
@@ -3578,15 +3546,7 @@
       "ambiguous_one": "{{count}} és dues vegades a la biblioteca i no se sap quina fer servir",
       "ambiguous_other": "{{count}} són dues vegades a la biblioteca i no se sap quines fer servir",
       "refused": {
-        "cancelled": "Serato continua obert. El canvi s'aplicarà quan el tanquis",
-        "running": "Serato s'ha obert abans de desar. El canvi s'aplicarà quan el tanquis",
-        "unreadable": "Surco no pot canviar ara els fitxers de la biblioteca de Serato i no s'ha canviat res",
-        "backupFailed": "No s'ha pogut copiar la biblioteca abans de canviar-la i no s'ha canviat res",
-        "writeFailed": "No s'ha pogut desar el canvi. La biblioteca continua com estava",
-        "readOnly": "La biblioteca de Serato és de només lectura i no s'ha canviat res",
-        "stale": "El crate ha canviat a Serato. Revisa'l i torna-ho a provar",
-        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que la biblioteca pot haver canviat. Abans d'obrir Serato, recupera els crates de la còpia més recent a la carpeta serato-backups de les dades de Surco",
-        "badName": "Aquest nom no serveix per a un crate. No pot ser buit, repetir-se ni contenir / o %%"
+        "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que la biblioteca pot haver canviat. Abans d'obrir Serato, recupera els crates de la còpia més recent a la carpeta serato-backups de les dades de Surco"
       }
     },
     "smart": {
@@ -4625,7 +4585,14 @@
       "noBackup": "Surco no n'ha pogut fer abans la còpia",
       "readOnly": "La seva biblioteca és de només lectura",
       "cannotRead": "Ara Surco no pot llegir la seva biblioteca",
-      "asItWas": "La seva biblioteca continua com estava"
+      "cannotChange": "Ara Surco no pot canviar la seva biblioteca",
+      "asItWas": "La seva biblioteca continua com estava",
+      "staleList": "La llista hi ha canviat. Torna-ho a provar",
+      "noSeparator": "Cap separador per copiar",
+      "badName": "Nom buit o repetit",
+      "badNameEngine": "Nom buit o repetit a la seva carpeta",
+      "badNameSerato": "Nom buit, repetit o amb / o %%",
+      "badNameVirtualdj": "Nom buit, repetit o amb / o :"
     },
     "notSaved": "Canvis sense desar a {{program}}",
     "notUpdated": "{{program}} no s'ha actualitzat",

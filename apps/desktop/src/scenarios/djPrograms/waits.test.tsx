@@ -173,7 +173,7 @@ async function editPlaylist(program: DjProgram): Promise<void> {
 async function matchPair(program: DjProgram): Promise<void> {
   await open(program)
   const [a, b] = await Promise.all(pair.map(({ path }) => contentIdOf(program, path)))
-  const match = renderHook(() => useMatchingEdit(notify), { wrapper })
+  const match = renderHook(() => useMatchingEdit(), { wrapper })
   await act<Promise<RekordboxEditResult>>(() => match.result.current('add', [a, b], 'Una', null))
 }
 

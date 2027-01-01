@@ -573,6 +573,7 @@
     "orderBack": "“{{name}}” is back in its previous order",
     "orderRedone": "“{{name}}” has its new order again",
     "orderNotMade": "Nothing was moved in “{{name}}”",
+    "orderNotBack": "Back in “{{name}}”, not in its place",
     "metaReadFailed_one": "Couldn't read the tags of {{count}} file, so only its file name is shown.",
     "metaReadFailed_other": "Couldn't read the tags of {{count}} files, so only their file names are shown.",
     "appliesLater": "Applies when {{program}} closes",
@@ -3434,16 +3435,8 @@
       "ambiguous_one": "{{count}} is in the collection twice and Surco can't tell which to use",
       "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use",
       "refused": {
-        "cancelled": "rekordbox is still open. The change will apply when you close it",
-        "running": "rekordbox opened before saving. The change will apply when you close it",
-        "unreadable": "Surco can't change the rekordbox collection files right now, so nothing changed",
-        "backupFailed": "Couldn't back up the collection first, so nothing changed",
-        "writeFailed": "Couldn't save the change. The collection is as it was",
-        "readOnly": "The rekordbox collection is read-only, so nothing changed",
-        "stale": "The playlist changed in rekordbox. Check it and try again",
         "noSeparator": "Your collection has no separator to copy",
-        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening rekordbox, move master.db-wal and master.db-shm out of its folder and then replace master.db with the copy master.db.surco-backup you will find in Settings → Advanced → Collection backups",
-        "badName": "That name won't work for a playlist. It can't be empty or repeated"
+        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening rekordbox, move master.db-wal and master.db-shm out of its folder and then replace master.db with the copy master.db.surco-backup you will find in Settings → Advanced → Collection backups"
       }
     },
     "editTraktor": {
@@ -3457,16 +3450,7 @@
       "ambiguous_one": "{{count}} is in the collection twice and Surco can't tell which to use",
       "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use",
       "refused": {
-        "cancelled": "Traktor is still open. The change will apply when you close it",
-        "running": "Traktor opened before saving. The change will apply when you close it",
-        "unreadable": "Surco can't change the Traktor collection files right now, so nothing changed",
-        "backupFailed": "Couldn't back up the collection first, so nothing changed",
-        "writeFailed": "Couldn't save the change. The collection is as it was",
-        "readOnly": "The Traktor collection is read-only, so nothing changed",
-        "stale": "The playlist changed in Traktor. Check it and try again",
-        "noSeparator": "Your collection has no separator to copy",
-        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening Traktor, replace collection.nml with the copy collection.nml.surco-backup you will find in Settings → Advanced → Collection backups",
-        "badName": "That name won't work for a playlist. It can't be empty or repeated"
+        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening Traktor, replace collection.nml with the copy collection.nml.surco-backup you will find in Settings → Advanced → Collection backups"
       }
     },
     "editEngine": {
@@ -3480,16 +3464,7 @@
       "ambiguous_one": "{{count}} is in the collection twice and Surco can't tell which to use",
       "ambiguous_other": "{{count}} are in the collection twice and Surco can't tell which to use",
       "refused": {
-        "cancelled": "Engine DJ is still open. The change will apply when you close it",
-        "running": "Engine DJ opened before saving. The change will apply when you close it",
-        "unreadable": "Surco can't change the Engine DJ collection files right now, so nothing changed",
-        "backupFailed": "Couldn't back up the collection first, so nothing changed",
-        "writeFailed": "Couldn't save the change. The collection is as it was",
-        "readOnly": "The Engine DJ collection is read-only, so nothing changed",
-        "stale": "The playlist changed in Engine DJ. Check it and try again",
-        "noSeparator": "Your collection has no separator to copy",
-        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening Engine DJ, replace m.db with the copy m.db.surco-backup you will find in Settings → Advanced → Collection backups",
-        "badName": "That name won't do for an Engine DJ playlist. It can't be empty or repeat one in the same folder"
+        "writeUnknown": "The change could not be saved or undone, so the collection may have changed. Before opening Engine DJ, replace m.db with the copy m.db.surco-backup you will find in Settings → Advanced → Collection backups"
       }
     },
     "tree": {
@@ -3556,15 +3531,8 @@
       "ambiguous_one": "{{count}} is in the library twice and Surco can't tell which to use",
       "ambiguous_other": "{{count}} are in the library twice and Surco can't tell which to use",
       "refused": {
-        "cancelled": "VirtualDJ is still open. The change will apply when you close it",
-        "running": "VirtualDJ opened before saving. The change will apply when you close it",
-        "unreadable": "Surco can't change the VirtualDJ lists right now, so nothing changed",
-        "backupFailed": "Couldn't back up the lists first, so nothing changed",
         "writeFailed": "Couldn't save the change. The lists are as they were",
-        "readOnly": "The VirtualDJ lists are read-only, so nothing changed",
-        "stale": "The list changed in VirtualDJ. Check it and try again",
-        "writeUnknown": "The change could not be saved or undone, so the lists may have changed. Before opening VirtualDJ, restore the MyLists folder from the most recent copy in the virtualdj-backups/lists folder in Surco's data",
-        "badName": "That name won't work for a list. It can't be empty, repeated or contain / or :"
+        "writeUnknown": "The change could not be saved or undone, so the lists may have changed. Before opening VirtualDJ, restore the MyLists folder from the most recent copy in the virtualdj-backups/lists folder in Surco's data"
       }
     },
     "editSerato": {
@@ -3578,15 +3546,7 @@
       "ambiguous_one": "{{count}} is in the library twice and Surco can't tell which to use",
       "ambiguous_other": "{{count}} are in the library twice and Surco can't tell which to use",
       "refused": {
-        "cancelled": "Serato is still open. The change will apply when you close it",
-        "running": "Serato opened before saving. The change will apply when you close it",
-        "unreadable": "Surco can't change the Serato library files right now, so nothing changed",
-        "backupFailed": "Couldn't back up the library first, so nothing changed",
-        "writeFailed": "Couldn't save the change. The library is as it was",
-        "readOnly": "The Serato library is read-only, so nothing changed",
-        "stale": "The crate changed in Serato. Check it and try again",
-        "writeUnknown": "The change could not be saved or undone, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data",
-        "badName": "That name won't work for a crate. It can't be empty, repeated or contain / or %%"
+        "writeUnknown": "The change could not be saved or undone, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data"
       }
     },
     "smart": {
@@ -4625,7 +4585,14 @@
       "noBackup": "Surco couldn't back it up first",
       "readOnly": "Its library is read-only",
       "cannotRead": "Surco can't read its library right now",
-      "asItWas": "Its library is as it was"
+      "cannotChange": "Surco can't change its library right now",
+      "asItWas": "Its library is as it was",
+      "staleList": "The list changed there. Try again",
+      "noSeparator": "No separator to copy",
+      "badName": "Name empty or repeated",
+      "badNameEngine": "Name empty or repeated in its folder",
+      "badNameSerato": "Name empty, repeated or with / or %%",
+      "badNameVirtualdj": "Name empty, repeated or with / or :"
     },
     "notSaved": "Changes not saved to {{program}}",
     "notUpdated": "{{program}} was not updated",

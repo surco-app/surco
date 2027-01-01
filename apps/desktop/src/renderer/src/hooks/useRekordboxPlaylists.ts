@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { LIBRARY_PROGRAMS, type LibraryProgram } from '../../../shared/djProgram'
 import type {
   PlaylistLibrary,
@@ -9,6 +8,7 @@ import type {
   SourceNode,
 } from '../../../shared/types'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
+import { tellEdit } from '../lib/editRefused'
 import type { PlaylistsSpec } from '../lib/fieldSpecs'
 import { PLAYLIST_FIELDS, withPlaylistField } from '../lib/fields'
 import {
@@ -27,7 +27,6 @@ import {
 } from '../lib/rekordboxPlaylists'
 import { useAppSettings } from '../lib/settingsContext'
 import { SOURCE_PROGRAMS, SOURCE_READ } from '../lib/sourcePrograms'
-import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { queuedKey, useCopyPlaylistEdits } from './useCopyPlaylistEdits'
 import { useProgramsAvailable } from './useProgramsAvailable'
@@ -178,8 +177,6 @@ export function usePlaylistsSpec(
     [fullMembership, surco],
   )
   const { toggle, queued } = useCopyPlaylistEdits(library, membership)
-  const { t: tr } = useTranslation()
-  const { reportError } = useToast()
   const gated = SOURCE_PROGRAMS[library].edit?.gate === 'traktorCollection'
   const { traktorNmlPath } = useAppSettings()
   const { data: canSave } = useQuery({
@@ -209,11 +206,7 @@ export function usePlaylistsSpec(
       if (gated && canSave !== true) return
       toggle(paths, target, on).catch((error) => {
         window.api.logError(String(error))
-        reportError(
-          tr(
-            `${SOURCE_PROGRAMS[library].edit?.messagePrefix ?? 'sources.edit.'}refused.unreadable`,
-          ),
-        )
+        tellEdit(library, { applied: false, reason: 'unreadable' })
       })
     }
     const single: PlaylistsSpec['single'] = copy
@@ -258,8 +251,6 @@ export function usePlaylistsSpec(
     copy,
     queued,
     toggle,
-    reportError,
-    tr,
   ])
 }
 

@@ -93,7 +93,7 @@ export const PROGRAM_QUEUES = {
 
 // Where what went in is told: said when the DJ asked for it, arriving when the program's
 // closing applied it. What is kept in the pill is only read aloud.
-export type QueueLine = Pick<ActionLineStore, 'getState' | 'say' | 'arrive' | 'announce'>
+export type QueueLine = Pick<ActionLineStore, 'getState' | 'say' | 'arrive' | 'announce' | 'record'>
 
 export interface QueueHandle {
   state: RekordboxQueueState
@@ -145,6 +145,17 @@ export function useRekordboxQueue(
         )
     },
     [line],
+  )
+
+  // Activity has it once the pill lets it go. What a conversion could not point at its new files is
+  // left out, as main writes its row.
+  const keepRefused = useCallback(
+    (added: QueueNotice[], onHold?: string) => {
+      keep(added, onHold)
+      for (const { tone, text, why, detail } of added)
+        if (tone === 'bad') line.record({ text, ...(why && { why }), ...(detail && { detail }) })
+    },
+    [keep, line],
   )
 
   useEffect(() => {
@@ -215,14 +226,14 @@ export function useRekordboxQueue(
       )
       if (done) tell({ text: done, tone: 'done', testid: 'rekordbox-edit-notice' })
       if (!('refused' in applied) && !applied.rest) closeNotice(REFUSED_KEY)
-      keep(left, onHold)
+      keepRefused(left, onHold)
       if ('written' in applied) onWritten(applied.written)
       if ('cues' in applied && applied.cues) keepQueueWritten(applied.cues)
       if ('created' in applied && applied.created) onCreated?.(applied.created)
       if ('unfiled' in applied && applied.unfiled) onUnfiled?.(applied.unfiled)
       void reread()
     },
-    [tr, sayAsked, keep, closeNotice, reread, onWritten, source, onCreated, onUnfiled],
+    [tr, sayAsked, keepRefused, closeNotice, reread, onWritten, source, onCreated, onUnfiled],
   )
 
   useEffect(
@@ -270,12 +281,12 @@ export function useRekordboxQueue(
         return false
       }
     } catch {
-      keep([refusedNotice(tr, 'write-failed', source.words)])
+      keepRefused([refusedNotice(tr, 'write-failed', source.words)])
     } finally {
       setBusy(false)
     }
     return true
-  }, [announce, keep, tellUnmet, tr, source])
+  }, [announce, keepRefused, tellUnmet, tr, source])
 
   // Once closed, main finds it out by itself and writes what waits.
   const closeProgram = useCallback(async () => {
@@ -300,7 +311,7 @@ export function useRekordboxQueue(
     try {
       await source.discard()
     } catch {
-      keep([refusedNotice(tr, 'write-failed', source.words)])
+      keepRefused([refusedNotice(tr, 'write-failed', source.words)])
       return
     }
     askedToClose.current = false
@@ -308,7 +319,7 @@ export function useRekordboxQueue(
     closeNotice(REFUSED_KEY)
     onDiscarded(paths)
     void reread()
-  }, [state, onDiscarded, reread, keep, closeNotice, tr, source])
+  }, [state, onDiscarded, reread, keepRefused, closeNotice, tr, source])
 
   // One object while nothing changes, so the pills built with it are not drawn anew.
   return useMemo(

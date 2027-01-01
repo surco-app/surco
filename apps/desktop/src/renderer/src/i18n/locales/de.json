@@ -573,6 +573,7 @@
     "orderBack": "„{{name}}“ hat wieder die vorherige Reihenfolge",
     "orderRedone": "„{{name}}“ hat wieder die neue Reihenfolge",
     "orderNotMade": "In „{{name}}“ wurde nichts verschoben",
+    "orderNotBack": "Wieder in „{{name}}“, nicht an seinem Platz",
     "metaReadFailed_one": "Die Tags von {{count}} Datei konnten nicht gelesen werden, daher wird nur ihr Dateiname angezeigt.",
     "metaReadFailed_other": "Die Tags von {{count}} Dateien konnten nicht gelesen werden, daher werden nur ihre Dateinamen angezeigt.",
     "appliesLater": "Wird übernommen, wenn {{program}} geschlossen wird",
@@ -3434,16 +3435,8 @@
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
       "refused": {
-        "cancelled": "rekordbox ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "rekordbox wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der rekordbox-Sammlung gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Sammlung konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Sammlung ist unverändert",
-        "readOnly": "Die rekordbox-Sammlung ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Playlist hat sich in rekordbox geändert. Prüfe sie und versuche es erneut",
         "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Sammlung kann sich also geändert haben. Verschiebe vor dem Öffnen von rekordbox master.db-wal und master.db-shm aus dem Ordner und ersetze dann master.db durch die Kopie master.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-        "badName": "Dieser Name ist für eine Playlist nicht zulässig. Er darf nicht leer sein und nicht doppelt vorkommen"
+        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Sammlung kann sich also geändert haben. Verschiebe vor dem Öffnen von rekordbox master.db-wal und master.db-shm aus dem Ordner und ersetze dann master.db durch die Kopie master.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen"
       }
     },
     "editTraktor": {
@@ -3457,16 +3450,7 @@
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
       "refused": {
-        "cancelled": "Traktor ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "Traktor wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der Traktor-Sammlung gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Sammlung konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Sammlung ist unverändert",
-        "readOnly": "Die Traktor-Sammlung ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Playlist hat sich in Traktor geändert. Prüfe sie und versuche es erneut",
-        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren",
-        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Traktor collection.nml durch die Kopie collection.nml.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-        "badName": "Dieser Name ist für eine Playlist nicht zulässig. Er darf nicht leer sein und nicht doppelt vorkommen"
+        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Traktor collection.nml durch die Kopie collection.nml.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen"
       }
     },
     "editEngine": {
@@ -3480,16 +3464,7 @@
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
       "refused": {
-        "cancelled": "Engine DJ ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "Engine DJ wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der Engine DJ-Sammlung gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Sammlung konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Sammlung ist unverändert",
-        "readOnly": "Die Engine DJ-Sammlung ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Playlist hat sich in Engine DJ geändert. Prüfe sie und versuche es erneut",
-        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren",
-        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Engine DJ m.db durch die Kopie m.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-        "badName": "Dieser Name passt nicht für eine Engine-DJ-Playlist. Er darf nicht leer sein und sich im selben Ordner nicht wiederholen"
+        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Engine DJ m.db durch die Kopie m.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen"
       }
     },
     "tree": {
@@ -3556,15 +3531,8 @@
       "ambiguous_one": "{{count}} ist doppelt in der Bibliothek und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten",
       "refused": {
-        "cancelled": "VirtualDJ ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "VirtualDJ wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die VirtualDJ-Listen gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Listen konnten vorher nicht gesichert werden, daher wurde nichts geändert",
         "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Listen sind unverändert",
-        "readOnly": "Die VirtualDJ-Listen sind schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Liste hat sich in VirtualDJ geändert. Prüfe sie und versuche es erneut",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Listen können sich also geändert haben. Stelle vor dem Öffnen von VirtualDJ den Ordner MyLists aus der neuesten Kopie im Ordner virtualdj-backups/lists in den Surco-Daten wieder her",
-        "badName": "Dieser Name ist für eine Liste nicht zulässig. Er darf nicht leer sein, nicht doppelt vorkommen und weder / noch : enthalten"
+        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Listen können sich also geändert haben. Stelle vor dem Öffnen von VirtualDJ den Ordner MyLists aus der neuesten Kopie im Ordner virtualdj-backups/lists in den Surco-Daten wieder her"
       }
     },
     "editSerato": {
@@ -3578,15 +3546,7 @@
       "ambiguous_one": "{{count}} ist doppelt in der Bibliothek und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten",
       "refused": {
-        "cancelled": "Serato ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "Serato wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der Serato-Bibliothek gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Bibliothek konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Bibliothek ist unverändert",
-        "readOnly": "Die Serato-Bibliothek ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Das Crate hat sich in Serato geändert. Prüfe es und versuche es erneut",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von Serato die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her",
-        "badName": "Dieser Name ist für ein Crate nicht zulässig. Er darf nicht leer sein, nicht doppelt vorkommen und weder / noch %% enthalten"
+        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von Serato die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her"
       }
     },
     "smart": {
@@ -4625,7 +4585,14 @@
       "noBackup": "Surco konnte es vorher nicht sichern",
       "readOnly": "Die Bibliothek ist schreibgeschützt",
       "cannotRead": "Die Bibliothek ist gerade nicht lesbar",
-      "asItWas": "Die Bibliothek ist unverändert"
+      "cannotChange": "Die Bibliothek ist gerade nicht änderbar",
+      "asItWas": "Die Bibliothek ist unverändert",
+      "staleList": "Liste dort geändert. Versuch es noch mal",
+      "noSeparator": "Kein Trenner zum Kopieren",
+      "badName": "Name leer oder doppelt",
+      "badNameEngine": "Name leer oder im Ordner doppelt",
+      "badNameSerato": "Name leer, doppelt oder mit / oder %%",
+      "badNameVirtualdj": "Name leer, doppelt oder mit / oder :"
     },
     "notSaved": "In {{program}} nicht gespeichert",
     "notUpdated": "{{program}} wurde nicht aktualisiert",

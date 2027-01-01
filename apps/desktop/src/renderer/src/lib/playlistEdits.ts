@@ -1,7 +1,6 @@
 import type { TFunction } from 'i18next'
 import type {
   PlaylistTrackRef,
-  RekordboxEditRefusal,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
   SourceNode,
@@ -77,23 +76,8 @@ export function notIn(
   return tracks.filter((t) => held(t) === undefined)
 }
 
-const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> = {
-  cancelled: 'sources.edit.refused.cancelled',
-  'rekordbox-running': 'sources.edit.refused.running',
-  unreadable: 'sources.edit.refused.unreadable',
-  'backup-failed': 'sources.edit.refused.backupFailed',
-  'write-failed': 'sources.edit.refused.writeFailed',
-  'write-unknown': 'sources.edit.refused.writeUnknown',
-  'read-only': 'sources.edit.refused.readOnly',
-  stale: 'sources.edit.refused.stale',
-  'no-separator': 'sources.edit.refused.noSeparator',
-  'bad-name': 'sources.edit.refused.badName',
-}
-
-// How an edit ended: it went in, something was left out, it waits for the program, it failed.
-export type EditTone = 'done' | 'warn' | 'neutral' | 'danger'
-
-const WAITING: ReadonlySet<RekordboxEditRefusal> = new Set(['cancelled', 'rekordbox-running'])
+// How an add ended: it went in, or something the DJ has to see was left out.
+export type EditTone = 'done' | 'warn'
 
 export function subtreeCounts(node: SourceNode): { playlists: number; folders: number } {
   let playlists = 0
@@ -109,25 +93,9 @@ export function subtreeCounts(node: SourceNode): { playlists: number; folders: n
   return { playlists, folders }
 }
 
-// The line a refused edit says, or null when there is none of its own: an add that found
-// nothing to add reports elsewhere, and a refusal told in the queue's notice of what earlier
-// writes of the batch put in would only cover that notice and say nothing changed.
-export function refusalMessage(
-  tr: TFunction | ((key: string) => string),
-  result: RekordboxEditResult,
-  messagePrefix: EditMessagePrefix = 'sources.edit.',
-): { text: string; tone: EditTone } | null {
-  if (result.applied || 'queued' in result || result.reason === 'nothing-to-add' || result.told)
-    return null
-  return {
-    text: tr(REFUSED[result.reason].replace('sources.edit.', messagePrefix)),
-    tone: WAITING.has(result.reason) ? 'neutral' : 'danger',
-  }
-}
-
 // The line the user reads after an edit, or null when the list itself already shows what
 // happened. An add always reports, because tracks it could not add vanish from the gesture
-// with no other trace. A queued edit has its own notice, which can close the program.
+// with no other trace. One refused or that waits is told by `tellEdit`.
 export function editMessage(
   tr: TFunction,
   edit: RekordboxPlaylistEdit,
@@ -136,9 +104,7 @@ export function editMessage(
   messagePrefix: EditMessagePrefix = 'sources.edit.',
 ): { text: string; tone: EditTone } | null {
   const own = (key: string): string => key.replace('sources.edit.', messagePrefix)
-  if (!result.applied && 'queued' in result) return null
-  if (!result.applied && result.reason !== 'nothing-to-add')
-    return refusalMessage(tr, result, messagePrefix)
+  if (!result.applied && ('queued' in result || result.reason !== 'nothing-to-add')) return null
   if ((edit.kind !== 'add' && edit.kind !== 'create') || !result.report) return null
   const r = result.report
   const parts = [

@@ -573,6 +573,7 @@
     "orderBack": "「{{name}}」を前の順序に戻しました",
     "orderRedone": "「{{name}}」を新しい順序に戻しました",
     "orderNotMade": "「{{name}}」では何も移動していません",
+    "orderNotBack": "「{{name}}」に戻りましたが、元の位置ではありません",
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",
@@ -3434,16 +3435,8 @@
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "cancelled": "rekordbox がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に rekordbox が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は rekordbox のコレクションファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にコレクションをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。コレクションは元のままです",
-        "readOnly": "rekordbox コレクションは読み取り専用のため、何も変更されていません",
-        "stale": "rekordbox でプレイリストが変更されました。確認してもう一度お試しください",
         "noSeparator": "コレクションにコピーできる区切り線がありません",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。rekordbox を開く前に、master.db-wal と master.db-shm をそのフォルダーの外へ移動し、設定 → 詳細 → コレクションのバックアップ にあるコピー master.db.surco-backup で master.db を置き換えてください",
-        "badName": "この名前はプレイリストには使えません。空にすることも、重複させることもできません"
+        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。rekordbox を開く前に、master.db-wal と master.db-shm をそのフォルダーの外へ移動し、設定 → 詳細 → コレクションのバックアップ にあるコピー master.db.surco-backup で master.db を置き換えてください"
       }
     },
     "editTraktor": {
@@ -3457,16 +3450,7 @@
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "cancelled": "Traktor がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に Traktor が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は Traktor のコレクションファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にコレクションをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。コレクションは元のままです",
-        "readOnly": "Traktor コレクションは読み取り専用のため、何も変更されていません",
-        "stale": "Traktor でプレイリストが変更されました。確認してもう一度お試しください",
-        "noSeparator": "コレクションにコピーできる区切り線がありません",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Traktor を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー collection.nml.surco-backup で collection.nml を置き換えてください",
-        "badName": "この名前はプレイリストには使えません。空にすることも、重複させることもできません"
+        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Traktor を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー collection.nml.surco-backup で collection.nml を置き換えてください"
       }
     },
     "editEngine": {
@@ -3480,16 +3464,7 @@
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "cancelled": "Engine DJ がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に Engine DJ が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は Engine DJ のコレクションファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にコレクションをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。コレクションは元のままです",
-        "readOnly": "Engine DJ コレクションは読み取り専用のため、何も変更されていません",
-        "stale": "Engine DJ でプレイリストが変更されました。確認してもう一度お試しください",
-        "noSeparator": "コレクションにコピーできる区切り線がありません",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Engine DJ を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー m.db.surco-backup で m.db を置き換えてください",
-        "badName": "この名前は Engine DJ のプレイリストには使えません。空にしたり、同じフォルダ内の名前と重ねたりはできません"
+        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Engine DJ を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー m.db.surco-backup で m.db を置き換えてください"
       }
     },
     "tree": {
@@ -3556,15 +3531,8 @@
       "ambiguous_one": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "cancelled": "VirtualDJ がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に VirtualDJ が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は VirtualDJ のリストを変更できないため、何も変更されていません",
-        "backupFailed": "先にリストをバックアップできなかったため、何も変更されていません",
         "writeFailed": "変更を保存できませんでした。リストは元のままです",
-        "readOnly": "VirtualDJ のリストは読み取り専用のため、何も変更されていません",
-        "stale": "VirtualDJ でリストが変更されました。確認してもう一度お試しください",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、リストが変更されている可能性があります。VirtualDJ を開く前に、Surco のデータ内の virtualdj-backups/lists フォルダーにある最新のコピーから MyLists フォルダーを復元してください",
-        "badName": "この名前はリストには使えません。空にすることも、重複させることも、/ や : を含めることもできません"
+        "writeUnknown": "変更を保存も取り消しもできなかったため、リストが変更されている可能性があります。VirtualDJ を開く前に、Surco のデータ内の virtualdj-backups/lists フォルダーにある最新のコピーから MyLists フォルダーを復元してください"
       }
     },
     "editSerato": {
@@ -3578,15 +3546,7 @@
       "ambiguous_one": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "cancelled": "Serato がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に Serato が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は Serato のライブラリファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にライブラリをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。ライブラリは元のままです",
-        "readOnly": "Serato のライブラリは読み取り専用のため、何も変更されていません",
-        "stale": "Serato でクレートが変更されました。確認してもう一度お試しください",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください",
-        "badName": "この名前はクレートには使えません。空にすることも、重複させることも、/ や %% を含めることもできません"
+        "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください"
       }
     },
     "smart": {
@@ -4625,7 +4585,14 @@
       "noBackup": "事前のバックアップができませんでした",
       "readOnly": "ライブラリは読み取り専用です",
       "cannotRead": "現在ライブラリを読み取れません",
-      "asItWas": "ライブラリは元のままです"
+      "cannotChange": "現在ライブラリを変更できません",
+      "asItWas": "ライブラリは元のままです",
+      "staleList": "リストが変更されています。もう一度お試しください",
+      "noSeparator": "コピーできる区切り線がありません",
+      "badName": "名前が空か重複しています",
+      "badNameEngine": "名前が空か、フォルダ内で重複しています",
+      "badNameSerato": "名前が空か重複、または / や %% を含みます",
+      "badNameVirtualdj": "名前が空か重複、または / や : を含みます"
     },
     "notSaved": "{{program}} に未保存の変更があります",
     "notUpdated": "{{program}} は更新されませんでした",

@@ -211,6 +211,7 @@ import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
+import { useRefusals } from './hooks/useRefusals'
 import { useRejudgedGridAsides } from './hooks/useRejudgedGridAsides'
 import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { rereadPlaylists, useRekordboxEdits } from './hooks/useRekordboxEdits'
@@ -323,6 +324,7 @@ import type { TagUndo } from './lib/cueUndo'
 import { deriveTagPatches } from './lib/deriveTags'
 import { type Destination, looseFacets } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
+import { tellEdit } from './lib/editRefused'
 import { restoredBackupPatch } from './lib/export'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
@@ -407,7 +409,6 @@ import {
   movedEntries,
   notIn,
   playlistIdsUnder,
-  refusalMessage,
   reopenedPlaylist,
   reorderedEntries,
   stepBefore,
@@ -1179,32 +1180,18 @@ export default function App(): React.JSX.Element {
     [raiseUndo, sayUndone],
   )
   useEffect(() => clearActionUndo, [])
-  // The route out for a failure raised deep in the tree — the quality report, the stats
-  // image, a dragged cover — none of which can reach the store from where they live. Same
-  // red persistent card as setAppError, but taking a ready message: those callers know
-  // exactly what failed, so they translate it themselves rather than squeezing it through
-  // the AppError kinds. Memoized: an unstable value here would re-render every consumer.
+  useRefusals(lineStore)
+  const reportError = (message: string): void => {
+    pushToast(store, { key: 'app-error', tone: 'danger', message, testid: 'app-error' })
+  }
+  // Memoized: an unstable value here would draw every consumer again.
   const toastReporter = useMemo<ToastReporter>(
     () => ({
-      reportError: (message, tone = 'danger') =>
-        void pushToast(
-          store,
-          tone === 'danger'
-            ? { key: 'app-error', tone, message, testid: 'app-error' }
-            : // Same keyed card as notifyEdit, so a burst of edits leaves the latest line.
-              {
-                key: 'rekordbox-edit',
-                tone,
-                message,
-                duration: 5000,
-                testid: 'rekordbox-edit-notice',
-              },
-        ),
       reportNotice: (message, tone) => sayResult(message, tone, 'rekordbox-edit-notice'),
       reportUndo: (message, undo, { testid, ...opts } = {}) =>
         offerStep(message, { ...opts, undo }, { testid }).drop,
     }),
-    [store, offerStep, sayResult],
+    [offerStep, sayResult],
   )
   const [activityOpen, setActivityOpen] = useState(false)
   const [visitedActivity, setVisitedActivity] = useState<{ id: string; count: number } | null>(null)
@@ -1970,37 +1957,18 @@ export default function App(): React.JSX.Element {
   )
 
   const [revealing, setRevealing] = useState<CueSpot | null>(null)
-  // What an edit to rekordbox did, or why it did nothing: one keyed line, so a burst of
-  // edits leaves the latest answer, not a stack, and it leaves on its own like any notice. What
-  // went well is the bar's.
+  // What the last edit of a playlist did, to take it off the line when a copy put back undoes it.
   const takeEditBack = useRef<(() => void) | undefined>(undefined)
-  const dropEditCard = useCallback(() => {
-    for (const toast of store.getState().toasts)
-      if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
-  }, [store])
   const notifyEdit = useCallback(
     (text: string, tone: EditTone) => {
-      if (tone === 'done' || tone === 'warn') {
-        // A card still saying that the change waits would deny it.
-        dropEditCard()
-        takeEditBack.current = lineStore.say({ text, tone, testid: 'rekordbox-edit-notice' })
-        return
-      }
-      pushToast(store, {
-        key: 'rekordbox-edit',
-        tone,
-        message: text,
-        duration: 5000,
-        testid: 'rekordbox-edit-notice',
-      })
+      takeEditBack.current = lineStore.say({ text, tone, testid: 'rekordbox-edit-notice' })
     },
-    [store, lineStore, dropEditCard],
+    [lineStore],
   )
   const queueLine = useMemo((): QueueLine => {
     const told =
       (tell: QueueLine['say']): QueueLine['say'] =>
       (message) => {
-        dropEditCard()
         const back = tell(message)
         takeEditBack.current = back
         return back
@@ -2009,9 +1977,10 @@ export default function App(): React.JSX.Element {
       say: told(lineStore.say),
       arrive: told(lineStore.arrive),
       announce: lineStore.announce,
+      record: lineStore.record,
       getState: lineStore.getState,
     }
-  }, [lineStore, dropEditCard])
+  }, [lineStore])
   const {
     sourceProgram,
     resultsTab,
@@ -2928,10 +2897,6 @@ export default function App(): React.JSX.Element {
         !awaited(offered.at))
 
   const lastOrder = useRef<OrderMade | null>(null)
-  const tellRefused = (reason: 'unreadable' | 'stale'): void => {
-    const message = refusalMessage(tr, { applied: false, reason }, sourceEdit?.messagePrefix)
-    if (message) notifyEdit(message.text, message.tone)
-  }
   // A move, dropped, typed or stepped, and a renumber are steps of ⌘Z like a tag edit. Recorded
   // as they are asked for, since a ⌘Z pressed during the write means this and nothing older.
   const editOrder = useStableCallback(
@@ -5501,7 +5466,7 @@ export default function App(): React.JSX.Element {
     const offerAgain = (message: string): void => {
       // Its side left the list while it ran, and there is nothing to try again on.
       if (forgotten) {
-        toastReporter.reportError(message)
+        reportError(message)
         return
       }
       const id = pushToast(store, {
@@ -5657,7 +5622,7 @@ export default function App(): React.JSX.Element {
             offerAgain(failure)
             return 'none'
           }
-          if (failed > 0) toastReporter.reportError(failure)
+          if (failed > 0) reportError(failure)
 
           const gone = paths.flatMap((path, i) => {
             const row = pieceNow(i)
@@ -6807,9 +6772,9 @@ export default function App(): React.JSX.Element {
     }
     return states
   }, [browser.playlist?.id, sourceProgram, scopeTracks, gridReviews.entries, playlistScope])
-  const editMatching = useMatchingEdit(notifyEdit)
-  const runMatchingEdits = useMatchingSteps(notifyEdit)
-  const editMatchings = useMatchingEdits(notifyEdit)
+  const editMatching = useMatchingEdit()
+  const runMatchingEdits = useMatchingSteps()
+  const editMatchings = useMatchingEdits()
   const focusedRowKey = (): string | undefined =>
     [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0]
   const preparedOf = (t: TrackItem): PreparedTrack => ({
@@ -7983,9 +7948,7 @@ export default function App(): React.JSX.Element {
   const askWhereToAdd = useStableCallback(async (node: SourceNode, targets: TrackItem[]) => {
     const entries = await window.api.dj.playlist(editProgram, node.id).catch(() => null)
     if (!entries) {
-      const refused: RekordboxEditResult = { applied: false, reason: 'unreadable' }
-      const message = refusalMessage(tr, refused, sourceEdit?.messagePrefix)
-      if (message) notifyEdit(message.text, message.tone)
+      tellEdit(editProgram, { applied: false, reason: 'unreadable' })
       return
     }
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t.meta]))
@@ -8514,12 +8477,12 @@ export default function App(): React.JSX.Element {
       }
       const now = await window.api.dj.playlist(editProgram, playlistId).catch(() => null)
       if (!now) {
-        tellRefused('unreadable')
+        tellEdit(editProgram, { applied: false, reason: 'unreadable' })
         return 'kept'
       }
       const linkIds = linksBefore(change, now)
       if (!linkIds) {
-        tellRefused('stale')
+        tellEdit(editProgram, { applied: false, reason: 'stale' })
         return 'gone'
       }
       const edit: OrderEdit = { kind: 'reorder', playlistId, linkIds }
@@ -8664,12 +8627,12 @@ export default function App(): React.JSX.Element {
   const rowsRenamed = (playlistId: string): boolean => {
     if (!SOURCE_PROGRAMS[editProgram].linksByPlace || orderComingBack.current !== playlistId)
       return false
-    const message = refusalMessage(
-      tr,
-      { applied: false, reason: 'stale' },
-      sourceEdit?.messagePrefix,
+    tellHeldBack(
+      [
+        tr('queueNotice.listNotChanged', { playlist: browser.playlist?.name ?? '' }),
+        tr('queueNotice.why.listChanged', { program: LIBRARY_NAME[editProgram] }),
+      ].join(' · '),
     )
-    if (message) tellHeldBack(message.text)
     return true
   }
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
@@ -9926,7 +9889,7 @@ export default function App(): React.JSX.Element {
     const unpacked = unpackCueFlow(text)
     if (unpacked.ok) setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
     else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
-    else toastReporter.reportError(tr('settings.cueFlows.notAFlow'))
+    else reportError(tr('settings.cueFlows.notAFlow'))
   })
   // Listening first, then taking what arrived before: a flow pushed in between is not lost.
   useEffect(() => {
@@ -11143,7 +11106,6 @@ export default function App(): React.JSX.Element {
                     nodes={transferModal.nodes}
                     onClose={() => setTransferModal(null)}
                     onUndone={() => {
-                      dropEditCard()
                       takeEditBack.current?.()
                       // The copy put back is announced by no queue apply, and the window keeps
                       // its focus, so the tabs would still offer what the transfer wrote.

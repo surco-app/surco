@@ -11070,7 +11070,11 @@ describe('App source playlists', () => {
       fireEvent.click(rowTitled('Alpha'))
       fireEvent.click(await screen.findByTestId('matching-partner-remove'))
       await waitFor(() => expect(match).toHaveBeenCalled())
-      await screen.findByTestId('rekordbox-edit-notice')
+      await waitFor(() =>
+        expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+          'Applies when rekordbox closes',
+        ),
+      )
       expect(screen.queryByTestId('action-line-action')).not.toBeInTheDocument()
     })
 
@@ -12032,7 +12036,11 @@ describe('App source playlists', () => {
         await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
         change([FACTORY_ENTRIES[0]])
         undo()
-        expect(await screen.findByText(/The playlist changed in rekordbox/)).toBeInTheDocument()
+        await waitFor(() =>
+          expect(saidFailures()).toEqual([
+            'Changes not saved to rekordbox · The list changed there. Try again',
+          ]),
+        )
         expect(edit).toHaveBeenCalledTimes(1)
       })
 
@@ -12693,7 +12701,29 @@ describe('App source playlists', () => {
     })
   })
 
-  it('says the change waits and re-reads the playlist when rekordbox stays open', async () => {
+  // The row is back in the list and nothing else says that rekordbox still holds it.
+  it('keeps in the line that rekordbox did not take a change, and in Activity', async () => {
+    const edit = vi
+      .fn<ProgramReads['editPlaylist']>()
+      .mockResolvedValueOnce({ applied: false, reason: 'read-only' })
+      .mockResolvedValue({ applied: true })
+    await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    const removeSecond = async () => {
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+    }
+    const told = 'Changes not saved to rekordbox · Its library is read-only'
+    await removeSecond()
+    await waitFor(() => expect(saidFailures()).toEqual([told]))
+    expect(screen.queryByTestId('toast')).toBeNull()
+    await removeSecond()
+    await waitFor(() => expect(saidFailures()).toEqual([]))
+    fireEvent.click(screen.getByTestId('open-activity'))
+    expect(screen.getByTestId('activity-row')).toHaveTextContent('Changes not saved to rekordbox')
+  })
+
+  // The change is kept and waits: in red it would read as lost.
+  it('only reads aloud that the change waits, and re-reads the playlist, when rekordbox stays open', async () => {
     const load = vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES)
     const edit = vi
       .fn<ProgramReads['editPlaylist']>()
@@ -12711,9 +12741,13 @@ describe('App source playlists', () => {
         'Factory',
       ),
     )
-    expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
-      'rekordbox is still open. The change will apply when you close it',
+    await waitFor(() =>
+      expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+        'Applies when rekordbox closes',
+      ),
     )
+    expect(saidFailures()).toEqual([])
+    expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
     expect(load.mock.calls.length).toBeGreaterThan(before)
   })
 
@@ -13053,35 +13087,6 @@ describe('App source playlists', () => {
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
         await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
       })
-    })
-
-    // The card said the change waits for rekordbox to close. Left there once it is done, the
-    // toolbar would say one thing and the card the opposite.
-    it('takes away the card of a change that waits once the queue is written', async () => {
-      let applied: (a: RekordboxQueueApplied) => void = () => {}
-      await openFactory({
-        dj: djReads({
-          rekordbox: {
-            editPlaylist: vi
-              .fn<ProgramReads['editPlaylist']>()
-              .mockResolvedValue({ applied: false, reason: 'cancelled' }),
-            onCueQueueApplied: (cb) => {
-              applied = cb
-              return () => {}
-            },
-          },
-        }),
-      })
-      fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
-      fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
-      expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
-        'rekordbox is still open',
-      )
-      act(() => applied({ tracks: 1, changes: 0, notices: [], written: [] }))
-      await inLine('Done in rekordbox · 1 track', 'rekordbox-edit-notice')
-      await waitFor(() =>
-        expect(screen.queryByText(/rekordbox is still open/)).not.toBeInTheDocument(),
-      )
     })
 
     // A cue rekordbox could not take names its track by content id only; Go to cue has to
@@ -34540,22 +34545,22 @@ describe('paste tracklist from the tree', () => {
     expect(await screen.findByTestId('rekordbox-queue-still-open')).toBeInTheDocument()
   })
 
-  it('tells the user why a playlist with its tracks could not be created, and says nothing went in', async () => {
+  it('tells that a playlist with its tracks waits for rekordbox, and never that something went in', async () => {
     const edit = openRekordboxTree(
       vi
         .fn<ProgramReads['editPlaylist']>()
         .mockResolvedValue({ applied: false, reason: 'rekordbox-running' }),
     )
     await pasteAndAdd('sets', 'Mi set')
-    expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
-      i18n.t('sources.edit.refused.running'),
+    await waitFor(() =>
+      expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+        'Applies when rekordbox closes',
+      ),
     )
     await act(async () => {})
     expect(edit).toHaveBeenCalledTimes(1)
-    expect(screen.getAllByTestId('rekordbox-edit-notice')).toHaveLength(1)
-    expect(screen.getByTestId('rekordbox-edit-notice')).not.toHaveTextContent(
-      i18n.t('sources.edit.added', { count: 1, name: 'Mi set' }),
-    )
+    expect(saidFailures()).toEqual([])
+    expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
   })
 })
 

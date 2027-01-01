@@ -31,6 +31,7 @@ const lineStub = () => ({
   say: vi.fn<QueueLine['say']>(() => () => {}),
   arrive: vi.fn<QueueLine['arrive']>(() => () => {}),
   announce: vi.fn<QueueLine['announce']>(),
+  record: vi.fn<QueueLine['record']>(),
 })
 
 const done = (text: string) => expect.objectContaining({ text, tone: 'done' })
@@ -553,6 +554,18 @@ describe('useRekordboxQueue', () => {
     expect(line.announce).toHaveBeenCalledExactlyOnceWith(
       'rekordbox changes on hold · Not all saved to rekordbox · Done in rekordbox · 300 tracks',
     )
+  })
+
+  // The pill lets it go once closed, and then nothing would say what was not saved that night.
+  it('leaves each refusal in Activity with what it was about, and nothing that only waits', () => {
+    const { line, applied } = setup()
+    act(() => applied({ refused: 'cancelled' }))
+    expect(line.record).not.toHaveBeenCalled()
+    act(() => applied({ refused: 'write-failed' }))
+    expect(line.record).toHaveBeenCalledExactlyOnceWith({
+      text: 'Changes not saved to rekordbox',
+      why: 'Its library is as it was',
+    })
   })
 
   it('tells a refusal once however many times the queue is refused', () => {

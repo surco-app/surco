@@ -1,9 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { RekordboxEditResult } from '../../../shared/types'
-import { announceAppliesLater, askToApply } from '../lib/appliesLater'
-import { type EditTone, refusalMessage } from '../lib/playlistEdits'
+import { askToApply } from '../lib/appliesLater'
+import { tellEdit } from '../lib/editRefused'
 import { MATCHING_PAIRS_QUERY } from './useMatchingPathPairs'
 
 export type MatchingAction = 'add' | 'remove'
@@ -14,10 +13,11 @@ export interface MatchingEdit {
   paths: [string, string] | null
 }
 
-export function useMatchingEdits(
-  notify: (text: string, tone: EditTone) => void,
-): (action: MatchingAction, edits: MatchingEdit[]) => Promise<RekordboxEditResult> {
-  const finish = useMatchingFinish(notify)
+export function useMatchingEdits(): (
+  action: MatchingAction,
+  edits: MatchingEdit[],
+) => Promise<RekordboxEditResult> {
+  const finish = useMatchingFinish()
   return useCallback(
     async (action, edits) => {
       const inRekordbox = edits.flatMap(({ pair, label }) => (pair ? [{ pair, label }] : []))
@@ -54,14 +54,12 @@ export interface MatchingStep {
   paths: [string, string] | null
 }
 
-export function useMatchingSteps(
-  notify: (text: string, tone: EditTone) => void,
-): (
+export function useMatchingSteps(): (
   steps: MatchingStep[],
   undoable?: boolean,
   onApplied?: (step: MatchingStep) => void,
 ) => Promise<RekordboxEditResult> {
-  const finish = useMatchingFinish(notify)
+  const finish = useMatchingFinish()
   return useCallback(
     async (steps, undoable = false, onApplied) => {
       const inRekordbox = steps.some((s) => s.pair)
@@ -93,15 +91,12 @@ export function useMatchingSteps(
   )
 }
 
-function useMatchingFinish(
-  notify: (text: string, tone: EditTone) => void,
-): (
+function useMatchingFinish(): (
   inRekordbox: boolean,
   result: RekordboxEditResult,
   undoable?: boolean,
 ) => Promise<RekordboxEditResult> {
   const queryClient = useQueryClient()
-  const { t: tr } = useTranslation()
   return useCallback(
     async (inRekordbox, result, undoable = false) => {
       void queryClient.invalidateQueries({ queryKey: MATCHING_PAIRS_QUERY })
@@ -111,10 +106,10 @@ function useMatchingFinish(
       void queryClient.invalidateQueries({ queryKey: ['source-playlist', 'rekordbox'] })
       // The caller's Undo notice says what happened, and that it can be taken back while it
       // waits; the line about rekordbox being open would only cover it.
-      if (!(undoable && 'queued' in result)) notifyResult(result, notify, tr)
+      if (!(undoable && 'queued' in result)) tellEdit('rekordbox', result)
       return result
     },
-    [queryClient, tr, notify],
+    [queryClient],
   )
 }
 
@@ -126,26 +121,14 @@ function notable(result: RekordboxEditResult): boolean {
   return !result.applied && ('queued' in result || result.reason !== 'nothing-to-add')
 }
 
-function notifyResult(
-  result: RekordboxEditResult,
-  notify: (text: string, tone: EditTone) => void,
-  tr: (key: string) => string,
-): void {
-  const refusal = refusalMessage(tr, result)
-  if (!result.applied && 'queued' in result) announceAppliesLater('rekordbox')
-  else if (refusal) notify(refusal.text, refusal.tone)
-}
-
-export function useMatchingEdit(
-  notify: (text: string, tone: EditTone) => void,
-): (
+export function useMatchingEdit(): (
   action: MatchingAction,
   pair: [string, string] | null,
   label: string,
   paths: [string, string] | null,
   undoable?: boolean,
 ) => Promise<RekordboxEditResult> {
-  const runSteps = useMatchingSteps(notify)
+  const runSteps = useMatchingSteps()
   return useCallback(
     (action, pair, label, paths, undoable) => runSteps([{ action, pair, label, paths }], undoable),
     [runSteps],

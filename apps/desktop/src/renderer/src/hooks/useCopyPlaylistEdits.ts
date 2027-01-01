@@ -7,9 +7,11 @@ import type {
   RekordboxPlaylistTarget,
   SourcePlaylistEntry,
 } from '../../../shared/types'
+import { useActionLine } from '../lib/actionLine'
 import { pushActionUndo } from '../lib/actionUndo'
 import { withinAnswerLimit } from '../lib/answerLimit'
 import { askToApply } from '../lib/appliesLater'
+import { tellEdit } from '../lib/editRefused'
 import type { EditTone } from '../lib/playlistEdits'
 import { linkAfter, linkIdsOf, type Membership } from '../lib/rekordboxPlaylists'
 import { canEdit, SOURCE_PROGRAMS } from '../lib/sourcePrograms'
@@ -69,7 +71,8 @@ export function useCopyPlaylistEdits(
   membership: Membership | undefined,
 ): CopyPlaylistEdits {
   const { t: tr } = useTranslation()
-  const { reportUndo, reportNotice, reportError } = useToast()
+  const { reportUndo, reportNotice } = useToast()
+  const line = useActionLine()
   const said = useRef<Said>(null)
   const notify = useCallback((text: string, tone: EditTone) => {
     said.current = { text, tone }
@@ -110,26 +113,16 @@ export function useCopyPlaylistEdits(
     [edit],
   )
 
-  const sayRefusal = useCallback(
-    (message: Said) => {
-      if (!message) return
-      const { text, tone } = message
-      if (tone === 'danger' || tone === 'neutral') reportError(text, tone)
-      else reportNotice(text, tone)
-    },
-    [reportError, reportNotice],
-  )
-
   // An Undo answers only when it fails: it does not offer an Undo of its own.
   const sendQuietly = useCallback(
     async (change: RekordboxPlaylistEdit, name: string): Promise<RekordboxEditResult> => {
       const { result, said: message } = await send(change, name, {
         waitsForReread: false,
       })
-      if (!result.applied) sayRefusal(message)
+      if (!result.applied && message) reportNotice(message.text, message.tone)
       return result
     },
-    [send, sayRefusal],
+    [send, reportNotice],
   )
 
   const offerUndo = useCallback(
@@ -137,11 +130,11 @@ export function useCopyPlaylistEdits(
       reportUndo(text, () =>
         undo().catch((error) => {
           window.api.logError(String(error))
-          reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.unreadable`))
+          tellEdit(library, { applied: false, reason: 'unreadable' })
           return false
         }),
       ),
-    [reportUndo, reportError, sourceEdit, tr],
+    [reportUndo, library],
   )
 
   // Read by an undo, which the ones pressed after it wait for.
@@ -187,7 +180,7 @@ export function useCopyPlaylistEdits(
   )
 
   // Once added, the copies are back whatever comes of their order. Not read, the playlist is told
-  // as changed, and ⌘Z puts them in their places. Only once more: a playlist that is never read
+  // as back out of its place, and ⌘Z puts them in their places. Only once more: a playlist that is never read
   // would keep ⌘Z from everything before it. Out of their places something has been said already,
   // so it does not answer that it went back.
   const putBack = useCallback(
@@ -195,10 +188,21 @@ export function useCopyPlaylistEdits(
       const tracks = places.map(({ path }) => ({ paths: [path] }))
       const result = await sendQuietly({ kind: 'add', playlistId, tracks }, name)
       if (!result.applied || !canMove) return result.applied
-      const order = () => putInPlace(places, playlistId, name)
+      const key = `order-not-back:${library}:${playlistId}`
+      const order = async () => {
+        const placed = await putInPlace(places, playlistId, name)
+        if (placed) line.settle(key)
+        return placed
+      }
       const unread = (error: unknown) => {
         window.api.logError(String(error))
-        reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.stale`))
+        // Not «not saved»: the copy is back, and the DJ would add it again by hand.
+        line.fail({
+          key,
+          text: { key: 'notices.orderNotBack', values: { name } },
+          why: { key: 'queueNotice.why.cannotRead' },
+          testid: 'edit-refused',
+        })
       }
       return order().catch((error) => {
         unread(error)
@@ -206,7 +210,7 @@ export function useCopyPlaylistEdits(
         return false
       })
     },
-    [putInPlace, sendQuietly, canMove, reportError, sourceEdit, tr],
+    [putInPlace, sendQuietly, canMove, library, line],
   )
 
   const toggle = useCallback(
@@ -257,7 +261,7 @@ export function useCopyPlaylistEdits(
       }
       const { result, said: message } = await send(change, target.name)
       if (!result.applied) {
-        sayRefusal(message)
+        if (message) reportNotice(message.text, message.tone)
         const playlistId = target.id
         if ('queued' in result && playlistId)
           setQueued((prev) => {
@@ -299,7 +303,6 @@ export function useCopyPlaylistEdits(
       library,
       canRemove,
       send,
-      sayRefusal,
       offerUndo,
       sendQuietly,
       takeOut,
