@@ -36,16 +36,18 @@ Sería un fallo que una grabación tuviera huecos y Surco no lo dijera, o que di
 ## El capturador, `surco-rec`
 
 - `surco-rec list` escribe los aparatos con sus canales y su frecuencia. No abre ninguno, así que no pide permiso.
-- `surco-rec listen --device <nombre>` abre el aparato una sola vez y escribe el nivel de todos sus canales 20 veces por segundo, una línea JSON cada vez. Por la entrada estándar recibe `{"cmd":"record","path":…,"pair":n}`, `pause`, `resume` y `stop`. Empezar a grabar no reabre el aparato.
+- `surco-rec listen --device <id>` abre el aparato una sola vez y escribe el nivel de todos sus canales 20 veces por segundo, una línea JSON cada vez. Por la entrada estándar recibe `{"cmd":"record","path":…,"pair":n}`, `pause`, `resume` y `stop`. Empezar a grabar no reabre el aparato.
 - Si se cierra su entrada estándar, porque Surco ha muerto, cierra el archivo y sale.
 - Escribe WAV de 24 bits. Cada segundo deja la cabecera al día, así que lo grabado hasta un corte se puede abrir. A partir de 4 GB pasa a RF64, con el sitio reservado desde el principio.
 - El hilo del audio solo copia. Si el disco no da abasto, cuenta las muestras perdidas y lo dice. En el archivo van en silencio, para que no cambie la duración.
 - Al parar dice cuántos bits traían de verdad las muestras, el pico y las veces que ha saturado.
 
+Probado el 01/01/2027 con la DJM-V10 de Vicent y un vinilo sonando: 12 canales a 44,1 kHz, 24 bits reales y ninguna muestra perdida en un minuto.
+
 ## Comportamiento
 
 - **Abrirla.** Herramientas y ⌘K, «Grabar…». Funciona con la lista vacía.
-- **Entrada.** El menú enseña cada par con su nivel. Se recuerda la última por el nombre del aparato. Si no está, se elige el primer par con señal del primer aparato que no sea un micrófono del propio ordenador. Con uno de un canal se graba mono a los dos lados.
+- **Entrada.** El menú enseña cada par con su nivel. Se recuerda la última por la identidad del aparato, porque dos pueden llamarse igual. Si no está, se elige el aparato con más canales, y en él, el primer par con señal. En la DJM-V10 de Vicent los pares 1/2, 3/4 y 11/12 traen lo mismo, muestra por muestra, así que vale el primero. Con uno de un canal se graba mono a los dos lados.
 - **Permiso.** En Mac se pide al abrir la ventana por primera vez, no al arrancar Surco. Sin él, la ventana lo dice donde va el nivel, con un botón que abre Ajustes del Sistema.
 - **Grabando.** La entrada se apaga. La pausa no escribe nada, y al seguir el archivo continúa. Una saturación deja «Satura» hasta que se pulsa o se para. El ordenador no se duerme.
 - **Al parar.** Nombre editable, oír, «Separar en pistas…», «Añadir entera» y «Descartar». Descartar pregunta, porque no tiene vuelta atrás. Cerrar la ventana en ese punto la añade entera, para que nunca quede un archivo olvidado.

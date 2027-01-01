@@ -49,16 +49,19 @@ fn fail(kind: &str, message: impl ToString) {
 
 fn list() -> Result<(), String> {
     let host = cpal::default_host();
-    let default = host.default_input_device().and_then(|d| d.name().ok());
+    let default = host.default_input_device().and_then(|d| d.id().ok());
     let devices: Vec<Value> = host
         .input_devices()
         .map_err(|e| e.to_string())?
         .filter_map(|d| {
-            let name = d.name().ok()?;
+            let id = d.id().ok()?;
             let c = d.default_input_config().ok()?;
             Some(json!({
-                "name": name, "channels": c.channels(), "rate": c.sample_rate().0,
-                "default": Some(&name) == default.as_ref(),
+                // Two inputs can share a name, as the two of a webcam do. Their id tells them apart
+                // and is the same the next time, unless one with no serial number changes port.
+                "id": id.to_string(), "name": d.description().ok()?.name(),
+                "channels": c.channels(), "rate": c.sample_rate(),
+                "default": Some(&id) == default.as_ref(),
             }))
         })
         .collect();
@@ -93,10 +96,10 @@ impl Inlet {
 
 fn open<T: SizedSample + Send + 'static>(
     device: &cpal::Device,
-    config: &cpal::StreamConfig,
+    config: cpal::StreamConfig,
     mut inlet: Inlet,
     broken: Sender<String>,
-) -> Result<cpal::Stream, cpal::BuildStreamError>
+) -> Result<cpal::Stream, cpal::Error>
 where
     f32: FromSample<T>,
 {
@@ -240,14 +243,13 @@ fn run(
     }
 }
 
-fn listen(name: &str) -> Result<(), String> {
+fn listen(id: &str) -> Result<(), String> {
+    let id = id.parse().map_err(|e: cpal::Error| e.to_string())?;
     let device = cpal::default_host()
-        .input_devices()
-        .map_err(|e| e.to_string())?
-        .find(|d| d.name().is_ok_and(|n| n == name))
+        .device_by_id(&id)
         .ok_or("no such device")?;
     let config = device.default_input_config().map_err(|e| e.to_string())?;
-    let (rate, channels) = (config.sample_rate().0, config.channels() as usize);
+    let (rate, channels) = (config.sample_rate(), config.channels() as usize);
     let (samples, consumer) = rtrb::RingBuffer::new(rate as usize * channels * BUFFER_SEC);
     let dropped = Arc::new(AtomicU64::new(0));
     let inlet = Inlet {
@@ -259,14 +261,16 @@ fn listen(name: &str) -> Result<(), String> {
     let format = config.sample_format();
     let config = config.into();
     let stream = match format {
-        SampleFormat::F32 => open::<f32>(&device, &config, inlet, tx),
-        SampleFormat::I32 => open::<i32>(&device, &config, inlet, tx),
-        SampleFormat::I16 => open::<i16>(&device, &config, inlet, tx),
+        SampleFormat::F32 => open::<f32>(&device, config, inlet, tx),
+        SampleFormat::I32 => open::<i32>(&device, config, inlet, tx),
+        SampleFormat::I16 => open::<i16>(&device, config, inlet, tx),
         other => return Err(format!("unknown sample format {other}")),
     }
     .map_err(|e| e.to_string())?;
     stream.play().map_err(|e| e.to_string())?;
-    say(json!({ "event": "listening", "device": name, "channels": channels, "rate": rate }));
+    say(
+        json!({ "event": "listening", "device": id.to_string(), "channels": channels, "rate": rate }),
+    );
     run(
         Session {
             rate,
@@ -328,9 +332,9 @@ fn main() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
         ["list"] => list(),
-        ["listen", "--device", name] => listen(name),
+        ["listen", "--device", id] => listen(id),
         ["pretend"] => pretend(),
-        _ => Err("usage: surco-rec list | listen --device <name> | pretend".into()),
+        _ => Err("usage: surco-rec list | listen --device <id> | pretend".into()),
     };
     if let Err(message) = done {
         fail("open", message);
