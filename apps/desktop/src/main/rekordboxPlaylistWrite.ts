@@ -28,7 +28,7 @@ import type {
 import { backupOf } from './libraryBackups'
 import { reindexedPhrases } from './phraseReindex'
 import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
-import { type LeftFile, toMoveOut, toPutBack } from './recoveryFiles'
+import { type LeftFile, mayGoBack, toMoveOut, toPutBack } from './recoveryFiles'
 import {
   type AnalysisPlan,
   analysisPathOf,
@@ -1038,7 +1038,9 @@ export async function applyRekordboxBatch(
   ops: QueueOp[],
   deps: PlaylistWriteDeps,
 ): Promise<BatchResult> {
-  const limit = deps.perWrite ?? PER_WRITE
+  // On hold it goes in whole or not at all: an earlier write of it would be told as done, and the
+  // copy the DJ may go back to does not have it.
+  const limit = mayGoBack(collectionPath) ? Number.POSITIVE_INFINITY : (deps.perWrite ?? PER_WRITE)
   const parts: QueueOp[][] = [[]]
   let weight = 0
   for (const op of ops) {

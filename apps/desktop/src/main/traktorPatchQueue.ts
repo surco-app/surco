@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { RekordboxQueueState } from '../shared/types'
-import type { LibraryRepointResult } from './libraryRepointFlush'
+import { inAlready, type LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxQueue } from './rekordboxQueue'
 import { entryStates, type NmlPatch, spareEditedEntries } from './traktorNml'
 import type { SyncResult } from './traktorNmlLibrary'
@@ -15,6 +15,7 @@ import { traktorPathOf } from './traktorPlaylists'
 export interface QueuedNmlPatch {
   from: string
   to: string
+  wrote?: number
   // The cue tree as base64: JSON has no bytes, and a Uint8Array written as is reads back
   // as an object of numbered keys.
   patch: Omit<NmlPatch, 'cueTree'> & { cueTree?: string }
@@ -131,10 +132,13 @@ export async function syncQueuedPatches(
           bootVolume,
         ),
   )
-  return queued.map(() =>
-    result.written
-      ? { written: true }
-      : { written: false, reason: QUEUE_REASON[result.reason ?? 'write-failed'] },
+  return inAlready(
+    queued,
+    queued.map(() =>
+      result.written
+        ? { written: true }
+        : { written: false, reason: QUEUE_REASON[result.reason ?? 'write-failed'] },
+    ),
   )
 }
 

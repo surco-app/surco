@@ -50,5 +50,8 @@ export function keepCopiesOf(hold: () => BrokenStore[]): void {
 
 const held = (): BrokenFile[] => [...holds].flatMap((hold) => hold()).flatMap(({ files }) => files)
 
+// Whether following the steps of a hold takes this file back to an earlier copy.
+export const mayGoBack = (file: string): boolean => held().some(({ path }) => path === file)
+
 export const holdsCopyIn = (folder: string): boolean =>
   held().some(({ copies }) => copies.some(({ path }) => path?.startsWith(folder + sep)))

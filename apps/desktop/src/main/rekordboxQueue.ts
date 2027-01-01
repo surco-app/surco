@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import log from 'electron-log/main'
 import { type EditableGrid, sameGrid } from '../shared/gridEdit'
@@ -73,6 +73,7 @@ export function fileStore(path: string): QueueStore {
 export interface QueuedRepoint {
   from: string
   to: string
+  wrote?: number
 }
 
 export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
@@ -276,8 +277,8 @@ function stateOf(
     return made
   }
   const filed = new Map<string, RekordboxQueueWritten['wanted']>()
-  for (const r of q?.repoints ?? [])
-    item(`track:${r.to}`, basename(r.to)).parts.push({ kind: 'repoint' })
+  for (const to of new Set(q?.repoints.map((r) => r.to)))
+    item(`track:${to}`, basename(to)).parts.push({ kind: 'repoint' })
   for (const op of q?.ops ?? []) {
     if (op.kind === 'edit') {
       item(keyOf(op), op.label ?? '').parts.push({ kind: 'tree', edit: op.edit.kind })
@@ -445,6 +446,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   const release = (q: CollectionQueue<R>): void => {
     delete q.halted
     delete q.broke
+    q.repoints = q.repoints.filter((r) => r.wrote === undefined)
   }
 
   // The parts an apply wrote whole are let go: going back to their copy would undo that write.
@@ -567,6 +569,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         return refused('backup-failed')
       }
     }
+    const held = q.halted === true
     const repoints = [...q.repoints]
     let askBatch = ensureClosed
     const repointedTo = new Set<string>()
@@ -579,7 +582,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       const restack = () => {
         for (const r of repoints) {
           const at = q.repoints.indexOf(r)
-          if (at === -1) continue
+          if (at === -1 || r.wrote !== undefined) continue
           const later = q.repoints.filter((x, i) => i > at && x.from === r.from)
           q.repoints[at] = later.reduce((a, b) => (deps.stack ? deps.stack(a, b) : b), r)
           q.repoints = q.repoints.filter((x) => !later.includes(x))
@@ -627,7 +630,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         else if (r.reason === 'no-match')
           log.info(`rekordbox repoint found no match for ${basename(repoints[i].to)}`)
       }
-      q.repoints = q.repoints.filter((r) => !repoints.includes(r))
+      // The copy the steps of a hold give may be from before this write, so what it put in waits
+      // on, to go in again if the DJ goes back. It leaves when the hold ends.
+      const waitsOn = new Set(held ? repoints.filter((_, i) => results[i]?.written) : [])
+      for (const r of waitsOn) r.wrote ??= statSync(r.to, { throwIfNoEntry: false })?.size ?? 0
+      q.repoints = q.repoints.filter((r) => !repoints.includes(r) || waitsOn.has(r))
       save()
     }
     const ops = [...q.ops]
@@ -820,6 +827,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       letGo(q, result.sound ?? (wrote && !unknown ? stores : []))
       if (unknown) await holdFor(q, result.broke)
       else save()
+      // Still waiting, so they are told once they are in for good.
+      if (held && q.halted) repointedTo.clear()
       const broke = unknown && { broke: brokeOf(q) }
       if (!result.written?.length) return { status: 'refused', reason: result.reason, ...broke }
       const applied = await settleWritten(
@@ -850,7 +859,9 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         if (ordered) q.ordered = true
       }
       for (const r of repoints) {
-        const at = q.repoints.findIndex((x) => x.from === r.from && !writing.has(x))
+        const at = q.repoints.findIndex(
+          (x) => x.from === r.from && !writing.has(x) && x.wrote === undefined,
+        )
         if (at === -1) q.repoints.push(r)
         else q.repoints[at] = deps.stack ? deps.stack(q.repoints[at], r) : r
       }

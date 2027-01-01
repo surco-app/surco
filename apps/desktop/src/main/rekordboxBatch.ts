@@ -6,6 +6,8 @@
 export interface RekordboxRepoint {
   from: string
   to: string
+  // The bytes of the new file when a library on hold took this move, which then waits on.
+  wrote?: number
   // The conversion replaced a library file: `from` is that file, which the libraries hold.
   replaced?: true
   // The replaced file's Serato cues could not be read, so a Serato entry must stay on it.

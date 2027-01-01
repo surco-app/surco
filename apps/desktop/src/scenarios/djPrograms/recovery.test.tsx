@@ -73,6 +73,7 @@ vi.mock('../../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async 
 
 import { applyEngineCuesBatch } from '../../main/engineCuesWrite'
 import { libraryBackupRoot } from '../../main/libraryBackups'
+import { repointRekordbox } from '../../main/libraryFlushes'
 import { applyEditOps } from '../../main/playlistEditApply'
 import { openRekordboxDb } from '../../main/rekordboxDb'
 import { applyRekordboxBatch } from '../../main/rekordboxPlaylistWrite'
@@ -295,20 +296,22 @@ function bench(program: DjProgram): Bench {
       })
     // A reader left open keeps the commit from going in, once the XML is already the new one.
     const breaksAt =
-      (at: number, perWrite?: number): Write =>
+      (at: 'first' | 'last', perWrite?: number): Write =>
       async (ops, ensureClosed, stillQueued) => {
-        let writes = 0
+        let asked = ''
         const reader = openRekordboxDb(path, { readonly: true })
         try {
           return await applyRekordboxBatch(path, ops, {
             ...shared,
             ensureClosed,
-            stillQueued,
+            stillQueued: (id) => {
+              asked = id
+              return stillQueued(id)
+            },
             realPath: realpathSync,
             perWrite,
             onWrite: () => {
-              writes += 1
-              if (writes < at) return
+              if (at === 'last' && asked !== ops.at(-1)?.id) return
               reader?.exec('BEGIN')
               reader?.prepare('SELECT count(*) FROM djmdPlaylist').get()
               // With a log a reader keeps nothing out, and it is the XML that does not go in.
@@ -323,6 +326,8 @@ function bench(program: DjProgram): Bench {
           back()
         }
       }
+    const repoint: Repoint = (_at, repoints) =>
+      repointRekordbox(path, repoints, { rekordbox: session }, { add: () => {} })
     const undone: Write = (ops, ensureClosed, stillQueued) =>
       applyRekordboxBatch(path, ops, {
         ...shared,
@@ -338,9 +343,10 @@ function bench(program: DjProgram): Bench {
       tracks,
       data,
       write,
-      breaks: breaksAt(1),
+      breaks: breaksAt('first'),
       undone,
-      splits: breaksAt(2, 1),
+      repoint,
+      splits: breaksAt('last', 1),
     }
   }
   const path =
@@ -1055,37 +1061,26 @@ describe('trying again while the library is on hold', () => {
     expect(everything(library)).toEqual(worked)
   })
 
-  it('keeps what rekordbox took in the first write of a batch whose second one breaks', async () => {
-    const { library, data, before, surco, splits } = await halfWritten(
+  // What an earlier write of it puts in leaves the queue, and the copy from before the first
+  // failure does not have it.
+  it('leaves everything waiting when a batch of rekordbox in several writes breaks at its last', async () => {
+    const { library, data, before, surco, splits, write } = await halfWritten(
       'rekordbox',
       CHANGES.rekordbox,
     )
     surco.queue.enqueue([create('Second')])
-    const noCopy = surco.opened[0]
     surco.using(splits as Write)
     await surco.pressesApply()
-    expect(surco.queue.state().items).toHaveLength(1)
-    const both = surco.fromThePill()
-    for (const path of Object.keys(copiesIn(noCopy, data))) expect(both).toContain(path)
-    const there = everything(library)
-    const aside = asideOf(data)
-    follow(both, library, aside)
+    expect(surco.queue.state().items).toHaveLength(2)
+    expect(surco.answers.at(-1)).not.toHaveProperty('applied')
+    follow(surco.fromThePill(), library, asideOf(data))
     expect(everything(library)).toEqual(before)
-    expect(lost(there, library, aside)).toEqual([])
-  }, 30_000)
-
-  it('gives back the first write of a split batch when the library had been put back', async () => {
-    const { library, data, surco, splits } = await halfWritten('rekordbox', CHANGES.rekordbox)
-    const back = follow(surco.opened[0], library, asideOf(data))
-    surco.queue.enqueue([create('Second')])
-    surco.using(splits as Write)
+    surco.using(write)
     await surco.pressesApply()
-    follow(surco.fromThePill(), library, asideOf(data, 'second'), back)
     const db = openRekordboxDb(join(library, 'master.db'), { readonly: true })
     const names = db?.prepare('SELECT Name FROM djmdPlaylist').pluck().all()
     db?.close()
-    expect(names).toContain('New')
-    expect(names).not.toContain('Second')
+    expect(names).toEqual(expect.arrayContaining(['New', 'Second']))
   }, 30_000)
 
   // Nobody put it back: the program rewrote it as it closed, and its date says nothing.
@@ -1216,5 +1211,68 @@ describe('trying again while the library is on hold', () => {
       expect(lost(there, library, aside)).toEqual([])
     },
     60_000,
+  )
+
+  // Its move went in and the rest broke: the copy the steps give is from before both.
+  it.each(KEPT.flatMap((program) => [true, false].map((goesBack) => [program, goesBack] as const)))(
+    'keeps the move of a converted track waiting in %s while the library is on hold, put back or not: %s',
+    async (program, goesBack) => {
+      const { library, tracks, data, before, surco, write, repoint } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      const to = join(dirname(tracks[0].path), 'One.aiff')
+      writeFileSync(to, 'converted')
+      surco.repointing(repoint as Repoint)
+      surco.queue.enqueue(more(program, tracks), [{ from: tracks[0].path, to }])
+      await surco.pressesApply()
+      expect(surco.answers.at(-1)).toMatchObject({ status: 'refused', reason: 'write-unknown' })
+      expect(surco.answers.at(-1)).not.toHaveProperty('applied')
+      const waiting = surco.queue.state().items.filter((item) => item.key === `track:${to}`)
+      expect(waiting.map((item) => item.parts)).toEqual([[{ kind: 'repoint' }]])
+      if (goesBack) {
+        follow(surco.fromThePill(), library, asideOf(data))
+        // The move also wrote the lists that hold the track, which no try broke: they stay on it.
+        const found = everything(library)
+        for (const name of surco.queue.state().broke?.flatMap((b) => b.files) ?? [])
+          expect(found[relative(library, name.path)]).toBe(before[relative(library, name.path)])
+      }
+      surco.queue.dropMany(surco.queue.queuedOps().map((op) => op.id))
+      surco.using(write)
+      await surco.pressesApply()
+      expect(surco.answers.at(-1)).toMatchObject({ status: 'applied', tracks: 1, notices: [] })
+      expect(surco.queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+      // Serato writes its names in UTF-16, and VirtualDJ in UTF-8; the one of rekordbox is encrypted.
+      for (const bytes of Object.values(everything(library)).map((b64) =>
+        Buffer.from(b64, 'base64'),
+      ))
+        for (const name of [Buffer.from('One.mp3'), Buffer.from('One.mp3', 'utf16le').swap16()])
+          expect(bytes.includes(name)).toBe(false)
+      const [again] = await (repoint as Repoint)(library, [{ from: tracks[0].path, to }])
+      // Nothing is left on the old file: Serato and VirtualDJ find it where it goes.
+      expect(again.written).toBe(program !== 'rekordbox')
+    },
+    30_000,
+  )
+
+  // That copy was taken after the move, so going back to it takes nothing of the move away.
+  it.each(KEPT)(
+    'has the move that went in before the first failure of %s in the copy of its steps',
+    async (program) => {
+      const made = bench(program)
+      const { library, tracks, data } = made
+      const to = join(dirname(tracks[0].path), 'One.aiff')
+      writeFileSync(to, 'converted')
+      const surco = app(program, made)
+      surco.repointing(made.repoint as Repoint)
+      surco.using(made.breaks)
+      surco.queue.enqueue([], [{ from: tracks[0].path, to }])
+      await surco.applies(CHANGES[program]([tracks[1]]))
+      expect(surco.queue.state().items.map((item) => item.key)).not.toContain(`track:${to}`)
+      follow(surco.opened[0], library, asideOf(data))
+      const [again] = await (made.repoint as Repoint)(library, [{ from: tracks[0].path, to }])
+      expect(again.written).toBe(program !== 'rekordbox')
+    },
+    30_000,
   )
 })

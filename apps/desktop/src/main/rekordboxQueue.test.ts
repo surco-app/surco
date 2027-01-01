@@ -392,6 +392,25 @@ describe('rekordbox queue', () => {
     expect(q.state()).toMatchObject({ halted: true, items: [] })
   })
 
+  // The same file converted again while its first move, already written, waits for the hold to end:
+  // joined with it, the library would be asked for both moves at once whichever one it has.
+  it('keeps a later move of a file apart from the one written while it is on hold', async () => {
+    const stack = vi.fn((_earlier: RekordboxRepoint, later: RekordboxRepoint) => later)
+    const d = deps({ stack })
+    d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.mp3' }])
+    await q.apply(closed, { manual: true })
+    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.mp3' }])
+    expect(stack).not.toHaveBeenCalled()
+    expect(q.queuedRepoints()).toHaveLength(2)
+    expect(q.state().items.find((i) => i.key === 'track:/m/b.mp3')?.parts).toEqual([
+      { kind: 'repoint' },
+    ])
+  })
+
   // The write would take the place of the one copy that puts the library back.
   it('writes nothing while it cannot keep the copy of the hold under another name', async () => {
     const at = join(mkdtempSync(join(tmpdir(), 'surco-queue-')), 'master.db')

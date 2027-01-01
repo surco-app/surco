@@ -53,7 +53,7 @@ import {
   usedByDjLibrary,
 } from './libraryFileUse'
 import { pathKey } from './libraryPathKey'
-import { flushLibraryRepoints, type LibraryRepointResult } from './libraryRepointFlush'
+import { flushLibraryRepoints, inAlready, type LibraryRepointResult } from './libraryRepointFlush'
 import { libraryStatus } from './libraryStatus'
 import { nmlTagPatches } from './libraryTagPatches'
 import { serialLibraryFlush, syncLibraryTags, tagSyncOf } from './libraryTagSync'
@@ -1573,7 +1573,7 @@ export async function repointEngineQueued(
       })),
       { sessionBackup: (path) => sessions.engine.ensure(path) },
     ).catch((e) => log.warn('Engine DJ names after a queued move failed', e))
-  return results.map((result) =>
+  return inAlready(list, results).map((result) =>
     !result.written && result.reason === ENGINE_KEYS.runningReason
       ? { written: false, reason: 'rekordbox-running' }
       : result,

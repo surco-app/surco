@@ -79,6 +79,8 @@ export interface RepointOptions extends FindOptions, RepointBatchOptions {
   to: string
   meta?: RekordboxMeta
   audio?: { cueShiftMs: number }
+  // See RekordboxRepoint.
+  wrote?: number
   snapToGrid?: true
   // Seam for the tests to force the failure that must never be simulated by damaging a
   // real collection: a write that dies halfway, or one that breaks a cue or a playlist link.
@@ -313,6 +315,9 @@ export async function repointTracks(
   let folded = false
   try {
     const trackOf = trackFinder(db)
+    const sizeOf = db.prepare<[string], { FileSize: number | null }>(
+      'SELECT FileSize FROM djmdContent WHERE ID = ?',
+    )
     // The rows each earlier repoint of the run puts on a file, by that file: the collection
     // read above does not know them yet.
     const planned = new Map<string, string[]>()
@@ -334,7 +339,12 @@ export async function repointTracks(
       // A collection that never had this track is the normal case for a partly-imported
       // library, and nothing — not even a backup — should be written for it.
       if (match === null) {
-        results[p.index] = { written: false, reason: 'no-match' }
+        // Unless it took this very move while it was on hold, and has it still.
+        const landed = repoint.wrote === undefined ? null : trackOf(repoint.to, repoint)
+        results[p.index] =
+          landed && !isAmbiguous(landed)
+            ? { written: true, id: landed.id }
+            : { written: false, reason: 'no-match' }
         continue
       }
       if (
@@ -345,6 +355,16 @@ export async function repointTracks(
         continue
       }
       const ids = isAmbiguous(match) ? match.ambiguous : [match.id]
+      // Rewritten in place, the row is found whether it took the move or not, and a second one
+      // would shift its cues again. The size of the file is what tells.
+      if (
+        repoint.wrote !== undefined &&
+        key(repoint.from) === key(repoint.to) &&
+        ids.every((id) => sizeOf.get(id)?.FileSize === repoint.wrote)
+      ) {
+        results[p.index] = { written: true, id: ids[0] }
+        continue
+      }
       if (
         heldByAnother(trackOf(repoint.to, repoint), ids) ||
         planned.get(key(repoint.to))?.some((id) => !ids.includes(id))
