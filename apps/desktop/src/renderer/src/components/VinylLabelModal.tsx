@@ -1024,8 +1024,9 @@ export function VinylLabelModal({
                 onClose={() => void compare(null)}
               />
             )}
-            {/* Out of the sheet, so a long count does not take them out of sight. */}
-            <div className="-mb-2 flex shrink-0 gap-2 border-t border-[var(--color-line)] pt-2">
+            {/* Out of the sheet, so a long count does not take them out of sight. Its line falls on the
+                one of the last row, or the two read as a thicker one. */}
+            <div className="relative -mt-px -mb-2 bg-[var(--color-panel)] flex shrink-0 gap-2 border-t border-[var(--color-line)] pt-2">
               <button
                 type="button"
                 data-testid="vinyl-restart"
