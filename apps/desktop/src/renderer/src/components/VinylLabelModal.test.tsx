@@ -176,6 +176,63 @@ describe('the parts of a DJ', () => {
   })
 })
 
+describe('the number of a line', () => {
+  const rows = [
+    { part: 'Base', beats: 14 * 16 },
+    { part: 'Base', beats: 84 },
+  ]
+  const number = (i: number) => screen.getByTestId(`vinyl-count-${i}`)
+  const type = (i: number, value: string) => {
+    fireEvent.focus(number(i))
+    fireEvent.change(number(i), { target: { value } })
+  }
+
+  // Lines are joined once the record is counted: the total on one, and the other goes.
+  it('is typed over, and the strokes and the label follow', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    type(0, '19+1')
+    fireEvent.blur(number(0))
+    fireEvent.click(screen.getByTestId('vinyl-remove-1'))
+    expect(saved.vinylLastCount).toEqual([{ part: 'Base', beats: 308 }])
+    expect(label()).toBe('19⁺¹. BASE')
+  })
+
+  it('offers the bars in a way that can be typed', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    expect(number(1)).toHaveValue('5⁺¹')
+    fireEvent.focus(number(1))
+    expect(number(1)).toHaveValue('5+1')
+  })
+
+  // The record may still be playing, and the next key is a stroke again.
+  it('gives the keys back to the count with Return, without opening a line', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    number(0).focus()
+    type(0, '20')
+    press('Enter', number(0))
+    expect(number(0)).not.toHaveFocus()
+    expect(screen.queryByTestId('vinyl-new-line')).toBeNull()
+    expect(number(0)).toHaveValue('20')
+  })
+
+  // App closes the window on an Escape nobody has used.
+  it('stays as it was with Escape, and keeps the press from closing the window', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    number(0).focus()
+    type(0, '20')
+    expect(fireEvent.keyDown(number(0), { key: 'Escape' })).toBe(false)
+    expect(number(0)).toHaveValue('14')
+    expect(saved.vinylLastCount).toBeUndefined()
+  })
+
+  it('stays as it was with what is not a count', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    type(0, '14+16')
+    fireEvent.blur(number(0))
+    expect(number(0)).toHaveValue('14')
+  })
+})
+
 describe('the strokes of a line', () => {
   const groups = () => screen.getAllByTestId('vinyl-stroke-group').map((g) => g.childElementCount)
 

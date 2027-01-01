@@ -35,6 +35,7 @@ export type CountAction =
   | { type: 'line' }
   | { type: 'undo' }
   | { type: 'step'; index: number; bars: number }
+  | { type: 'set'; index: number; beats: number }
   | { type: 'part'; index: number; part: string }
   | { type: 'remove'; index: number }
   | { type: 'rename'; from: string; to: string }
@@ -49,6 +50,23 @@ const RAISED = ['', '⁺¹', '⁺²', '⁺³']
 export function blockLabel(beats: number, block: VinylBlock): string {
   if (block === 32) return phraseLabel(beats)
   return `${Math.floor(beats / block)}${RAISED[(beats % block) / BAR]}`
+}
+
+// The same count as it is typed, which has no raised figures nor phrases short of some beats.
+export function typedBlocks(beats: number, block: VinylBlock): string {
+  const bars = (beats % block) / BAR
+  return `${Math.floor(beats / block)}${bars ? `+${bars}` : ''}`
+}
+
+const TYPED = /^(\d{1,3})(?:\+(\d))?$/
+
+// Null for what is not a count. A block's worth of bars is none either: whoever joins two lines
+// and types 14+4 means 18 blocks, not 15.
+export function parseBlocks(text: string, block: VinylBlock): number | null {
+  const plain = text.normalize('NFKC').replace(/\s/g, '')
+  const [, blocks, bars = '0'] = TYPED.exec(plain) ?? []
+  if (blocks === undefined || (Number(bars) && Number(bars) * BAR >= block)) return null
+  return Number(blocks) * block + Number(bars) * BAR || null
 }
 
 export function countReducer(state: CountState, action: CountAction): CountState {
@@ -83,6 +101,8 @@ export function countReducer(state: CountState, action: CountAction): CountState
         ...row,
         beats: Math.max(BAR, row.beats + action.bars * BAR),
       }))
+    case 'set':
+      return edit(action.index, (row) => ({ ...row, beats: action.beats }))
     case 'part':
       return edit(action.index, (row) => ({ ...row, part: action.part }))
     case 'remove':
