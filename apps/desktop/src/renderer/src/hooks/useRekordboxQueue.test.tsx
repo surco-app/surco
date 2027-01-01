@@ -546,7 +546,7 @@ describe('useRekordboxQueue', () => {
     act(() => applied({ ...LANDED, tracks: 300, rest: 'write-unknown' }))
     expect(hook.result.current.notices).toMatchObject([{ why: 'Done in rekordbox · 300 tracks' }])
     expect(line.announce).toHaveBeenCalledExactlyOnceWith(
-      'rekordbox changes on hold · Some changes not saved to rekordbox · Done in rekordbox · 300 tracks',
+      'rekordbox changes on hold · Not all saved to rekordbox · Done in rekordbox · 300 tracks',
     )
   })
 

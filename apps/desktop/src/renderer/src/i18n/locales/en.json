@@ -4622,7 +4622,7 @@
     },
     "notSaved": "Changes not saved to {{program}}",
     "notUpdated": "{{program}} was not updated",
-    "restNotSaved": "Some changes not saved to {{program}}"
+    "restNotSaved": "Not all saved to {{program}}"
   },
   "rekordboxAwaiting": {
     "pill_one": "{{count}} track is waiting for rekordbox to analyze it",

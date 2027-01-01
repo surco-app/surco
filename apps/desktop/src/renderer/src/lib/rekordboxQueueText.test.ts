@@ -311,7 +311,7 @@ describe('rekordbox queue text', () => {
       {
         key: 'refused',
         tone: 'bad',
-        text: 'Some changes not saved to rekordbox',
+        text: 'Not all saved to rekordbox',
         why: 'Done in rekordbox · 300 tracks',
         rows: [],
       },
@@ -331,7 +331,7 @@ describe('rekordbox queue text', () => {
         {
           key: 'refused',
           tone: 'bad',
-          text: 'Some changes not saved to rekordbox',
+          text: 'Not all saved to rekordbox',
           why: 'Done in rekordbox · 300 tracks',
           rows: [],
         },

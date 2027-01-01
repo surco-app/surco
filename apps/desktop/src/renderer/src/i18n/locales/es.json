@@ -4578,8 +4578,8 @@
     "tagsNotChanged_other": "Etiquetas de {{count}} pistas sin cambiar",
     "keptOriginal_one": "{{count}} pista sigue con el archivo original",
     "keptOriginal_other": "{{count}} pistas siguen con el archivo original",
-    "oldSongMissing_one": "{{count}} canción antigua apunta a un archivo que ya no está",
-    "oldSongMissing_other": "{{count}} canciones antiguas apuntan a un archivo que ya no está",
+    "oldSongMissing_one": "{{count}} canción antigua sin archivo",
+    "oldSongMissing_other": "{{count}} canciones antiguas sin archivo",
     "goToCue": "Ir al cue",
     "why": {
       "twice": "Está dos veces en {{program}}",

@@ -4578,8 +4578,8 @@
     "tagsNotChanged_other": "Etiquetes de {{count}} pistes sense canviar",
     "keptOriginal_one": "{{count}} pista continua amb el fitxer original",
     "keptOriginal_other": "{{count}} pistes continuen amb el fitxer original",
-    "oldSongMissing_one": "{{count}} cançó antiga apunta a un fitxer que ja no hi és",
-    "oldSongMissing_other": "{{count}} cançons antigues apunten a un fitxer que ja no hi és",
+    "oldSongMissing_one": "{{count}} cançó antiga sense fitxer",
+    "oldSongMissing_other": "{{count}} cançons antigues sense fitxer",
     "goToCue": "Anar al cue",
     "why": {
       "twice": "És dues vegades a {{program}}",

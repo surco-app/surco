@@ -4555,8 +4555,8 @@
     "stillOpen": "{{program}} ist noch geöffnet"
   },
   "queueNotice": {
-    "notAdded_one": "{{count}} Track nicht zu {{program}} hinzugefügt",
-    "notAdded_other": "{{count}} Tracks nicht zu {{program}} hinzugefügt",
+    "notAdded_one": "{{count}} Track fehlt in {{program}}",
+    "notAdded_other": "{{count}} Tracks fehlen in {{program}}",
     "notChangedIn_one": "{{count}} Track in {{playlist}} nicht geändert",
     "notChangedIn_other": "{{count}} Tracks in {{playlist}} nicht geändert",
     "notAddedToList_one": "{{count}} Track nicht zu {{playlist}} hinzugefügt",
@@ -4568,8 +4568,8 @@
     "cueHNotSaved_other": "Cue H von {{count}} Tracks nicht gespeichert",
     "callsNotSaved_one": "{{count}} CALL nicht gespeichert",
     "callsNotSaved_other": "{{count}} CALLs nicht gespeichert",
-    "cuesMoved_one": "{{count}} Cue auf das Raster von {{program}} gerückt",
-    "cuesMoved_other": "{{count}} Cues auf das Raster von {{program}} gerückt",
+    "cuesMoved_one": "{{count}} Cue ans {{program}}-Raster gerückt",
+    "cuesMoved_other": "{{count}} Cues ans {{program}}-Raster gerückt",
     "cuesOffBeats_one": "{{count}} Cue weit von den Beats in {{program}}",
     "cuesOffBeats_other": "{{count}} Cues weit von den Beats in {{program}}",
     "notInLibrary_one": "{{count}} Track nicht mehr in {{program}}",
@@ -4578,8 +4578,8 @@
     "tagsNotChanged_other": "Tags von {{count}} Tracks nicht geändert",
     "keptOriginal_one": "{{count}} Track bleibt bei der Originaldatei",
     "keptOriginal_other": "{{count}} Tracks bleiben bei der Originaldatei",
-    "oldSongMissing_one": "{{count}} alter Song zeigt auf eine fehlende Datei",
-    "oldSongMissing_other": "{{count}} alte Songs zeigen auf eine fehlende Datei",
+    "oldSongMissing_one": "{{count}} alter Song ohne Datei",
+    "oldSongMissing_other": "{{count}} alte Songs ohne Datei",
     "goToCue": "Zum Cue",
     "why": {
       "twice": "Doppelt in {{program}}",

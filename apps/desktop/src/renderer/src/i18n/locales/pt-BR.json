@@ -4555,8 +4555,8 @@
     "stillOpen": "O {{program}} continua aberto"
   },
   "queueNotice": {
-    "notAdded_one": "{{count}} faixa não adicionada ao {{program}}",
-    "notAdded_other": "{{count}} faixas não adicionadas ao {{program}}",
+    "notAdded_one": "{{count}} faixa não incluída no {{program}}",
+    "notAdded_other": "{{count}} faixas não incluídas no {{program}}",
     "notChangedIn_one": "{{count}} faixa não mudou em {{playlist}}",
     "notChangedIn_other": "{{count}} faixas não mudaram em {{playlist}}",
     "notAddedToList_one": "{{count}} faixa não adicionada a {{playlist}}",
@@ -4578,8 +4578,8 @@
     "tagsNotChanged_other": "Tags de {{count}} faixas não alteradas",
     "keptOriginal_one": "{{count}} faixa continua com o arquivo original",
     "keptOriginal_other": "{{count}} faixas continuam com o arquivo original",
-    "oldSongMissing_one": "{{count}} música antiga aponta para um arquivo ausente",
-    "oldSongMissing_other": "{{count}} músicas antigas apontam para um arquivo ausente",
+    "oldSongMissing_one": "{{count}} música antiga sem arquivo",
+    "oldSongMissing_other": "{{count}} músicas antigas sem arquivo",
     "goToCue": "Ir ao cue",
     "why": {
       "twice": "Duas vezes no {{program}}",
