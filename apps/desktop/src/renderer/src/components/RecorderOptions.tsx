@@ -152,7 +152,7 @@ function RateMenu({
       label={tr('recorder.rate')}
       testid="recorder-rate"
       // In sight even with nothing to choose, as every setting.
-      disabled={offered.every((rate) => rate === device?.rate)}
+      disabled={options.rate === null && offered.every((rate) => rate === device?.rate)}
       value={options.rate === null ? OWN : String(options.rate)}
       options={[
         {

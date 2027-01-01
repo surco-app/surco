@@ -155,6 +155,16 @@ describe('the rate', () => {
     expect(screen.getByTestId('recorder-rate')).toHaveTextContent('La del aparato · 44,1 kHz')
   })
 
+  // Off, a rate chosen for another input could not be undone with this one.
+  it('can be taken back with an input of a single one', () => {
+    open({
+      inputs: [{ ...MIXER, rates: [44_100] }],
+      options: { ...RECORDER_DEFAULTS, rate: 96_000 },
+    })
+    pick('recorder-rate', 'own')
+    expect(fake.api.setOptions).toHaveBeenLastCalledWith({ rate: null })
+  })
+
   it('can be chosen when the only one for music is not the one it has', () => {
     open({ inputs: [{ ...MIXER, rate: 16_000, rates: [44_100] }] })
     expect(screen.getByTestId('recorder-rate')).toBeEnabled()
