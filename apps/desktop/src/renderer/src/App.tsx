@@ -141,6 +141,7 @@ import { TrackContextMenu, type TrackPlaylistMenu } from './components/TrackCont
 import { TEXT_OF, TrackList, type MenuState as TrackMenuState } from './components/TrackList'
 import { TrackListHeader } from './components/TrackListHeader'
 import { TrackListSkeleton } from './components/TrackListSkeleton'
+import { UpdatePill } from './components/UpdatePill'
 import { UsbExportPill } from './components/UsbExportPill'
 import { UsbTopProgress } from './components/UsbTopProgress'
 import { useActivityLog, useRunningOutsidePill } from './hooks/useActivityLog'
@@ -595,6 +596,8 @@ const NO_SELECTED_PATHS: ReadonlySet<string> = new Set()
 const PREFETCH_HOVER_MS = 150
 const PLAYER_LEAVE_MS = 200
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
+// It follows the updater by itself, so App does not draw it anew.
+const UPDATE_PILL = <UpdatePill />
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
 const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE_FLOW_EXT)
 // Settings replaces whatever modal is open, and these would lose the DJ's work or choice with
@@ -10054,6 +10057,7 @@ export default function App(): React.JSX.Element {
                   line={line}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
+                  updatePill={UPDATE_PILL}
                   queuePill={queuePill}
                   player={inPlayer}
                   onPlayer={onPlayer}

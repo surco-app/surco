@@ -543,11 +543,11 @@ function Failures({
   )
 }
 
-function FailureRow({
+export function FailureRow({
   failure,
   onClose,
 }: {
-  failure: LineFailure
+  failure: Omit<LineFailure, 'key'>
   onClose: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()

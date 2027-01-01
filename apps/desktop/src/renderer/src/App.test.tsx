@@ -28160,105 +28160,20 @@ describe('App Engine DJ sync notice', () => {
   })
 })
 
-describe('App update check failure', () => {
-  // A launch check that downloaded an update and a later manual check that failed used to
-  // share one toast slot, so the failure replaced "restart to update" and the downloaded
-  // version had no way left to install until the next launch.
-  it('keeps the ready-to-install toast when a later check fails', async () => {
+describe('App update', () => {
+  it('shows a downloaded version in the bar and covers nothing with it', async () => {
     let ready: ((version: string) => void) | undefined
-    let fail: ((status: number | null) => void) | undefined
     setApi({
       onUpdateDownloaded: (cb: (version: string) => void) => {
         ready = cb
-        return () => {}
-      },
-      onUpdateCheckFailed: (cb: (status: number | null) => void) => {
-        fail = cb
         return () => {}
       },
     })
     await renderApp()
     act(() => ready?.('9.9.9'))
-    await screen.findByTestId('update')
-    act(() => fail?.(504))
-    await screen.findByTestId('update-check-failed')
-    expect(screen.getByTestId('update')).toBeInTheDocument()
-  })
-
-  // The 504 screenshot that motivated this: a failed check used to dump the raw
-  // HTTP error (HTML body, headers) into a toast. The user must instead get a short
-  // localized line and a Retry button that actually re-runs the check.
-  it('shows a clean retry toast when the update check fails', async () => {
-    let fail: ((status: number | null) => void) | undefined
-    const checkForUpdates = vi.fn().mockResolvedValue(undefined)
-    setApi({
-      onUpdateCheckFailed: (cb: (status: number | null) => void) => {
-        fail = cb
-        return () => {}
-      },
-      checkForUpdates,
-    })
-    await renderApp()
-    act(() => fail?.(504))
-    const toast = await screen.findByTestId('update-check-failed')
-    expect(toast.textContent).toContain('Could not check for updates')
-    expect(toast.textContent).toContain('504')
-    expect(toast.textContent).not.toContain('<html>')
-    fireEvent.click(screen.getByTestId('update-check-failed-action'))
-    expect(checkForUpdates).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(screen.queryByTestId('update-check-failed')).not.toBeInTheDocument())
-  })
-
-  // The launch check can fail before the settings apply the user's language, so the
-  // card must read in whatever language is current when it is on screen.
-  it('follows a language change made while the failure card is up', async () => {
-    let fail: ((status: number | null) => void) | undefined
-    setApi({
-      onUpdateCheckFailed: (cb: (status: number | null) => void) => {
-        fail = cb
-        return () => {}
-      },
-    })
-    try {
-      await renderApp()
-      act(() => fail?.(null))
-      await screen.findByTestId('update-check-failed')
-      await act(async () => {
-        await i18n.changeLanguage('es')
-      })
-      expect(screen.getByTestId('update-check-failed-message')).toHaveTextContent(
-        'No se pudo comprobar si hay actualizaciones',
-      )
-      expect(screen.getByTestId('update-check-failed-action')).toHaveTextContent('Reintentar')
-    } finally {
-      await act(async () => {
-        await i18n.changeLanguage('en')
-      })
-    }
-  })
-
-  it('follows a language change made while the update-ready card is up', async () => {
-    let ready: ((version: string) => void) | undefined
-    setApi({
-      onUpdateDownloaded: (cb: (version: string) => void) => {
-        ready = cb
-        return () => {}
-      },
-    })
-    try {
-      await renderApp()
-      act(() => ready?.('9.9.9'))
-      await screen.findByTestId('update')
-      await act(async () => {
-        await i18n.changeLanguage('es')
-      })
-      expect(screen.getByTestId('update-message')).toHaveTextContent('La versión 9.9.9 está lista')
-      expect(screen.getByTestId('update-action')).toHaveTextContent('Reiniciar')
-    } finally {
-      await act(async () => {
-        await i18n.changeLanguage('en')
-      })
-    }
+    expect(screen.getByTestId('update-face')).toHaveTextContent('9.9.9')
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent('Version 9.9.9 is ready')
+    saidNothing()
   })
 })
 

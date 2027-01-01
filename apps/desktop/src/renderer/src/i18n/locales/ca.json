@@ -607,10 +607,10 @@
   "update": {
     "ready": "La versió {{version}} està a punt",
     "restart": "Reiniciar",
-    "failed": "Error en actualitzar: {{error}}",
-    "checkFailed": "No s'ha pogut comprovar si hi ha actualitzacions",
-    "checkFailedStatus": "No s'ha pogut comprovar si hi ha actualitzacions (GitHub ha respost {{status}})",
-    "retry": "Tornar-ho a provar"
+    "failed": "No s'ha pogut actualitzar",
+    "checkFailed": "No s'han pogut buscar actualitzacions",
+    "retry": "Tornar-ho a provar",
+    "checkStatus": "GitHub ha respost {{status}}"
   },
   "player": {
     "play": "Reproduir",

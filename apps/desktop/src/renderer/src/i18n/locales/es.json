@@ -607,10 +607,10 @@
   "update": {
     "ready": "La versión {{version}} está lista",
     "restart": "Reiniciar",
-    "failed": "Error al actualizar: {{error}}",
+    "failed": "No se pudo actualizar",
     "checkFailed": "No se pudo comprobar si hay actualizaciones",
-    "checkFailedStatus": "No se pudo comprobar si hay actualizaciones (GitHub respondió {{status}})",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "checkStatus": "GitHub respondió {{status}}"
   },
   "player": {
     "play": "Reproducir",
