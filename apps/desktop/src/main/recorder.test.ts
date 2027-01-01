@@ -1027,6 +1027,34 @@ describe('the options', () => {
       expect(recorder.state()).toMatchObject({ phase: 'listening', rate: 48_000, problem: null })
     })
 
+    // The inputs on show are the ones of the last time, and the mixer may be another.
+    it('is left to the window that is opening, which has the inputs yet to look at', async () => {
+      const { recorder, open, world, child } = setup()
+      await open()
+      await recorder.close()
+      world.inputs = [{ ...MIXER, id: 'other' }]
+      const opening = recorder.open()
+      await recorder.setOptions({ rate: 96_000 })
+      await opening
+      await settle()
+      expect(recorder.state()).toMatchObject({ phase: 'listening', input: 'other', rate: 96_000 })
+      expect(child().args).toEqual(['listen', '--device', 'other', '--rate', '96000'])
+    })
+
+    it('listens again once an opening has ended with no inputs to show', async () => {
+      const { recorder, open, world, listening } = setup()
+      await open()
+      await recorder.close()
+      const ready = world.list
+      world.list = (child) => child.exit(1)
+      await open()
+      expect(recorder.state().problem).toBe('device')
+      world.list = ready
+      await recorder.setOptions({ rate: 96_000 })
+      await settle()
+      expect(listening).toHaveLength(2)
+    })
+
     it('opens nothing when no window shows the recorder', async () => {
       const { recorder, open, listening } = setup()
       await open()

@@ -201,6 +201,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let wanted = false
   // Opening, choosing and closing wait for things in between, and the last one wins.
   let turn = 0
+  // The turn of an opening that has not looked at the inputs yet.
+  let opening = 0
   // What each channel has brought since the last look, until a pair is settled on.
   let heard: { peaks: number[]; ticks: number } | null = null
   // The highest the chosen pair has brought since it is listened to. A recording counts its own.
@@ -452,14 +454,19 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     wanted = true
     if (take || state.phase === 'done' || state.phase === 'listening') return
     const mine = ++turn
+    opening = mine
     const granted = await deps.askPermission()
     if (mine !== turn) return
-    if (!granted) return set({ problem: 'permission' })
+    if (!granted) {
+      opening = 0
+      return set({ problem: 'permission' })
+    }
     // The rate it reads is not the device's own until the last one is out.
     await hush()
     if (mine !== turn) return
     const inputs = await list()
     if (mine !== turn) return
+    opening = 0
     if (typeof inputs === 'string') return set({ problem: inputs })
     const input = preferredInput(inputs, deps.savedInput())
     heard = { peaks: [], ticks: 0 }
@@ -587,7 +594,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       })
       set({ options: deps.savedOptions() })
       const input = state.inputs.find((i) => i.id === state.input)
-      if (patch.rate === undefined || !input || !wanted) return
+      // An opening listens at the rate there is by then.
+      if (patch.rate === undefined || !input || !wanted || opening === turn) return
       const rate = rateOf(input)
       if (listening && rate === state.rate) return
       turn++
