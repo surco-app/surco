@@ -215,6 +215,20 @@ describe('the mouse and the keys together', () => {
     expect(screen.getByRole('listbox')).toContainElement(document.activeElement as HTMLElement)
   })
 
+  it('gives the keys back once a part is picked with the mouse, and not with the keyboard', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 16 }] })
+    const trigger = screen.getByTestId('vinyl-row-part-0')
+    const pick = (detail: number): void => {
+      fireEvent.click(trigger, { detail })
+      fireEvent.click(screen.getAllByRole('option')[1], { detail })
+      fireEvent.click(document.body, { detail })
+    }
+    pick(0)
+    expect(trigger).toHaveFocus()
+    pick(1)
+    expect(trigger).not.toHaveFocus()
+  })
+
   it('leaves the focus where it is for who moves with the keyboard', async () => {
     open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 16 }] })
     const more = screen.getByTestId('vinyl-more-0')
@@ -237,6 +251,14 @@ describe('where the sheet is', () => {
     open({ vinylParts: PARTS, vinylLastCount: count })
     const el = sheet()
     fireEvent.click(screen.getByTestId('vinyl-remove-2'))
+    expect(el.scrollTop).toBe(0)
+  })
+
+  it('stays put too after a key that had nothing to do', () => {
+    open({ vinylParts: PARTS, vinylLastCount: count })
+    const el = sheet()
+    press('Backspace')
+    fireEvent.click(screen.getByTestId('vinyl-more-2'))
     expect(el.scrollTop).toBe(0)
   })
 

@@ -249,9 +249,12 @@ export function VinylLabelModal({
     clear()
     dispatch(action)
   }
+  const correct = (action: CountAction): void => {
+    writing.current = false
+    dispatch(action)
+  }
 
   const contentRef = useRef<HTMLDivElement>(null)
-  const backToSheet = (): void => contentRef.current?.focus()
   // The focus would start on the close button, and the Return of a new line would press it.
   useLayoutEffect(() => contentRef.current?.focus(), [])
   const onKey = useLatest((e: KeyboardEvent): void => {
@@ -277,8 +280,11 @@ export function VinylLabelModal({
   // more bar, or one more label off the roll.
   useEffect(() => {
     const clicked = (e: MouseEvent): void => {
-      // Not the menu of a part, which has the focus on its option while it is open.
-      if (e.detail > 0 && document.activeElement?.matches('button:not([aria-haspopup], [role])'))
+      // Not while the menu of a part is open, which has the focus on its option.
+      if (
+        e.detail > 0 &&
+        document.activeElement?.matches('button:not([aria-expanded="true"], [role])')
+      )
         contentRef.current?.focus()
     }
     window.addEventListener('click', clicked)
@@ -428,8 +434,7 @@ export function VinylLabelModal({
                       options={names.map((name) => ({ value: name, label: name }))}
                       label={tr('vinylLabel.rowPart', { n: i + 1 })}
                       testid={`vinyl-row-part-${i}`}
-                      onChange={(part) => dispatch({ type: 'part', index: i, part })}
-                      onClosed={backToSheet}
+                      onChange={(part) => correct({ type: 'part', index: i, part })}
                     />
                   </span>
                   <Strokes beats={r.beats} block={block} dense={dense} />
@@ -438,7 +443,7 @@ export function VinylLabelModal({
                       type="button"
                       data-testid={`vinyl-less-${i}`}
                       disabled={r.beats <= 4}
-                      onClick={() => dispatch({ type: 'step', index: i, bars: -1 })}
+                      onClick={() => correct({ type: 'step', index: i, bars: -1 })}
                       aria-label={tr('vinylLabel.barLess')}
                       className={ICON_BUTTON}
                     >
@@ -448,7 +453,7 @@ export function VinylLabelModal({
                     <button
                       type="button"
                       data-testid={`vinyl-more-${i}`}
-                      onClick={() => dispatch({ type: 'step', index: i, bars: 1 })}
+                      onClick={() => correct({ type: 'step', index: i, bars: 1 })}
                       aria-label={tr('vinylLabel.barMore')}
                       className={ICON_BUTTON}
                     >
@@ -458,7 +463,7 @@ export function VinylLabelModal({
                     <button
                       type="button"
                       data-testid={`vinyl-remove-${i}`}
-                      onClick={() => dispatch({ type: 'remove', index: i })}
+                      onClick={() => correct({ type: 'remove', index: i })}
                       aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
                       className={ICON_BUTTON}
                     >
