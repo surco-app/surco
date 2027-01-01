@@ -193,7 +193,10 @@ function Time({
     if (phase === 'recording') write(now.seconds)
   })
   // biome-ignore lint/correctness/useExhaustiveDependencies: a phase can begin at the second the last one did, with another written meanwhile
-  useLayoutEffect(() => write(seconds), [phase, seconds])
+  useLayoutEffect(() => {
+    // The state can be older than the last levels, and the time would go back.
+    write((phase === 'recording' && levels.current?.seconds) || seconds)
+  }, [phase, seconds])
   return (
     <span
       ref={words}

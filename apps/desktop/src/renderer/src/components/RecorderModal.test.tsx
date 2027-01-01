@@ -162,6 +162,20 @@ describe('what it tells', () => {
     expect(text('recorder-time')).toBe('0:00')
   })
 
+  // The answer about the state can come after levels that are newer than it.
+  it('does not go back in time when it opens over a recording', async () => {
+    fake = createFakeRecorder({ phase: 'recording', seconds: 12 })
+    installApi({ recorder: fake.api, platform: 'darwin' })
+    render(
+      <ActionLineContext value={line}>
+        <RecorderModal onClose={onClose} />
+      </ActionLineContext>,
+    )
+    levels([0.5, 0.5], 14)
+    await act(async () => {})
+    expect(text('recorder-time')).toBe('0:14')
+  })
+
   it('describes the file with the rate the input really has', async () => {
     await open()
     expect(text('recorder-format')).toBe('WAV · 24 bits · 44,1 kHz')
