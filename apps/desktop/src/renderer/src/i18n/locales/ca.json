@@ -542,6 +542,7 @@
     "tracklistNotCopied": "Tracklist sense copiar · {{name}}",
     "programUnread": "Ara Surco no pot llegir {{program}}",
     "cutsNotAdded": "Cançons sense afegir a la llista",
+    "cutsNotUndone": "Talls sense desfer · {{name}}",
     "regeneratedNames_zero": "Els noms ja segueixen el patró",
     "regeneratedNames_one": "{{count}} nom de fitxer regenerat",
     "regeneratedNames_other": "{{count}} noms de fitxer regenerats",

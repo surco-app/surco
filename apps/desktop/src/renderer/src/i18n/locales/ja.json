@@ -542,6 +542,7 @@
     "tracklistNotCopied": "トラックリストをコピーできません · {{name}}",
     "programUnread": "現在 {{program}} を読み取れません",
     "cutsNotAdded": "曲をリストに追加できませんでした",
+    "cutsNotUndone": "カットを元に戻せませんでした · {{name}}",
     "regeneratedNames_zero": "ファイル名はパターンに一致しています",
     "regeneratedNames_one": "{{count}} 件のファイル名を再生成しました",
     "regeneratedNames_other": "{{count}} 件のファイル名を再生成しました",

@@ -40093,6 +40093,19 @@ describe('splitting a recorded side', () => {
       expect(undoResplit).toHaveBeenCalledTimes(1)
     }, 15_000)
 
+    // With something else in the line the failure is its mark, and its Undo is in the menu.
+    const undoOfCuts = (): HTMLElement => {
+      const alone = within(screen.getByTestId('action-line-failed')).queryByTestId(
+        'action-line-action',
+      )
+      if (alone) return alone
+      fireEvent.click(screen.getByTestId('action-line-failure'))
+      return within(screen.getByTestId('action-line-failures')).getByTestId('action-line-action')
+    }
+    const CUTS_LEFT = expect.stringMatching(/^Cuts not undone · Side A/)
+    const cutsNotUndone = (timeout = 1000) =>
+      waitFor(() => expect(saidFailures()).toEqual([CUTS_LEFT]), { timeout })
+
     // Every other undo waits for this one, and nothing has moved yet.
     it('gives up undoing the cuts and offers it again when Backups does not answer', async () => {
       await reopenSide()
@@ -40103,14 +40116,11 @@ describe('splitting a recorded side', () => {
       window.api.trashList = vi.fn(() => new Promise<never>(() => {}))
       pressUndo()
       expect(undoPending()).toBe(true)
-      const notice = await screen.findByTestId('app-error', undefined, {
-        timeout: ANSWER_LIMIT_MS + 2000,
-      })
-      expect(notice).toHaveTextContent(i18n.t('transfer.undoFailed'))
+      await cutsNotUndone(ANSWER_LIMIT_MS + 2000)
       expect(undoPending()).toBe(false)
       expect(undoResplit).not.toHaveBeenCalled()
       window.api.trashList = list
-      fireEvent.click(within(notice).getByTestId('app-error-action'))
+      fireEvent.click(undoOfCuts())
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
     }, 20_000)
 
@@ -40129,14 +40139,11 @@ describe('splitting a recorded side', () => {
       pressUndo()
       await waitFor(() => expect(releasePlayingFile).toHaveBeenCalledOnce())
       expect(undoPending()).toBe(true)
-      const notice = await screen.findByTestId('app-error', undefined, {
-        timeout: ANSWER_LIMIT_MS + 2000,
-      })
-      expect(notice).toHaveTextContent(i18n.t('transfer.undoFailed'))
+      await cutsNotUndone(ANSWER_LIMIT_MS + 2000)
       expect(undoPending()).toBe(false)
       expect(undoResplit).not.toHaveBeenCalled()
       releasePlayingFile.mockResolvedValue(undefined)
-      fireEvent.click(within(notice).getByTestId('app-error-action'))
+      fireEvent.click(undoOfCuts())
       await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
     }, 20_000)
@@ -40182,10 +40189,9 @@ describe('splitting a recorded side', () => {
       const failOnce = async () => {
         undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
         pressUndo()
-        await screen.findByTestId('app-error')
+        await waitFor(() => expect(saidFailures()).toHaveLength(1))
         await settled()
       }
-      const undoOfCuts = () => fireEvent.click(screen.getByTestId('app-error-action'))
 
       it('puts a row removed before the cuts back in its place, the cuts undone first', async () => {
         await openSide()
@@ -40208,11 +40214,11 @@ describe('splitting a recorded side', () => {
         await recut()
         undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
         pressUndo()
-        const notice = await screen.findByTestId('app-error')
+        await cutsNotUndone()
         pressUndo()
         await waitFor(async () => expect(await loose()).toHaveLength(3))
         expect(await loose()).toEqual(LOOSE)
-        fireEvent.click(within(notice).getByTestId('app-error-action'))
+        fireEvent.click(undoOfCuts())
         await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
         await settled()
         expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
@@ -40238,7 +40244,7 @@ describe('splitting a recorded side', () => {
         await recut()
         undoResplit.mockResolvedValueOnce({ notRemoved: [], notRestored: ['b0'] })
         pressUndo()
-        await screen.findByTestId('app-error')
+        await waitFor(() => expect(saidFailures()).toHaveLength(1))
         await settled()
         pressUndo()
         await waitFor(async () => expect(await loose()).toHaveLength(3))
@@ -40251,7 +40257,7 @@ describe('splitting a recorded side', () => {
         await recut()
         await failOnce()
         await removeRow(LOOSE[1])
-        undoOfCuts()
+        fireEvent.click(undoOfCuts())
         await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
         await settled()
         pressUndo()
@@ -40268,7 +40274,7 @@ describe('splitting a recorded side', () => {
         await addLoose()
         await failOnce()
         await removeRow(LOOSE[0])
-        undoOfCuts()
+        fireEvent.click(undoOfCuts())
         await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
         await settled()
         pressUndo()
@@ -40681,9 +40687,9 @@ describe('splitting a recorded side', () => {
         notRestored: ['b0'],
       })
       pressUndo()
-      expect(await screen.findByTestId('app-error')).toHaveTextContent(
-        i18n.t('musicReview.done.undoFailed', { count: 1 }),
-      )
+      await waitFor(() => expect(saidFailures()).toEqual(['1 change could not be undone']))
+      // What could go back went back, so there is nothing to try again.
+      expect(screen.queryByTestId('action-line-action')).toBeNull()
       expect(undoResplit).toHaveBeenCalledWith(recording, 'token', [songPaths[0]])
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
       const { side: after, paths } = await saved()
@@ -40702,7 +40708,7 @@ describe('splitting a recorded side', () => {
       const before = await saved()
       undoResplit.mockResolvedValue(NOTHING_BACK)
       pressUndo()
-      await screen.findByTestId('app-error')
+      await waitFor(() => expect(saidFailures()).toHaveLength(1))
       expect(await saved()).toEqual(before)
       pressUndo()
       await settled()
@@ -40720,11 +40726,11 @@ describe('splitting a recorded side', () => {
         await update()
         fail()
         pressUndo()
-        const notice = await screen.findByTestId('app-error')
-        fireEvent.click(within(notice).getByTestId('app-error-action'))
+        await cutsNotUndone()
+        fireEvent.click(undoOfCuts())
         await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
         await settled()
-        await waitFor(() => expect(screen.queryByTestId('app-error')).toBeNull())
+        await waitFor(() => expect(saidFailures()).toEqual([]))
         const after = await saved()
         expect(after.side?.cuts).toEqual(cuts)
         expect(after.side?.songs).toEqual(side.songs)
@@ -40776,7 +40782,8 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(backedUpRows()).toHaveLength(1))
     }, 15_000)
 
-    it('keeps the notice of a failed undo while the files of another side are moving', async () => {
+    // One taking the place of the other would leave its old songs with no way back.
+    it('keeps the way back to each of two sides whose cuts could not be undone', async () => {
       const other = (path: string): string => path.replaceAll('Side A', 'Side B')
       await reopenSide({}, {}, side, [
         {
@@ -40803,9 +40810,46 @@ describe('splitting a recorded side', () => {
         notRestored: NOTHING_BACK.notRestored,
       })
       pressUndo()
-      const tryAgain = within(await screen.findByTestId('app-error')).getByTestId(
-        'app-error-action',
-      )
+      await waitFor(() => expect(saidFailures()).toHaveLength(1))
+      await settled()
+      undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
+      pressUndo()
+      await waitFor(() => expect(saidFailures()).toHaveLength(2))
+      await settled()
+      fireEvent.click(screen.getByTestId('action-line-failure'))
+      expect(
+        within(screen.getByTestId('action-line-failures')).getAllByTestId('action-line-action'),
+      ).toHaveLength(2)
+    }, 15_000)
+
+    it('keeps the failure of an undo while the files of another side are moving', async () => {
+      const other = (path: string): string => path.replaceAll('Side A', 'Side B')
+      await reopenSide({}, {}, side, [
+        {
+          ...side,
+          recording: other(recording),
+          songs: side.songs.map((song, i) => ({ ...song, path: other(songPaths[i]) })),
+        },
+      ])
+      nudge(0)
+      await update()
+      await saved()
+      await openCuts(4)
+      resplitSide.mockResolvedValueOnce({
+        paths: songPaths.slice(0, 2).map(other),
+        backups: ['b0', 'b1'],
+        left: [],
+        undo: 'other',
+      })
+      nudge(0)
+      await update()
+      await saved()
+      undoResplit.mockResolvedValueOnce({
+        notRemoved: NOTHING_BACK.notRemoved.map(other),
+        notRestored: NOTHING_BACK.notRestored,
+      })
+      pressUndo()
+      await waitFor(() => expect(saidFailures()).toHaveLength(1))
       let finish = (): void => {}
       undoResplit.mockImplementationOnce(
         () =>
@@ -40815,13 +40859,54 @@ describe('splitting a recorded side', () => {
       )
       pressUndo()
       await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
-      fireEvent.click(tryAgain)
-      expect(tryAgain.closest('[data-leaving]')).toBeNull()
+      fireEvent.click(undoOfCuts())
+      expect(saidFailures()).toHaveLength(1)
       await act(async () => finish())
-      await settled()
-      fireEvent.click(within(screen.getByTestId('app-error')).getByTestId('app-error-action'))
+      // Pressed meanwhile, it waited for its turn.
       await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(3))
       expect(undoResplit.mock.lastCall?.slice(0, 2)).toEqual([other(recording), 'other'])
+      await waitFor(() => expect(saidFailures()).toEqual([]))
+    }, 15_000)
+
+    // Kept after that, the copies of the old songs would stay out of Backups with no way to them.
+    it('lets the files of the cuts go once its failure is closed, and ⌘Z no longer brings them back', async () => {
+      await reopenSide()
+      nudge(0)
+      await update()
+      await saved()
+      undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
+      pressUndo()
+      await cutsNotUndone()
+      await settled()
+      const read = vi.mocked(window.api.trashList).mock.calls.length
+      fireEvent.click(screen.getByTestId('action-line-close'))
+      expect(saidFailures()).toEqual([])
+      await waitFor(() =>
+        expect(vi.mocked(window.api.trashList).mock.calls.length).toBeGreaterThan(read),
+      )
+      pressUndo()
+      await settled()
+      expect(undoResplit).toHaveBeenCalledTimes(1)
+    }, 15_000)
+
+    // It is the only way back to the old songs, so nothing that is said after it takes it away.
+    it('goes on offering it while other things are said in the line', async () => {
+      await reopenSide()
+      nudge(0)
+      await update()
+      await saved()
+      undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
+      pressUndo()
+      await cutsNotUndone()
+      await settled()
+      act(() => void lineStore.last?.say({ text: 'Something else', tone: 'done' }))
+      act(() => lineStore.last?.fail({ key: 'other', text: 'Another failure' }))
+      expect(saidFailures()).toEqual([CUTS_LEFT, 'Another failure'])
+      act(() => lineStore.last?.close('other'))
+      fireEvent.click(undoOfCuts())
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(saidFailures()).toEqual([]))
+      expect((await saved()).side?.cuts).toEqual(cuts)
     }, 15_000)
 
     it('offers no second try once the side left the list while its undo ran', async () => {
@@ -40840,10 +40925,10 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
       await removeRow(0, 0)
       await act(async () => finish(NOTHING_BACK))
-      expect(await screen.findByTestId('app-error')).toHaveTextContent(
-        i18n.t('musicReview.done.undoFailed', { count: 2 }),
-      )
-      expect(screen.queryByTestId('app-error-action')).toBeNull()
+      await cutsNotUndone()
+      expect(
+        within(screen.getByTestId('action-line-failed')).queryByTestId('action-line-action'),
+      ).toBeNull()
     }, 15_000)
 
     const removeRow = async (at: number, left: number): Promise<void> => {
@@ -40877,10 +40962,10 @@ describe('splitting a recorded side', () => {
       expect(songPaths).not.toContain(piece)
       undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
       pressUndo()
-      await screen.findByTestId('app-error')
+      await waitFor(() => expect(saidFailures()).toHaveLength(1))
       await settled()
       await removeRow(2, 4)
-      fireEvent.click(screen.getByTestId('app-error-action'))
+      fireEvent.click(undoOfCuts())
       await waitFor(async () => expect((await saved()).side?.cuts).toEqual(cuts))
       expect(topActionAt()).toBeUndefined()
       expect((await saved()).paths).toEqual([recording, ...songPaths])

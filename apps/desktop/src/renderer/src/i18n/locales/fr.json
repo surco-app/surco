@@ -542,6 +542,7 @@
     "tracklistNotCopied": "Tracklist non copiée · {{name}}",
     "programUnread": "Surco ne peut pas lire {{program}} pour l’instant",
     "cutsNotAdded": "Morceaux non ajoutés à la liste",
+    "cutsNotUndone": "Découpe non annulée · {{name}}",
     "regeneratedNames_zero": "Les noms suivent déjà le modèle",
     "regeneratedNames_one": "{{count}} nom de fichier régénéré",
     "regeneratedNames_other": "{{count}} noms de fichiers régénérés",

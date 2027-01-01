@@ -542,6 +542,7 @@
     "tracklistNotCopied": "Tracklist nicht kopiert · {{name}}",
     "programUnread": "Surco kann {{program}} gerade nicht lesen",
     "cutsNotAdded": "Songs nicht zur Liste hinzugefügt",
+    "cutsNotUndone": "Schnitte nicht zurückgenommen · {{name}}",
     "regeneratedNames_zero": "Die Namen folgen schon dem Muster",
     "regeneratedNames_one": "{{count}} Dateiname neu erzeugt",
     "regeneratedNames_other": "{{count}} Dateinamen neu erzeugt",

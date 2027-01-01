@@ -546,7 +546,7 @@ import {
 import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
-import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
+import { dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, reviewableByPath, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
 import {
@@ -5408,7 +5408,7 @@ export default function App(): React.JSX.Element {
     taken: TakenRows
     letGo: () => void
     // Says the undo moved nothing, with a way to try it again.
-    offerAgain: (message: string) => void
+    offerAgain: (reason: Pick<FailureTold, 'why' | 'detail'>) => void
   }
   const undoFilesOf = (files: FileStep): void =>
     queueUndo(() => {
@@ -5448,7 +5448,13 @@ export default function App(): React.JSX.Element {
       listUndoCovers.current = listUndoCovers.current.filter((held) => held !== covers)
       revokeDisplacedCovers(covers, [...tracksRef.current.map((t) => t.coverUrl), ...heldCovers()])
     }
-    let dismiss = (): void => {}
+    // One per cut: another side's would take its place, and it is the only way back to these songs.
+    const key = `cuts-undo:${taken.seq}`
+    let takeBack = (): void => {}
+    const dismiss = (): void => {
+      takeBack()
+      lineStore.settle(key)
+    }
     let forgotten = false
     const files: FileStep = {
       side: track.inputPath,
@@ -5463,26 +5469,22 @@ export default function App(): React.JSX.Element {
         void refreshTrash()
       },
     }
-    const offerAgain = (message: string): void => {
-      // Its side left the list while it ran, and there is nothing to try again on.
-      if (forgotten) {
-        reportError(message)
-        return
-      }
-      const id = pushToast(store, {
-        key: 'side-recut-failed',
-        tone: 'danger',
-        message,
-        testid: 'app-error',
-        action: {
-          label: { key: 'notices.undo' },
-          // The undo takes this notice down once it starts, and it does not while another one runs.
-          onAction: () => undoFilesOf(files),
+    const offerAgain: RecutDone['offerAgain'] = (reason) =>
+      lineStore.fail({
+        key,
+        text: {
+          key: 'notices.cutsNotUndone',
+          values: { name: track.meta.title || track.listLabel },
         },
-        onDismiss: () => dropFileSteps(files.side),
+        ...reason,
+        testid: 'app-error',
+        // With its side off the list while it ran, there is nothing to try again on.
+        ...(!forgotten && {
+          // The undo takes this down once it starts, and it does not while another one runs.
+          action: { label: UNDO_LABEL, icon: 'undo', run: () => undoFilesOf(files) },
+          onClose: () => dropFileSteps(files.side),
+        }),
       })
-      dismiss = () => dismissToast(store, id)
-    }
     listUndoCovers.current.push(covers)
     holdTracks(leaving)
     recordTagSnapshot(
@@ -5553,7 +5555,7 @@ export default function App(): React.JSX.Element {
       })
     void refreshTrash()
     const count = plan.filter((piece) => piece.kind !== 'gone').length
-    dismiss = raiseUndo(tr('header.batchUpdated', { count }), () => undoFilesOf(files))
+    takeBack = raiseUndo(tr('header.batchUpdated', { count }), () => undoFilesOf(files))
   })
   const recutOf = ({ track, side: opened }: SplitSideOpening) => {
     if (!opened) return undefined
@@ -5610,7 +5612,7 @@ export default function App(): React.JSX.Element {
             ? await window.api.undoResplit(track.inputPath, undo, keep)
             : { notRemoved: [], notRestored: [] }
           const failed = Math.max(notRemoved.length, notRestored.length)
-          const failure = tr('musicReview.done.undoFailed', { count: failed })
+          const failure = { key: 'musicReview.done.undoFailed', values: { count: failed } }
           const at = piecesLeft(paths, notRemoved)
           const nothingMoved =
             failed > 0 &&
@@ -5619,10 +5621,11 @@ export default function App(): React.JSX.Element {
             [...at].every(([from, to]) => from === to)
           // With only finished songs and no file to put back, the side alone goes back.
           if (nothingMoved && (backups.length > 0 || keep.length < paths.length)) {
-            offerAgain(failure)
+            offerAgain({ why: failure })
             return 'none'
           }
-          if (failed > 0) reportError(failure)
+          if (failed > 0)
+            lineStore.fail({ key: `cuts-left:${taken.seq}`, text: failure, testid: 'app-error' })
 
           const gone = paths.flatMap((path, i) => {
             const row = pieceNow(i)
@@ -5678,7 +5681,7 @@ export default function App(): React.JSX.Element {
           return failed > 0 ? 'some' : 'all'
         })
       } catch (e) {
-        offerAgain(mainErrorMessage(e, tr, tr('transfer.undoFailed')))
+        offerAgain(reasonOf(e, tr))
         return 'none'
       } finally {
         for (const path of paths) reclaimFileRef.current(path)

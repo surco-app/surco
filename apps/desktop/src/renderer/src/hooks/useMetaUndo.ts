@@ -230,14 +230,14 @@ export function useMetaUndo(
   const moving = useRef<Promise<void> | undefined>(undefined)
   // The order step being undone or redone, until something forgets it.
   const putting = useRef<MetaSnapshot[] | null>(null)
-  // The step whose undo moved nothing, out of the history while it can be tried again.
-  const failed = useRef<{ entry: MetaSnapshot[]; files: FileStep } | null>(null)
+  // By side, the step whose undo moved nothing, out of the history while it can be tried again.
+  const failed = useRef(new Map<string, { entry: MetaSnapshot[]; files: FileStep }>())
   const stacked = useCallback(
     () => [
       ...coversOf(stack.current),
       ...coversOf(redoStack.current),
       ...coversOf(displaced.current?.redo ?? []),
-      ...coversOf(failed.current ? [failed.current.entry] : []),
+      ...coversOf([...failed.current.values()].map(({ entry }) => entry)),
     ],
     [],
   )
@@ -262,16 +262,19 @@ export function useMetaUndo(
     unsettled.current = []
   })
 
-  const forgetFailed = useCallback(() => {
-    const gone = failed.current
-    failed.current = null
-    if (!gone) return
-    gone.files.forget()
-    revokeDisplacedCovers(coversOf([gone.entry]), held())
-  }, [held])
+  const forgetFailed = useCallback(
+    (side: string) => {
+      const gone = failed.current.get(side)
+      if (!gone) return
+      failed.current.delete(side)
+      gone.files.forget()
+      revokeDisplacedCovers(coversOf([gone.entry]), held())
+    },
+    [held],
+  )
   const dropFiles = useCallback(
     (side: string): void => {
-      if (failed.current?.files.side === side) forgetFailed()
+      forgetFailed(side)
       const dropped = stack.current.filter((entry) => fileSteps.current.get(entry)?.side === side)
       if (dropped.length === 0) return
       stack.current = stack.current.filter((entry) => !dropped.includes(entry))
@@ -404,11 +407,10 @@ export function useMetaUndo(
         if (!fileSteps.current.delete(entry)) return
         stack.current = stack.current.filter((other) => other !== entry)
         dropFiles(files.side)
-        forgetFailed()
-        failed.current = { entry, files }
+        failed.current.set(files.side, { entry, files })
         return
       }
-      if (failed.current?.entry === entry) failed.current = null
+      if (failed.current.get(files.side)?.entry === entry) failed.current.delete(files.side)
       fileSteps.current.delete(entry)
       stack.current = stack.current.filter((other) => other !== entry)
       // The steps undone before this one were taken over its files, and rows now gone. An order
@@ -419,7 +421,7 @@ export function useMetaUndo(
       revokeDisplacedCovers(coversOf(above), held())
       if (undone === 'some') dropFiles(files.side)
     },
-    [restore, held, dropFiles, forgetFailed],
+    [restore, held, dropFiles],
   )
   const takeBack = useCallback(
     (entry: MetaSnapshot[], files: FileStep): void => {
@@ -518,7 +520,7 @@ export function useMetaUndo(
     ): TagStep | undefined => {
       if (targets.length === 0 && !opts?.files) return undefined
       // Its files are no longer the last ones written for the side.
-      if (opts?.files && failed.current?.files.side === opts.files.side) forgetFailed()
+      if (opts?.files) forgetFailed(opts.files.side)
       const top = stack.current.at(-1)
       const joining =
         top &&
@@ -606,8 +608,9 @@ export function useMetaUndo(
   )
   const undoFiles = useCallback(
     (files: FileStep): void => {
-      if (failed.current?.files === files) {
-        takeBack(failed.current.entry, files)
+      const tried = failed.current.get(files.side)
+      if (tried?.files === files) {
+        takeBack(tried.entry, files)
         return
       }
       const entry = stack.current.findLast(
@@ -664,11 +667,10 @@ export function useMetaUndo(
   )
   const fileSides = useCallback(
     () => [
-      ...new Set(
-        [...fileSteps.current.values(), ...(failed.current ? [failed.current.files] : [])].map(
-          ({ side }) => side,
-        ),
-      ),
+      ...new Set([
+        ...[...fileSteps.current.values()].map(({ side }) => side),
+        ...failed.current.keys(),
+      ]),
     ],
     [],
   )

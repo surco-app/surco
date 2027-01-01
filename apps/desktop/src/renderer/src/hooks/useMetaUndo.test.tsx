@@ -1609,6 +1609,27 @@ describe('a step that moved files', () => {
     expect(again.files.forget).toHaveBeenCalledTimes(1)
   })
 
+  // Each one's notice is the only way back to its old files.
+  it('can be tried again after the undo of another side failed too', async () => {
+    const answers: FilesUndone[] = ['none', 'all']
+    const { files, retitle, now, undo, result } = withStep(async () => answers.shift() ?? 'none')
+    const other: FileStep = {
+      side: 'other',
+      undo: vi.fn(async (): Promise<FilesUndone> => 'none'),
+      forget: vi.fn(),
+    }
+    retitle('Second', other)
+    retitle('Third', files)
+    await undo()
+    await undo()
+    expect(files.forget).not.toHaveBeenCalled()
+    expect(result.current.fileSides()).toEqual(['rec', 'other'])
+    await act(async () => result.current.undoFiles(files))
+    expect(now()).toBe('Second')
+    act(() => result.current.dropFiles('other'))
+    expect(other.forget).toHaveBeenCalledTimes(1)
+  })
+
   it('undoes nothing else while its files are moving', async () => {
     let finish: (undone: FilesUndone) => void = () => {}
     const { files, retitle, now, undo } = withStep(
