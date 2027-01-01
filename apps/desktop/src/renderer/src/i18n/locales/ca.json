@@ -716,6 +716,8 @@
     "applyTitleFormat": "Aplicar el format del títol a la selecció",
     "regenerateNames": "Reanomenar els fitxers amb les metadades",
     "renameKeywords": "canviar el nom reanomenar",
+    "vinylLabel": "Etiqueta de vinil…",
+    "vinylLabelKeywords": "vinil disc comptar parts niimbot imprimir",
     "splitSideKeywords": "tallar cara vinil disc enregistrament",
     "trimDetected": "Retallar el silenci detectat a la selecció",
     "clearMeta": "Esborrar les metadades",
@@ -2004,6 +2006,42 @@
       "nothing": "No hi ha silenci per treure",
       "unknown": "Sense retall"
     }
+  },
+  "vinylLabel": {
+    "title": "Etiqueta de vinil",
+    "restart": "Compta un altre disc",
+    "undo": "Desfés",
+    "enter": "Retorn",
+    "first": "Prem {{key}} cada {{beats}} cops",
+    "block": "Cops per bloc",
+    "parts": "Les meves parts",
+    "addPart": "Afegeix una part",
+    "removePart": "Treu {{name}}",
+    "partKey": "Tecla de {{name}}",
+    "partName": "Nom de la part",
+    "newPart": "Part {{n}}",
+    "rowPart": "Part {{n}}",
+    "removeRow": "Treu la fila {{n}}",
+    "barLess": "Un compàs menys",
+    "barMore": "Un compàs més",
+    "copy": "Copia el text",
+    "preview": "Vista prèvia de l'etiqueta",
+    "defaults": {
+      "base": "Base",
+      "roll": "Redoblament",
+      "down": "Baixada"
+    },
+    "print": "Imprimeix",
+    "printProblem": {
+      "bluetoothOff": "Activa el Bluetooth de l'ordinador",
+      "notFound": "No trobo la B1. Encén-la i desconnecta-la del mòbil",
+      "coverOpen": "La tapa de la B1 està oberta",
+      "noPaper": "La B1 no té etiquetes",
+      "lowBattery": "La B1 té poca bateria",
+      "failed": "No s'ha pogut imprimir"
+    },
+    "bar": "Compàs",
+    "line": "Una altra línia"
   },
   "splitSide": {
     "title": "Separar en pistes",

@@ -716,6 +716,8 @@
     "applyTitleFormat": "Aplicar el formato del título a la selección",
     "regenerateNames": "Renombrar los archivos con los metadatos",
     "renameKeywords": "renombrar cambiar nombre",
+    "vinylLabel": "Etiqueta de vinilo…",
+    "vinylLabelKeywords": "vinilo disco contar partes niimbot imprimir",
     "splitSideKeywords": "cortar cara vinilo disco grabación",
     "trimDetected": "Recortar el silencio detectado en la selección",
     "clearMeta": "Borrar metadatos",
@@ -2004,6 +2006,42 @@
       "nothing": "Sin silencio que quitar",
       "unknown": "Sin recorte"
     }
+  },
+  "vinylLabel": {
+    "title": "Etiqueta de vinilo",
+    "restart": "Contar otro disco",
+    "undo": "Deshacer",
+    "enter": "Intro",
+    "first": "Pulsa {{key}} cada {{beats}} golpes",
+    "block": "Golpes por bloque",
+    "parts": "Mis partes",
+    "addPart": "Añadir parte",
+    "removePart": "Quitar {{name}}",
+    "partKey": "Tecla de {{name}}",
+    "partName": "Nombre de la parte",
+    "newPart": "Parte {{n}}",
+    "rowPart": "Parte {{n}}",
+    "removeRow": "Quitar la fila {{n}}",
+    "barLess": "Un compás menos",
+    "barMore": "Un compás más",
+    "copy": "Copiar texto",
+    "preview": "Vista previa de la etiqueta",
+    "defaults": {
+      "base": "Base",
+      "roll": "Rollo",
+      "down": "Baja"
+    },
+    "print": "Imprimir",
+    "printProblem": {
+      "bluetoothOff": "Enciende el Bluetooth del ordenador",
+      "notFound": "No encuentro la B1. Enciéndela y suéltala del móvil",
+      "coverOpen": "La tapa de la B1 está abierta",
+      "noPaper": "La B1 no tiene etiquetas",
+      "lowBattery": "La B1 tiene poca batería",
+      "failed": "No se ha podido imprimir"
+    },
+    "bar": "Compás",
+    "line": "Otra línea"
   },
   "splitSide": {
     "title": "Separar en pistas",

@@ -716,6 +716,8 @@
     "applyTitleFormat": "Titelformat auf die Auswahl anwenden",
     "regenerateNames": "Dateien aus den Metadaten umbenennen",
     "renameKeywords": "umbenennen",
+    "vinylLabel": "Vinyl-Etikett…",
+    "vinylLabelKeywords": "vinyl platte zählen teile niimbot drucken",
     "splitSideKeywords": "schneiden Vinyl Schallplatte Seite Aufnahme",
     "trimDetected": "Erkannte Stille in der Auswahl abschneiden",
     "clearMeta": "Metadaten löschen",
@@ -2004,6 +2006,42 @@
       "nothing": "Keine Stille zu entfernen",
       "unknown": "Kein Schnitt"
     }
+  },
+  "vinylLabel": {
+    "title": "Vinyl-Etikett",
+    "restart": "Andere Platte zählen",
+    "undo": "Rückgängig",
+    "enter": "Eingabe",
+    "first": "Drück alle {{beats}} Schläge {{key}}",
+    "block": "Schläge pro Block",
+    "parts": "Meine Teile",
+    "addPart": "Teil hinzufügen",
+    "removePart": "{{name}} entfernen",
+    "partKey": "Taste für {{name}}",
+    "partName": "Name des Teils",
+    "newPart": "Teil {{n}}",
+    "rowPart": "Teil {{n}}",
+    "removeRow": "Zeile {{n}} entfernen",
+    "barLess": "Ein Takt weniger",
+    "barMore": "Ein Takt mehr",
+    "copy": "Text kopieren",
+    "preview": "Vorschau des Etiketts",
+    "defaults": {
+      "base": "Beat",
+      "roll": "Roll",
+      "down": "Break"
+    },
+    "print": "Drucken",
+    "printProblem": {
+      "bluetoothOff": "Schalte Bluetooth am Computer ein",
+      "notFound": "B1 nicht gefunden. Schalte ihn ein und trenne ihn vom Handy",
+      "coverOpen": "Die Klappe des B1 ist offen",
+      "noPaper": "Der B1 hat keine Etiketten mehr",
+      "lowBattery": "Der Akku des B1 ist schwach",
+      "failed": "Drucken nicht möglich"
+    },
+    "bar": "Takt",
+    "line": "Neue Zeile"
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

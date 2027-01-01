@@ -202,6 +202,7 @@ import { createHandGridReview } from './handGridReview'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from './inplace'
 import { createKeepAwake } from './keepAwake'
+import { pickLabelPrinter } from './labelPrinter'
 import { createReplacements } from './landedPath'
 import { setLibraryBackupRoot } from './libraryBackups'
 import {
@@ -1876,6 +1877,7 @@ function createWindow(): BrowserWindow {
   win.on('closed', dropBatchHolds)
   win.webContents.on('render-process-gone', dropBatchHolds)
   buildAppMenu(win)
+  pickLabelPrinter(win.webContents)
 
   // Popups are always denied; a web link is handed to the browser, anything else
   // (file://, a custom scheme, javascript:) is dropped so it can't be launched

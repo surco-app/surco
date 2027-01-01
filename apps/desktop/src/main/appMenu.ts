@@ -57,6 +57,7 @@ export function appMenuTemplate({
       submenu: [
         keymapItem(t('add'), 'add'),
         { label: t('reopenLastSession'), click: () => run('reopen-last-session') },
+        { label: t('vinylLabel'), click: () => run('vinyl-label') },
         keymapItem(t('info'), 'info'),
         // Reveal is renderer-owned like the others now (it used to register ⌘R itself):
         // its chord is configurable, so the keystroke must reach the keymap, not the menu.

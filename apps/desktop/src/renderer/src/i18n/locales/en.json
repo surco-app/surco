@@ -716,6 +716,8 @@
     "applyTitleFormat": "Apply the title format to the selection",
     "regenerateNames": "Rename the files from metadata",
     "renameKeywords": "rename",
+    "vinylLabel": "Vinyl label…",
+    "vinylLabelKeywords": "vinyl record count parts niimbot print",
     "splitSideKeywords": "cut vinyl side record recording",
     "trimDetected": "Trim detected silence on the selection",
     "clearMeta": "Clear metadata",
@@ -2004,6 +2006,42 @@
       "nothing": "No silence to remove",
       "unknown": "No cut"
     }
+  },
+  "vinylLabel": {
+    "title": "Vinyl label",
+    "restart": "Count another record",
+    "undo": "Undo",
+    "enter": "Return",
+    "first": "Press {{key}} every {{beats}} beats",
+    "block": "Beats per block",
+    "parts": "My parts",
+    "addPart": "Add a part",
+    "removePart": "Remove {{name}}",
+    "partKey": "Key for {{name}}",
+    "partName": "Name of the part",
+    "newPart": "Part {{n}}",
+    "rowPart": "Part {{n}}",
+    "removeRow": "Remove row {{n}}",
+    "barLess": "One bar less",
+    "barMore": "One bar more",
+    "copy": "Copy text",
+    "preview": "Label preview",
+    "defaults": {
+      "base": "Beat",
+      "roll": "Roll",
+      "down": "Breakdown"
+    },
+    "print": "Print",
+    "printProblem": {
+      "bluetoothOff": "Turn on your computer's Bluetooth",
+      "notFound": "B1 not found. Turn it on and disconnect it from your phone",
+      "coverOpen": "The B1 cover is open",
+      "noPaper": "The B1 is out of labels",
+      "lowBattery": "The B1 battery is low",
+      "failed": "Could not print"
+    },
+    "bar": "Bar",
+    "line": "New line"
   },
   "splitSide": {
     "title": "Split into tracks",

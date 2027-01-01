@@ -716,6 +716,8 @@
     "applyTitleFormat": "タイトル形式を選択範囲に適用",
     "regenerateNames": "メタデータでファイル名を変更",
     "renameKeywords": "名前を変更 リネーム",
+    "vinylLabel": "レコードのラベル…",
+    "vinylLabelKeywords": "レコード カウント パート niimbot 印刷 vinyl",
     "splitSideKeywords": "レコード アナログ 片面 録音 カット",
     "trimDetected": "選択範囲の検出された無音部分をトリミング",
     "clearMeta": "メタデータをクリア",
@@ -2004,6 +2006,42 @@
       "nothing": "削除する無音はありません",
       "unknown": "カットなし"
     }
+  },
+  "vinylLabel": {
+    "title": "レコードのラベル",
+    "restart": "別のレコードを数える",
+    "undo": "取り消す",
+    "enter": "Return",
+    "first": "{{beats}}拍ごとに{{key}}を押してください",
+    "block": "1ブロックの拍数",
+    "parts": "自分のパート",
+    "addPart": "パートを追加",
+    "removePart": "{{name}}を削除",
+    "partKey": "{{name}}のキー",
+    "partName": "パートの名前",
+    "newPart": "パート{{n}}",
+    "rowPart": "パート{{n}}",
+    "removeRow": "{{n}}行目を削除",
+    "barLess": "1小節減らす",
+    "barMore": "1小節増やす",
+    "copy": "テキストをコピー",
+    "preview": "ラベルのプレビュー",
+    "defaults": {
+      "base": "ビート",
+      "roll": "ロール",
+      "down": "ブレイク"
+    },
+    "print": "印刷",
+    "printProblem": {
+      "bluetoothOff": "パソコンのBluetoothをオンにしてください",
+      "notFound": "B1が見つかりません。電源を入れ、スマホとの接続を切ってください",
+      "coverOpen": "B1のカバーが開いています",
+      "noPaper": "B1のラベルがありません",
+      "lowBattery": "B1のバッテリーが残りわずかです",
+      "failed": "印刷できませんでした"
+    },
+    "bar": "小節",
+    "line": "改行"
   },
   "splitSide": {
     "title": "トラックに分割",

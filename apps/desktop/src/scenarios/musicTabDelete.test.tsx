@@ -156,7 +156,7 @@ describe.skipIf(process.platform !== 'darwin')(
       })
       trashedBefore = osTrash.length
       await deleteFromMusicTab(track.node, file)
-      await screen.findByText(/stays\. A DJ program uses it\./, {}, { timeout: 60_000 })
+      await screen.findAllByText(/File kept, a DJ program uses it/, {}, { timeout: 60_000 })
     }, 120_000)
 
     // The delete reads the Music tab's playlist again; its rows land after the checks above.

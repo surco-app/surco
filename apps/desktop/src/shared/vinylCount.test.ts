@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import {
+  blockLabel,
+  type CountAction,
+  type CountState,
+  countReducer,
+  EMPTY_COUNT,
+  keyNameOf,
+  normalizeVinylBlock,
+  normalizeVinylParts,
+  normalizeVinylRows,
+} from './vinylCount'
+
+describe('blockLabel', () => {
+  it('writes the bars left over as the DJ does by hand', () => {
+    expect([192, 84, 72, 76, 4].map((b) => blockLabel(b, 16))).toEqual([
+      '12',
+      '5⁺¹',
+      '4⁺²',
+      '4⁺³',
+      '0⁺¹',
+    ])
+  })
+
+  it('writes phrases of 32 as the comment already does', () => {
+    expect([192, 84, 40].map((b) => blockLabel(b, 32))).toEqual(['6', '3 (-12)', '1 (8)'])
+  })
+
+  it('counts bars when a block is one bar', () => {
+    expect(blockLabel(84, 4)).toBe('21')
+  })
+})
+
+describe('countReducer', () => {
+  const B: CountAction = { type: 'stroke', part: 'Base', block: 16 }
+  const R: CountAction = { type: 'stroke', part: 'Rollo', block: 16 }
+  const count = (...actions: CountAction[]): CountState => actions.reduce(countReducer, EMPTY_COUNT)
+  const sheet = (state: CountState): string[] =>
+    state.rows.map((r) => `${blockLabel(r.beats, 16)} ${r.part}`)
+
+  it('adds a stroke to the line of the part until another one comes in', () => {
+    expect(sheet(count(B, B, B, R, R, B))).toEqual(['3 Base', '2 Rollo', '1 Base'])
+  })
+
+  // Two rolls in a row are two lines on the label: the DJ marks where the second one starts.
+  it('writes the same part on a line of its own after a line break', () => {
+    expect(sheet(count(R, R, { type: 'line' }, { type: 'line' }, R))).toEqual([
+      '2 Rollo',
+      '1 Rollo',
+    ])
+  })
+
+  it('adds the bars left over when a part is not whole', () => {
+    expect(sheet(count(R, R, { type: 'bar' }))).toEqual(['2⁺¹ Rollo'])
+    expect(sheet(count({ type: 'bar' }))).toEqual([])
+  })
+
+  it('counts a stroke as the block that DJ counts in', () => {
+    expect(count({ ...B, block: 32 }, { ...B, block: 32 }).rows).toEqual([
+      { part: 'Base', beats: 64 },
+    ])
+  })
+
+  it('takes back one thing at a time, starting over included', () => {
+    const undo: CountAction = { type: 'undo' }
+    expect(sheet(count(B, B, R, undo))).toEqual(['2 Base'])
+    expect(sheet(count(B, B, R, undo, undo))).toEqual(['1 Base'])
+    expect(sheet(count(B, { type: 'line' }, undo, B))).toEqual(['2 Base'])
+    expect(sheet(count(B, R, { type: 'restart' }, undo))).toEqual(['1 Base', '1 Rollo'])
+    expect(sheet(count(undo))).toEqual([])
+  })
+
+  it('corrects a line by whole bars and by part, and never leaves it with no length', () => {
+    const less: CountAction = { type: 'step', index: 0, bars: -1 }
+    expect(sheet(count(B, less))).toEqual(['0⁺³ Base'])
+    expect(count(B, less, less, less, less).rows[0].beats).toBe(4)
+    expect(sheet(count(B, R, { type: 'part', index: 0, part: 'Baja' }))[0]).toBe('1 Baja')
+    expect(sheet(count(B, R, { type: 'remove', index: 0 }))).toEqual(['1 Rollo'])
+  })
+})
+
+describe('the way a DJ counts, as it is kept', () => {
+  it('names arrows by their drawing and letters in capitals', () => {
+    expect(['ArrowDown', 'b', '4'].map(keyNameOf)).toEqual(['↓', 'B', '4'])
+    expect(['Enter', ' ', 'Backspace', 'Shift'].map(keyNameOf)).toEqual([null, null, null, null])
+  })
+
+  it('drops what a settings file cannot mean', () => {
+    expect(
+      normalizeVinylParts([
+        { key: 'B', name: ' Base ' },
+        { key: 'B', name: 'Twice' },
+        { key: 'x!', name: 'Bad key' },
+        { key: 'R', name: '' },
+        null,
+        { key: '↓', name: 'Baja' },
+      ]),
+    ).toEqual([
+      { key: 'B', name: 'Base' },
+      { key: '↓', name: 'Baja' },
+    ])
+    expect(normalizeVinylParts([])).toBeUndefined()
+    expect(normalizeVinylParts('x')).toBeUndefined()
+  })
+
+  it('takes only the blocks the window offers', () => {
+    expect([4, 16, 32, 8, '16'].map(normalizeVinylBlock)).toEqual([4, 16, 32, undefined, undefined])
+  })
+
+  it('keeps the rows of the last count that can be read', () => {
+    expect(
+      normalizeVinylRows([
+        { part: 'Base', beats: 64 },
+        { part: 'Base', ms: 9000, beats: null },
+        { part: 3, beats: 64 },
+        { part: 'Rollo', beats: 7 },
+        null,
+      ]),
+    ).toEqual([{ part: 'Base', beats: 64 }])
+    expect(normalizeVinylRows('x')).toBeUndefined()
+  })
+})

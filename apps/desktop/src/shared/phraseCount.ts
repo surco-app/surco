@@ -13,7 +13,7 @@ function nearestBeat(ms: number, grid: { ms: number }[]): number {
   return ms - grid[lo].ms <= grid[hi].ms - ms ? lo : hi
 }
 
-function phraseLabel(beats: number): string {
+export function phraseLabel(beats: number): string {
   const phrases = Math.floor(beats / PHRASE)
   const spare = beats % PHRASE
   if (spare === 0) return String(phrases)

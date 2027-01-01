@@ -60,6 +60,9 @@ const InfoModal = lazyChunk(() => import('./InfoModal').then((m) => ({ default: 
 const ExportModal = lazyChunk(() =>
   import('./ExportModal').then((m) => ({ default: m.ExportModal })),
 )
+const VinylLabelModal = lazyChunk(() =>
+  import('./VinylLabelModal').then((m) => ({ default: m.VinylLabelModal })),
+)
 const CommandPalette = lazyChunk(() =>
   import('./CommandPalette').then((m) => ({ default: m.CommandPalette })),
 )
@@ -269,6 +272,11 @@ export function Overlays({
             onClose={close}
             onExported={onExported}
           />
+        )}
+      </ModalExit>
+      <ModalExit>
+        {activeModal?.type === 'vinylLabel' && settings && (
+          <VinylLabelModal settings={settings} onSave={saveSettings} onClose={close} />
         )}
       </ModalExit>
       <ModalExit>

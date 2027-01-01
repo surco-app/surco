@@ -1,0 +1,132 @@
+import { phraseLabel } from './phraseCount'
+
+// Counting a record by ear the way a DJ does on paper: a stroke each time a block of beats goes
+// by, on the line of the part that plays. Surco hears nothing and measures no time.
+
+export interface VinylPart {
+  key: string
+  name: string
+}
+
+export type VinylBlock = 4 | 16 | 32
+
+export const VINYL_BLOCKS: readonly VinylBlock[] = [4, 16, 32]
+export const MAX_VINYL_PARTS = 6
+
+export interface VinylRow {
+  // The name, not a reference to the part: changing the parts leaves what was counted as it was.
+  part: string
+  beats: number
+}
+
+interface Sheet {
+  rows: VinylRow[]
+  // The next stroke opens a line of its own, even for the part of the last one.
+  newLine: boolean
+}
+
+export interface CountState extends Sheet {
+  past: Sheet[]
+}
+
+export type CountAction =
+  | { type: 'stroke'; part: string; block: VinylBlock }
+  | { type: 'bar' }
+  | { type: 'line' }
+  | { type: 'undo' }
+  | { type: 'step'; index: number; bars: number }
+  | { type: 'part'; index: number; part: string }
+  | { type: 'remove'; index: number }
+  | { type: 'restart' }
+
+export const EMPTY_COUNT: CountState = { rows: [], newLine: false, past: [] }
+
+const BAR = 4
+
+const RAISED = ['', '⁺¹', '⁺²', '⁺³']
+
+export function blockLabel(beats: number, block: VinylBlock): string {
+  if (block === 32) return phraseLabel(beats)
+  return `${Math.floor(beats / block)}${RAISED[(beats % block) / BAR]}`
+}
+
+export function countReducer(state: CountState, action: CountAction): CountState {
+  const { rows, newLine, past } = state
+  const last = rows.length - 1
+  const to = (next: VinylRow[], opens = false): CountState => ({
+    rows: next,
+    newLine: opens,
+    past: [...past, { rows, newLine }],
+  })
+  const edit = (index: number, change: (row: VinylRow) => VinylRow): CountState =>
+    to(
+      rows.map((r, i) => (i === index ? change(r) : r)),
+      newLine,
+    )
+  const add = (row: VinylRow, beats: number): VinylRow => ({ ...row, beats: row.beats + beats })
+  switch (action.type) {
+    case 'stroke':
+      return !newLine && rows[last]?.part === action.part
+        ? edit(last, (row) => add(row, action.block))
+        : to([...rows, { part: action.part, beats: action.block }])
+    case 'bar':
+      return newLine || last < 0 ? state : edit(last, (row) => add(row, BAR))
+    case 'line':
+      return newLine || last < 0 ? state : to(rows, true)
+    case 'undo': {
+      const before = past[past.length - 1]
+      return before ? { ...before, past: past.slice(0, -1) } : state
+    }
+    case 'step':
+      return edit(action.index, (row) => ({
+        ...row,
+        beats: Math.max(BAR, row.beats + action.bars * BAR),
+      }))
+    case 'part':
+      return edit(action.index, (row) => ({ ...row, part: action.part }))
+    case 'remove':
+      return to(rows.filter((_, i) => i !== action.index))
+    case 'restart':
+      return to([])
+  }
+}
+
+const ARROWS: Record<string, string> = {
+  ArrowDown: '↓',
+  ArrowUp: '↑',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+}
+
+// The name a key goes by in the window and in the settings, or null for one no part can take.
+export function keyNameOf(key: string): string | null {
+  if (ARROWS[key]) return ARROWS[key]
+  return /^[\p{L}\p{N}]$/u.test(key) ? key.toUpperCase() : null
+}
+
+const KEY_NAME = /^[\p{L}\p{N}↓↑←→]$/u
+
+export function normalizeVinylParts(value: unknown): VinylPart[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const parts: VinylPart[] = []
+  for (const entry of value) {
+    const { key, name } = (entry ?? {}) as Record<string, unknown>
+    if (typeof key !== 'string' || typeof name !== 'string') continue
+    if (!KEY_NAME.test(key) || !name.trim() || parts.some((p) => p.key === key)) continue
+    parts.push({ key, name: name.trim() })
+  }
+  return parts.length > 0 ? parts.slice(0, MAX_VINYL_PARTS) : undefined
+}
+
+export function normalizeVinylBlock(value: unknown): VinylBlock | undefined {
+  return VINYL_BLOCKS.find((b) => b === value)
+}
+
+export function normalizeVinylRows(value: unknown): VinylRow[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value.flatMap((entry) => {
+    const { part, beats } = (entry ?? {}) as Record<string, unknown>
+    if (typeof part !== 'string' || typeof beats !== 'number') return []
+    return Number.isInteger(beats / BAR) && beats > 0 ? [{ part, beats }] : []
+  })
+}

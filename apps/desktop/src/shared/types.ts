@@ -16,6 +16,7 @@ import type { Chord } from './shortcuts'
 import type { Side, SideSong } from './sides'
 import type { TrackOrigin } from './trackOrigin'
 import type { Verification } from './verification'
+import type { VinylBlock, VinylPart, VinylRow } from './vinylCount'
 
 export type ThemePref = 'system' | 'light' | 'dark'
 
@@ -301,6 +302,12 @@ export interface Settings {
   cueGridTolerance: CueGridTolerance
   cueLettersByTime: boolean
   cueGridMagnet: boolean
+  // How this DJ counts a record by ear. Absent until they change it, so the parts Surco starts
+  // with follow the language.
+  vinylParts?: VinylPart[]
+  vinylBlock?: VinylBlock
+  // The last record counted, so closing the window does not lose it.
+  vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean
   cuePhrasesAuto: boolean
   cueAutoMarkOnOpen: boolean
