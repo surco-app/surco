@@ -101,6 +101,15 @@ describe('useRecovery', () => {
     expect(kept.mock.calls[0][0].whole).not.toContain('Apply now')
   })
 
+  // What waits went in already. To apply it again is only for who put the library back.
+  it('tells apart a hold where all that waits went in already', () => {
+    const { hook, open } = mount()
+    const hold = { ...HOLD, kept: true as const }
+    hook.rerender({ held: { rekordbox: hold } })
+    act(() => announceUnknown('rekordbox', { broke: [COPY] }))
+    expect(open).toHaveBeenCalledExactlyOnceWith('rekordbox', hold)
+  })
+
   it('opens them again when the DJ tries to write it and it fails again', () => {
     const { open, kept } = mount()
     act(() => announceUnknown('rekordbox', QUEUE))
