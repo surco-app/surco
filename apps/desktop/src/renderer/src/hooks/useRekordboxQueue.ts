@@ -155,6 +155,8 @@ export function useRekordboxQueue(
     const off = source.onChanged((s) => {
       pushed = true
       setState(s)
+      // Kept, it would be said of the next change that waits, which nobody asked to write yet.
+      if (s.items.length === 0) setStillOpen(false)
     })
     return () => {
       live = false
@@ -282,6 +284,8 @@ export function useRekordboxQueue(
       keep([refusedNotice(tr, 'write-failed', source.words)])
       return
     }
+    askedToClose.current = false
+    setStillOpen(false)
     closeNotice(REFUSED_KEY)
     onDiscarded(paths)
     void reread()

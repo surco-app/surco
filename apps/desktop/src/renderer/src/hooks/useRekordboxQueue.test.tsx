@@ -40,6 +40,8 @@ const WAITING: RekordboxQueueState = {
   items: [{ key: 'track:/m/a.wav', label: 'a', parts: [{ kind: 'collection' }] }],
 }
 
+const EMPTY: RekordboxQueueState = { tracks: 0, changes: 0, items: [] }
+
 function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
   let changed: (s: RekordboxQueueState) => void = () => {}
   let applied: (a: RekordboxQueueApplied) => void = () => {}
@@ -436,6 +438,21 @@ describe('useRekordboxQueue', () => {
     expect(hook.result.current.stillOpen).toBe(true)
     act(() => applied(LANDED))
     expect(hook.result.current.stillOpen).toBe(false)
+  })
+
+  // Said of the next change that waits, it would answer a press nobody made.
+  it.each([
+    ['discarded', async (t: ReturnType<typeof setup>) => t.hook.result.current.discard()],
+    ['emptied', async (t: ReturnType<typeof setup>) => t.changed(EMPTY)],
+  ])('forgets that the program stayed open once what waited is %s', async (_how, end) => {
+    const t = setup({ running: async () => true })
+    await waitFor(() => expect(t.hook.result.current.state).toEqual(WAITING))
+    vi.mocked(t.api.dj.quitProgram).mockResolvedValue(false)
+    await act(async () => void (await t.hook.result.current.closeProgram?.()))
+    expect(t.hook.result.current.stillOpen).toBe(true)
+    await act(() => end(t))
+    act(() => t.changed(WAITING))
+    expect(t.hook.result.current.stillOpen).toBe(false)
   })
 
   it('offers to close only the programs Surco can close', () => {
