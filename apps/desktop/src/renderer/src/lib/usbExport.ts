@@ -135,6 +135,11 @@ export function usbExportReducer(
   }
 }
 
+// The whole export is on the stick and there is nothing left to tell once the DJ moves on.
+export function endedWell({ phase, result }: UsbExportState): boolean {
+  return phase === 'done' && result?.failed === 0 && result.syncFiles
+}
+
 export function isRunning(s: UsbExportState): boolean {
   return s.phase === 'copying' || s.phase === 'database'
 }

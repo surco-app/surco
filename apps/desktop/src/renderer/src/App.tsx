@@ -163,6 +163,7 @@ import {
   useMaximizedOpen,
   useMaximizedSection,
 } from './hooks/useEditorSections'
+import { useEjectedExport } from './hooks/useEjectedExport'
 import { useExitPresence } from './hooks/useExitPresence'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
@@ -2171,13 +2172,17 @@ export default function App(): React.JSX.Element {
   }
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
+  // Also until the result of an export is seen, which goes with its stick.
+  const usbTold = useUsbExportState((s) => s.phase !== 'idle')
   const { list: usbVolumes } = useUsbVolumes(
-    usbAvailable || (usbModal !== null && usbModal.source !== 'rekordbox'),
+    usbAvailable || usbTold || (usbModal !== null && usbModal.source !== 'rekordbox'),
   )
   const { offers: usbOffers, dismiss: dismissUsbOffers } = useUsbOffers(
     usbVolumes,
     usbModal !== null || usbRunning,
   )
+  const usbTargetRef = useRef<string | null>(null)
+  useEjectedExport(usbVolumes, usbTargetRef)
   // Asked for a new export after one that ended unseen, it starts again at the chooser.
   const openUsbExport = useCallback(
     (preselect: string | null = null, source: UsbProgram = 'rekordbox') => {
@@ -11057,6 +11062,7 @@ export default function App(): React.JSX.Element {
                     program={usbModal.source}
                     onStart={(req) => {
                       usbSourceRef.current = usbModal.source
+                      usbTargetRef.current = req.target.kind === 'volume' ? req.target.uuid : null
                       return window.api.usbExport(req)
                     }}
                     onCancelExport={() => void window.api.usbCancel()}

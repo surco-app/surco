@@ -5889,6 +5889,72 @@ describe('App USB export', () => {
       ),
     )
   })
+
+  // The sticks are only watched with rekordbox or the window there, and this DJ has neither once
+  // it is closed.
+  it('forgets that the stick can be ejected once it is out, with no rekordbox', async () => {
+    const feed: {
+      volumes?: (l: UsbVolumeList) => void
+      event?: (e: UsbExportEvent) => void
+    } = {}
+    setApi({
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+        },
+      }),
+      usbVolumes: async () => ({ volumes: [stick('A', 'empty')], lastKey: null }),
+      onUsbVolumesChanged: (cb: (l: UsbVolumeList) => void) => {
+        feed.volumes = cb
+        return () => {
+          feed.volumes = undefined
+        }
+      },
+      onUsbEvent: (cb: (e: UsbExportEvent) => void) => {
+        feed.event = cb
+        return () => {}
+      },
+      usbPlan: async () => ({
+        ok: true,
+        plan: {
+          tracks: [],
+          trackCount: 1,
+          newCount: 1,
+          newBytes: 1,
+          keptCount: 0,
+          removedSinceLast: 0,
+          warnings: [],
+        },
+      }),
+      usbExport: async () => ({ ok: true }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-tree-export-usb'))
+    fireEvent.click(await screen.findByTestId('check-node-7'))
+    await waitFor(() => expect(screen.getByTestId('usb-export')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('usb-export'))
+    act(() => feed.event?.({ type: 'started', tracks: [], targetName: 'A', startedAt: 0 }))
+    fireEvent.click(await screen.findByTestId('usb-background'))
+    await waitFor(() => expect(screen.queryByTestId('usb-export-modal')).toBeNull())
+    act(() =>
+      feed.event?.({
+        type: 'finished',
+        outcome: 'done',
+        tracks: 1,
+        failed: 0,
+        ms: 1000,
+        syncFiles: true,
+      }),
+    )
+    expect(screen.getByTestId('usb-ended')).toBeInTheDocument()
+    act(() => feed.volumes?.({ volumes: [], lastKey: null }))
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+  })
 })
 
 describe('App source rail', () => {
