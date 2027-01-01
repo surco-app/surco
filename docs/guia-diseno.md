@@ -76,7 +76,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
 | Elegir uno entre pocos valores. Con `snug` se queda en una fila en un panel estrecho, cediendo aire y luego letra | `SegmentedControl` | `components/SegmentedControl.tsx` |
-| Elegir en un menú, también cuando unas opciones acotan la elegida, como los años bajo «Reproducciones». `checked` marca la segunda opción, `stays` deja el menú abierto si se pueden marcar varias, `shown` dice en el botón lo acotado y `room` le guarda el ancho desde antes | `Select` | `components/Select.tsx` |
+| Elegir en un menú, también cuando unas opciones acotan la elegida, como los años bajo «Reproducciones». `checked` marca la segunda opción, `stays` deja el menú abierto si se pueden marcar varias, `shown` dice en el botón lo acotado y `room` le guarda el ancho desde antes. `title` pone nombre a un grupo de opciones y `tail` deja siempre entero el final de un texto que se puede cortar | `Select` | `components/Select.tsx` |
 | Escribir una fecha | El campo de texto de siempre con `type="date"` y `max="9999-12-31"`, como en la regla «Añadida» de `SmartListModal.tsx`. El calendario es el del sistema |
 | Subir o bajar un número pequeño de uno en uno, también en décimas con `shown` | `CountStepper` | `components/CountStepper.tsx` |
 | Avisar de que la duración no es la del disco | `LengthWarning` | `components/LengthWarning.tsx` |

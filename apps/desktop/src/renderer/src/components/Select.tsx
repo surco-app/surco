@@ -21,6 +21,9 @@ export interface SelectOption {
   // What the trigger shows instead of the label, for a menu in a row too narrow for it;
   // empty leaves the chevron alone. The accessible name keeps the full label.
   short?: string
+  // What the trigger shows after the label and never cuts, such as the channels of a device whose
+  // name can be any length. The label still says it, for the accessible name.
+  tail?: string
   count?: number
   // Why the option is dimmed, said after its label in the menu and read out with it.
   note?: string
@@ -29,6 +32,8 @@ export interface SelectOption {
   // Picking it leaves the menu open, for options that add up and are picked several at a time.
   stays?: boolean
   divided?: boolean
+  // Over the first option of a group, such as the device its channels are of.
+  title?: string
   disabled?: boolean
   // A row the caller draws in place of the label, icon, note and count, for options that show
   // more than a name (a cue flow with what it places). Drawn only while the menu is open, since
@@ -80,6 +85,7 @@ interface Props {
   room?: string
   lead?: string
   onClosed?: () => void
+  disabled?: boolean
   // The shown option's text, for a caller that asks whether the trigger cuts it.
   labelRef?: React.Ref<HTMLSpanElement>
 }
@@ -107,6 +113,7 @@ export function Select({
   room,
   lead,
   onClosed,
+  disabled,
   labelRef,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -243,6 +250,7 @@ export function Select({
             className="my-1 h-px border-0 bg-[var(--color-line)]"
           />
         )}
+        {o.title && <MenuTitle>{o.title}</MenuTitle>}
         <button
           type="button"
           role="option"
@@ -330,14 +338,7 @@ export function Select({
           : undefined
       }
     >
-      {heading && (
-        <div
-          aria-hidden="true"
-          className="whitespace-nowrap px-2 pt-1 pb-1.5 text-label text-fg-faint"
-        >
-          {label}
-        </div>
-      )}
+      {heading && <MenuTitle>{label}</MenuTitle>}
       {options.map((o, i) => {
         if (!narrows || o.checked === undefined) return optionRow(o)
         if (options[i - 1]?.checked !== undefined) return null
@@ -374,6 +375,7 @@ export function Select({
         ref={triggerRef}
         type="button"
         data-testid={testid}
+        disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         // The label alone hid the visible value from VoiceOver; a native select announces
@@ -396,24 +398,24 @@ export function Select({
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
           e.preventDefault()
           e.stopPropagation()
-          if (!open) toggle()
+          if (!open && !disabled) toggle()
         }}
         className={
           plain
             ? `press flex h-7 w-7 items-center justify-center rounded-lg text-xs font-medium text-fg tabular-nums outline-none hover:bg-[var(--color-hover)] data-[by-pointer=true]:focus-visible:shadow-none ${labelClass}`
-            : `flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`
+            : `flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none disabled:opacity-40 ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`
         }
       >
         {selected?.icon && !plain && (
           <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />
         )}
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
-        {text && (
+        {(text || fullWidth) && (
           <span
             ref={labelRef}
             data-testid={`${testid}-label`}
             data-align={plain ? 'center' : 'left'}
-            className={`min-w-0 flex-1 truncate data-[align=center]:text-center data-[align=left]:text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
+            className={`min-w-0 truncate ${selected?.tail ? '' : 'flex-1'} data-[align=center]:text-center data-[align=left]:text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
             {steady ? (
               // Every option stacked in one grid cell, each one's text drawn by its pseudo
@@ -435,6 +437,11 @@ export function Select({
             ) : (
               text
             )}
+          </span>
+        )}
+        {selected?.tail && (
+          <span data-testid={`${testid}-tail`} className="grow shrink-0 text-left tabular-nums">
+            {selected.tail}
           </span>
         )}
         {selected?.count !== undefined && (
@@ -460,6 +467,15 @@ export function Select({
             {list()}
           </>
         ))}
+    </div>
+  )
+}
+
+// Left out of what is read: the options say on their own what they belong to.
+function MenuTitle({ children }: { children: string }): React.JSX.Element {
+  return (
+    <div aria-hidden="true" className="whitespace-nowrap px-2 pt-1 pb-1.5 text-label text-fg-faint">
+      {children}
     </div>
   )
 }

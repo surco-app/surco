@@ -798,3 +798,72 @@ describe('Select narrowing what was chosen', () => {
     expect(trigger).toHaveAccessibleName('Sort: Plays 2026')
   })
 })
+
+describe('Select groups', () => {
+  // Two inputs of a computer can share a name, and each brings its own channels.
+  it('titles each group over its first option, and reads the options as before', () => {
+    render(
+      <Select
+        value="a1"
+        options={[
+          { value: 'a1', label: 'Mixer 1/2', title: 'Mixer' },
+          { value: 'a2', label: 'Mixer 3/4' },
+          { value: 'b1', label: 'Webcam 1', title: 'Webcam' },
+        ]}
+        onChange={vi.fn()}
+        label="Input"
+        testid="input"
+      />,
+    )
+    fireEvent.click(screen.getByTestId('input'))
+    const list = screen.getByTestId('input-listbox')
+    expect(list).toHaveTextContent('MixerMixer 1/2Mixer 3/4WebcamWebcam 1')
+    expect(within(list).getAllByRole('option')).toHaveLength(3)
+  })
+})
+
+describe('Select switched off', () => {
+  it('opens neither with a click nor with the arrows', () => {
+    render(
+      <Select
+        disabled
+        value="name"
+        options={options}
+        onChange={vi.fn()}
+        label="Sort"
+        testid="sort"
+      />,
+    )
+    expect(screen.getByTestId('sort')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('sort'))
+    fireEvent.keyDown(screen.getByTestId('sort'), { key: 'ArrowDown' })
+    expect(screen.queryByTestId('sort-listbox')).toBeNull()
+  })
+})
+
+describe('Select with nothing to show', () => {
+  it('keeps its chevron at the right end', () => {
+    render(
+      <Select fullWidth value="" options={[]} onChange={vi.fn()} label="Input" testid="input" />,
+    )
+    expect(screen.getByTestId('input-label')).toBeEmptyDOMElement()
+  })
+})
+
+describe('Select with a tail', () => {
+  // A long device name hid the channels behind its ellipsis, which are what was chosen.
+  it('keeps the tail out of the text that is cut, and reads the whole label', () => {
+    render(
+      <Select
+        value="a"
+        options={[{ value: 'a', label: 'Mixer · 1/2', short: 'Mixer', tail: '· 1/2' }]}
+        onChange={vi.fn()}
+        label="Input"
+        testid="input"
+      />,
+    )
+    expect(screen.getByTestId('input-label')).toHaveTextContent(/^Mixer$/)
+    expect(screen.getByTestId('input-tail')).toHaveTextContent('· 1/2')
+    expect(screen.getByTestId('input')).toHaveAccessibleName('Input: Mixer · 1/2')
+  })
+})
