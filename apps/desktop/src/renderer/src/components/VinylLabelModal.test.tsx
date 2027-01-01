@@ -5,13 +5,15 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
-import { printLabel } from '../lib/vinylLabelPrint'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
+import { canPrint, printLabel } from '../lib/vinylLabelPrint'
 import { VinylLabelModal } from './VinylLabelModal'
 
 vi.mock('../lib/vinylLabelPrint', async (original) => ({
   ...(await original<typeof import('../lib/vinylLabelPrint')>()),
   loadLabelFont: async () => {},
   printLabel: vi.fn(async () => {}),
+  canPrint: vi.fn(() => true),
 }))
 
 const PARTS = [
@@ -142,7 +144,103 @@ describe('VinylLabelModal', () => {
   })
 })
 
+describe('the parts of a DJ', () => {
+  // Gone from the field, the next key would be a stroke on the count.
+  it('keeps the key field focused after a key is set', () => {
+    open()
+    const field = screen.getByTestId('vinyl-part-key-0')
+    field.focus()
+    press('g', field)
+    expect(screen.getByTestId('vinyl-part-key-0')).toHaveValue('G')
+    expect(screen.getByTestId('vinyl-part-key-0')).toHaveFocus()
+  })
+
+  // Strokes are kept by the name of their part, so two alike would count as one.
+  it('never gives a new part the name of another', () => {
+    open()
+    fireEvent.click(screen.getByTestId('vinyl-part-add'))
+    fireEvent.click(screen.getByTestId('vinyl-part-remove-0'))
+    fireEvent.click(screen.getByTestId('vinyl-part-add'))
+    const names = saved.vinylParts?.map((p) => p.name) ?? []
+    expect(names).toHaveLength(4)
+    expect(new Set(names).size).toBe(4)
+  })
+})
+
+describe('copying the label', () => {
+  // The page has no permission for the clipboard of the browser.
+  it('copies through the app', async () => {
+    const copyText = vi.fn(async () => {})
+    vi.stubGlobal('api', { copyText })
+    open()
+    press('b b r')
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-copy')))
+    expect(copyText).toHaveBeenCalledWith('2. BASE\n1. ROLLO')
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('a label on its way to the printer', () => {
+  const printing = async () => {
+    let end = { ok: () => {}, fail: (_: Error) => {} }
+    vi.mocked(printLabel).mockReturnValueOnce(
+      new Promise((ok, fail) => {
+        end = { ok, fail }
+      }),
+    )
+    press('b')
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    return end
+  }
+  const busy = () => screen.getByTestId('vinyl-print').getAttribute('aria-busy')
+
+  // The printer takes one connection at a time.
+  it('is not sent twice by starting another record', async () => {
+    open()
+    const end = await printing()
+    fireEvent.click(screen.getByTestId('vinyl-restart'))
+    press('b')
+    fireEvent.click(screen.getByTestId('vinyl-print'))
+    expect(printLabel).toHaveBeenCalledTimes(1)
+    await act(async () => end.ok())
+  })
+
+  it('is still on its way when the window opens again', async () => {
+    const first = open()
+    const end = await printing()
+    first.unmount()
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 16 }] })
+    expect(busy()).toBe('true')
+    fireEvent.click(screen.getByTestId('vinyl-print'))
+    expect(printLabel).toHaveBeenCalledTimes(1)
+    await act(async () => end.fail(Object.assign(new Error('x'), { reasonId: 1 })))
+    expect(busy()).toBe('false')
+    expect(screen.getByTestId('vinyl-print-problem')).toBeInTheDocument()
+  })
+
+  it('says it failed on the bar once the window is closed', async () => {
+    const line = createActionLineStore()
+    const arrive = vi.spyOn(line, 'arrive')
+    const view = render(
+      <ActionLineContext.Provider value={line}>
+        <Harness initial={{ vinylParts: PARTS }} />
+      </ActionLineContext.Provider>,
+    )
+    const end = await printing()
+    view.unmount()
+    await act(async () => end.fail(Object.assign(new Error('x'), { reasonId: 2 })))
+    expect(arrive).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('printing the label', () => {
+  it('does not offer to print where the system has no Bluetooth for it', () => {
+    vi.mocked(canPrint).mockReturnValueOnce(false)
+    open()
+    expect(screen.queryByTestId('vinyl-print')).toBeNull()
+    expect(screen.getByTestId('vinyl-copy')).toBeInTheDocument()
+  })
+
   const counted = {
     vinylParts: PARTS,
     vinylLastCount: [

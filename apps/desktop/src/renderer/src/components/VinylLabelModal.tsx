@@ -13,15 +13,16 @@ import {
   type VinylBlock,
   type VinylPart,
 } from '../../../shared/vinylCount'
+import { useFailureHere } from '../hooks/useFailureHere'
 import { useLatest } from '../hooks/useLatest'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
 import {
+  canPrint,
   drawLabel,
   LABEL_DOTS,
   loadLabelFont,
-  type PrintProblem,
   printLabel,
   printProblem,
 } from '../lib/vinylLabelPrint'
@@ -113,6 +114,12 @@ function LabelPreview({ lines }: { lines: string[] }): React.JSX.Element {
   )
 }
 
+// The label on its way to the printer. It outlives the window, and the printer takes one at a
+// time, so a window opened meanwhile follows it instead of sending another.
+let onItsWay: Promise<void> | null = null
+// The last window to follow it is the one that says how it ended.
+let follower = 0
+
 // Counts the parts of a record that plays on the turntable, as on a sheet of paper: a key puts a
 // stroke each time a block of beats goes by.
 export function VinylLabelModal({
@@ -152,7 +159,27 @@ export function VinylLabelModal({
     if (rows !== opened.current) save.current({ vinylLastCount: rows })
   }, [rows, save])
 
-  const [printing, setPrinting] = useState<'busy' | 'done' | PrintProblem | null>(null)
+  const [printing, setPrinting] = useState<'busy' | 'done' | null>(onItsWay && 'busy')
+  const [prints] = useState(canPrint)
+  const { failure, say, clear } = useFailureHere()
+  const follow = useLatest(async (label: Promise<void>): Promise<void> => {
+    follower += 1
+    const me = follower
+    try {
+      await label
+      setPrinting('done')
+      setTimeout(() => setPrinting((now) => (now === 'done' ? null : now)), 2000)
+    } catch (error) {
+      if (me !== follower) return
+      console.error('[vinylLabel] print failed', error)
+      const problem = await printProblem(error)
+      setPrinting(null)
+      say(tr(`vinylLabel.printProblem.${problem}`))
+    }
+  })
+  useEffect(() => {
+    if (onItsWay) void follow.current(onItsWay)
+  }, [follow])
 
   const contentRef = useRef<HTMLDivElement>(null)
   // The focus would start on the close button, and the Return of a new line would press it.
@@ -169,7 +196,7 @@ export function VinylLabelModal({
     else if (e.key === '+') dispatch({ type: 'bar' })
     else if (e.key === 'Backspace') dispatch({ type: 'undo' })
     else return
-    setPrinting((now) => (now === 'busy' ? now : null))
+    clear()
     e.preventDefault()
   })
   useEffect(() => {
@@ -187,23 +214,26 @@ export function VinylLabelModal({
   }, [rows.length, newLine])
 
   const lines = rows.map((r) => `${blockLabel(r.beats, block)}. ${r.part.toUpperCase()}`)
-  const print = async (): Promise<void> => {
-    if (printing === 'busy') return
+  const print = (): void => {
+    if (onItsWay) return
+    clear()
     setPrinting('busy')
-    try {
-      await printLabel(lines)
-      setPrinting('done')
-      setTimeout(() => setPrinting((now) => (now === 'done' ? null : now)), 2000)
-    } catch (error) {
-      console.error('[vinylLabel] print failed', error)
-      setPrinting(await printProblem(error))
-    }
+    onItsWay = printLabel(lines).finally(() => {
+      onItsWay = null
+    })
+    void follow.current(onItsWay)
   }
-  const problem = printing === 'busy' || printing === 'done' ? null : printing
   const freeKey = [...'123456789'].find((k) => parts.every((p) => p.key !== k)) ?? '0'
 
+  // A part is known by its name, so two alike would count as one.
+  const freeName = (): string => {
+    let n = 1
+    while (parts.some((p) => p.name === tr('vinylLabel.newPart', { n }))) n += 1
+    return tr('vinylLabel.newPart', { n })
+  }
+
   const copy = async (): Promise<void> => {
-    await navigator.clipboard.writeText(lines.join('\n'))
+    await window.api.copyText(lines.join('\n'))
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -371,7 +401,11 @@ export function VinylLabelModal({
             />
             <p className="mb-1.5 text-xs text-fg-muted">{tr('vinylLabel.parts')}</p>
             {parts.map((p, i) => (
-              <div key={p.key} className="group mb-2 flex shrink-0 items-center gap-2">
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: its key and its name are what is edited here
+                key={i}
+                className="group mb-2 flex shrink-0 items-center gap-2"
+              >
                 <input
                   data-testid={`vinyl-part-key-${i}`}
                   readOnly
@@ -400,11 +434,7 @@ export function VinylLabelModal({
                     onBlur={() => {
                       if (!p.name.trim())
                         saveParts(
-                          parts.map((old, at) =>
-                            at === i
-                              ? { ...old, name: tr('vinylLabel.newPart', { n: i + 1 }) }
-                              : old,
-                          ),
+                          parts.map((old, at) => (at === i ? { ...old, name: freeName() } : old)),
                         )
                     }}
                     className={`${FIELD} w-full pr-8`}
@@ -428,12 +458,7 @@ export function VinylLabelModal({
               type="button"
               data-testid="vinyl-part-add"
               disabled={parts.length >= MAX_VINYL_PARTS}
-              onClick={() =>
-                saveParts([
-                  ...parts,
-                  { key: freeKey, name: tr('vinylLabel.newPart', { n: parts.length + 1 }) },
-                ])
-              }
+              onClick={() => saveParts([...parts, { key: freeKey, name: freeName() }])}
               className={`${SECONDARY_BUTTON_SMALL} -ml-3 self-start`}
             >
               {tr('vinylLabel.addPart')}
@@ -449,20 +474,15 @@ export function VinylLabelModal({
           disabled={rows.length === 0}
           onClick={() => {
             dispatch({ type: 'restart' })
-            setPrinting(null)
+            clear()
             contentRef.current?.focus()
           }}
           className={`${SECONDARY_BUTTON} -ml-3 shrink-0 whitespace-nowrap`}
         >
           {tr('vinylLabel.restart')}
         </button>
-        <div role="status" className="flex min-w-0 flex-1 justify-end text-xs">
-          {problem && (
-            <FailureNote
-              testid="vinyl-print-problem"
-              text={tr(`vinylLabel.printProblem.${problem}`)}
-            />
-          )}
+        <div className="flex min-w-0 flex-1 justify-end text-xs">
+          {failure && <FailureNote testid="vinyl-print-problem" text={failure} />}
         </div>
         <button
           type="button"
@@ -474,25 +494,27 @@ export function VinylLabelModal({
           <span className={copied ? 'opacity-0' : ''}>{tr('vinylLabel.copy')}</span>
           {copied && <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />}
         </button>
-        <button
-          type="button"
-          data-testid="vinyl-print"
-          disabled={rows.length === 0}
-          aria-busy={printing === 'busy'}
-          onClick={() => void print()}
-          className={`${PRIMARY_BUTTON} relative shrink-0 whitespace-nowrap`}
-        >
-          <span className={printing && !problem ? 'opacity-0' : ''}>{tr('vinylLabel.print')}</span>
-          {printing === 'busy' && (
-            <Loader2
-              aria-hidden="true"
-              className="absolute inset-0 m-auto h-4 w-4 animate-spin motion-reduce:animate-none"
-            />
-          )}
-          {printing === 'done' && (
-            <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />
-          )}
-        </button>
+        {prints && (
+          <button
+            type="button"
+            data-testid="vinyl-print"
+            disabled={rows.length === 0}
+            aria-busy={printing === 'busy'}
+            onClick={print}
+            className={`${PRIMARY_BUTTON} relative shrink-0 whitespace-nowrap`}
+          >
+            <span className={printing ? 'opacity-0' : ''}>{tr('vinylLabel.print')}</span>
+            {printing === 'busy' && (
+              <Loader2
+                aria-hidden="true"
+                className="absolute inset-0 m-auto h-4 w-4 animate-spin motion-reduce:animate-none"
+              />
+            )}
+            {printing === 'done' && (
+              <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />
+            )}
+          </button>
+        )}
       </div>
     </ModalShell>
   )

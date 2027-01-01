@@ -113,6 +113,29 @@ export async function printProblem(error: unknown): Promise<PrintProblem> {
 
 const PRINTER_SERVICE = 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'
 
+// Chromium leaves Web Bluetooth out on Linux.
+export const canPrint = (): boolean => 'bluetooth' in navigator
+
+// Works with the printer and lets go of it whatever happens: it takes one connection at a time,
+// and kept open neither the phone nor the next label could reach it. The device is let go of as
+// well because the client only knows of a link it finished setting up.
+export async function connected(
+  client: {
+    connect: (options: { authorizedDevice: BluetoothDevice }) => Promise<unknown>
+    disconnect: () => Promise<void>
+  },
+  authorizedDevice: BluetoothDevice,
+  work: () => Promise<void>,
+): Promise<void> {
+  try {
+    await client.connect({ authorizedDevice })
+    await work()
+  } finally {
+    await client.disconnect().catch(() => {})
+    authorizedDevice.gatt?.disconnect()
+  }
+}
+
 export async function printLabel(lines: string[]): Promise<void> {
   const [{ ImageEncoder, NiimbotBluetoothClient, PageColorType }] = await Promise.all([
     import('@mmote/niimbluelib'),
@@ -124,9 +147,7 @@ export async function printLabel(lines: string[]): Promise<void> {
     optionalServices: [PRINTER_SERVICE],
   })
   const client = new NiimbotBluetoothClient()
-  // The printer takes one connection at a time: kept open, the phone could not use it.
-  try {
-    await client.connect({ authorizedDevice })
+  await connected(client, authorizedDevice, async () => {
     const task = client.protocol.newPrintTask('B1', { totalPages: 1, density: 3 })
     try {
       await task.printInit()
@@ -136,7 +157,5 @@ export async function printLabel(lines: string[]): Promise<void> {
       // A printer that stopped answering must not hide what went wrong before.
       await client.protocol.printEnd().catch(() => {})
     }
-  } finally {
-    await client.disconnect()
-  }
+  })
 }
