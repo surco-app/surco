@@ -9,6 +9,7 @@ import type { DjProgram, LibraryProgram, UsbProgram, WritableProgram } from './d
 import type { EditorSectionPref } from './editorSections'
 import type { ErrorKey } from './errorKeys'
 import type { EditableGrid } from './gridEdit'
+import type { LabelFont } from './labelFont'
 import type { LabelPrinter } from './labelPrinters'
 import type { CommentMode } from './phraseCount'
 import type { ReplaceShift } from './replaceShift'
@@ -315,6 +316,7 @@ export interface Settings {
   labelPrinters?: LabelPrinter[]
   labelPrinter?: string
   labelCopies?: number
+  labelFont?: LabelFont
   // The last record counted, so closing the window does not lose it.
   vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean

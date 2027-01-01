@@ -2074,7 +2074,22 @@
     "finding": "Recherche…",
     "otherSize": "Autre format…",
     "across": "Largeur en millimètres",
-    "along": "Hauteur en millimètres"
+    "along": "Hauteur en millimètres",
+    "font": "Police",
+    "fontSize": "Taille",
+    "weight": "Graisse",
+    "normal": "Normal",
+    "bold": "Gras",
+    "spacing": "Interligne",
+    "fontSmaller": "Texte plus petit",
+    "fontBigger": "Texte plus grand",
+    "linesCloser": "Lignes plus serrées",
+    "linesApart": "Lignes plus espacées",
+    "moveText": "Glisse pour déplacer. Double-clic pour revenir au coin",
+    "movePart": "Déplacer {{name}}",
+    "labelPrev": "Étiquette précédente",
+    "labelNext": "Étiquette suivante",
+    "labelPosition": "Étiquette {{position}} sur {{total}}"
   },
   "splitSide": {
     "title": "Séparer en morceaux",

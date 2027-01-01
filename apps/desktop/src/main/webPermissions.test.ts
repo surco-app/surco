@@ -29,6 +29,12 @@ describe('limitWebPermissions', () => {
     expect(checks('speaker-selection' as Parameters<typeof checks>[0])).toBe(true)
   })
 
+  it('lets the page name the fonts for the vinyl label', () => {
+    const { checks, asks } = setup()
+    expect(checks('local-fonts')).toBe(true)
+    expect(asks('local-fonts')).toBe(true)
+  })
+
   // Electron grants everything when nobody answers, the microphone and the location included.
   it('turns down what Surco never uses', () => {
     const { checks, asks } = setup()

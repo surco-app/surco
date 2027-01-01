@@ -1,10 +1,12 @@
-import { Check, Loader2, Merge, Minus, Plus, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Loader2, Merge, Minus, Plus, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DEFAULT_LABEL_FONT, type LabelFont } from '../../../shared/labelFont'
 import {
   DEFAULT_PRINTER,
   type LabelPrinter,
+  type LabelSpot,
   SYSTEM_PRINTER,
   SYSTEM_PRINTER_ID,
 } from '../../../shared/labelPrinters'
@@ -36,14 +38,18 @@ import {
   drawLabel,
   findPrinter,
   hasBluetooth,
+  keepInside,
+  type LabelBlock,
   type LabelPage,
   type LabelSheets,
+  labelBlock,
   labelPages,
   labelSheets,
   loadLabelFont,
   printLabel,
   printProblem,
   UnknownPrinter,
+  unitsSpot,
 } from '../lib/vinylLabelPrint'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { isCut } from './ActionLine'
@@ -55,7 +61,7 @@ import { ScrollFade } from './ScrollFade'
 import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
-import { VinylFormatPane } from './VinylFormatPane'
+import { sampleRows, VinylFormatPane } from './VinylFormatPane'
 import { ICON_BUTTON, ROW_TOOLS } from './vinylLabelStyles'
 
 const KEY_BUTTON =
@@ -63,9 +69,8 @@ const KEY_BUTTON =
 const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
 const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
-// The room for the labels, border included and whatever their shape, so what is under it stays where it is.
+// The room for a label, border included and whatever its shape, so what is under it stays where it is.
 const LABEL = { width: 192, height: 319 }
-const PAPER_GAP = 8
 
 // Past this many they no longer fit at their usual width.
 const ROOMY = 36
@@ -194,28 +199,21 @@ function PartButton({
   )
 }
 
-// As big as they fit in the room for the labels. Side by side, as they are read, unless that makes
-// them clearly smaller.
-function paperScale(count: number, { width, height }: LabelPage['paper']): number {
-  const scales = Array.from({ length: count }, (_, i) => {
-    const across = i + 1
-    const down = Math.ceil(count / across)
-    return Math.min(
-      ((LABEL.width - (across - 1) * PAPER_GAP) / across - 2) / width,
-      ((LABEL.height - (down - 1) * PAPER_GAP) / down - 2) / height,
-    )
-  })
-  const most = Math.max(...scales)
-  return scales.findLast((scale) => scale > most * 0.95) ?? most
-}
+const PAGER =
+  'press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
 
 // Drawn with the same hand as the printed ones, so what is seen is what comes out.
 function LabelPreview({
   label,
   printer,
+  font,
+  onMove,
 }: {
   label: VinylLabelText
   printer: LabelPrinter
+  font: LabelFont
+  // Without a place, the text goes back to the corner.
+  onMove: (spot?: LabelSpot) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const text = plainLabel(label)
@@ -233,22 +231,80 @@ function LabelPreview({
   }, [])
   const blank = (): LabelSheets => ({ page: labelPages(printer)[0], labels: [label] })
   const [{ page, labels }, setSheets] = useState<LabelSheets>(blank)
+  const [at, setAt] = useState(0)
+  const drawn = useRef<string[]>([])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
   useLayoutEffect(() => {
     const ctx = ready ? document.createElement('canvas').getContext('2d') : null
-    setSheets(ctx ? labelSheets(ctx, latest.current, printer) : blank())
-  }, [text, ready, printer])
-  const perUnit = paperScale(labels.length, page.paper)
+    const next = ctx ? labelSheets(ctx, latest.current, printer, font) : blank()
+    setSheets(next)
+    // To the label that changes, which while counting is the one being written. One already full
+    // only gets the separator of the part that starts the next.
+    const texts = next.labels.map(plainLabel)
+    const changed = texts.findIndex((one, i) => {
+      const was = drawn.current[i]
+      return i === texts.length - 1 ? one !== was : was === undefined || !one.startsWith(was)
+    })
+    drawn.current = texts
+    setAt((now) => (changed < 0 ? Math.min(now, texts.length - 1) : changed))
+  }, [text, ready, printer, font])
+  // While it is dragged, in every label of the record at once.
+  const [held, setHeld] = useState<LabelSpot | null>(null)
+  const perUnit = Math.min(
+    (LABEL.width - 2) / page.paper.width,
+    (LABEL.height - 2) / page.paper.height,
+  )
+  const total = labels.length
+  const shown = Math.min(at, total - 1)
   return (
-    <section
-      aria-label={tr('vinylLabel.preview')}
-      className="flex flex-wrap content-start"
-      style={{ gap: PAPER_GAP }}
-    >
-      {labels.map((one, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a label is its place on the roll
-        <Paper key={i} label={one} page={page} perUnit={perUnit} ready={ready} />
-      ))}
+    <section aria-label={tr('vinylLabel.preview')}>
+      <div style={{ height: LABEL.height }}>
+        <Paper
+          label={labels[shown]}
+          page={page}
+          perUnit={perUnit}
+          ready={ready}
+          font={font}
+          spot={held ?? printer.spot}
+          onHold={setHeld}
+          onMove={onMove}
+        />
+      </div>
+      {/* Its room is kept with a single label too, so the printer under it does not move. */}
+      <div className="flex h-9 items-center justify-center gap-0.5">
+        {total > 1 && (
+          <>
+            <button
+              type="button"
+              data-testid="vinyl-label-prev"
+              aria-label={tr('vinylLabel.labelPrev')}
+              onClick={() => setAt((shown + total - 1) % total)}
+              className={PAGER}
+            >
+              <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+            </button>
+            <span
+              data-testid="vinyl-label-count"
+              aria-hidden="true"
+              className="text-label tabular-nums text-fg-dim"
+            >
+              {`${shown + 1}/${total}`}
+            </span>
+            <span className="sr-only">
+              {tr('vinylLabel.labelPosition', { position: shown + 1, total })}
+            </span>
+            <button
+              type="button"
+              data-testid="vinyl-label-next"
+              aria-label={tr('vinylLabel.labelNext')}
+              onClick={() => setAt((shown + 1) % total)}
+              className={PAGER}
+            >
+              <ChevronRight className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </div>
       <pre data-testid="vinyl-preview" className="sr-only">
         {text}
       </pre>
@@ -256,18 +312,46 @@ function LabelPreview({
   )
 }
 
+// What the frame stands out from the text, in pixels.
+const FRAME = 2
+// Half a millimetre for each press, in units.
+const NUDGE: Record<string, [number, number]> = {
+  ArrowLeft: [-4, 0],
+  ArrowRight: [4, 0],
+  ArrowUp: [0, -4],
+  ArrowDown: [0, 4],
+}
+
 function Paper({
   label,
   page,
   perUnit,
   ready,
+  font,
+  spot,
+  onHold,
+  onMove,
 }: {
   label: VinylLabelText
   page: LabelPage
   perUnit: number
   ready: boolean
+  font: LabelFont
+  spot: LabelSpot | undefined
+  onHold: (spot: LabelSpot | null) => void
+  onMove: (spot?: LabelSpot) => void
 }): React.JSX.Element {
+  const { t: tr } = useTranslation()
   const canvas = useRef<HTMLCanvasElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const [block, setBlock] = useState<LabelBlock | null>(null)
+  const grab = useRef<{ x: number; y: number; from: LabelBlock; to: LabelSpot | null } | null>(null)
+  const letGo = (keep: boolean): void => {
+    const to = grab.current?.to
+    grab.current = null
+    onHold(null)
+    if (keep && to) onMove(to)
+  }
   const sharp = perUnit * window.devicePixelRatio
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext('2d')
@@ -275,12 +359,40 @@ function Paper({
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.current.width, canvas.current.height)
     ctx.scale(sharp, sharp)
-    if (label.entries.length) drawLabel(ctx, label, page)
-  }, [label, ready, sharp, page])
+    const next = label.entries.length ? labelBlock(ctx, label, page, font, spot) : null
+    if (next) drawLabel(ctx, next, font)
+    setBlock(next)
+  }, [label, ready, sharp, page, font, spot])
+  const left = ((page.paper.width - page.width) / 2) * perUnit
+  const top = ((page.paper.height - page.height) / 2) * perUnit
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: dragging is for the pointer, the frame moves with the arrows
     <div
       data-testid="vinyl-paper"
-      className="relative box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)]"
+      onPointerDown={(e) => {
+        if (!block || e.button !== 0) return
+        // The focus is for the frame, which would lose it to the paper.
+        e.preventDefault()
+        frame.current?.focus()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        grab.current = { x: e.clientX, y: e.clientY, from: block, to: null }
+      }}
+      onPointerMove={(e) => {
+        const held = grab.current
+        if (!held) return
+        const [x, y] = [e.clientX - held.x, e.clientY - held.y]
+        // A click that shakes is not a move.
+        if (!held.to && Math.hypot(x, y) < 3) return
+        const { from } = held
+        held.to = unitsSpot(
+          keepInside({ x: from.x + x / perUnit, y: from.y + y / perUnit }, from, page),
+        )
+        onHold(held.to)
+      }}
+      onPointerUp={() => letGo(true)}
+      onPointerCancel={() => letGo(false)}
+      onDoubleClick={() => onMove()}
+      className="group relative box-content shrink-0 touch-none overflow-hidden rounded-lg border border-[var(--color-line-strong)]"
       // The roll is white paper in both themes, so it takes no token that flips.
       style={{
         width: page.paper.width * perUnit,
@@ -294,15 +406,50 @@ function Paper({
         height={Math.round(page.height * sharp)}
         className="absolute"
         style={{
-          left: ((page.paper.width - page.width) / 2) * perUnit,
-          top: ((page.paper.height - page.height) / 2) * perUnit,
+          left,
+          top,
           width: page.width * perUnit,
           height: page.height * perUnit,
         }}
       />
+      {block && (
+        // biome-ignore lint/a11y/useSemanticElements: a button would take the Return of a new line
+        <div
+          ref={frame}
+          role="group"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: it is what the arrows move
+          tabIndex={0}
+          data-testid="vinyl-frame"
+          aria-label={tr('vinylLabel.moveText')}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              letGo(false)
+              e.currentTarget.blur()
+              return
+            }
+            const by = NUDGE[e.key]
+            if (!by || e.metaKey || e.ctrlKey || e.altKey) return
+            e.preventDefault()
+            onMove(unitsSpot(keepInside({ x: block.x + by[0], y: block.y + by[1] }, block, page)))
+          }}
+          className="absolute cursor-move rounded-sm border border-transparent outline-none group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)] focus-visible:shadow-none"
+          style={{
+            left: left + block.x * perUnit - FRAME,
+            top: top + block.y * perUnit - FRAME,
+            width: block.width * perUnit + FRAME * 2,
+            height: block.height * perUnit + FRAME * 2,
+          }}
+        >
+          <Tooltip label={tr('vinylLabel.moveText')} />
+        </div>
+      )}
     </div>
   )
 }
+
+// The one most DJs have. It gives way to the first one found.
+const GUESS: LabelPrinter = { ...DEFAULT_PRINTER, guess: true }
 
 // The label on its way to the printer. It outlives the window, and the printer takes one at a
 // time, so a window opened meanwhile follows it instead of sending another.
@@ -334,9 +481,10 @@ export function VinylLabelModal({
   )
   const block = settings.vinylBlock ?? 16
   const copies = settings.labelCopies ?? 1
+  const font = settings.labelFont ?? DEFAULT_LABEL_FONT
   const format = settings.vinylFormat ?? 'lines'
   const own = settings.vinylOwnFormat ?? DEFAULT_OWN_FORMAT
-  const remembered = settings.labelPrinters ?? [DEFAULT_PRINTER]
+  const remembered = settings.labelPrinters ?? [GUESS]
   const found = hasBluetooth() ? remembered : remembered.filter((p) => p.id === SYSTEM_PRINTER_ID)
   const printers = found.some((p) => p.id === SYSTEM_PRINTER_ID)
     ? found
@@ -372,6 +520,8 @@ export function VinylLabelModal({
 
   const [printing, setPrinting] = useState<'busy' | 'done' | null>(onItsWay && 'busy')
   const { failure, say, clear } = useFailureHere()
+  // As they are when a label or a search ends: the roll of one may be changed meanwhile.
+  const now = useLatest(printers)
   const follow = useLatest(
     async ({ label, printer }: NonNullable<typeof onItsWay>): Promise<void> => {
       follower += 1
@@ -383,8 +533,8 @@ export function VinylLabelModal({
         }
         setPrinting('done')
         // No longer a guess: looking for another one must not take its place.
-        if (!settings.labelPrinters && printer.id !== SYSTEM_PRINTER_ID)
-          onSave({ labelPrinters: printers })
+        if (printer.guess)
+          onSave({ labelPrinters: now.current.map(({ guess: _, ...sure }) => sure) })
         setTimeout(() => setPrinting((now) => (now === 'done' ? null : now)), 2000)
       } catch (error) {
         if (me !== follower) return
@@ -405,14 +555,15 @@ export function VinylLabelModal({
   useEffect(() => {
     void looking?.finally(() => setFinding(false))
   }, [])
-  // As they are when the search ends: the roll of one may be changed meanwhile.
-  const now = useLatest({ printers, guessed: !settings.labelPrinters })
   const find = async (): Promise<void> => {
     const known = (): LabelPrinter[] =>
-      now.current.guessed ? [] : now.current.printers.filter((p) => p.id !== SYSTEM_PRINTER_ID)
+      now.current.filter((p) => p.id !== SYSTEM_PRINTER_ID && !p.guess)
     try {
-      const printer = await findPrinter(known())
-      const system = now.current.printers.filter((p) => p.id === SYSTEM_PRINTER_ID)
+      const found = await findPrinter(known())
+      // What was set for the guess was for this one, when it was right.
+      const guess = now.current.find((p) => p.guess && p.model === found.model)
+      const printer = guess ? { ...found, size: guess.size, spot: guess.spot } : found
+      const system = now.current.filter((p) => p.id === SYSTEM_PRINTER_ID)
       save.current({ labelPrinters: [...known(), printer, ...system], labelPrinter: printer.id })
     } catch (error) {
       console.error('[vinylLabel] no printer found', error)
@@ -502,14 +653,25 @@ export function VinylLabelModal({
   }, [rows, newLine, tab])
 
   const dense = rows.some((r) => !fitsRoomy(r.beats, block))
-  const label = vinylLabelText(rows, parts, block, format === 'own' ? own : VINYL_FORMATS[format])
+  const written = format === 'own' ? own : VINYL_FORMATS[format]
+  const label = vinylLabelText(rows, parts, block, written)
+  // With nothing counted yet, there would be nothing to see a format or a font on.
+  const preview =
+    tab === 'format' && rows.length === 0
+      ? vinylLabelText(sampleRows(rows, parts), parts, block, written)
+      : label
+  const moveText = (spot?: LabelSpot): void =>
+    onSave({
+      labelPrinters: printers.map((p) => (p.id === printer.id ? { ...p, spot } : p)),
+      labelPrinter: printer.id,
+    })
   const print = (): void => {
     if (onItsWay || looking) return
     clear()
     setPrinting('busy')
     onItsWay = {
       printer,
-      label: printLabel(label, printer, copies).finally(() => {
+      label: printLabel(label, printer, copies, font).finally(() => {
         onItsWay = null
       }),
     }
@@ -562,6 +724,7 @@ export function VinylLabelModal({
                 block={block}
                 format={format}
                 own={own}
+                font={font}
                 onSave={onSave}
                 onParts={saveParts}
                 onRename={rename}
@@ -710,14 +873,25 @@ export function VinylLabelModal({
                   className="h-10 border-b border-[var(--color-line)]"
                 />
               )}
+              {rows.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="vinyl-restart"
+                  onClick={() => {
+                    write({ type: 'restart' })
+                    contentRef.current?.focus()
+                  }}
+                  className={`${SECONDARY_BUTTON_SMALL} my-2 -ml-3 whitespace-nowrap`}
+                >
+                  {tr('vinylLabel.restart')}
+                </button>
+              )}
             </div>
           </div>
         )}
         <div className="flex min-h-0 flex-col">
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
-            <div className="mb-4" style={{ height: LABEL.height }}>
-              <LabelPreview label={label} printer={printer} />
-            </div>
+            <LabelPreview label={preview} printer={printer} font={font} onMove={moveText} />
             <LabelPrinterPicker
               printers={printers}
               printer={printer}
@@ -732,20 +906,6 @@ export function VinylLabelModal({
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
-        <button
-          type="button"
-          data-testid="vinyl-restart"
-          disabled={rows.length === 0}
-          onClick={() => {
-            dispatch({ type: 'restart' })
-            setTab('count')
-            clear()
-            contentRef.current?.focus()
-          }}
-          className={`${SECONDARY_BUTTON} -ml-3 shrink-0 whitespace-nowrap`}
-        >
-          {tr('vinylLabel.restart')}
-        </button>
         <div className="flex min-w-0 flex-1 justify-end text-xs">
           {failure && <FailureNote testid="vinyl-problem" text={failure} />}
         </div>

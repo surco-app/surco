@@ -9,6 +9,7 @@ const STEP =
 // back to the default, here it is only read.
 export function CountStepper({
   value,
+  shown,
   min,
   max,
   onChange,
@@ -17,6 +18,8 @@ export function CountStepper({
 }: {
   // null while it is not known yet, with its place kept.
   value: number | null
+  // What is read instead of the number, such as tenths written as a decimal.
+  shown?: string
   min: number
   max: number
   onChange: (value: number) => void
@@ -41,9 +44,11 @@ export function CountStepper({
       </button>
       <span
         data-testid={testids.value}
-        className="flex w-5 justify-center font-semibold tabular-nums"
+        className={`flex ${shown === undefined ? 'w-5' : 'w-8'} justify-center font-semibold tabular-nums`}
       >
-        {value ?? <span className="h-3 w-3 skeleton-sweep rounded bg-[var(--color-panel-2)]" />}
+        {shown ?? value ?? (
+          <span className="h-3 w-3 skeleton-sweep rounded bg-[var(--color-panel-2)]" />
+        )}
       </span>
       <button {...step(1)} className={STEP} data-testid={testids.more} aria-label={labels.more}>
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />

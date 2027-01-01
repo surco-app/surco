@@ -53,7 +53,7 @@ Imprimir:
 
 ### Abrirla
 
-⌘K › «Etiqueta de vinilo…» y Archivo › «Etiqueta de vinilo…». Sin menú Herramientas ni botón en la barra. Funciona con la lista vacía.
+⌘K › «Etiqueta de vinilo…» y Herramientas › «Etiqueta de vinilo…», un menú propio porque el disco está en el plato y no es cosa de un archivo ni de una pista. Sin botón en la barra. Funciona con la lista vacía.
 
 ### Contar
 
@@ -95,10 +95,18 @@ Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artif
 
 ### Cuando no cabe
 
-- La letra baja de 12 a 10 como mucho. Si aun así no cabe, la cuenta sigue en otra pegatina, a letra 12, y cada una se llena antes de empezar la siguiente. En la de 50 × 30 son 13 líneas por pegatina antes de pasar a dos.
-- La vista previa enseña todas las pegatinas.
+- La letra se queda al tamaño elegido, 12 de inicio. Lo que no cabe sigue en otra pegatina, y cada una se llena antes de empezar la siguiente. En la de 50 × 30 caben 11 líneas a 12 y 13 a 10. Bajar la letra para ahorrar una pegatina lo decide el DJ, y entonces se reajusta. Solo encoge un nombre que no cabe a lo ancho.
+- La vista previa enseña una pegatina, a su tamaño de siempre, con las flechas de las carátulas debajo para pasar de una a otra. Va sola a la que cambia, que al contar es la que se está escribiendo.
 - Las copias, de 1 a 10, se recuerdan y salen por juegos completos.
 - Tras contar, dos líneas se juntan con un botón en la fila, que suma a la de arriba, o escribiendo encima del número.
+
+### La letra y su sitio
+
+- En «Mi formato» se eligen el tipo de letra, el grosor, el tamaño y el interlineado. De inicio son los de la etiqueta que Vicent dio por buena en papel, con HarmonyOS Sans, normal, 12 y −0,7.
+- El tipo de letra puede ser cualquiera del ordenador. Si no está, como al pasar los ajustes a otro ordenador, se imprime con HarmonyOS Sans.
+- Al pulsar la etiqueta sale un recuadro alrededor del texto, que se arrastra o se mueve con las flechas, medio milímetro cada vez. Doble clic lo devuelve a la esquina.
+- El sitio se guarda en cada impresora y vale para todas las pegatinas de la cuenta. Nunca corta ni encoge el texto, así que una cuenta más larga se acerca sola a la esquina.
+- Las partes se ordenan con el asa de su fila, arrastrando o con las flechas.
 
 ### Otras impresoras
 

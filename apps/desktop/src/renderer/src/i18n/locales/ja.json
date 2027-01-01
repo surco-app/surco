@@ -2074,7 +2074,22 @@
     "finding": "検索中…",
     "otherSize": "ほかのサイズ…",
     "across": "幅（ミリ）",
-    "along": "高さ（ミリ）"
+    "along": "高さ（ミリ）",
+    "font": "フォント",
+    "fontSize": "サイズ",
+    "weight": "太さ",
+    "normal": "標準",
+    "bold": "太字",
+    "spacing": "行間",
+    "fontSmaller": "文字を小さく",
+    "fontBigger": "文字を大きく",
+    "linesCloser": "行間を狭く",
+    "linesApart": "行間を広く",
+    "moveText": "ドラッグで移動。ダブルクリックで角に戻す",
+    "movePart": "{{name}}を移動",
+    "labelPrev": "前のラベル",
+    "labelNext": "次のラベル",
+    "labelPosition": "ラベル {{position}}/{{total}}"
   },
   "splitSide": {
     "title": "トラックに分割",

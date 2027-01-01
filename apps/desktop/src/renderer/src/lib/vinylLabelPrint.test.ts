@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LABEL_FONT, type LabelFont } from '../../../shared/labelFont'
 import { DEFAULT_PRINTER, SYSTEM_PRINTER } from '../../../shared/labelPrinters'
 import {
   betterReading,
   connected,
   inSets,
+  keepInside,
+  labelBlock,
   labelPages,
   labelPieces,
   printProblem,
@@ -59,6 +62,57 @@ describe('labelPages', () => {
   })
 })
 
+describe('keepInside', () => {
+  const [page] = labelPages(DEFAULT_PRINTER)
+  const block = { width: 120, height: 170 }
+
+  it('leaves the text where it was dragged to', () => {
+    expect(keepInside({ x: 60, y: 100 }, block, page)).toEqual({ x: 60, y: 100 })
+  })
+
+  it('never lets it out of the label', () => {
+    expect(keepInside({ x: 999, y: 999 }, block, page)).toEqual({ x: 112, y: 214 })
+    expect(keepInside({ x: -9, y: -9 }, block, page)).toEqual({ x: 0, y: 0 })
+  })
+
+  // Dragged down with five lines, a count of eleven would lose the last ones.
+  it('takes a count that fills the label back to the corner', () => {
+    expect(keepInside({ x: 60, y: 100 }, { width: 220, height: 379 }, page)).toEqual({
+      x: 12,
+      y: 5,
+    })
+  })
+})
+
+describe('labelBlock', () => {
+  // Every letter half as wide as the type is tall.
+  const ctx = {
+    font: '',
+    measureText(this: { font: string }, text: string) {
+      return { width: (text.length * Number(/(\d+(\.\d+)?)px/.exec(this.font)?.[1])) / 2 }
+    },
+  } as unknown as CanvasRenderingContext2D
+  const [page] = labelPages(DEFAULT_PRINTER)
+  const lines = (n: number) => ({ entries: Array<string>(n).fill('4. BAJA'), run: false })
+  const block = (font: Partial<LabelFont>, n = 2) =>
+    labelBlock(ctx, lines(n), page, { ...DEFAULT_LABEL_FONT, ...font }, undefined)
+
+  it('sets the label as it was given by good on paper', () => {
+    expect(block({})).toMatchObject({ x: 12, y: 5, height: 68, scale: 1 })
+  })
+
+  it('opens the lines by the millimetres asked for', () => {
+    expect(block({ spacing: 0.3 }).height).toBeCloseTo(68 + 2 * 8)
+  })
+
+  it('makes the type bigger, and still makes it fit', () => {
+    expect(block({ size: 18 }).height).toBeCloseTo(102)
+    const many = block({ size: 18 }, 9)
+    expect(many.scale).toBeLessThan(1)
+    expect(many.height).toBeLessThanOrEqual(page.height)
+  })
+})
+
 describe('betterReading', () => {
   const way = (labels: number, scale: number) => ({
     labels: Array(labels).fill({ entries: [], run: false }),
@@ -69,9 +123,15 @@ describe('betterReading', () => {
     expect(betterReading(way(1, 0.3), way(2, 1))).toEqual(way(2, 1))
   })
 
-  it('takes the fewest labels when both ways can be read', () => {
-    expect(betterReading(way(1, 0.85), way(3, 1))).toEqual(way(1, 0.85))
-    expect(betterReading(way(2, 1), way(1, 0.9))).toEqual(way(1, 0.9))
+  it('takes the fewest labels when both ways keep the size chosen', () => {
+    expect(betterReading(way(2, 1), way(3, 1))).toEqual(way(2, 1))
+    expect(betterReading(way(3, 1), way(2, 1))).toEqual(way(2, 1))
+  })
+
+  // At 16, «16. ROLLO» went past the width by a hair: the label was turned and took three.
+  it('does not turn the label over a name that hardly goes past the width', () => {
+    expect(betterReading(way(2, 0.97), way(3, 1))).toEqual(way(2, 0.97))
+    expect(betterReading(way(1, 0.97), way(1, 1))).toEqual(way(1, 0.97))
   })
 })
 

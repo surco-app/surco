@@ -2074,7 +2074,22 @@
     "finding": "Buscando…",
     "otherSize": "Otra medida…",
     "across": "Ancho en milímetros",
-    "along": "Alto en milímetros"
+    "along": "Alto en milímetros",
+    "font": "Letra",
+    "fontSize": "Tamaño",
+    "weight": "Grosor",
+    "normal": "Normal",
+    "bold": "Negrita",
+    "spacing": "Interlineado",
+    "fontSmaller": "Letra más pequeña",
+    "fontBigger": "Letra más grande",
+    "linesCloser": "Líneas más juntas",
+    "linesApart": "Líneas más separadas",
+    "moveText": "Arrastra para mover. Doble clic para volver a la esquina",
+    "movePart": "Mover {{name}}",
+    "labelPrev": "Etiqueta anterior",
+    "labelNext": "Etiqueta siguiente",
+    "labelPosition": "Etiqueta {{position}} de {{total}}"
   },
   "splitSide": {
     "title": "Separar en pistas",
