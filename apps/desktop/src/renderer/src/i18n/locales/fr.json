@@ -2024,6 +2024,8 @@
     "rowCount": "Nombre de la ligne {{n}}",
     "rowPart": "Partie {{n}}",
     "joinRow": "Joindre à celle du dessus",
+    "splitRow": "Couper en deux",
+    "insertRow": "Ajouter une ligne dessous",
     "removeRow": "Retirer la ligne {{n}}",
     "barLess": "Une mesure de moins",
     "barMore": "Une mesure de plus",
@@ -2049,7 +2051,7 @@
     "line": "Autre ligne",
     "tab": {
       "count": "Compter",
-      "format": "Mon format"
+      "format": "Réglages"
     },
     "format": "Format",
     "own": "À ma façon",

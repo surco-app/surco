@@ -245,6 +245,51 @@ describe('the number of a line', () => {
   })
 })
 
+describe('a line that was missed', () => {
+  const sheet = () =>
+    screen
+      .getAllByTestId('vinyl-row')
+      .map((_, i) => (screen.getByTestId(`vinyl-count-${i}`) as HTMLInputElement).value)
+  const type = (value: string) => {
+    const field = document.activeElement as HTMLInputElement
+    fireEvent.change(field, { target: { value } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+  }
+
+  // The DJ knows where the change was, so only that number is typed.
+  it('splits in two, and typing the first leaves the rest to the second', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 96 }] })
+    fireEvent.click(screen.getByTestId('vinyl-split-0'))
+    expect(sheet()).toEqual(['3', '3'])
+    expect(screen.getByTestId('vinyl-count-0')).toHaveFocus()
+    type('4')
+    expect(sheet()).toEqual(['4', '2'])
+    // Once the cut is made, each number is its own again.
+    act(() => screen.getByTestId('vinyl-count-0').focus())
+    type('5')
+    expect(sheet()).toEqual(['5', '2'])
+  })
+
+  it('goes in under another, with its number ready to type', () => {
+    open({
+      vinylParts: PARTS,
+      vinylLastCount: [
+        { part: 'Base', beats: 64 },
+        { part: 'Baja', beats: 32 },
+      ],
+    })
+    fireEvent.click(screen.getByTestId('vinyl-insert-0'))
+    expect(screen.getByTestId('vinyl-count-1')).toHaveFocus()
+    type('6')
+    expect(sheet()).toEqual(['4', '6', '2'])
+  })
+
+  it('has nothing to split in a single bar', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 4 }] })
+    expect(screen.getByTestId('vinyl-split-0')).toBeDisabled()
+  })
+})
+
 describe('joining two lines', () => {
   it('adds a line to the one above with one press', () => {
     open({
@@ -610,6 +655,7 @@ describe('the printers of a DJ', () => {
     size: { across: 12, along: 40 },
   }
   const pick = async (menu: string, name: RegExp) => {
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
     fireEvent.click(screen.getByTestId(menu))
     await act(async () => fireEvent.click(screen.getByRole('option', { name })))
   }
@@ -681,7 +727,7 @@ describe('the printers of a DJ', () => {
 
   it('does not offer a Bluetooth printer where there is no Bluetooth', () => {
     vi.mocked(hasBluetooth).mockReturnValue(false)
-    open({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
+    openFormat({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
     expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Otra impresora')
     vi.mocked(hasBluetooth).mockReturnValue(true)
   })
@@ -725,8 +771,9 @@ describe('the printers of a DJ', () => {
 })
 
 describe('how the label is set', () => {
-  it('keeps the font, size, weight and spacing, and prints with them', async () => {
-    openFormat({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+  // Beside the sheet: it is on seeing a second label that a DJ makes the text smaller.
+  it('keeps the font, size, weight and spacing set while counting, and prints with them', async () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
     await act(async () => {})
     fireEvent.click(screen.getByTestId('vinyl-font-family'))
     fireEvent.click(screen.getByRole('option', { name: 'Futura' }))
@@ -738,6 +785,15 @@ describe('how the label is set', () => {
     expect(screen.getByTestId('vinyl-spacing')).toHaveTextContent('-0,6')
     await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
     expect(vi.mocked(printLabel).mock.calls[0][3]).toEqual(font)
+  })
+
+  // A letter typed to find a font is not a part going by.
+  it('counts nothing while a font is being looked for', async () => {
+    open()
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('vinyl-font-family'))
+    press('b', document.activeElement ?? document.body)
+    expect(screen.queryAllByTestId('vinyl-row')).toHaveLength(0)
   })
 
   // Settings that come from another computer, or a font since removed.
@@ -886,10 +942,10 @@ describe('where the text goes', () => {
 
     // A part adds its separator to the one before, which changes the label already full.
     it('stays on the label being written when the parts go in a run', async () => {
-      open({ vinylParts: PARTS, vinylFormat: 'run' })
+      open({ vinylParts: PARTS, vinylFormat: 'run', vinylLastCount: rows(30) })
       await act(async () => {})
       let most = 1
-      for (let i = 0; i < 130; i++) {
+      for (let i = 0; i < 16; i++) {
         press(i % 2 ? 'ArrowDown' : 'b')
         const [at, total] = (screen.queryByTestId('vinyl-label-count')?.textContent ?? '1/1').split(
           '/',

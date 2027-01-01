@@ -88,7 +88,7 @@ Imprimir:
 
 Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artifact/EqKqjqzwYrFh6FD7BuhAna el 01/01/2027.
 
-- La ventana tiene dos pestañas, Contar y Mi formato. En la segunda va lo que se configura una vez: formato, golpes por bloque y partes.
+- La ventana tiene dos pestañas, Contar y Ajustes. En la segunda va lo que se configura una vez: formato, golpes por bloque, partes, impresora y medida de la etiqueta. Lo que se cambia mirando la pegatina, que son la letra y las copias, va debajo de ella y está en las dos.
 - Tres formatos hechos, `12. BASE` en líneas (el de Vicent y el de serie), `12B-4S-8R` seguido y `BASE 12`, y «A mi manera», con qué va primero, nombre o tecla, qué hay entre número y parte, y otra línea o seguido con su separador.
 - Lo seguido se parte entre partes, nunca dentro de una. La letra baja solo lo que haga falta.
 - Cambiar el nombre de una parte cambia también sus líneas en la cuenta abierta.
@@ -98,11 +98,12 @@ Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artif
 - La letra se queda al tamaño elegido, 12 de inicio. Lo que no cabe sigue en otra pegatina, y cada una se llena antes de empezar la siguiente. En la de 50 × 30 caben 11 líneas a 12 y 13 a 10. Bajar la letra para ahorrar una pegatina lo decide el DJ, y entonces se reajusta. Solo encoge un nombre que no cabe a lo ancho.
 - La vista previa enseña una pegatina, a su tamaño de siempre, con las flechas de las carátulas debajo para pasar de una a otra. Va sola a la que cambia, que al contar es la que se está escribiendo.
 - Las copias, de 1 a 10, se recuerdan y salen por juegos completos.
+- Una línea se parte en dos por la mitad y el cursor queda en la primera: al escribir su número, la segunda se queda con el resto. También se añade una línea debajo de otra, de un bloque y con su misma parte.
 - Tras contar, dos líneas se juntan con un botón en la fila, que suma a la de arriba, o escribiendo encima del número.
 
 ### La letra y su sitio
 
-- En «Mi formato» se eligen el tipo de letra, el grosor, el tamaño y el interlineado. De inicio son los de la etiqueta que Vicent dio por buena en papel, con HarmonyOS Sans, normal, 12 y −0,7.
+- Debajo de la pegatina se eligen el tipo de letra, el grosor, el tamaño y el interlineado. De inicio son los de la etiqueta que Vicent dio por buena en papel, con HarmonyOS Sans, normal, 12 y −0,7.
 - El tipo de letra puede ser cualquiera del ordenador. Si no está, como al pasar los ajustes a otro ordenador, se imprime con HarmonyOS Sans.
 - Al pulsar la etiqueta sale un recuadro alrededor del texto, que se arrastra o se mueve con las flechas, medio milímetro cada vez. Doble clic lo devuelve a la esquina.
 - El sitio se guarda en cada impresora y vale para todas las pegatinas de la cuenta. Nunca corta ni encoge el texto, así que una cuenta más larga se acerca sola a la esquina.

@@ -39,6 +39,9 @@ export type CountAction =
   | { type: 'part'; index: number; part: string }
   | { type: 'remove'; index: number }
   | { type: 'join'; index: number }
+  | { type: 'split'; index: number; block: VinylBlock }
+  | { type: 'cut'; index: number; beats: number }
+  | { type: 'insert'; index: number; block: VinylBlock }
   | { type: 'rename'; from: string; to: string }
   | { type: 'restart' }
 
@@ -68,6 +71,13 @@ export function parseBlocks(text: string, block: VinylBlock): number | null {
   const [, blocks, bars = '0'] = TYPED.exec(plain) ?? []
   if (blocks === undefined || (Number(bars) && Number(bars) * BAR >= block)) return null
   return Number(blocks) * block + Number(bars) * BAR || null
+}
+
+// Where a line is cut until the DJ says: in the middle, at a whole block when it holds more than one.
+function middleOf(beats: number, block: VinylBlock): number {
+  const blocks = Math.floor(beats / block)
+  if (blocks >= 2) return Math.ceil(blocks / 2) * block
+  return beats > block ? block : Math.ceil(beats / BAR / 2) * BAR
 }
 
 export function countReducer(state: CountState, action: CountAction): CountState {
@@ -116,6 +126,32 @@ export function countReducer(state: CountState, action: CountAction): CountState
         ),
         newLine,
       )
+    }
+    case 'split': {
+      const row = rows[action.index]
+      if (!row || row.beats <= BAR) return state
+      const beats = middleOf(row.beats, action.block)
+      return to(
+        rows.toSpliced(action.index, 1, { ...row, beats }, { ...row, beats: row.beats - beats }),
+        newLine,
+      )
+    }
+    // The number typed on a line just split: the one under it takes the rest.
+    case 'cut': {
+      const [row, under] = rows.slice(action.index)
+      const rest = row && under ? row.beats + under.beats - action.beats : 0
+      return to(
+        rows.map((r, i) => {
+          if (i === action.index) return { ...r, beats: action.beats }
+          return i === action.index + 1 && rest > 0 ? { ...r, beats: rest } : r
+        }),
+        newLine,
+      )
+    }
+    case 'insert': {
+      const above = rows[action.index]
+      if (!above) return state
+      return to(rows.toSpliced(action.index + 1, 0, { ...above, beats: action.block }), newLine)
     }
     case 'remove':
       return to(rows.filter((_, i) => i !== action.index))

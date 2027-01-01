@@ -61,6 +61,45 @@ describe('countReducer', () => {
     expect(countReducer(joined, { type: 'undo' }).rows).toHaveLength(2)
   })
 
+  // Whoever missed a change while counting has two parts in one line.
+  it.each([
+    [96, 16, [48, 48]],
+    [112, 16, [64, 48]],
+    [100, 16, [48, 52]],
+    [20, 16, [16, 4]],
+    [16, 16, [8, 8]],
+    [12, 16, [8, 4]],
+    [96, 32, [64, 32]],
+  ] as const)('splits %i beats in blocks of %i without losing any', (beats, block, halves) => {
+    const before = { ...EMPTY_COUNT, rows: [{ part: 'Base', beats }] }
+    const split = countReducer(before, { type: 'split', index: 0, block })
+    expect(split.rows).toEqual(halves.map((half) => ({ part: 'Base', beats: half })))
+    expect(countReducer(split, { type: 'undo' }).rows).toEqual(before.rows)
+  })
+
+  it('cannot split a single bar', () => {
+    const before = { ...EMPTY_COUNT, rows: [{ part: 'Base', beats: 4 }] }
+    expect(countReducer(before, { type: 'split', index: 0, block: 16 })).toBe(before)
+  })
+
+  it('moves the cut of a split line, and what one side loses the other takes', () => {
+    const split = count(B, B, B, B, B, B, { type: 'split', index: 0, block: 16 })
+    const moved = countReducer(split, { type: 'cut', index: 0, beats: 64 })
+    expect(moved.rows.map((r) => r.beats)).toEqual([64, 32])
+    // More than both hold is no cut: it is that line's own count.
+    const more = countReducer(split, { type: 'cut', index: 0, beats: 128 })
+    expect(more.rows.map((r) => r.beats)).toEqual([128, 48])
+  })
+
+  it('adds a line under another, a block long', () => {
+    const added = count(B, R, { type: 'insert', index: 0, block: 16 })
+    expect(added.rows).toEqual([
+      { part: 'Base', beats: 16 },
+      { part: 'Base', beats: 16 },
+      { part: 'Rollo', beats: 16 },
+    ])
+  })
+
   it('has nothing above the first line to join it with', () => {
     expect(count(B, { type: 'join', index: 0 }).rows).toEqual([{ part: 'Base', beats: 16 }])
   })

@@ -2024,6 +2024,8 @@
     "rowCount": "{{n}}行目の数字",
     "rowPart": "パート{{n}}",
     "joinRow": "上の行とまとめる",
+    "splitRow": "2つに分ける",
+    "insertRow": "下に行を追加",
     "removeRow": "{{n}}行目を削除",
     "barLess": "1小節減らす",
     "barMore": "1小節増やす",
@@ -2049,7 +2051,7 @@
     "line": "改行",
     "tab": {
       "count": "数える",
-      "format": "自分の書式"
+      "format": "設定"
     },
     "format": "書式",
     "own": "自分流",
