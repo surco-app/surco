@@ -123,6 +123,14 @@ describe('UsbExportPill', () => {
     expect(onOpen).toHaveBeenCalledOnce()
   })
 
+  it('keeps the keyboard in the pill when the export it was on ends', () => {
+    const { start, send } = setup()
+    start()
+    act(() => screen.getByTestId('usb-export-progress-face').focus())
+    send(DONE)
+    expect(screen.getByTestId('usb-ended-face')).toHaveFocus()
+  })
+
   // Green for a stick with tracks missing is a surprise at the gig.
   it.each([
     [{ ...DONE, failed: 2 }, '2 could not be exported'],

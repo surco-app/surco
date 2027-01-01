@@ -196,8 +196,8 @@ describe('UsbExportPill and UsbTopProgress', () => {
     )
     // A count grows with its digits and would push the pills at its left.
     expect(screen.getByTestId('usb-export-percent')).toHaveTextContent('33 %')
-    expect(screen.getByTestId('usb-export-progress')).toHaveAccessibleName('USB 1/3')
-    fireEvent.click(screen.getByTestId('usb-export-progress'))
+    expect(screen.getByTestId('usb-export-progress-face')).toHaveAccessibleName('USB 1/3')
+    fireEvent.click(screen.getByTestId('usb-export-progress-face'))
     expect(onOpen).toHaveBeenCalled()
   })
 

@@ -11,8 +11,9 @@ import {
   SquareChevronRight,
 } from 'lucide-react'
 import type React from 'react'
-import { memo } from 'react'
+import { memo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PillHomeContext } from '../hooks/usePillMenu'
 import { type SweepTask, sweepTasks } from '../lib/progress'
 import { PlayerSwitch } from './PlayerSwitch'
 import { SweepsPill, sweepText } from './SweepsPill'
@@ -137,6 +138,7 @@ export const Toolbar = memo(function Toolbar({
   playerOff,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
+  const activityRef = useRef<HTMLButtonElement>(null)
   const tasks = sweepTasks({ importing, analysis, matching, trimming, similar })
   const spoken = (kind: SweepTask['kind']): string => {
     const task = tasks.find((t) => t.kind === kind)
@@ -273,22 +275,24 @@ export const Toolbar = memo(function Toolbar({
       >
         {/* First in a group set against the window's edge: what appears here pushes nothing,
             and the sweeps pill comes and goes with every import, analysis or match. */}
-        <SweepsPill
-          tasks={tasks}
-          slowed={analysisSlowed}
-          onStop={{
-            import: onCancelImport,
-            analyze: onCancelAnalyze,
-            match: onCancelAutoMatch,
-            trim: onStopTrim,
-            similar: onCancelSimilar,
-          }}
-        />
-        {newTracksPill}
-        {updatePill}
-        {usbPill}
-        {awaitingPill}
-        {queuePill}
+        <PillHomeContext value={activityRef}>
+          <SweepsPill
+            tasks={tasks}
+            slowed={analysisSlowed}
+            onStop={{
+              import: onCancelImport,
+              analyze: onCancelAnalyze,
+              match: onCancelAutoMatch,
+              trim: onStopTrim,
+              similar: onCancelSimilar,
+            }}
+          />
+          {newTracksPill}
+          {updatePill}
+          {usbPill}
+          {awaitingPill}
+          {queuePill}
+        </PillHomeContext>
         {/* Below 90rem what the bar says twice gives way here and in the pills, whether or not
             there is a message, so the line has room for its longest one beside all of them. */}
         <div aria-hidden="true" className="w-2 @max-[90rem]:hidden" />
@@ -319,6 +323,7 @@ export const Toolbar = memo(function Toolbar({
             the one hairline left is the one before the main action. */}
         <div aria-hidden="true" className="w-2 @max-[77rem]:hidden" />
         <button
+          ref={activityRef}
           type="button"
           data-testid="open-activity"
           onClick={onActivity}

@@ -115,6 +115,16 @@ describe('UpdatePill', () => {
     expect(screen.queryByTestId('update')).toBeNull()
   })
 
+  it('keeps the keyboard in the pill when the failure is closed and a version remains', () => {
+    const { ready, broke } = setup()
+    ready('1.62.0')
+    broke('ENOSPC')
+    const close = within(openMenu()).getByRole('button', { name: 'Close' })
+    act(() => close.focus())
+    fireEvent.click(close)
+    expect(screen.getByTestId('update-face')).toHaveFocus()
+  })
+
   // Left there, it would say that there is no update beside the one just downloaded.
   it('forgets a failure once a version is ready', () => {
     const { ready, broke } = setup()

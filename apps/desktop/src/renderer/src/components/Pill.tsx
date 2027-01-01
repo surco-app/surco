@@ -62,6 +62,7 @@ export function PillSentence({ text }: { text: string }): React.JSX.Element {
 export function Pill({
   testid,
   tone,
+  live = false,
   said,
   hidden = false,
   actions,
@@ -71,6 +72,8 @@ export function Pill({
 }: {
   testid: string
   tone?: 'warn' | 'bad'
+  // Something going on, in the accent and with no edge, as the jobs beside it.
+  live?: boolean
   said: string
   hidden?: boolean
   // Beside the face, inside the same edge.
@@ -80,25 +83,30 @@ export function Pill({
   onPress?: () => void
   children: React.ReactNode
 }): React.JSX.Element | null {
-  const { open, setOpen, keyed, rootRef } = usePillMenu(hidden)
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(hidden)
   if (hidden) return null
   return (
-    <div ref={rootRef} data-pill="" className="group/pill relative">
+    <div ref={rootRef} data-pill="" {...focus} className="group/pill relative">
       <div
         data-testid={testid}
         data-tone={tone}
         className={`flex items-center rounded-full border ${
-          tone ? 'line-surface border-transparent' : 'border-[var(--color-line-strong)]'
+          tone
+            ? 'line-surface border-transparent'
+            : live
+              ? 'border-transparent'
+              : 'border-[var(--color-line-strong)]'
         }`}
       >
         <button
+          ref={faceRef}
           type="button"
           data-testid={`${testid}-face`}
           aria-expanded={menu ? open : undefined}
           aria-label={said}
           onClick={onPress ?? (() => setOpen((v) => !v))}
           className={`press flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs whitespace-nowrap @max-[90rem]:px-2 hover:bg-[var(--color-hover)] ${
-            tone ? 'text-fg' : 'text-fg-muted hover:text-fg'
+            tone ? 'text-fg' : live ? 'text-[var(--color-accent)]' : 'text-fg-muted hover:text-fg'
           }`}
         >
           {children}

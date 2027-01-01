@@ -24,12 +24,13 @@ export function RekordboxAwaitingPill({
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const hidden = state.tracks === 0
-  const { open, setOpen, keyed, rootRef } = usePillMenu(hidden)
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(hidden)
   if (hidden) return null
   const openBlocked = running || !canOpen
   return (
-    <div ref={rootRef} data-pill="" className="relative">
+    <div ref={rootRef} data-pill="" {...focus} className="relative">
       <button
+        ref={faceRef}
         type="button"
         data-testid="rekordbox-awaiting-pill"
         aria-expanded={open}

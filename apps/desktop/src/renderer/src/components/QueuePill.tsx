@@ -16,7 +16,7 @@ import {
 } from '../lib/rekordboxQueueText'
 import { CloseButton, isCut, Mark } from './ActionLine'
 import { Tooltip } from './Tooltip'
-import { returnFocusTo, useFocusHandBack } from './useFocusTrap'
+import { returnFocusTo } from './useFocusTrap'
 
 export interface ProgramQueue {
   testid: string
@@ -60,11 +60,7 @@ export function QueuePill({
     return [{ queue, text, said: [text, notice && (notice.text || notice.rows[0]?.title)] }]
   })
   const hidden = waiting.length === 0
-  const { open, setOpen, keyed, rootRef } = usePillMenu(hidden)
-  const pillRef = useRef<HTMLButtonElement>(null)
-  const { onFocus, onBlur, handBack } = useFocusHandBack(pillRef)
-  // After every render: the menu may have closed, or a program in it run out of changes.
-  useLayoutEffect(() => handBack(pillRef.current ?? home?.current))
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(hidden, home)
   useLayoutEffect(() => {
     if (!open && home && rootRef.current?.contains(document.activeElement))
       returnFocusTo(home.current)
@@ -80,10 +76,9 @@ export function QueuePill({
   const tone = waiting.some(({ queue }) => queue.state.halted) ? 'bad' : notice?.tone
   const writing = waiting.some(({ queue }) => queue.state.writing)
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: it only remembers which of its buttons has the focus.
-    <div ref={rootRef} data-pill="" onFocus={onFocus} onBlur={onBlur} className="relative">
+    <div ref={rootRef} data-pill="" {...focus} className="relative">
       <button
-        ref={pillRef}
+        ref={faceRef}
         type="button"
         data-testid="queue-pill"
         aria-expanded={open}

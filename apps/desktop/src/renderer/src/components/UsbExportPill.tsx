@@ -16,7 +16,6 @@ import {
   PillClose,
   PillSentence,
 } from './Pill'
-import { Tooltip } from './Tooltip'
 
 // The USB export with its window closed: how far it is, how it ended and, with none, the stick
 // just plugged in. Hidden while the window is open, which says it all.
@@ -74,24 +73,16 @@ export function UsbExportPill({
   if (running) {
     const label = tr('usbExport.pill', { done, total })
     return (
-      <button
-        type="button"
-        data-testid="usb-export-progress"
-        data-pill=""
-        aria-label={label}
-        onClick={onOpen}
-        className="press flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-[var(--color-accent)] tabular-nums hover:bg-[var(--color-hover)]"
-      >
+      <Pill testid="usb-export-progress" live said={label} onPress={onOpen}>
         <Usb size={14} aria-hidden="true" />
         {/* As wide at the end as at the start, so nothing at its left moves with the count,
             which its name and its tooltip give. */}
-        <span data-testid="usb-export-percent" className="min-w-[4.5ch] text-left">
+        <span data-testid="usb-export-percent" className="min-w-[4.5ch] text-left tabular-nums">
           {new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(
             total ? done / total : 0,
           )}
         </span>
-        <Tooltip label={label} />
-      </button>
+      </Pill>
     )
   }
   // Each stick with its own button, and one to put them all away.

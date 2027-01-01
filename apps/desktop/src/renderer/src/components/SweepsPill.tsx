@@ -71,14 +71,15 @@ export function SweepsPill({
   onStop: Record<SweepTask['kind'], () => void>
 }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
-  const { open, setOpen, keyed, rootRef } = usePillMenu(tasks.length === 0)
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(tasks.length === 0)
 
   const lead = tasks[0]
   if (!lead) return null
   const fraction = lead.done / lead.total
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} {...focus} className="relative">
       <button
+        ref={faceRef}
         type="button"
         data-testid="sweeps-pill"
         aria-expanded={open}
