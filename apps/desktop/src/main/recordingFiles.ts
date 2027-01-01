@@ -1,25 +1,18 @@
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  renameSync,
-  writeFileSync,
-} from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { access, open, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { sanitizeOutputName } from '../shared/outputName'
 import type { Recording } from '../shared/recorder'
+import { releaseMediaFile } from './mediaStreams'
+import { renameWithRetry } from './renameRetry'
 
 export const EXT = '.wav'
 
-const freePath = (dir: string, name: string): string => {
-  let path = join(dir, name + EXT)
-  for (let n = 2; existsSync(path); n++) path = join(dir, `${name} ${n}${EXT}`)
-  return path
-}
+export const exists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
 
 export function recordingName(at: Date): string {
   const two = (n: number): string => String(n).padStart(2, '0')
@@ -31,15 +24,21 @@ export function recordingName(at: Date): string {
 
 export function newRecordingPath(dir: string, at: Date): string {
   mkdirSync(dir, { recursive: true })
-  return freePath(dir, recordingName(at))
+  const name = recordingName(at)
+  let path = join(dir, name + EXT)
+  for (let n = 2; existsSync(path); n++) path = join(dir, `${name} ${n}${EXT}`)
+  return path
 }
 
-export function renameRecording(path: string, name: string): string {
+export async function renameRecording(path: string, name: string): Promise<string> {
   // sanitizeOutputName reads a slash as a folder, and here it is only part of the name.
   const clean = sanitizeOutputName(name.replace(/\.wav$/i, '').replaceAll('/', '-'))
   if (!clean || clean === basename(path, EXT)) return path
-  const to = freePath(dirname(path), clean)
-  renameSync(path, to)
+  let to = join(dirname(path), clean + EXT)
+  for (let n = 2; await exists(to); n++) to = join(dirname(path), `${clean} ${n}${EXT}`)
+  // The DJ may have just been listening to it, and Windows renames no open file.
+  await releaseMediaFile(path)
+  await renameWithRetry(path, to)
   return to
 }
 
@@ -57,14 +56,16 @@ export async function isEmptyRecording(path: string): Promise<boolean> {
   return at?.isFile() === true && at.size <= HEADER
 }
 
-export function readRecordingLength(path: string): { rate: number; seconds: number } | null {
+export async function readRecordingLength(
+  path: string,
+): Promise<{ rate: number; seconds: number } | null> {
   const head = Buffer.alloc(HEADER)
   try {
-    const fd = openSync(path, 'r')
+    const file = await open(path, 'r')
     try {
-      if (readSync(fd, head, 0, HEADER, 0) < HEADER) return null
+      if ((await file.read(head, 0, HEADER, 0)).bytesRead < HEADER) return null
     } finally {
-      closeSync(fd)
+      await file.close()
     }
   } catch {
     return null

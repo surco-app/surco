@@ -55,31 +55,31 @@ describe('renameRecording', () => {
     return path
   }
 
-  it('gives the file the name the DJ wrote', () => {
-    const path = renameRecording(recorded(), 'Night B')
+  it('gives the file the name the DJ wrote', async () => {
+    const path = await renameRecording(recorded(), 'Night B')
     expect(path).toBe(join(dir, 'Night B.wav'))
     expect(readFileSync(path, 'utf8')).toBe('audio')
     expect(readdirSync(dir)).toEqual(['Night B.wav'])
   })
 
   // A slash would otherwise send the file to another folder.
-  it('replaces what a file name cannot hold', () => {
-    expect(basename(renameRecording(recorded(), '../A/B: what?'))).toBe('-A-B- what-.wav')
+  it('replaces what a file name cannot hold', async () => {
+    expect(basename(await renameRecording(recorded(), '../A/B: what?'))).toBe('-A-B- what-.wav')
   })
 
-  it('does not write the extension twice', () => {
-    expect(basename(renameRecording(recorded(), 'Live.WAV'))).toBe('Live.wav')
+  it('does not write the extension twice', async () => {
+    expect(basename(await renameRecording(recorded(), 'Live.WAV'))).toBe('Live.wav')
   })
 
-  it('never goes over another file of that name', () => {
+  it('never goes over another file of that name', async () => {
     writeFileSync(join(dir, 'Live.wav'), 'another')
-    expect(basename(renameRecording(recorded(), 'Live'))).toBe('Live 2.wav')
+    expect(basename(await renameRecording(recorded(), 'Live'))).toBe('Live 2.wav')
     expect(readFileSync(join(dir, 'Live.wav'), 'utf8')).toBe('another')
   })
 
-  it('leaves the file as it is when the name is the same or empty', () => {
-    expect(renameRecording(recorded(), 'take')).toBe(join(dir, 'take.wav'))
-    expect(renameRecording(join(dir, 'take.wav'), '  ')).toBe(join(dir, 'take.wav'))
+  it('leaves the file as it is when the name is the same or empty', async () => {
+    expect(await renameRecording(recorded(), 'take')).toBe(join(dir, 'take.wav'))
+    expect(await renameRecording(join(dir, 'take.wav'), '  ')).toBe(join(dir, 'take.wav'))
   })
 })
 
@@ -90,24 +90,24 @@ describe('readRecordingLength', () => {
     return path
   }
 
-  it('reads how long a recording that was cut short is', () => {
-    expect(readRecordingLength(written(header(48_000, 96_000n)))).toEqual({
+  it('reads how long a recording that was cut short is', async () => {
+    expect(await readRecordingLength(written(header(48_000, 96_000n)))).toEqual({
       rate: 48_000,
       seconds: 2,
     })
   })
 
   // A session of hours outgrows the 32-bit sizes and the real one moves to another chunk.
-  it('reads the length of one past 4 GB', () => {
-    expect(readRecordingLength(written(header(96_000, 960_000_000n)))).toEqual({
+  it('reads the length of one past 4 GB', async () => {
+    expect(await readRecordingLength(written(header(96_000, 960_000_000n)))).toEqual({
       rate: 96_000,
       seconds: 10_000,
     })
   })
 
-  it('knows nothing of a file that is gone or is no recording', () => {
-    expect(readRecordingLength(join(dir, 'gone.wav'))).toBeNull()
-    expect(readRecordingLength(written(Buffer.from('RIFF')))).toBeNull()
+  it('knows nothing of a file that is gone or is no recording', async () => {
+    expect(await readRecordingLength(join(dir, 'gone.wav'))).toBeNull()
+    expect(await readRecordingLength(written(Buffer.from('RIFF')))).toBeNull()
   })
 })
 

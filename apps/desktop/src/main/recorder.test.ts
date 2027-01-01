@@ -24,7 +24,7 @@ import {
 } from '../shared/recorder'
 import { createRecorder, type RecorderDeps, type RecorderProcess } from './recorder'
 import { recorderPath } from './recorderPath'
-import { readRecordingLength } from './recordingFiles'
+import { exists, readRecordingLength, renameRecording } from './recordingFiles'
 
 const MIXER: RecorderInput = {
   id: 'mixer',
@@ -882,7 +882,7 @@ describe('the end of a recording', () => {
     expect(recorder.state()).toMatchObject({ phase: 'listening', problem: 'write' })
     expect(recorder.recording()).toBe(false)
     expect(world.awake).toBe(0)
-    expect(recorder.pending()).toEqual([])
+    expect(await recorder.pending()).toEqual([])
   })
 
   // The input has gone on all the while, and its levels are hidden under the problem.
@@ -1244,7 +1244,7 @@ describe('the options', () => {
       writeFileSync(spare, header(44_100, 3))
       s.child().say('recording', { path: spare, rate: 44_100 })
       await settle()
-      expect(setup().recorder.pending()).toMatchObject([{ path: spare, seconds: 3 }])
+      expect(await setup().recorder.pending()).toMatchObject([{ path: spare, seconds: 3 }])
       expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toHaveLength(1)
     })
   })
@@ -1295,7 +1295,7 @@ describe('the options', () => {
       child().say('unheard')
       await stopping
       expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null, problem: null })
-      expect(recorder.pending()).toEqual([])
+      expect(await recorder.pending()).toEqual([])
       expect(existsSync(join(dir, 'recordings.json'))).toBe(false)
       expect(world.awake).toBe(0)
     })
@@ -1347,7 +1347,7 @@ describe('the options', () => {
       silent.child().say('unheard')
       await stopping
       expect(silent.recorder.waiting()).toBe(false)
-      expect(silent.recorder.pending()).toEqual([])
+      expect(await silent.recorder.pending()).toEqual([])
 
       const sounded = await wait()
       const closing = sounded.recorder.finish()
@@ -1356,7 +1356,7 @@ describe('the options', () => {
       await sounded.stopped('asked', sounded.path)
       await closing
       expect(sounded.recorder.waiting()).toBe(false)
-      expect(setup().recorder.pending()).toMatchObject([{ path: sounded.path, why: 'asked' }])
+      expect(await setup().recorder.pending()).toMatchObject([{ path: sounded.path, why: 'asked' }])
     })
 
     it('leaves nothing to offer after a crash, and the recording once it has begun', async () => {
@@ -1366,7 +1366,7 @@ describe('the options', () => {
       writeFileSync(path, header(44_100, 3))
       child().say('recording', { path, rate: 44_100 })
       await settle()
-      expect(setup().recorder.pending()).toMatchObject([{ path, seconds: 3, why: 'closed' }])
+      expect(await setup().recorder.pending()).toMatchObject([{ path, seconds: 3, why: 'closed' }])
     })
 
     it('says the device is gone when it is unplugged meanwhile', async () => {
@@ -1423,7 +1423,7 @@ describe('keeping and discarding', () => {
     await recorder.discard()
     expect(trashed).toEqual([path])
     expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null })
-    expect(recorder.pending()).toEqual([])
+    expect(await recorder.pending()).toEqual([])
   })
 
   it('still holds a recording the trash did not take', async () => {
@@ -1454,12 +1454,12 @@ describe('the recordings of an earlier run', () => {
     // Surco dies here, and its recorder with it.
     const again = setup().recorder
     const left = { path: cut, rate: 44_100, seconds: 3, bits: null, lost: null, why: 'closed' }
-    expect(again.pending()).toMatchObject([left])
+    expect(await again.pending()).toMatchObject([left])
     // A page that reloads before it has added them asks again.
-    expect(again.pending()).toMatchObject([left])
+    expect(await again.pending()).toMatchObject([left])
     again.settle(cut)
-    expect(again.pending()).toEqual([])
-    expect(setup().recorder.pending()).toEqual([])
+    expect(await again.pending()).toEqual([])
+    expect(await setup().recorder.pending()).toEqual([])
     expect(existsSync(cut)).toBe(true)
   })
 
@@ -1468,7 +1468,9 @@ describe('the recordings of an earlier run', () => {
     await first.open()
     const path = await first.record()
     await first.stopped('asked', path, { lost: 9 })
-    expect(setup().recorder.pending()).toMatchObject([{ path, seconds: 2, bits: 24, lost: 9 }])
+    expect(await setup().recorder.pending()).toMatchObject([
+      { path, seconds: 2, bits: 24, lost: 9 },
+    ])
   })
 
   // The music folder can be on a disk that is not connected today.
@@ -1478,17 +1480,21 @@ describe('the recordings of an earlier run', () => {
     const path = await first.record()
     rmSync(path)
     const { recorder } = setup()
-    expect(recorder.pending()).toEqual([])
+    expect(await recorder.pending()).toEqual([])
     writeFileSync(path, header(44_100, 3))
-    expect(recorder.pending()).toMatchObject([{ path, seconds: 3 }])
+    expect(await recorder.pending()).toMatchObject([{ path, seconds: 3 }])
   })
 
-  it('does not list a recording that was kept', async () => {
+  // The page can go before it has it in the list, and nobody else would remember it.
+  it('lists a recording that was kept, under its name, until the page has it', async () => {
     const first = setup()
     await first.open()
     await first.stopped('asked', await first.record())
-    await first.recorder.keep('Kept')
-    expect(setup().recorder.pending()).toEqual([])
+    const kept = await first.recorder.keep('Kept')
+    expect(basename(kept ?? '')).toBe('Kept.wav')
+    expect(await setup().recorder.pending()).toMatchObject([{ path: kept, seconds: 2, bits: 24 }])
+    first.recorder.settle(kept ?? '')
+    expect(await setup().recorder.pending()).toEqual([])
   })
 
   // The page can reload while the recording goes on in the main process.
@@ -1496,9 +1502,9 @@ describe('the recordings of an earlier run', () => {
     const s = setup()
     await s.open()
     const path = await s.record()
-    expect(s.recorder.pending()).toEqual([])
+    expect(await s.recorder.pending()).toEqual([])
     s.recorder.settle(path)
-    expect(setup().recorder.pending()).toMatchObject([{ path }])
+    expect(await setup().recorder.pending()).toMatchObject([{ path }])
   })
 
   // Closing the window of a Mac leaves Surco running: nobody would see that recording again.
@@ -1508,11 +1514,164 @@ describe('the recordings of an earlier run', () => {
     const path = await s.record()
     await s.recorder.close()
     await s.stopped('asked', path)
-    expect(s.recorder.pending()).toMatchObject([{ path, seconds: 2 }])
+    expect(await s.recorder.pending()).toMatchObject([{ path, seconds: 2 }])
     expect(s.recorder.state().phase).toBe('done')
     s.recorder.settle(path)
-    expect(s.recorder.pending()).toEqual([])
+    expect(await s.recorder.pending()).toEqual([])
     expect(s.recorder.state()).toMatchObject({ phase: 'off', recording: null })
+  })
+})
+
+// A network disk that is gone can take minutes to say so, and Surco has to go on meanwhile.
+describe('with a disk that does not answer', () => {
+  const never = (): Promise<never> => new Promise(() => {})
+  const real = { exists, length: readRecordingLength, rename: renameRecording }
+  // No time to wait for: the clock only runs as far as Surco is ready to wait.
+  const waiting = async <T>(work: Promise<T>): Promise<T> => {
+    await vi.advanceTimersByTimeAsync(5000)
+    return work
+  }
+  const clock = (): unknown => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+  const done = async (disk: Partial<typeof real>, over: Partial<RecorderDeps> = {}) => {
+    const s = setup({ disk: { ...real, ...disk }, ...over })
+    await s.open()
+    const path = await s.record()
+    await s.stopped('asked', path)
+    return { ...s, path }
+  }
+
+  it('goes on with the first name, and still lists the recording', async () => {
+    const { recorder, path, warned } = await done({ rename: never })
+    clock()
+    expect(await waiting(recorder.keep('Warehouse'))).toBe(path)
+    expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null })
+    expect(warned.join()).toContain('not renamed')
+    vi.useRealTimers()
+    expect(await setup().recorder.pending()).toMatchObject([{ path }])
+  })
+
+  it('follows the file when it gets its name in the end', async () => {
+    let answer = (): void => {}
+    const { recorder, path } = await done({
+      rename: async (from, name) => {
+        await new Promise<void>((resolve) => {
+          answer = resolve
+        })
+        return renameRecording(from, name)
+      },
+    })
+    clock()
+    expect(await waiting(recorder.keep('Warehouse'))).toBe(path)
+    vi.useRealTimers()
+    answer()
+    const named = join(dir, 'Surco Recordings', 'Warehouse.wav')
+    await vi.waitFor(async () => expect(await recorder.pending()).toMatchObject([{ path: named }]))
+  })
+
+  it('renames once however many times it is asked', async () => {
+    const rename = vi.fn(renameRecording)
+    const { recorder } = await done({ rename })
+    const [first, second] = await Promise.all([recorder.keep('One'), recorder.keep('Two')])
+    expect(basename(first ?? '')).toBe('One.wav')
+    expect(second).toBeNull()
+    expect(rename).toHaveBeenCalledTimes(1)
+  })
+
+  it('still holds a recording that is not in the trash yet, and lets it go once it is', async () => {
+    let answer = (): void => {}
+    const trashed = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const { recorder, path } = await done({}, { trash: () => trashed })
+    clock()
+    const discarding = expect(recorder.discard()).rejects.toThrow('does not answer')
+    await vi.advanceTimersByTimeAsync(5000)
+    await discarding
+    expect(recorder.state()).toMatchObject({ phase: 'done', recording: { path } })
+    vi.useRealTimers()
+    answer()
+    await settle()
+    expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null })
+    expect(await recorder.pending()).toEqual([])
+  })
+
+  // Each look takes a thread until the system gives up, and there are few.
+  it('hands over the recordings of the others, asking the one that is stuck once', async () => {
+    const entry = { rate: 44_100, seconds: 2, bits: 24, peak: 0.5, clips: 0, lost: 0 }
+    const listed = ['/nas/a.wav', '/nas/b.wav', join(dir, 'here.wav')].map((path) => ({
+      path,
+      ...entry,
+      overloads: 0,
+      why: 'asked',
+    }))
+    writeFileSync(join(dir, 'here.wav'), header(44_100, 2))
+    writeFileSync(join(dir, 'recordings.json'), JSON.stringify(listed))
+    const asked = vi.fn((path: string) => (path.startsWith('/nas') ? never() : exists(path)))
+    const { recorder } = setup({ disk: { ...real, exists: asked } })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const pending = recorder.pending()
+    await vi.advanceTimersByTimeAsync(5000)
+    vi.useRealTimers()
+    expect(await pending).toMatchObject([{ path: join(dir, 'here.wav') }])
+    expect(asked.mock.calls.filter(([path]) => path.startsWith('/nas'))).toHaveLength(1)
+    expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toHaveLength(3)
+  })
+
+  it('ends a recording that lost its recorder with what had come until then', async () => {
+    const s = setup({ disk: { ...real, length: never } })
+    await s.open()
+    const path = await s.record()
+    s.child().say('levels', { peaks: s.peaks([0, 0.25]), frames: 44_100 * 3.5, clips: 0 })
+    await settle()
+    clock()
+    s.child().exit()
+    await vi.waitFor(() => expect(s.child().stdout.readableEnded).toBe(true))
+    await vi.advanceTimersByTimeAsync(5000)
+    vi.useRealTimers()
+    expect(s.recorder.state()).toMatchObject({
+      phase: 'done',
+      problem: 'device',
+      recording: { path, seconds: 3.5, bits: null, lost: null, peak: 0.25 },
+    })
+    expect(await s.recorder.pending()).toMatchObject([])
+    expect(await setup().recorder.pending()).toMatchObject([{ path }])
+  })
+
+  // Its file closed by surco-rec as it could, the levels go on with no recording to count.
+  it('ends one the disk broke with what had come until then', async () => {
+    const { recorder, open, record, child, peaks, levels } = setup({
+      disk: { ...real, length: never },
+    })
+    await open()
+    const path = await record()
+    child().say('levels', { peaks: peaks([0, 0.25]), frames: 44_100 * 3.5, clips: 2 })
+    child().say('error', { kind: 'write', message: 'gone' })
+    clock()
+    for (let n = 0; n < 3; n++) child().say('levels', { peaks: peaks(), frames: 0, clips: 0 })
+    await new Promise((r) => setImmediate(r))
+    await vi.advanceTimersByTimeAsync(5000)
+    vi.useRealTimers()
+    expect(recorder.state()).toMatchObject({
+      phase: 'done',
+      recording: { path, seconds: 3.5, clips: 2, why: 'write' },
+    })
+    expect(Math.min(...levels.map((l) => l.seconds))).toBe(3.5)
+  })
+
+  // An unmounted disk answers at once that there is no such file.
+  it('does not forget a recording whose disk has gone', async () => {
+    const { recorder, open, record, child, peaks } = setup()
+    await open()
+    const path = await record()
+    child().say('levels', { peaks: peaks(), frames: 44_100 * 3, clips: 0 })
+    await settle()
+    rmSync(path)
+    child().exit()
+    await settle()
+    expect(recorder.state()).toMatchObject({ phase: 'done', recording: { path, seconds: 3 } })
+    writeFileSync(path, header(44_100, 3))
+    expect(await setup().recorder.pending()).toMatchObject([{ path, seconds: 3 }])
   })
 })
 
@@ -1557,7 +1716,7 @@ describe('with the real surco-rec', () => {
     expect(recording?.peak).toBeCloseTo(0.5, 2)
     expect(recording?.seconds).toBeGreaterThan(0.8)
     const path = (await recorder.keep('Pretended')) ?? ''
-    expect(readRecordingLength(path)?.seconds).toBe(recording?.seconds)
+    expect((await readRecordingLength(path))?.seconds).toBe(recording?.seconds)
     expect(statSync(path).size).toBe(80 + Math.round((recording?.seconds ?? 0) * 48_000) * 6)
     await recorder.close()
     expect(readdirSync(join(dir, 'Surco Recordings'))).toEqual(['Pretended.wav'])

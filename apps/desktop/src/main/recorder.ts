@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -18,6 +17,7 @@ import type { KeepAwake } from './keepAwake'
 import {
   createUnsettledLog,
   EXT,
+  exists,
   isEmptyRecording,
   newRecordingPath,
   readRecordingLength,
@@ -70,6 +70,8 @@ export interface RecorderDeps {
   // Where the recordings nobody has kept nor discarded are listed.
   unsettledFile: string
   trash: (path: string) => Promise<void>
+  // What is asked of the disk a recording is on, which a test can make not answer.
+  disk?: typeof DISK
   keepAwake: Pick<KeepAwake, 'hold'>
   sendState: (state: RecorderState) => void
   sendLevels: (levels: RecorderLevels) => void
@@ -94,7 +96,7 @@ export interface Recorder {
   setOptions: (patch: Partial<RecorderOptions>) => Promise<void>
   keep: (name: string) => Promise<string | null>
   discard: () => Promise<void>
-  pending: () => Recording[]
+  pending: () => Promise<Recording[]>
   settle: (path: string) => void
 }
 
@@ -106,6 +108,8 @@ interface Take {
   begun: boolean
   // The disk failed. surco-rec closes the file next, unless that fails as well.
   broken: boolean
+  // Its file is being asked how it ended.
+  asking: boolean
   rate: number
   frames: number
   peak: number
@@ -124,6 +128,9 @@ const RATE_MS = 3000
 const LEAVE_MS = 3 * RATE_MS
 // Killed for good it goes at once, unless it waits for a disk that does not answer.
 const DIE_MS = 2000
+// What a recording's disk may take to answer. It can be on the network, and one that is gone can
+// take minutes to say so. Enough for a file somebody holds to get its name (renameRetry.ts).
+const DISK_MS = 5000
 // Far longer than an audio system takes to say what it has. One that hangs never will.
 const LIST_MS = 5000
 // Levels come 20 times a second. A second of them tells a pair with music from one where a
@@ -133,6 +140,23 @@ const HEAR_TICKS = 20
 const AUDIBLE = 0.001
 // The last step of 24 bits, as surco-rec counts the clips of a recording (take.rs).
 const CLIP = 8_388_607 / 8_388_608
+
+const DISK = { exists, length: readRecordingLength, rename: renameRecording }
+
+const LATE = Symbol('late')
+
+// The work goes on all the same, as nothing takes back what was asked of a disk.
+async function inTime<T>(work: Promise<T>, ms: number): Promise<T | typeof LATE> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<typeof LATE>((resolve) => {
+    timer = setTimeout(resolve, ms, LATE)
+  })
+  try {
+    return await Promise.race([work, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 // Windows can have no music folder at all. That is for whoever records in it to say, and not a
 // reason for Surco not to open.
@@ -185,6 +209,7 @@ function listenTo(
 
 export function createRecorder(deps: RecorderDeps): Recorder {
   const unsettled = createUnsettledLog(deps.unsettledFile)
+  const disk = deps.disk ?? DISK
   let state: RecorderState = {
     supported: deps.supported,
     phase: 'off',
@@ -212,6 +237,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let turn = 0
   // The turn of an opening that has not looked at the inputs yet.
   let opening = 0
+  // A recording is getting its name.
+  let naming = false
   // What each channel has brought since the last look, until a pair is settled on.
   let heard: { peaks: number[]; ticks: number } | null = null
   // The highest the chosen pair has brought since it is listened to. A recording counts its own.
@@ -316,14 +343,16 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 
   // With nobody to say how it ended, the file itself does. What it could have lost, and how
   // deep its samples were, is not known then.
-  const endFromFile = (from: Take, why: 'device' | 'write'): void => {
-    const length = readRecordingLength(from.path)
-    if (!length) {
-      dropTake(why)
-      return
-    }
-    const { path, peak, clips } = from
-    endTake({ path, ...length, bits: null, peak, clips, lost: null, overloads: null, why }, why)
+  const endFromFile = async (from: Take, why: 'device' | 'write'): Promise<void> => {
+    if (from.asking) return
+    from.asking = true
+    const length = await inTime(disk.length(from.path), DISK_MS)
+    if (take !== from) return
+    const { path, rate, frames, peak, clips } = from
+    // A disk that is gone still has what came until then, for when it is back.
+    const known = length && length !== LATE ? length : { rate, seconds: frames / rate }
+    if (length !== LATE && !length && frames === 0) return dropTake(why)
+    endTake({ path, ...known, bits: null, peak, clips, lost: null, overloads: null, why }, why)
   }
 
   const hear = (peaks: number[]): void => {
@@ -344,7 +373,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   }
 
   const onLevels = (peaks: number[], frames: number, clips: number): void => {
-    if (take?.broken) endFromFile(take, 'write')
+    // With its file closed they no longer count what it holds.
+    if (take?.broken) return void endFromFile(take, 'write')
     const loudest = Math.max(0, ...peaks.slice(state.pair * 2, state.pair * 2 + 2))
     if (take?.waits) {
       take.moved()
@@ -450,7 +480,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     void gone.then((how) => {
       if (listening?.child !== child) return
       listening = null
-      if (take) endFromFile(take, take.broken ? 'write' : 'device')
+      if (take) void endFromFile(take, take.broken ? 'write' : 'device')
       else if (state.phase !== 'done')
         set({ phase: 'off', problem: how === 'unrunnable' ? 'missing' : 'device' })
     })
@@ -521,8 +551,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   }
 
   // The finished recording has gone somewhere: ready for the next one.
-  const settled = (path: string): void => {
-    forget(path)
+  const release = (): void => {
     set({
       phase: listening ? 'listening' : 'off',
       recording: null,
@@ -586,6 +615,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         waits: onSound,
         begun: false,
         broken: false,
+        asking: false,
         rate: state.rate,
         frames: 0,
         peak: 0,
@@ -643,41 +673,70 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       await listen(input.id)
     },
     keep: async (name) => {
-      if (!state.recording) return null
-      const { path } = state.recording
+      const { recording } = state
+      if (!recording || naming) return null
+      const { path } = recording
+      naming = true
+      const renaming = disk.rename(path, name).then((named) => {
+        // It stays listed until the page has it, and a name that comes late is the one it has.
+        if (named !== path && unsettled.list().some((r) => r.path === path)) {
+          remember({ ...recording, path: named })
+          forget(path)
+        }
+        return named
+      })
       let kept = path
       try {
-        kept = renameRecording(path, name)
+        const named = await inTime(renaming, DISK_MS)
+        if (named === LATE) deps.warn('recording not renamed: its disk does not answer')
+        else kept = named
       } catch (err) {
         deps.warn(`recording not renamed: ${err}`)
       }
-      settled(path)
+      naming = false
+      if (state.recording?.path === path) release()
       return kept
     },
     discard: async () => {
-      if (!state.recording) return
+      if (!state.recording || naming) return
       const { path } = state.recording
-      try {
-        await deps.trash(path)
-      } catch (err) {
-        // Gone already, by hand or by a second press: that is what was asked for.
-        if (existsSync(path)) throw err
+      const discarding = async (): Promise<void> => {
+        try {
+          await deps.trash(path)
+        } catch (err) {
+          // Gone already, by hand or by a second press: that is what was asked for.
+          if (await disk.exists(path)) throw err
+        }
+        forget(path)
+        if (state.recording?.path === path) release()
       }
-      if (state.recording?.path === path) settled(path)
+      if ((await inTime(discarding(), DISK_MS)) === LATE)
+        throw new Error('the disk of the recording does not answer')
     },
-    pending: () => {
+    pending: async () => {
+      const there: Recording[] = []
+      // Each look at a disk that does not answer takes a thread, and there are few.
+      const stuck = new Set<string>()
+      for (const r of unsettled.list()) {
+        if (stuck.has(dirname(r.path))) continue
+        const look = async (): Promise<Recording | null> => {
+          if (!(await disk.exists(r.path))) return null
+          // It never said how it ended, so its file does.
+          return r.why === 'closed' ? { ...r, ...(await disk.length(r.path)) } : r
+        }
+        const found = await inTime(look(), DISK_MS)
+        if (found === LATE) stuck.add(dirname(r.path))
+        else if (found) there.push(found)
+      }
+      // Looking takes time, and a recording can have been settled or begun meanwhile.
       const ours = take?.path ?? (wanted ? state.recording?.path : undefined)
-      const left = unsettled.list().filter((r) => r.path !== ours)
-      return left.flatMap((r) => {
-        if (!existsSync(r.path)) return []
-        // It never said how it ended, so its file does.
-        return r.why === 'closed' ? [{ ...r, ...readRecordingLength(r.path) }] : [r]
-      })
+      const listed = new Set(unsettled.list().map((r) => r.path))
+      return there.filter((r) => r.path !== ours && listed.has(r.path))
     },
     settle: (path) => {
       if (take?.path === path) return
-      if (state.recording?.path === path) settled(path)
-      else forget(path)
+      forget(path)
+      if (state.recording?.path === path) release()
     },
   }
 }
