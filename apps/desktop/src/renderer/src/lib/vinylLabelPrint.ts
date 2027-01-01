@@ -109,11 +109,11 @@ export async function computerFonts(): Promise<string[]> {
 
 export function labelPieces(line: string): { text: string; raised: boolean }[] {
   return line
-    .split(/(⁺[¹²³⁴⁵⁶⁷])/)
+    .split(/(⁺[¹²³])/)
     .filter(Boolean)
     .map((text) =>
       text.startsWith('⁺')
-        ? { text: `+${'¹²³⁴⁵⁶⁷'.indexOf(text[1]) + 1}`, raised: true }
+        ? { text: `+${'¹²³'.indexOf(text[1]) + 1}`, raised: true }
         : { text, raised: false },
     )
 }

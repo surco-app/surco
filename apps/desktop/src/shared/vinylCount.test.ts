@@ -24,9 +24,10 @@ describe('blockLabel', () => {
     ])
   })
 
-  // In brackets, as the comment of a track writes its phrases, Vicent could not read them.
-  it('writes the bars left over a block of 32 as it does over one of 16', () => {
-    expect([192, 84, 40, 16].map((b) => blockLabel(b, 32))).toEqual(['6', '2⁺⁵', '1⁺²', '⁺⁴'])
+  // In brackets, as the comment of a track writes its phrases, Vicent could not read them, and
+  // raised bars up to seven were no clearer. He chose the beats themselves.
+  it('writes the beats left over a block of 32 after a plus', () => {
+    expect([192, 84, 40, 16].map((b) => blockLabel(b, 32))).toEqual(['6', '2+20', '1+8', '+16'])
   })
 
   it('counts bars when a block is one bar', () => {
@@ -43,6 +44,17 @@ describe('parseBlocks', () => {
 
   it('takes the bars left over after a plus, raised or not', () => {
     expect(['30', ' 5+1 ', '5⁺¹', '0+2'].map((t) => parseBlocks(t, 16))).toEqual([480, 84, 84, 8])
+  })
+
+  it('takes beats after the plus of a block of 32, as they are written there', () => {
+    expect(typedBlocks(48, 32)).toBe('1+16')
+    expect(['1+16', '+16', '2+20', '1+6', '1+32'].map((t) => parseBlocks(t, 32))).toEqual([
+      48,
+      16,
+      84,
+      null,
+      null,
+    ])
   })
 
   // Lines are joined by typing their total. Read as bars, 14+4 would be 15 without a word.

@@ -29,8 +29,8 @@ describe('labelPieces', () => {
     ])
   })
 
-  it('raises as many bars as a block of 32 can leave', () => {
-    expect(labelPieces('2⁺⁷↓').map((piece) => piece.text)).toEqual(['2', '+7', '↓'])
+  it('leaves the beats over a block of 32 as they are written', () => {
+    expect(labelPieces('1+16. BREAK')).toEqual([{ text: '1+16. BREAK', raised: false }])
   })
 })
 
