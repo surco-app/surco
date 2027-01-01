@@ -8077,12 +8077,13 @@ export default function App(): React.JSX.Element {
       const track = loaded.get(ref.paths[0].normalize('NFC'))
       titles.set(path, track ? noticeTitle(track) : baseName(path))
     }
+    if (tracks.length > 0)
+      await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
+    // Last, so of one drop the line keeps what was left out: what went in is seen in the list.
     if (missing > 0) {
       const prefix = SOURCE_PROGRAMS[program].edit?.messagePrefix ?? 'sources.edit.'
       toastReporter.reportNotice(tr(`${prefix}notInCollection`, { count: missing }), 'warn')
     }
-    if (tracks.length > 0)
-      await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
   })
   const savePrepare = useStableCallback(async (program: DjProgram, name: string) => {
     // A pick the collection no longer has goes into no playlist, so it stays: taking it out
@@ -9228,15 +9229,15 @@ export default function App(): React.JSX.Element {
   // last wins: a long set still being read neither holds up the next copy nor lands on the
   // clipboard after it.
   const lastTracklistCopy = useRef(0)
-  const tracklistCopyReads = useRef<AbortController | null>(null)
   const takeCopyWarningBack = useRef<(() => void) | undefined>(undefined)
+  const tracklistCopyReads = useRef<AbortController | null>(null)
   const copyTracklist = useStableCallback(async (node: SourceNode) => {
     const source = browser.source
     if (!source) return
     const copy = ++lastTracklistCopy.current
-    tracklistCopyReads.current?.abort()
     // A whole copy says nothing, so this would go on standing over it.
     takeCopyWarningBack.current?.()
+    tracklistCopyReads.current?.abort()
     const reads = new AbortController()
     tracklistCopyReads.current = reads
     try {

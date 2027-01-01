@@ -8725,6 +8725,30 @@ describe('App source playlists', () => {
       expect(notices()).toHaveLength(0)
     })
 
+    // One press asked for both: the added one is seen in the list, the one left out nowhere.
+    it('keeps telling of the file the library does not have when another one gets in', async () => {
+      const { store } = finderFile('')
+      await open(store, { getPathForFile: vi.fn((file: File) => `/m/${file.name}`) })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'b.wav'), new File([''], 'x.wav')]))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
+      expect(lineMessage('rekordbox-edit-notice')).toHaveAttribute('data-tone', 'warn')
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+    })
+
+    it('stops telling of a file left out once the next drop gets in', async () => {
+      const { store } = finderFile('')
+      await open(store, { getPathForFile: vi.fn((file: File) => `/m/${file.name}`) })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      await inLine(i18n.t('sources.edit.notInCollection', { count: 1 }), 'rekordbox-edit-notice')
+      dropOnPrepare(fakeDataTransfer([new File([''], 'b.wav')]))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      await waitFor(() => expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull())
+    })
+
     it('lets in a Finder file the library has', async () => {
       const { store, getPathForFile } = finderFile('/m/b.wav')
       await open(store, { getPathForFile })
@@ -28983,6 +29007,29 @@ describe('App metadata undo', () => {
     expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
   })
 
+  it('stops saying that no file name has tags once one gives them', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValueOnce(['/music/01.wav'])
+        .mockResolvedValueOnce(['/music/Ann - Alpha.wav']),
+      readTags: vi.fn().mockResolvedValue({}),
+    })
+    await renderApp()
+    await addOneTrack()
+    const fillAll = () => {
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      fireEvent.click(screen.getByTestId('fill-all'))
+    }
+    fillAll()
+    await inLine(i18n.t('confirm.fillNone'))
+    fireEvent.click(screen.getByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fillAll()
+    await inLine(i18n.t('notices.updatedMeta', { count: 1 }))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
+  })
+
   // It was a toast that said how many it would look at and left long before the last one.
   describe('looking for silence in a selection', () => {
     const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
@@ -29007,29 +29054,6 @@ describe('App metadata undo', () => {
     const percent = (n: number) => new Intl.NumberFormat('en', { style: 'percent' }).format(n)
 
     it('is counted in the pill of the jobs until the last track', async () => {
-  it('stops saying that no file name has tags once one gives them', async () => {
-    setApi({
-      pickFiles: vi
-        .fn()
-        .mockResolvedValueOnce(['/music/01.wav'])
-        .mockResolvedValueOnce(['/music/Ann - Alpha.wav']),
-      readTags: vi.fn().mockResolvedValue({}),
-    })
-    await renderApp()
-    await addOneTrack()
-    const fillAll = () => {
-      fireEvent.click(screen.getByTestId('list-actions-more'))
-      fireEvent.click(screen.getByTestId('fill-all'))
-    }
-    fillAll()
-    await inLine(i18n.t('confirm.fillNone'))
-    fireEvent.click(screen.getByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    fillAll()
-    await inLine(i18n.t('notices.updatedMeta', { count: 1 }))
-    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
-  })
-
       const { answer } = await detect(2)
       expect(await screen.findByTestId('sweep-icon-trim')).toBeInTheDocument()
       saidNothing()
@@ -34923,6 +34947,22 @@ describe('App title format over a selection', () => {
     expect(lineMessage()).toHaveAttribute('data-tone', 'warn')
   })
 
+  it('stops naming the empty field once a title gets the format', async () => {
+    await loadBoth('({trackNumber}) {title}', {
+      '/music/a.wav': { title: 'Alpha', artist: 'Ann', trackNumber: '1' },
+      '/music/b.wav': { title: 'Bravo', artist: 'Bob' },
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    applyFromPalette()
+    await inLine(
+      i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 1 }),
+    )
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    applyFromPalette()
+    await inLine(i18n.t('notices.titleFormatted', { count: 1 }))
+    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
+  })
+
   // A partial pass must not celebrate as a full one: the DJ needs to know some rows stayed.
   it('counts the titles it left unchanged when only some could be formatted', async () => {
     await loadBoth('({trackNumber}) {title}', {
@@ -34947,22 +34987,6 @@ describe('App from the search to the list', () => {
   async function searchHidingTheSelection(): Promise<HTMLElement> {
     setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']) })
     await renderApp()
-  it('stops naming the empty field once a title gets the format', async () => {
-    await loadBoth('({trackNumber}) {title}', {
-      '/music/a.wav': { title: 'Alpha', artist: 'Ann', trackNumber: '1' },
-      '/music/b.wav': { title: 'Bravo', artist: 'Bob' },
-    })
-    fireEvent.click(screen.getAllByTestId('track-row')[1])
-    applyFromPalette()
-    await inLine(
-      i18n.t('notices.titleFormatMissing', { fields: i18n.t('fields.trackNumber'), count: 1 }),
-    )
-    fireEvent.click(screen.getAllByTestId('track-row')[0])
-    applyFromPalette()
-    await inLine(i18n.t('notices.titleFormatted', { count: 1 }))
-    expect(lineMessage()).toHaveAttribute('data-tone', 'done')
-  })
-
     const rows = await addTwoTracks()
     fireEvent.click(rows[1])
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
