@@ -327,8 +327,7 @@ export function appliedResult(
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
 ): QueueResult {
   const refusal = 'refused' in applied ? applied.refused : applied.rest
-  const refused =
-    refusal && refusal !== 'nothing-to-add' && !waits(refusal) ? refusal : undefined
+  const refused = refusal && refusal !== 'nothing-to-add' && !waits(refusal) ? refusal : undefined
   const onHold = refused === 'write-unknown' && words.holds ? tr(words.pillHalted) : undefined
   const notices = refused && !onHold ? [refusedNotice(tr, refused, words)] : []
   if ('refused' in applied) return { onHold, notices }

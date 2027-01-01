@@ -317,8 +317,7 @@ describe('rekordbox queue text', () => {
       },
     ])
     expect(
-      appliedResult(tr, { ...applied, tracks: 0, changes: 2, rest: 'write-failed' }).notices[0]
-        .why,
+      appliedResult(tr, { ...applied, tracks: 0, changes: 2, rest: 'write-failed' }).notices[0].why,
     ).toBe('Done in rekordbox · 2 changes')
   })
 

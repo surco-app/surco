@@ -219,7 +219,7 @@ export function useRekordboxQueue(
       if ('unfiled' in applied && applied.unfiled) onUnfiled?.(applied.unfiled)
       void reread()
     },
-    [tr, line, sayAsked, keep, closeNotice, reread, onWritten, source, onCreated, onUnfiled],
+    [tr, sayAsked, keep, closeNotice, reread, onWritten, source, onCreated, onUnfiled],
   )
 
   useEffect(
