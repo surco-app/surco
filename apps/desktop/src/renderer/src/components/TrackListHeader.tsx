@@ -963,6 +963,9 @@ export function TrackListHeader({
       )}
     </div>
   )
+  // The tracks with no file are a list of their own, unknown until they have been looked for.
+  const shownCount =
+    filterSelection.attention === 'lostFiles' ? lostCount : (headCount ?? tracks.length)
   return (
     // The ref measures the WHOLE sticky header (search + filter + sort), not just the filter
     // bar: keyboard paging offsets the selected row by this height so it lands clear of the
@@ -1000,12 +1003,14 @@ export function TrackListHeader({
               className="min-w-0 flex-1 truncate pl-1.5 text-xs font-semibold text-fg"
             >
               {name}{' '}
-              <span className="font-normal text-fg-faint">
-                {tr('trackList.headCount', {
-                  count: headCount ?? tracks.length,
-                  shown: formatCount(headCount ?? tracks.length, i18n.language),
-                })}
-              </span>
+              {shownCount !== undefined && (
+                <span className="font-normal text-fg-faint">
+                  {tr('trackList.headCount', {
+                    count: shownCount,
+                    shown: formatCount(shownCount, i18n.language),
+                  })}
+                </span>
+              )}
             </h2>
           )}
           {similar && <SimilarLead similar={similar} />}
