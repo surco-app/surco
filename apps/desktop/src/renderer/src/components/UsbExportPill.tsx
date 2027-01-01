@@ -1,6 +1,6 @@
 import { Check, Usb } from 'lucide-react'
 import type React from 'react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UsbVolume } from '../../../shared/types'
 import { useActionLine } from '../lib/actionLine'
@@ -44,11 +44,16 @@ export function UsbExportPill({
   const result = useUsbExportState((s) => (s.phase === 'done' ? s.result : null), store)
   const reason = useUsbExportState((s) => (s.phase === 'error' ? s.reason : null), store)
   const wentWell = useUsbExportState(endedWell, store)
+  const targetName = useUsbExportState((s) => s.targetName, store)
   const offer = offers.at(-1)
   const offered = offers.map(({ name }) => tr('usbExport.connected', { name })).join(' · ')
   // The next stick takes the place of an export that ended well, and only of that one. With its
   // window open the result is on screen.
-  const over = !hidden && wentWell && offer !== undefined
+  // One that was in already waits beside it, as which of the two can go is the news.
+  const [waiting, setWaiting] = useState(offers)
+  if (!result && !reason && waiting !== offers) setWaiting(offers)
+  const over =
+    !hidden && wentWell && offers.some(({ uuid }) => !waiting.some((w) => w.uuid === uuid))
   useEffect(() => {
     if (over) store.dispatch({ type: 'reset' })
   }, [over, store])
@@ -123,7 +128,12 @@ export function UsbExportPill({
               menu: () => (
                 <>
                   <section className="py-2 first:pt-0">
-                    {(reason ? ended : ended.slice(1)).map((text) => (
+                    {(reason
+                      ? ended
+                      : wentWell
+                        ? [tr('usbExport.canEject', { name: targetName })]
+                        : ended.slice(1)
+                    ).map((text) => (
                       <PillSentence key={text} text={text} />
                     ))}
                     <div className="mt-2 flex justify-end">

@@ -4080,6 +4080,7 @@
       "streaming": "morceau en streaming",
       "skipped": "baken ne la prend pas"
     },
+    "canEject": "Tu peux éjecter {{name}}",
     "seeResult": "Voir l’export"
   },
   "rekordboxQueue": {

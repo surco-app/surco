@@ -6016,6 +6016,30 @@ describe('App USB export', () => {
     expect(screen.getByTestId('usb-done')).toBeInTheDocument()
   })
 
+  // The DJ leaves the next stick in while the first one fills. That the first can be ejected is
+  // still to be told, so the offer waits beside it.
+  it('offers a stick plugged in during an export once it ends, beside its result', async () => {
+    const { event, plugged, toBackground } = await exporting('rekordbox')
+    await toBackground()
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    expect(screen.getByTestId('usb-export-progress')).toBeInTheDocument()
+    event(SAVED)
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    expect(screen.getByTestId('usb-ended-menu')).toHaveTextContent('USB Stick B connected')
+    plugged(stick('B', 'surco'))
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
+  })
+
+  it('offers a stick plugged in with the window of the export open once it is closed', async () => {
+    const { event, plugged, closed } = await exporting('rekordbox')
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    event(SAVED)
+    expect(await screen.findByTestId('usb-done')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('usb-close'))
+    await closed()
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
+  })
 })
 
 describe('App source rail', () => {

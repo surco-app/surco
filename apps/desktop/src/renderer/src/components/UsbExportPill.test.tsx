@@ -122,6 +122,25 @@ describe('UsbExportPill', () => {
     expect(screen.queryByTestId('usb-ended-menu')).toBeNull()
   })
 
+  // Two sticks in: which one is ready to go is the news, so it is named and not replaced.
+  it('says which stick can be ejected beside the one that was waiting', () => {
+    const { start, send, plug, heard } = setup()
+    start()
+    plug(STICK)
+    send(DONE)
+    expect(screen.getByTestId('usb-ended')).not.toHaveAttribute('data-tone')
+    expect(heard()).toEqual([
+      'Done · 12 tracks in 1 min 4 s. You can eject the USB now.',
+      'USB Stick B connected',
+    ])
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    const menu = screen.getByTestId('usb-ended-menu')
+    expect(menu).toHaveTextContent('You can eject Stick A')
+    expect(menu).toHaveTextContent('USB Stick B connected')
+    plug(STICK, { uuid: 'C', name: 'Stick C' } as UsbVolume)
+    expect(screen.queryByTestId('usb-ended')).toBeNull()
+  })
+
   // Beside another stick there is one line for each fact: that most of it went in was cut short,
   // and hid the reason of the amber under it.
   it('says beside another stick only what was left out', () => {

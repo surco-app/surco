@@ -4080,6 +4080,7 @@
       "streaming": "streaming track",
       "skipped": "baken does not take it"
     },
+    "canEject": "You can eject {{name}}",
     "seeResult": "See export"
   },
   "rekordboxQueue": {

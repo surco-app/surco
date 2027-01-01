@@ -4080,6 +4080,7 @@
       "streaming": "és de streaming",
       "skipped": "baken no l'accepta"
     },
+    "canEject": "Ja pots expulsar {{name}}",
     "seeResult": "Veure exportació"
   },
   "rekordboxQueue": {

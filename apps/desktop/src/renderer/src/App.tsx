@@ -2158,7 +2158,7 @@ export default function App(): React.JSX.Element {
     }
   }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue])
   const queuePill = useMemo(() => maximizedBar.queuePill(), [maximizedBar])
-  // Its state lives in usbExportStore, outside React; App reads only whether one runs, so a
+  // Its state lives in usbExportStore, outside React; App reads only whether there is one, so a
   // byte tick never re-renders the app.
   useEffect(() => connectUsbExportFeed(), [])
   // Kept outside React like the USB export's, so En segundo plano can close the modal while
@@ -2170,7 +2170,6 @@ export default function App(): React.JSX.Element {
   const openSplitSide = (track: TrackItem | null, side?: Side): void => {
     if (track) setSplitSide({ track, side, key: ++splitSideOpenings.current })
   }
-  const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
   // Also until the result of an export is seen, which goes with its stick.
   const usbTold = useUsbExportState((s) => s.phase !== 'idle')
@@ -2180,7 +2179,7 @@ export default function App(): React.JSX.Element {
   // The export it offers is for rekordbox, so without it there is nothing to offer.
   const { offers: usbOffers, dismiss: dismissUsbOffer } = useUsbOffers(
     usbAvailable ? usbVolumes : null,
-    (usbModal !== null && !usbTold) || usbRunning,
+    usbModal !== null && !usbTold,
   )
   const usbTargetRef = useRef<string | null>(null)
   useEjectedExport(usbVolumes, usbTargetRef, usbModal !== null)

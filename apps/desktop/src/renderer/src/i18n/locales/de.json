@@ -4080,6 +4080,7 @@
       "streaming": "Streaming-Track",
       "skipped": "wird vom Export nicht unterstützt"
     },
+    "canEject": "Du kannst {{name}} auswerfen",
     "seeResult": "Export ansehen"
   },
   "rekordboxQueue": {
