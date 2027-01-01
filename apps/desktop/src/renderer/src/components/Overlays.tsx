@@ -20,6 +20,7 @@ import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
 import { withCachedQualityTag } from '../lib/qualityTag'
+import { tracksToCompare } from '../lib/tracksToCompare'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -278,13 +279,7 @@ export function Overlays({
         {activeModal?.type === 'vinylLabel' && settings && (
           <VinylLabelModal
             settings={settings}
-            tracks={[
-              ...(selected ? [selected] : []),
-              ...visibleTracks.filter((t) => t !== selected),
-            ].map((t) => ({
-              path: t.inputPath,
-              name: [t.meta.artist, t.meta.title].filter(Boolean).join(' - ') || t.fileName,
-            }))}
+            tracks={tracksToCompare(selected, visibleTracks)}
             onSave={saveSettings}
             onClose={close}
           />
