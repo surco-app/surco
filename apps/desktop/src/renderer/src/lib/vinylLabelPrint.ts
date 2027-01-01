@@ -144,13 +144,17 @@ export interface LabelSheets {
   labels: VinylLabelText[]
 }
 
+// Less than this is not seen on the label, and turning it for so little would waste others.
+const UNSEEN = 0.1
+
 // The way that keeps the type nearest to the size chosen, as on a narrow roll, where one of them
 // leaves it too small to read. Then the one that takes fewer labels, and standing if both are equal.
 export function betterReading<T extends { labels: VinylLabelText[]; scale: number }>(
   standing: T,
   lying: T,
 ): T {
-  if (lying.scale !== standing.scale) return lying.scale > standing.scale ? lying : standing
+  const bigger = lying.scale - standing.scale
+  if (Math.abs(bigger) > UNSEEN) return bigger > 0 ? lying : standing
   return lying.labels.length < standing.labels.length ? lying : standing
 }
 

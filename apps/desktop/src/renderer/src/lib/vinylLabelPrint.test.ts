@@ -127,6 +127,12 @@ describe('betterReading', () => {
     expect(betterReading(way(2, 1), way(3, 1))).toEqual(way(2, 1))
     expect(betterReading(way(3, 1), way(2, 1))).toEqual(way(2, 1))
   })
+
+  // At 16, «16. ROLLO» went past the width by a hair: the label was turned and took three.
+  it('does not turn the label over a name that hardly goes past the width', () => {
+    expect(betterReading(way(2, 0.97), way(3, 1))).toEqual(way(2, 0.97))
+    expect(betterReading(way(1, 0.97), way(1, 1))).toEqual(way(1, 0.97))
+  })
 })
 
 describe('inSets', () => {
