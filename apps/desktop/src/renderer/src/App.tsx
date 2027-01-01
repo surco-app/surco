@@ -6827,7 +6827,7 @@ export default function App(): React.JSX.Element {
       if (joins) last.offered?.join()
       prepareRun.current = run
       run.steps.push({ count, takeBack })
-      lineStore.settle('prepare')
+      lineStore.settle(`prepare:${kind}`)
       const total = run.steps.reduce((sum, step) => sum + step.count, 0)
       const one = kind === 'sent' ? 'notices.prepared' : 'notices.unprepared'
       const many = kind === 'sent' ? 'notices.preparedMany' : 'notices.unpreparedMany'
@@ -6837,24 +6837,26 @@ export default function App(): React.JSX.Element {
           undo: async () => {
             let went = true
             // Newest first: a removed track's place was counted with the earlier ones gone.
-            for (const step of run.steps.toReversed())
-              if (!(await step.takeBack())) {
-                went = false
-                sayNotPrepared()
-              }
+            for (const step of run.steps.toReversed()) if (!(await step.takeBack())) went = false
+            sayPrepareUndone(went)
             return went
           },
         },
       )
     },
   )
-  const sayNotPrepared = useStableCallback((): void =>
+  // One each, as a track that goes in says nothing of another that could not be taken out.
+  const sayNotPrepared = useStableCallback((what: 'sent' | 'removed' | 'undone'): void =>
     lineStore.fail({
-      key: 'prepare',
+      key: `prepare:${what}`,
       text: { key: 'notices.prepareFailed' },
       testid: 'app-error',
     }),
   )
+  const sayPrepareUndone = useStableCallback((went: boolean): void => {
+    if (went) lineStore.settle('prepare:undone')
+    else sayNotPrepared('undone')
+  })
   const sendToPrepare = useStableCallback(
     async (
       program: DjProgram,
@@ -6863,7 +6865,7 @@ export default function App(): React.JSX.Element {
     ): Promise<void> => {
       const added = await window.api.prepare.add(program, tracks)
       if (added === null) {
-        sayNotPrepared()
+        sayNotPrepared('sent')
         return
       }
       if (added.length === 0) {
@@ -6889,7 +6891,7 @@ export default function App(): React.JSX.Element {
       onRemoved?.()
       const removed = await removal
       if (removed === null) {
-        sayNotPrepared()
+        sayNotPrepared('removed')
         return
       }
       if (removed.length === 0) return
@@ -6906,11 +6908,11 @@ export default function App(): React.JSX.Element {
     async (program: DjProgram, held: PreparedTrack[], savedIn?: string): Promise<void> => {
       const removed = await window.api.prepare.remove(program, held)
       if (removed === null) {
-        sayNotPrepared()
+        sayNotPrepared('removed')
         return
       }
       if (removed.length === 0) return
-      lineStore.settle('prepare')
+      lineStore.settle('prepare:removed')
       prepareRun.current = null
       // It says where the tracks went: «Prepare emptied» after saving read as the picks thrown
       // away.
@@ -6921,7 +6923,7 @@ export default function App(): React.JSX.Element {
         {
           undo: async () => {
             const went = await window.api.prepare.restore(program, removed)
-            if (!went) sayNotPrepared()
+            sayPrepareUndone(went)
             return went
           },
         },
@@ -8068,7 +8070,7 @@ export default function App(): React.JSX.Element {
         })
         collection = reviewableByPath(entries)
       } catch {
-        sayNotPrepared()
+        sayNotPrepared('sent')
         return
       }
     }

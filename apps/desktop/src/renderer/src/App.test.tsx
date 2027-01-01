@@ -8693,6 +8693,46 @@ describe('App source playlists', () => {
       )
     })
 
+    // One press of Undo takes back a whole run, and it is one thing that failed.
+    it('leaves one row in Activity when the undo of a run cannot be kept', async () => {
+      await open({ ...fakePrepare(), remove: async () => null })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      pickOnly('Bravo')
+      pressP('Bravo')
+      const both = i18n.t('notices.preparedMany', { count: 2 })
+      await waitFor(() => expect(noticeSaying(both)).toBeDefined())
+      fireEvent.click(within(noticeSaying(both)).getByTestId('action-line-action'))
+      await screen.findByTestId('app-error')
+      await act(async () => {})
+      fireEvent.click(screen.getByTestId('open-activity'))
+      expect(screen.getAllByTestId('activity-row')).toHaveLength(1)
+    })
+
+    // Alpha is still in there, whatever goes in after it.
+    it('keeps that an undo failed when another track goes in, until an undo goes well', async () => {
+      const store = fakePrepare()
+      let fails = true
+      await open({
+        ...store,
+        remove: async (...args: Parameters<typeof store.remove>) =>
+          fails ? null : store.remove(...args),
+      })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('action-line-action'))
+      await screen.findByTestId('app-error')
+      pickOnly('Bravo')
+      pressP('Bravo')
+      await waitFor(() => expect(noticeSaying(preparedOne('Bravo'))).toBeDefined())
+      expect(saidFailures()).toEqual([i18n.t('notices.prepareFailed')])
+      fails = false
+      fireEvent.click(within(noticeSaying(preparedOne('Bravo'))).getByTestId('action-line-action'))
+      await waitFor(() => expect(saidFailures()).toEqual([]))
+    })
+
     it('an undo the program refused says so and the next ⌘Z takes the step before', async () => {
       await open({ ...fakePrepare(), remove: async () => null })
       runMenu('select-all')
