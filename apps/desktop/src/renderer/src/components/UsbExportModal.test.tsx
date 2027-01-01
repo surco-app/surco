@@ -276,6 +276,25 @@ describe('UsbExportModal choosing', () => {
   })
 
   // A double click before the first answer must not ask twice.
+  // Off for good, the DJ had to guess that closing the window and opening it again gave it back.
+  it('gives Exportar back when the start fails outright, and says so', async () => {
+    await show(
+      { volumes: [vol({ remembered: REMEMBERED })], lastKey: null },
+      { onStart: () => Promise.reject(new Error('EIO')) },
+    )
+    await act(async () => void fireEvent.click(screen.getByTestId('usb-export')))
+    expect(screen.getByTestId('usb-start-error')).toHaveTextContent('La exportación falló')
+    expect(screen.getByTestId('usb-export')).toBeEnabled()
+  })
+
+  it('gives Exportar back once an export is over and the window goes back to choosing', async () => {
+    const { store } = await show({ volumes: [vol({ remembered: REMEMBERED })], lastKey: null })
+    await act(async () => void fireEvent.click(screen.getByTestId('usb-export')))
+    act(() => store.dispatch({ type: 'started', tracks: [], targetName: 'V', startedAt: 0 }))
+    act(() => store.dispatch({ type: 'reset' }))
+    expect(screen.getByTestId('usb-export')).toBeEnabled()
+  })
+
   it('disables Exportar while the export is starting', async () => {
     let finish: (r: UsbStartResult) => void = () => {}
     const onStart = vi.fn(
