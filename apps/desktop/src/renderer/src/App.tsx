@@ -9880,8 +9880,8 @@ export default function App(): React.JSX.Element {
     shown: activeModal?.type === 'recorder',
     addToTracks: async (paths) => {
       await openFromOs(paths)
-      const asked = new Set(paths)
-      return tracksRef.current.filter((t) => t.inFiles && asked.has(t.inputPath))
+      const asked = new Set(paths.map((path) => path.normalize('NFC')))
+      return tracksRef.current.filter((t) => t.inFiles && asked.has(t.inputPath.normalize('NFC')))
     },
     onSplit: openSplitSide,
     line: lineStore,

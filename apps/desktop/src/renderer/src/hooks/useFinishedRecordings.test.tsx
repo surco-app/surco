@@ -174,3 +174,107 @@ describe('a recording that ends with its window closed', () => {
     expect(log[0]).toBe('keep Grabación 1 ene 2027')
   })
 })
+
+describe('the recordings nobody took charge of', () => {
+  const LEFT: Recording = { ...TAKE, path: '/rec/left.wav', why: 'closed' }
+  const OTHER: Recording = { ...TAKE, path: '/rec/other.wav', why: 'asked' }
+  const adds = (): string[] => log.filter((l) => l.startsWith('add'))
+
+  it('are added when Surco opens, forgotten only then, and told', async () => {
+    listed = [LEFT, OTHER]
+    const { told, onSplit } = setup()
+    await settled()
+    expect(log).toEqual([
+      'add /rec/left.wav,/rec/other.wav',
+      'settle /rec/left.wav',
+      'settle /rec/other.wav',
+    ])
+    expect(told()).toMatchObject({ tone: 'done', text: '2 grabaciones recuperadas' })
+    expect(onSplit).not.toHaveBeenCalled()
+  })
+
+  it('are told with what is wrong with the only one', async () => {
+    listed = [{ ...LEFT, bits: null, lost: null, overloads: null }]
+    const { told } = setup()
+    await settled()
+    expect(told()).toMatchObject({
+      tone: 'warn',
+      text: 'Grabación recuperada. No se sabe si falta sonido',
+    })
+  })
+
+  it('stay with the recorder when they do not get to the list', async () => {
+    listed = [LEFT, OTHER]
+    const { told } = setup({ add: (paths) => paths.slice(0, 1) })
+    await settled()
+    expect(log).toEqual(['add /rec/left.wav,/rec/other.wav', 'settle /rec/left.wav'])
+    expect(told()).toMatchObject({ text: 'Grabación recuperada' })
+  })
+
+  // A network disk can hand back the accents of a name in its own way.
+  it('are forgotten by the name main knows them by', async () => {
+    listed = [{ ...LEFT, path: '/rec/Sesión.wav'.normalize('NFC') }]
+    setup({ add: (paths) => paths.map((path) => path.normalize('NFD')) })
+    await settled()
+    expect(listed).toEqual([])
+  })
+
+  it('leave the list and the line alone when there are none', async () => {
+    const { addToTracks, told } = setup()
+    await settled()
+    expect(addToTracks).not.toHaveBeenCalled()
+    expect(told()).toBeNull()
+  })
+
+  // Main gives it twice: as what it has just finished, and as one nobody took charge of.
+  it('are added once when the page comes back with one just finished', async () => {
+    listed = [TAKE, LEFT]
+    setup({ initial: DONE })
+    await settled()
+    expect(adds()).toEqual(['add /rec/Grabación 1 ene 2027.wav', 'add /rec/left.wav'])
+    expect(listed).toEqual([])
+  })
+
+  it('are added once when they are given before the one just finished has its name', async () => {
+    listed = [TAKE]
+    setup({ initial: { phase: 'recording' } })
+    const keep = vi.mocked(fake.api.keep).getMockImplementation()
+    vi.mocked(fake.api.keep).mockImplementation(async (name) => {
+      await vi.waitFor(() => expect(fake.api.pending).toHaveResolved())
+      return keep?.(name) ?? null
+    })
+    act(() => fake.set(DONE))
+    await settled()
+    await vi.waitFor(() => expect(listed).toEqual([]))
+    await settled()
+    expect(adds()).toEqual(['add /rec/Grabación 1 ene 2027.wav'])
+  })
+
+  // A disk that does not answer can hold the first one for long.
+  it('do not wait for the one just finished to get to the list', async () => {
+    listed = [TAKE, LEFT]
+    setup({
+      initial: DONE,
+      add: (paths) => (paths[0].includes('Grabación') ? new Promise(() => {}) : paths),
+    })
+    await settled()
+    expect(log).toContain('settle /rec/left.wav')
+    expect(adds()).toEqual(['add /rec/left.wav'])
+  })
+
+  // It was being recorded when the page asked what was left.
+  it('do not keep out one that ends after the page came back', async () => {
+    setup({ initial: { phase: 'recording' } })
+    await settled()
+    listed = [TAKE]
+    act(() => fake.set(DONE))
+    await settled()
+    expect(adds()).toEqual(['add /rec/Grabación 1 ene 2027.wav'])
+  })
+
+  it('are not asked for where there is no recorder', async () => {
+    setup({ initial: { supported: false } })
+    await settled()
+    expect(fake.api.pending).not.toHaveBeenCalled()
+  })
+})

@@ -37862,6 +37862,20 @@ describe('App shared cue flows', () => {
 })
 
 describe('recording', () => {
+  it('opens with the recordings of the last time in the list', async () => {
+    const fake = createFakeRecorder({ phase: 'off' })
+    vi.mocked(fake.api.pending).mockResolvedValue([{ ...TAKE, path: '/rec/Left behind.wav' }])
+    setApi({ recorder: fake.api })
+    await renderApp()
+    expect(await screen.findByTestId('track-row')).toHaveTextContent('Left behind')
+    await waitFor(() =>
+      expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
+    )
+    expect(await screen.findByTestId('recording-notice')).toHaveTextContent(
+      i18n.t('recorder.recovered', { count: 1 }),
+    )
+  })
+
   const TAKE: Recording = {
     path: '/rec/take.wav',
     rate: 44_100,
