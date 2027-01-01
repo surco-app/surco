@@ -2488,6 +2488,7 @@ function registerIpc(): void {
     pickFolder: pickLibraryPath('dialogRecordingsDir', {
       properties: ['openDirectory', 'createDirectory'],
     }),
+    allowMedia: (path) => mediaAccess.allow(path),
     keepAwake,
   })
 

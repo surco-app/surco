@@ -43,7 +43,7 @@ vi.mock('electron', () => ({
   },
 }))
 
-// A surco-rec with one input, silent and for ever listening.
+// A surco-rec with one input, silent and for ever listening. It records nothing but says it did.
 const FAKE_REC = `
 const say = (o) => console.log(JSON.stringify(o))
 if (process.argv[2] === 'list') {
@@ -51,7 +51,13 @@ if (process.argv[2] === 'list') {
 } else {
   say({ event: 'listening', channels: 12, rate: 44100 })
   const beat = setInterval(() => say({ event: 'levels', peaks: Array(12).fill(0), frames: 0, clips: 0 }), 20)
-  process.stdin.on('end', () => clearInterval(beat)).resume()
+  process.stdin.on('end', () => clearInterval(beat)).on('data', (lines) => {
+    for (const line of String(lines).trim().split('\\n')) {
+      const { cmd, path } = JSON.parse(line)
+      if (cmd === 'record') say({ event: 'recording', path: (globalThis.path = path), rate: 44100 })
+      if (cmd === 'stop') say({ event: 'stopped', why: 'asked', path: globalThis.path, rate: 44100, frames: 44100, bits: 24, peak: 0.5, clips: 0, lost: 0, overloads: 0 })
+    }
+  })
 }
 `
 
@@ -61,6 +67,7 @@ function setup(platform: NodeJS.Platform = 'darwin') {
   writeFileSync(script, FAKE_REC)
   let options: RecorderOptions = RECORDER_DEFAULTS
   const pickFolder = vi.fn(async (): Promise<string | null> => null)
+  const allowMedia = vi.fn()
   const recorder = registerRecorderIpc({
     platform,
     command: () => ({ file: process.execPath, prefixArgs: [script] }),
@@ -73,11 +80,12 @@ function setup(platform: NodeJS.Platform = 'darwin') {
       options = next
     },
     pickFolder,
+    allowMedia,
     keepAwake: { hold: (work) => work(() => {}) },
   })
   const call = (channel: string, ...args: unknown[]): unknown =>
     electron.handlers.get(channel)?.({}, ...args)
-  return { recorder, call, pickFolder }
+  return { recorder, call, pickFolder, allowMedia }
 }
 
 beforeEach(() => {
@@ -117,6 +125,19 @@ describe('registerRecorderIpc', () => {
     expect(electron.sent.filter(([c]) => c === 'recorder:state').length).toBeLessThan(5)
     await call('recorder:close')
     expect(recorder.state().phase).toBe('off')
+  })
+
+  // The page can only play and draw files it was given, and this one is not in the list yet.
+  it('lets the page hear a recording as soon as it is finished', async () => {
+    const { recorder, call, allowMedia } = setup()
+    await call('recorder:open')
+    await listening()
+    await call('recorder:start')
+    await call('recorder:stop')
+    const { recording } = recorder.state()
+    expect(recording?.path).toMatch(/\.wav$/)
+    expect(allowMedia).toHaveBeenCalledWith(recording?.path)
+    await recorder.close()
   })
 
   // Windows has no question to ask, only a switch in its settings that can be off.

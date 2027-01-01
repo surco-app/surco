@@ -25,6 +25,8 @@ export function registerRecorderIpc(opts: {
   saveOptions: (options: RecorderOptions) => void
   // Null when the dialog is cancelled.
   pickFolder: () => Promise<string | null>
+  // What the page may play and draw.
+  allowMedia: (path: string) => void
   keepAwake: Pick<KeepAwake, 'hold'>
 }): Recorder {
   const privacy = PRIVACY[opts.platform]
@@ -56,7 +58,11 @@ export function registerRecorderIpc(opts: {
     unsettledFile: join(opts.userData, 'recordings.json'),
     trash: (path) => shell.trashItem(path),
     keepAwake: opts.keepAwake,
-    sendState: (state) => send('recorder:state', state),
+    sendState: (state) => {
+      // It is listened to before it is in the list.
+      if (state.recording) opts.allowMedia(state.recording.path)
+      send('recorder:state', state)
+    },
     sendLevels: (levels) => send('recorder:levels', levels),
     warn: (message) => log.warn(message),
   })
