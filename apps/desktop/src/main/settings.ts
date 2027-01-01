@@ -44,6 +44,7 @@ import type {
   Settings,
 } from '../shared/types'
 import { normalizeVinylBlock, normalizeVinylParts, normalizeVinylRows } from '../shared/vinylCount'
+import { normalizeVinylFormat, normalizeVinylOwnFormat } from '../shared/vinylFormat'
 import { migratedSyncToggles } from './syncToggleMigration'
 import { virtualdjHomeDir } from './virtualdjLibrary'
 
@@ -475,6 +476,8 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     cueGridMagnet: (patch.cueGridMagnet ?? base.cueGridMagnet) !== false,
     vinylParts: normalizeVinylParts(patch.vinylParts ?? base.vinylParts),
     vinylBlock: normalizeVinylBlock(patch.vinylBlock ?? base.vinylBlock),
+    vinylFormat: normalizeVinylFormat(patch.vinylFormat ?? base.vinylFormat),
+    vinylOwnFormat: normalizeVinylOwnFormat(patch.vinylOwnFormat ?? base.vinylOwnFormat),
     vinylLastCount: normalizeVinylRows(patch.vinylLastCount ?? base.vinylLastCount),
     cuePhrasesShown: (patch.cuePhrasesShown ?? base.cuePhrasesShown) !== false,
     cuePhrasesAuto: (patch.cuePhrasesAuto ?? base.cuePhrasesAuto) === true,

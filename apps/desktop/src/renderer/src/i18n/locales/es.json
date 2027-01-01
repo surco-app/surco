@@ -2042,7 +2042,24 @@
       "failed": "No se ha podido imprimir"
     },
     "bar": "Compás",
-    "line": "Otra línea"
+    "line": "Otra línea",
+    "tab": {
+      "count": "Contar",
+      "format": "Mi formato"
+    },
+    "format": "Formato",
+    "own": "A mi manera",
+    "goesFirst": "Va primero",
+    "number": "Número",
+    "part": "Parte",
+    "writtenBy": "La parte se escribe con",
+    "name": "Nombre",
+    "key": "Tecla",
+    "between": "Entre número y parte",
+    "nextPart": "Entre una parte y otra",
+    "newLine": "Otra línea",
+    "inRun": "Seguido",
+    "separator": "Separador"
   },
   "splitSide": {
     "title": "Separar en pistas",

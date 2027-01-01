@@ -2042,7 +2042,24 @@
       "failed": "Impossibile stampare"
     },
     "bar": "Battuta",
-    "line": "Altra riga"
+    "line": "Altra riga",
+    "tab": {
+      "count": "Conta",
+      "format": "Il mio formato"
+    },
+    "format": "Formato",
+    "own": "A modo mio",
+    "goesFirst": "Viene prima",
+    "number": "Numero",
+    "part": "Parte",
+    "writtenBy": "Scrivi la parte con",
+    "name": "Nome",
+    "key": "Tasto",
+    "between": "Tra numero e parte",
+    "nextPart": "Tra le parti",
+    "newLine": "A capo",
+    "inRun": "Di seguito",
+    "separator": "Separatore"
   },
   "splitSide": {
     "title": "Dividi in brani",

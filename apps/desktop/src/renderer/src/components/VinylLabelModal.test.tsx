@@ -41,6 +41,12 @@ function Harness({ initial }: { initial: Partial<Settings> }): React.JSX.Element
 const open = (initial: Partial<Settings> = { vinylParts: PARTS }) =>
   render(<Harness initial={initial} />)
 
+const openFormat = (initial: Partial<Settings> = { vinylParts: PARTS }) => {
+  const view = open(initial)
+  fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+  return view
+}
+
 function press(keys: string, target: Element = document.body): void {
   for (const key of keys.split(' ')) fireEvent.keyDown(target, { key })
 }
@@ -88,7 +94,7 @@ describe('VinylLabelModal', () => {
   })
 
   it('keeps the parts and keys a DJ sets, for the next time', () => {
-    const { unmount } = open()
+    const { unmount } = openFormat()
     fireEvent.change(screen.getByTestId('vinyl-part-name-1'), { target: { value: 'Break' } })
     press('ArrowUp', screen.getByTestId('vinyl-part-key-1'))
     fireEvent.click(screen.getByTestId('vinyl-block-32'))
@@ -97,15 +103,16 @@ describe('VinylLabelModal', () => {
       vinylParts: [PARTS[0], { key: '↑', name: 'Break' }, PARTS[2]],
       vinylBlock: 32,
     })
-    open(saved)
+    openFormat(saved)
     expect(screen.getByTestId('vinyl-part-name-1')).toHaveValue('Break')
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
     press('ArrowUp ArrowUp')
     expect(label()).toBe('2. BREAK')
     expect(saved.vinylLastCount).toEqual([{ part: 'Break', beats: 64 }])
   })
 
   it('does not let two parts share a key', () => {
-    open()
+    openFormat()
     press('b', screen.getByTestId('vinyl-part-key-1'))
     expect(screen.getByTestId('vinyl-part-key-1')).toHaveValue('R')
     expect(saved.vinylParts).toBeUndefined()
@@ -131,7 +138,7 @@ describe('VinylLabelModal', () => {
   })
 
   it('leaves the keys to the field being written', () => {
-    open()
+    openFormat()
     press('b', screen.getByTestId('vinyl-part-name-0'))
     expect(label()).toBe('')
   })
@@ -147,7 +154,7 @@ describe('VinylLabelModal', () => {
 describe('the parts of a DJ', () => {
   // Gone from the field, the next key would be a stroke on the count.
   it('keeps the key field focused after a key is set', () => {
-    open()
+    openFormat()
     const field = screen.getByTestId('vinyl-part-key-0')
     field.focus()
     press('g', field)
@@ -157,7 +164,7 @@ describe('the parts of a DJ', () => {
 
   // Strokes are kept by the name of their part, so two alike would count as one.
   it('never gives a new part the name of another', () => {
-    open()
+    openFormat()
     fireEvent.click(screen.getByTestId('vinyl-part-add'))
     fireEvent.click(screen.getByTestId('vinyl-part-remove-0'))
     fireEvent.click(screen.getByTestId('vinyl-part-add'))
@@ -272,17 +279,87 @@ describe('where the sheet is', () => {
 
 describe('setting the parts', () => {
   it('goes to the name of a part just added, to write over it', () => {
-    open()
+    openFormat()
     fireEvent.click(screen.getByTestId('vinyl-part-add'), { detail: 1 })
     expect(screen.getByTestId('vinyl-part-name-3')).toHaveFocus()
   })
 
   it('says whose a key is when it is taken', () => {
-    open()
+    openFormat()
     press('r', screen.getByTestId('vinyl-part-key-0'))
     expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('La R ya es de Rollo')
     press('g', screen.getByTestId('vinyl-part-key-0'))
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
+  })
+})
+
+describe('the format of the label', () => {
+  const counted = {
+    vinylParts: PARTS,
+    vinylLastCount: [
+      { part: 'Base', beats: 192 },
+      { part: 'Baja', beats: 84 },
+    ],
+  }
+
+  it('writes the label as each DJ does, and is still so the next time', () => {
+    const { unmount } = openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-format-run'))
+    expect(label()).toBe('12B-5⁺¹↓')
+    unmount()
+    open({ ...counted, ...saved })
+    expect(label()).toBe('12B-5⁺¹↓')
+  })
+
+  it('leaves each piece to a DJ who writes it some other way', () => {
+    openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-format-own'))
+    fireEvent.click(screen.getByTestId('vinyl-own-first-part'))
+    fireEvent.click(screen.getByTestId('vinyl-own-by-name'))
+    fireEvent.change(screen.getByTestId('vinyl-own-between'), { target: { value: ':' } })
+    fireEvent.change(screen.getByTestId('vinyl-own-separator'), { target: { value: ' + ' } })
+    expect(label()).toBe('BASE:12 + BAJA:5⁺¹')
+    fireEvent.click(screen.getByTestId('vinyl-own-next-newLine'))
+    expect(label()).toBe('BASE:12\nBAJA:5⁺¹')
+  })
+
+  // A stroke put there without seeing the sheet would be on the printed label.
+  it('counts nothing while the format is being set', () => {
+    openFormat(counted)
+    press('b r Enter')
+    expect(label()).toBe('12. BASE\n5⁺¹. BAJA')
+  })
+
+  it('takes a part already counted along with its new name, also when undone', () => {
+    openFormat()
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
+    press('b r')
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+    const name = screen.getByTestId('vinyl-part-name-0')
+    fireEvent.focus(name)
+    fireEvent.change(name, { target: { value: 'Intro' } })
+    fireEvent.blur(name)
+    fireEvent.click(screen.getByTestId('vinyl-format-run'))
+    expect(label()).toBe('1B-1R')
+    fireEvent.click(screen.getByTestId('vinyl-tab-count'))
+    press('Backspace')
+    expect(saved.vinylLastCount).toEqual([{ part: 'Intro', beats: 16 }])
+  })
+
+  it('does not leave two parts with one name', () => {
+    openFormat()
+    const name = screen.getByTestId('vinyl-part-name-1')
+    fireEvent.focus(name)
+    fireEvent.change(name, { target: { value: 'Base' } })
+    fireEvent.blur(name)
+    expect(saved.vinylParts?.map((p) => p.name)).toEqual(['Base', 'Rollo', 'Baja'])
+  })
+
+  it('goes back to the sheet to count another record', () => {
+    openFormat(counted)
+    fireEvent.click(screen.getByTestId('vinyl-restart'))
+    press('b')
+    expect(label()).toBe('1. BASE')
   })
 })
 
@@ -372,7 +449,10 @@ describe('printing the label', () => {
   it('prints the lines that are on the preview', async () => {
     open(counted)
     await act(async () => fireEvent.click(button()))
-    expect(printLabel).toHaveBeenCalledExactlyOnceWith(['12. BASE', '5⁺¹. BAJA'])
+    expect(printLabel).toHaveBeenCalledExactlyOnceWith({
+      entries: ['12. BASE', '5⁺¹. BAJA'],
+      run: false,
+    })
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
 

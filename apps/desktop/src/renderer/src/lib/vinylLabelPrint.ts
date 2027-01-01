@@ -1,3 +1,5 @@
+import { layLabel, type VinylLabelText } from '../../../shared/vinylFormat'
+
 // The 30×50 mm label in dots of the Niimbot B1, 8 to the millimetre, standing on its short
 // side. The head prints 384 of the 400 dots of the long side.
 export const LABEL_DOTS = { width: 240, height: 384, paper: 400 }
@@ -37,23 +39,24 @@ export function labelPieces(line: string): { text: string; raised: boolean }[] {
     )
 }
 
-export function drawLabel(ctx: CanvasRenderingContext2D, lines: string[]): void {
-  const pieces = lines.map(labelPieces)
+export function drawLabel(ctx: CanvasRenderingContext2D, label: VinylLabelText): void {
   const widthOf = (p: { text: string; raised: boolean }): number => {
     ctx.font = font(p.raised ? RAISED.type : TYPE)
     return ctx.measureText(p.text).width
   }
-  const widest = Math.max(1, ...pieces.map((l) => l.reduce((sum, p) => sum + widthOf(p), 0)))
-  const fit = Math.min(
-    1,
-    (LABEL_DOTS.height - TOP) / (TYPE * Math.max(1, lines.length)),
-    (LABEL_DOTS.width - LEFT - RIGHT) / widest,
-  )
+  const measure = (text: string): number =>
+    labelPieces(text).reduce((sum, p) => sum + widthOf(p), 0)
+  const { lines, scale } = layLabel(label, measure, {
+    width: LABEL_DOTS.width - LEFT - RIGHT,
+    height: LABEL_DOTS.height - TOP,
+    line: TYPE,
+  })
+  const pieces = lines.map(labelPieces)
   ctx.save()
   ctx.fillStyle = '#000'
   ctx.textBaseline = 'alphabetic'
   ctx.translate(LEFT, TOP)
-  ctx.scale(fit, fit)
+  ctx.scale(scale, scale)
   ctx.font = font(TYPE)
   const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = ctx.measureText('B')
   const baseline = (TYPE - up - down) / 2 + up
@@ -69,7 +72,7 @@ export function drawLabel(ctx: CanvasRenderingContext2D, lines: string[]): void 
 }
 
 // The roll comes out long side across, so the label goes to the printer lying down.
-export function labelBitmap(lines: string[]): HTMLCanvasElement {
+export function labelBitmap(label: VinylLabelText): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = LABEL_DOTS.height
   canvas.height = LABEL_DOTS.width
@@ -79,7 +82,7 @@ export function labelBitmap(lines: string[]): HTMLCanvasElement {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.translate(0, canvas.height)
   ctx.rotate(-Math.PI / 2)
-  drawLabel(ctx, lines)
+  drawLabel(ctx, label)
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
   // The encoder prints every dot that is not pure white, the soft edges of the type included.
   for (let i = 0; i < image.data.length; i += 4)
@@ -136,12 +139,12 @@ export async function connected(
   }
 }
 
-export async function printLabel(lines: string[]): Promise<void> {
+export async function printLabel(label: VinylLabelText): Promise<void> {
   const [{ ImageEncoder, NiimbotBluetoothClient, PageColorType }] = await Promise.all([
     import('@mmote/niimbluelib'),
     loadLabelFont(),
   ])
-  const image = ImageEncoder.encodeCanvas(labelBitmap(lines), PageColorType.SingleColor, 'top')
+  const image = ImageEncoder.encodeCanvas(labelBitmap(label), PageColorType.SingleColor, 'top')
   const authorizedDevice = await navigator.bluetooth.requestDevice({
     filters: [{ namePrefix: 'B1-' }],
     optionalServices: [PRINTER_SERVICE],

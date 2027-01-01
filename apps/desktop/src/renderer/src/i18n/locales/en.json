@@ -2042,7 +2042,24 @@
       "failed": "Could not print"
     },
     "bar": "Bar",
-    "line": "New line"
+    "line": "New line",
+    "tab": {
+      "count": "Count",
+      "format": "My format"
+    },
+    "format": "Format",
+    "own": "My own way",
+    "goesFirst": "Goes first",
+    "number": "Number",
+    "part": "Part",
+    "writtenBy": "Write the part with",
+    "name": "Name",
+    "key": "Key",
+    "between": "Between number and part",
+    "nextPart": "Between parts",
+    "newLine": "New line",
+    "inRun": "In a row",
+    "separator": "Separator"
   },
   "splitSide": {
     "title": "Split into tracks",

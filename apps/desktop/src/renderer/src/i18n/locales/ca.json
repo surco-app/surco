@@ -2042,7 +2042,24 @@
       "failed": "No s'ha pogut imprimir"
     },
     "bar": "Compàs",
-    "line": "Una altra línia"
+    "line": "Una altra línia",
+    "tab": {
+      "count": "Comptar",
+      "format": "El meu format"
+    },
+    "format": "Format",
+    "own": "A la meva manera",
+    "goesFirst": "Va primer",
+    "number": "Número",
+    "part": "Part",
+    "writtenBy": "La part s'escriu amb",
+    "name": "Nom",
+    "key": "Tecla",
+    "between": "Entre número i part",
+    "nextPart": "Entre les parts",
+    "newLine": "Altra línia",
+    "inRun": "Seguit",
+    "separator": "Separador"
   },
   "splitSide": {
     "title": "Separar en pistes",

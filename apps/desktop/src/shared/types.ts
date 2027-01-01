@@ -17,6 +17,7 @@ import type { Side, SideSong } from './sides'
 import type { TrackOrigin } from './trackOrigin'
 import type { Verification } from './verification'
 import type { VinylBlock, VinylPart, VinylRow } from './vinylCount'
+import type { VinylFormat, VinylFormatId } from './vinylFormat'
 
 export type ThemePref = 'system' | 'light' | 'dark'
 
@@ -306,6 +307,9 @@ export interface Settings {
   // with follow the language.
   vinylParts?: VinylPart[]
   vinylBlock?: VinylBlock
+  // How the count is written on the label, and the way of this DJ when none of the ready ones is.
+  vinylFormat?: VinylFormatId
+  vinylOwnFormat?: VinylFormat
   // The last record counted, so closing the window does not lose it.
   vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean

@@ -179,12 +179,20 @@ describe('the way a DJ counts a record', () => {
       { key: '↓', name: 'Break' },
     ]
     const rows = [{ part: 'Intro', beats: 64 }]
-    saveSettings({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
+    const own = { first: 'part', by: 'key', between: ':', lines: false, separator: ' / ' } as const
+    const kept = {
+      vinylParts: parts,
+      vinylBlock: 32,
+      vinylLastCount: rows,
+      vinylFormat: 'own',
+      vinylOwnFormat: own,
+    } as const
+    saveSettings(kept)
     saveSettings({ theme: 'dark' })
     expect(
       JSON.parse(readFileSync(join(app.getPath('userData'), 'settings.json'), 'utf8')),
-    ).toMatchObject({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
-    expect(getSettings()).toMatchObject({ vinylParts: parts, vinylBlock: 32, vinylLastCount: rows })
+    ).toMatchObject(kept)
+    expect(getSettings()).toMatchObject(kept)
   })
 })
 
