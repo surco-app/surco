@@ -164,6 +164,21 @@ describe('a recording that ends with its window closed', () => {
     })
   })
 
+  // Its name is the second it began, which a clock set back repeats.
+  it('adds the next one too, with a name of its own, when its file is called the same', async () => {
+    const { result, rerender } = setup({ initial: DONE, shown: true })
+    await settled()
+    result.current.nameRecording(TAKE.path, 'First')
+    rerender(false)
+    await settled()
+    act(() => fake.set({ ...DONE, recording: { ...TAKE, lost: 44_100 } }))
+    await settled()
+    expect(log.filter((l) => l.startsWith('keep'))).toEqual([
+      'keep First',
+      'keep Grabación 1 ene 2027',
+    ])
+  })
+
   // The name belongs to the recording it was written for.
   it('does not take the name of the one before', async () => {
     const { result } = setup({ initial: { phase: 'recording' } })
@@ -200,6 +215,17 @@ describe('the recordings nobody took charge of', () => {
     expect(told()).toMatchObject({
       tone: 'warn',
       text: 'Grabación recuperada. No se sabe si falta sonido',
+    })
+  })
+
+  it('are told with what is wrong with any of them, once', async () => {
+    const cut = { bits: null, lost: null, overloads: null }
+    listed = [{ ...LEFT, ...cut }, { ...OTHER, ...cut }, TAKE]
+    const { told } = setup()
+    await settled()
+    expect(told()).toMatchObject({
+      tone: 'warn',
+      text: '3 grabaciones recuperadas. No se sabe si falta sonido',
     })
   })
 

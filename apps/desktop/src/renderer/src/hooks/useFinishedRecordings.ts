@@ -45,15 +45,13 @@ export function useFinishedRecordings({
       if (tracks.some((t) => samePath(t.inputPath, path))) void window.api.recorder.settle(path)
     return tracks
   }
-  const tell = (recording: Recording, recovered = false): void => {
-    const notes = recordingNotes(recording, tr, i18n.language).map((n) => n.text)
-    const said = [...(recovered ? [tr('recorder.recovered', { count: 1 })] : []), ...notes]
-    if (said.length > 0)
-      line.arrive({
-        text: said.join('. '),
-        tone: notes.length > 0 ? 'warn' : 'done',
-        testid: NOTICE,
-      })
+  const tell = (recordings: Recording[], recovered: boolean): void => {
+    const notes = new Set(
+      recordings.flatMap((r) => recordingNotes(r, tr, i18n.language).map((n) => n.text)),
+    )
+    const first = recovered ? [tr('recorder.recovered', { count: recordings.length })] : []
+    const text = [...first, ...notes].join('. ')
+    if (text) line.arrive({ text, tone: notes.size > 0 ? 'warn' : 'done', testid: NOTICE })
   }
 
   const finishRecording = useStableCallback(
@@ -81,7 +79,7 @@ export function useFinishedRecordings({
     taken.current.add(recording.path)
     const seen = named.current?.path === recording.path ? named.current.name : null
     void finishRecording(seen ?? recordingName(recording, tr, i18n.language), 'add')
-    if (seen === null) tell(recording)
+    if (seen === null) tell([recording], false)
   })
 
   const recover = useStableCallback(async (): Promise<void> => {
@@ -91,14 +89,8 @@ export function useFinishedRecordings({
     const left = pending.filter((r) => !taken.current.has(r.path))
     if (left.length === 0) return
     const tracks = await bring(left.map((r) => r.path))
-    const only = tracks.length === 1 && left.find((r) => samePath(r.path, tracks[0].inputPath))
-    if (only) tell(only, true)
-    else if (tracks.length > 0)
-      line.arrive({
-        text: tr('recorder.recovered', { count: tracks.length }),
-        tone: 'done',
-        testid: NOTICE,
-      })
+    const there = left.filter((r) => tracks.some((t) => samePath(t.inputPath, r.path)))
+    if (there.length > 0) tell(there, true)
   })
 
   const [finished, setFinished] = useState<Recording | null>(null)
@@ -108,6 +100,11 @@ export function useFinishedRecordings({
       const recording = state.phase === 'done' ? state.recording : null
       setFinished(recording)
       if (recording) addWhole(recording)
+      else {
+        // A clock set back can give the next one a file of the same name.
+        leaving.current = null
+        named.current = null
+      }
     }
     const off = window.api.recorder.onState((next) => {
       told = true
