@@ -20045,7 +20045,7 @@ describe('App non-audio notice', () => {
       act(() => fire('/m', [...inList, '/m/c.wav']))
       // By then the walk of the disk finds the ones the list already holds.
       vi.mocked(window.api.expandPaths).mockResolvedValue([...inList, '/m/c.wav'])
-      fireEvent.click(await screen.findByTestId('new-tracks-action'))
+      fireEvent.click(await screen.findByTestId('new-tracks-load'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
       await saysOnly(i18n.t('notices.duplicatesSkipped', { count: 2 }))
     })
