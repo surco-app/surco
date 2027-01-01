@@ -5898,6 +5898,7 @@ describe('App USB export', () => {
     ms: 1000,
     syncFiles: true,
   }
+  const LOST: UsbExportEvent = { type: 'finished', outcome: 'error', reason: 'no-space' }
 
   // An export to the stick A in course, with its window open, on a machine with that program only.
   async function exporting(program: 'rekordbox' | 'engine') {
@@ -5993,6 +5994,18 @@ describe('App USB export', () => {
     plugged(stick('A', 'engine'), stick('B', 'surco'))
     expect(screen.queryByTestId('usb-connected')).toBeNull()
     expect(screen.getByTestId('usb-ended')).toBeInTheDocument()
+  })
+
+  it('offers again the stick beside a failed export once its result is seen', async () => {
+    const { event, plugged, toBackground, closed } = await exporting('rekordbox')
+    await toBackground()
+    event(LOST)
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    fireEvent.click(screen.getByTestId('usb-menu-result'))
+    fireEvent.click(await screen.findByTestId('usb-close'))
+    await closed()
+    expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
   })
 
 })

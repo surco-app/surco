@@ -2180,7 +2180,7 @@ export default function App(): React.JSX.Element {
   // The export it offers is for rekordbox, so without it there is nothing to offer.
   const { offers: usbOffers, dismiss: dismissUsbOffer } = useUsbOffers(
     usbAvailable ? usbVolumes : null,
-    usbModal !== null || usbRunning,
+    (usbModal !== null && !usbTold) || usbRunning,
   )
   const usbTargetRef = useRef<string | null>(null)
   useEjectedExport(usbVolumes, usbTargetRef, usbModal !== null)
