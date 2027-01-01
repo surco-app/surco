@@ -46,6 +46,7 @@ function queueOf(
     onGoToCue: vi.fn(),
     busy: false,
     stillOpen: false,
+    stillWaits: false,
     isOpen: async () => true,
     onApplyNow: vi.fn(async () => true),
     onDiscard: vi.fn(),
@@ -382,6 +383,14 @@ describe('QueuePill', () => {
       'rekordbox is still open',
     )
     expect(screen.getByTestId('rekordbox-queue-close-program')).toBeInTheDocument()
+  })
+
+  it('says in the menu that what was asked for still waits', () => {
+    closable({ stillWaits: true, isOpen: async () => false })
+    expect(screen.getByTestId('rekordbox-queue-still-waits')).toHaveTextContent(
+      'Not saved yet, still waiting',
+    )
+    expect(screen.queryByTestId('rekordbox-queue-still-open')).toBeNull()
   })
 
   // Nothing to close: after a write that failed the change waits with the program closed.

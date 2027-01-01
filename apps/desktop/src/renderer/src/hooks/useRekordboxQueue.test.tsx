@@ -493,14 +493,19 @@ describe('useRekordboxQueue', () => {
     expect(hook.result.current.notices).toEqual([])
   })
 
-  // Serato waits for a file that is being converted with the program closed.
-  it('does not say the program is open when what waits is for another reason', async () => {
-    const { hook } = setup({
+  // Serato waits for a file that is being converted with the program closed. Said nothing, the
+  // press looks like one that did not land.
+  it('says that it still waits when that is not for an open program, until it is written', async () => {
+    const { hook, line, applied } = setup({
       applyCueQueue: async () => ({ refused: 'cancelled' }),
       running: async () => false,
     })
     await act(async () => expect(await hook.result.current.applyNow()).toBe(false))
     expect(hook.result.current.stillOpen).toBe(false)
+    expect(hook.result.current.stillWaits).toBe(true)
+    expect(line.announce).toHaveBeenCalledExactlyOnceWith('Not saved yet, still waiting')
+    act(() => applied(LANDED))
+    expect(hook.result.current.stillWaits).toBe(false)
   })
 
   it('closes the menu when there was nothing to write', async () => {

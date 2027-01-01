@@ -4553,7 +4553,8 @@
     "writingTracks_other": "Escrivint {{count}} pistes a {{program}}",
     "writingChanges_one": "Escrivint {{count}} canvi a {{program}}",
     "writingChanges_other": "Escrivint {{count}} canvis a {{program}}",
-    "stillOpen": "{{program}} continua obert"
+    "stillOpen": "{{program}} continua obert",
+    "stillWaits": "Encara sense desar, continua esperant"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} pista no s'ha afegit a {{program}}",

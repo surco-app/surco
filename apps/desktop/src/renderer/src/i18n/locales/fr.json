@@ -4553,7 +4553,8 @@
     "writingTracks_other": "Écriture de {{count}} morceaux dans {{program}}",
     "writingChanges_one": "Écriture de {{count}} changement dans {{program}}",
     "writingChanges_other": "Écriture de {{count}} changements dans {{program}}",
-    "stillOpen": "{{program}} est encore ouvert"
+    "stillOpen": "{{program}} est encore ouvert",
+    "stillWaits": "Pas encore enregistré, toujours en attente"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} morceau non ajouté à {{program}}",

@@ -4553,7 +4553,8 @@
     "writingTracks_other": "Escribiendo {{count}} pistas en {{program}}",
     "writingChanges_one": "Escribiendo {{count}} cambio en {{program}}",
     "writingChanges_other": "Escribiendo {{count}} cambios en {{program}}",
-    "stillOpen": "{{program}} sigue abierto"
+    "stillOpen": "{{program}} sigue abierto",
+    "stillWaits": "Aún sin guardar, sigue esperando"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} pista no se añadió a {{program}}",

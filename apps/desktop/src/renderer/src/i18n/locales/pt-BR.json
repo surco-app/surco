@@ -4553,7 +4553,8 @@
     "writingTracks_other": "Escrevendo {{count}} faixas em {{program}}",
     "writingChanges_one": "Escrevendo {{count}} mudança em {{program}}",
     "writingChanges_other": "Escrevendo {{count}} mudanças em {{program}}",
-    "stillOpen": "O {{program}} continua aberto"
+    "stillOpen": "O {{program}} continua aberto",
+    "stillWaits": "Ainda não foi salvo, continua em espera"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} faixa não incluída no {{program}}",

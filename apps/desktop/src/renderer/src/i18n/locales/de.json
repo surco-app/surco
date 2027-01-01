@@ -4553,7 +4553,8 @@
     "writingTracks_other": "{{count}} Tracks werden in {{program}} geschrieben",
     "writingChanges_one": "{{count}} Änderung wird in {{program}} geschrieben",
     "writingChanges_other": "{{count}} Änderungen werden in {{program}} geschrieben",
-    "stillOpen": "{{program}} ist noch geöffnet"
+    "stillOpen": "{{program}} ist noch geöffnet",
+    "stillWaits": "Noch nicht gespeichert, wartet weiter"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} Track fehlt in {{program}}",

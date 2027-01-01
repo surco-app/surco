@@ -92,6 +92,7 @@ const pillOf = (
           onGoToCue: vi.fn(),
           busy: false,
           stillOpen: false,
+          stillWaits: false,
           isOpen: async () => true,
           onApplyNow: async () => true,
           onDiscard,

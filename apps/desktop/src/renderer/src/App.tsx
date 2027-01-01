@@ -2144,6 +2144,7 @@ export default function App(): React.JSX.Element {
           },
           busy: queue.busy,
           stillOpen: queue.stillOpen,
+          stillWaits: queue.stillWaits,
           isOpen: queue.isOpen,
           onApplyNow: queue.applyNow,
           onCloseProgram: queue.closeProgram,

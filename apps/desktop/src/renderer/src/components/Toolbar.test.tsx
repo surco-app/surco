@@ -118,6 +118,7 @@ describe('the focus of a pill that goes away', () => {
             onGoToCue: vi.fn(),
             busy: false,
             stillOpen: false,
+            stillWaits: false,
             isOpen: async () => true,
             onApplyNow: vi.fn(),
             onDiscard: vi.fn(),

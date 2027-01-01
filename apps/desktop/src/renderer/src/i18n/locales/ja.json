@@ -4553,7 +4553,8 @@
     "writingTracks_other": "{{program}} に {{count}} トラックを書き込み中",
     "writingChanges_one": "{{program}} に {{count}} 件の変更を書き込み中",
     "writingChanges_other": "{{program}} に {{count}} 件の変更を書き込み中",
-    "stillOpen": "{{program}} がまだ開いています"
+    "stillOpen": "{{program}} がまだ開いています",
+    "stillWaits": "まだ保存されていません。待機中です"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} トラックを {{program}} に追加できず",

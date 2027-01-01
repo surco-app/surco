@@ -4553,7 +4553,8 @@
     "writingTracks_other": "Writing {{count}} tracks to {{program}}",
     "writingChanges_one": "Writing {{count}} change to {{program}}",
     "writingChanges_other": "Writing {{count}} changes to {{program}}",
-    "stillOpen": "{{program}} is still open"
+    "stillOpen": "{{program}} is still open",
+    "stillWaits": "Not saved yet, still waiting"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} track not added to {{program}}",

@@ -27,6 +27,7 @@ export interface ProgramQueue {
   onGoToCue: (spot: CueSpot) => void
   busy: boolean
   stillOpen: boolean
+  stillWaits: boolean
   isOpen: () => Promise<boolean>
   // Both answer whether the menu has nothing else to say.
   onApplyNow: () => Promise<boolean>
@@ -145,6 +146,7 @@ function QueuePart({
     onGoToCue,
     busy,
     stillOpen,
+    stillWaits,
     isOpen,
     onApplyNow,
     onCloseProgram,
@@ -255,6 +257,14 @@ function QueuePart({
           className="mt-2 shrink-0 truncate px-1.5 text-xs text-fg"
         >
           {tr('queuePill.stillOpen', { program: words.program })}
+        </p>
+      )}
+      {waits && stillWaits && (
+        <p
+          data-testid={`${testid}-still-waits`}
+          className="mt-2 shrink-0 truncate px-1.5 text-xs text-fg"
+        >
+          {tr('queuePill.stillWaits')}
         </p>
       )}
       {!waits ? null : confirming ? (

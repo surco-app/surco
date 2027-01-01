@@ -4553,7 +4553,8 @@
     "writingTracks_other": "Scrittura di {{count}} brani in {{program}}",
     "writingChanges_one": "Scrittura di {{count}} modifica in {{program}}",
     "writingChanges_other": "Scrittura di {{count}} modifiche in {{program}}",
-    "stillOpen": "{{program}} è ancora aperto"
+    "stillOpen": "{{program}} è ancora aperto",
+    "stillWaits": "Non ancora salvato, resta in attesa"
   },
   "queueNotice": {
     "notAdded_one": "{{count}} brano non aggiunto a {{program}}",

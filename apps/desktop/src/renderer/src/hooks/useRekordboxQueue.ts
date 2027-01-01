@@ -103,6 +103,9 @@ export interface QueueHandle {
   busy: boolean
   // What the DJ asked for could not be done because the program stays open.
   stillOpen: boolean
+  // Nor with it closed: a file of it is in use. Nobody says when it will be written, as after a
+  // refusal main only tries again once the program has been opened.
+  stillWaits: boolean
   isOpen: () => Promise<boolean>
   // True once there is nothing else to do in the menu.
   applyNow: () => Promise<boolean>
@@ -123,7 +126,7 @@ export function useRekordboxQueue(
   const [state, setState] = useState<RekordboxQueueState>(NOTHING)
   const [notices, setNotices] = useState<QueueNotice[]>([])
   const [busy, setBusy] = useState(false)
-  const [stillOpen, setStillOpen] = useState(false)
+  const [unmet, setUnmet] = useState<'open' | 'waiting' | null>(null)
   const closeNotice = useCallback(
     (key: string) => setNotices((kept) => kept.filter((n) => n.key !== key)),
     [],
@@ -161,7 +164,7 @@ export function useRekordboxQueue(
       pushed = true
       setState(s)
       // Kept, it would be said of the next change that waits, which nobody asked to write yet.
-      if (s.items.length === 0) setStillOpen(false)
+      if (s.items.length === 0) setUnmet(null)
     })
     return () => {
       live = false
@@ -199,7 +202,7 @@ export function useRekordboxQueue(
     (applied: RekordboxQueueApplied | null, tell: QueueLine['say'] = sayAsked) => {
       if (!applied) return
       askedToClose.current = false
-      setStillOpen(false)
+      setUnmet(null)
       const confirmedByEditor = !('refused' in applied) && claimCueSave(source.program, applied)
       const {
         done,
@@ -239,24 +242,31 @@ export function useRekordboxQueue(
     void source.ready().catch(() => undefined)
   }, [source])
 
-  const staysOpen = useCallback(() => {
-    setStillOpen(true)
-    line.announce(tr('queuePill.stillOpen', { program: source.words.program }))
-  }, [line, tr, source])
+  const tellUnmet = useCallback(
+    (why: 'open' | 'waiting') => {
+      setUnmet(why)
+      line.announce(
+        why === 'open'
+          ? tr('queuePill.stillOpen', { program: source.words.program })
+          : tr('queuePill.stillWaits'),
+      )
+    },
+    [line, tr, source],
+  )
 
   const applyNow = useCallback(async () => {
     setBusy(true)
-    setStillOpen(false)
+    setUnmet(null)
     try {
       const applied = await source.applyNow()
       if (applied === false) {
-        staysOpen()
+        tellUnmet('open')
         return false
       }
       announce(applied)
       const refusal = applied && ('refused' in applied ? applied.refused : applied.rest)
       if (refusal && waits(refusal)) {
-        if (await source.isOpen().catch(() => false)) staysOpen()
+        tellUnmet((await source.isOpen().catch(() => false)) ? 'open' : 'waiting')
         return false
       }
     } catch {
@@ -265,12 +275,12 @@ export function useRekordboxQueue(
       setBusy(false)
     }
     return true
-  }, [announce, keep, staysOpen, tr, source])
+  }, [announce, keep, tellUnmet, tr, source])
 
   // Once closed, main finds it out by itself and writes what waits.
   const closeProgram = useCallback(async () => {
     setBusy(true)
-    setStillOpen(false)
+    setUnmet(null)
     // Closed by hand since its menu was drawn, there is nothing to close and only the write is left.
     if (!(await source.isOpen().catch(() => true))) return applyNow()
     askedToClose.current = true
@@ -278,10 +288,10 @@ export function useRekordboxQueue(
     setBusy(false)
     if (!closed) {
       askedToClose.current = false
-      staysOpen()
+      tellUnmet('open')
     }
     return closed
-  }, [applyNow, staysOpen, source])
+  }, [applyNow, tellUnmet, source])
 
   const discard = useCallback(async () => {
     const paths = state.items.flatMap((i) =>
@@ -294,7 +304,7 @@ export function useRekordboxQueue(
       return
     }
     askedToClose.current = false
-    setStillOpen(false)
+    setUnmet(null)
     closeNotice(REFUSED_KEY)
     onDiscarded(paths)
     void reread()
@@ -307,12 +317,13 @@ export function useRekordboxQueue(
       notices,
       closeNotice,
       busy,
-      stillOpen,
+      stillOpen: unmet === 'open',
+      stillWaits: unmet === 'waiting',
       isOpen: source.isOpen,
       applyNow,
       ...(source.quit && { closeProgram }),
       discard,
     }),
-    [state, notices, closeNotice, busy, stillOpen, source, applyNow, closeProgram, discard],
+    [state, notices, closeNotice, busy, unmet, source, applyNow, closeProgram, discard],
   )
 }
