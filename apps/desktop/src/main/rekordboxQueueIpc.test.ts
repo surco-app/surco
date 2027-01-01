@@ -116,6 +116,17 @@ describe('rekordboxQueueSection', () => {
     expect(q.apply).toHaveBeenCalledWith(expect.any(Function), { manual: true })
   })
 
+  // Answered like an empty queue, the window would take the press for done.
+  it('tells the DJ who pressed that it still waits, with what earlier writes put in', async () => {
+    register(queue({ status: 'refused', reason: 'cancelled' }), { isClosed: async () => false })
+    expect(await section.apply()).toEqual({ refused: 'cancelled' })
+    const applied = APPLIED as Extract<QueueApply, { status: 'applied' }>
+    register(queue({ status: 'refused', reason: 'rekordbox-running', applied }), {
+      isClosed: async () => false,
+    })
+    expect(await section.apply()).toEqual({ ...appliedNotice(APPLIED), rest: 'rekordbox-running' })
+  })
+
   it('applying the queue by hand is a queue momento, begun before the queue applies', async () => {
     const order: string[] = []
     const q = queue()
@@ -149,7 +160,7 @@ describe('rekordboxQueueSection', () => {
       isClosed: vi.fn(async () => false),
       onWaiting,
     })
-    expect(await section.apply()).toBeNull()
+    expect(await section.apply()).toEqual({ refused: 'cancelled' })
     expect(onWaiting).toHaveBeenCalledTimes(1)
   })
 

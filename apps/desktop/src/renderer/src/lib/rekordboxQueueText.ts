@@ -282,8 +282,6 @@ const REFUSED_WHY: Partial<Record<RekordboxEditRefusal, string>> = {
   'backup-failed': 'queueNotice.why.backupRetry',
   'read-only': 'queueNotice.why.readOnly',
   unreadable: 'queueNotice.why.cannotRead',
-  cancelled: 'queuePill.stillOpen',
-  'rekordbox-running': 'queuePill.stillOpen',
 }
 
 export function refusedNotice(
@@ -303,6 +301,10 @@ export function refusedNotice(
     rows: [],
   }
 }
+
+// Nothing was refused: it goes on waiting, as it did before the DJ pressed.
+export const waits = (reason: RekordboxEditRefusal): boolean =>
+  reason === 'cancelled' || reason === 'rekordbox-running'
 
 interface QueueResult {
   done?: string
@@ -325,7 +327,8 @@ export function appliedResult(
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
 ): QueueResult {
   const refusal = 'refused' in applied ? applied.refused : applied.rest
-  const refused = refusal === 'nothing-to-add' ? undefined : refusal
+  const refused =
+    refusal && refusal !== 'nothing-to-add' && !waits(refusal) ? refusal : undefined
   const onHold = refused === 'write-unknown' && words.holds ? tr(words.pillHalted) : undefined
   const notices = refused && !onHold ? [refusedNotice(tr, refused, words)] : []
   if ('refused' in applied) return { onHold, notices }

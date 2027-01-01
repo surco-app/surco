@@ -467,6 +467,47 @@ describe('useRekordboxQueue', () => {
     expect(line.announce).toHaveBeenCalledExactlyOnceWith('rekordbox is still open')
   })
 
+  // The program opened between the question and the write. A menu that goes away says it is in.
+  it.each(['cancelled', 'rekordbox-running'] as const)(
+    'keeps the menu and says why when the write is told %s',
+    async (refused) => {
+      const { hook, line } = setup({
+        applyCueQueue: async () => ({ refused }),
+        running: async () => true,
+      })
+      await act(async () => expect(await hook.result.current.applyNow()).toBe(false))
+      expect(hook.result.current.stillOpen).toBe(true)
+      expect(hook.result.current.notices).toEqual([])
+      expect(line.announce).toHaveBeenCalledExactlyOnceWith('rekordbox is still open')
+    },
+  )
+
+  it('says what went in and that the rest waits when the program opens halfway', async () => {
+    const { hook, line } = setup({
+      applyCueQueue: async () => ({ ...LANDED, rest: 'cancelled' }),
+      running: async () => true,
+    })
+    await act(async () => expect(await hook.result.current.applyNow()).toBe(false))
+    expect(line.say).toHaveBeenCalledWith(done('Done in rekordbox · 1 track'))
+    expect(hook.result.current.stillOpen).toBe(true)
+    expect(hook.result.current.notices).toEqual([])
+  })
+
+  // Serato waits for a file that is being converted with the program closed.
+  it('does not say the program is open when what waits is for another reason', async () => {
+    const { hook } = setup({
+      applyCueQueue: async () => ({ refused: 'cancelled' }),
+      running: async () => false,
+    })
+    await act(async () => expect(await hook.result.current.applyNow()).toBe(false))
+    expect(hook.result.current.stillOpen).toBe(false)
+  })
+
+  it('closes the menu when there was nothing to write', async () => {
+    const { hook } = setup({ applyCueQueue: async () => null })
+    await act(async () => expect(await hook.result.current.applyNow()).toBe(true))
+  })
+
   it('offers to close only the programs Surco can close', () => {
     const offers = Object.fromEntries(
       Object.entries(PROGRAM_QUEUES).map(([p, { source }]) => [p, !!source.quit]),

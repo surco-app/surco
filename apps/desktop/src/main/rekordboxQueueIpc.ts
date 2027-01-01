@@ -32,6 +32,13 @@ export function appliedNotice(result: QueueApply): RekordboxQueueApplied | null 
   }
 }
 
+// The DJ who pressed is told that it still waits, which the one who did not press already sees.
+export function pressedNotice(result: QueueApply): RekordboxQueueApplied | null {
+  if (result.status !== 'refused' || !stillWaiting(result)) return appliedNotice(result)
+  const written = result.applied && appliedNotice(result.applied)
+  return written ? { ...written, rest: result.reason } : { refused: result.reason }
+}
+
 export interface QueueIpcHost {
   isClosed: () => Promise<boolean>
   onWaiting?: () => void
@@ -61,7 +68,7 @@ export function rekordboxQueueSection(
         }
         host.onSettled?.(result)
         if (stillWaiting(result)) host.onWaiting?.()
-        return appliedNotice(result)
+        return pressedNotice(result)
       }),
     discard: async () => {
       queue.discard()

@@ -362,8 +362,16 @@ describe('rekordbox queue text', () => {
     })
   })
 
-  it('says a program opened in the middle is still open, which is all there is to do', () => {
-    expect(refusal('rekordbox-running').why).toBe('rekordbox is still open')
+  // The menu says it in its place. Kept as a failure, it would stay there once the change is in.
+  it('takes a program opened in the middle for a wait and not for a failure', () => {
+    const applied = { tracks: 3, changes: 0, notices: [], written: [] }
+    for (const reason of ['rekordbox-running', 'cancelled'] as const) {
+      expect(appliedResult(tr, { refused: reason }).notices).toEqual([])
+      expect(appliedResult(tr, { ...applied, rest: reason })).toEqual({
+        done: 'Done in rekordbox · 3 tracks',
+        notices: [],
+      })
+    }
   })
 
   it('names the cue notices so a marking rekordbox won over is never lost in silence', () => {

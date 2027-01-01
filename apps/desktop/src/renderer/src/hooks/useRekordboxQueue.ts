@@ -26,6 +26,7 @@ import {
   SERATO_QUEUE_WORDS,
   TRAKTOR_QUEUE_WORDS,
   VIRTUALDJ_QUEUE_WORDS,
+  waits,
 } from '../lib/rekordboxQueueText'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import { rereadTrackFileQueries } from './useTrackCues'
@@ -251,6 +252,11 @@ export function useRekordboxQueue(
         return false
       }
       announce(applied)
+      const refusal = applied && ('refused' in applied ? applied.refused : applied.rest)
+      if (refusal && waits(refusal)) {
+        if (await source.isOpen().catch(() => false)) staysOpen()
+        return false
+      }
     } catch {
       keep([refusedNotice(tr, 'write-failed', source.words)])
     } finally {

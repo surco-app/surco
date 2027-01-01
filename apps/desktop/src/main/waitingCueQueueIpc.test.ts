@@ -55,7 +55,7 @@ describe('waitingCueQueueSection', () => {
     const onWaiting = vi.fn()
     const isRunning = vi.fn(async () => true)
     register(queue(), { isRunning, onWaiting })
-    expect(await section.apply()).toBeNull()
+    expect(await section.apply()).toEqual({ refused: 'cancelled' })
     expect(isRunning).toHaveBeenCalled()
     expect(onWaiting).toHaveBeenCalled()
   })
