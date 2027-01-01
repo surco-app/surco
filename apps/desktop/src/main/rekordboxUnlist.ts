@@ -27,6 +27,7 @@ export interface UnlistOptions extends ReplaceOptions {
   // Asked only once there is something to write, so a DJ who keeps rekordbox open all day is
   // not prompted for a track it never listed. Absent means rekordbox running is a refusal.
   ensureClosed?: () => Promise<boolean>
+  held?: () => boolean
 }
 
 export async function unlistRekordboxReports(

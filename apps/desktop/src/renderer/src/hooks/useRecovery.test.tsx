@@ -85,6 +85,15 @@ describe('useRecovery', () => {
     expect(said()).toHaveLength(1)
   })
 
+  // Nothing waits in the pill, so there is no Apply now to press once the files are back.
+  it('asks only for Discard when a change is turned down by a hold with nothing waiting', () => {
+    const { open, hook, kept } = mount()
+    hook.rerender({ held: { rekordbox: { broke: [COPY], waits: false } } })
+    act(() => tellEdit('rekordbox', UNKNOWN))
+    expect(open).toHaveBeenCalledExactlyOnceWith('rekordbox', { broke: [COPY], waits: false })
+    expect(kept.mock.calls[0][0].whole).not.toContain('Apply now')
+  })
+
   it('opens them again when the DJ tries to write it and it fails again', () => {
     const { open, kept } = mount()
     act(() => announceUnknown('rekordbox', QUEUE))

@@ -4,7 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import { unknownStores } from '../../../shared/recovery'
+import { type BrokenStore, unknownStores } from '../../../shared/recovery'
 import type {
   RekordboxQueueApplied,
   RekordboxQueueState,
@@ -49,6 +49,7 @@ const EMPTY: RekordboxQueueState = { tracks: 0, changes: 0, items: [] }
 function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
   let changed: (s: RekordboxQueueState) => void = () => {}
   let applied: (a: RekordboxQueueApplied) => void = () => {}
+  let issue: (i: RekordboxSyncIssue) => void = () => {}
   const api = installApi({
     dj: djReads({
       rekordbox: {
@@ -60,6 +61,10 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
         },
         onCueQueueApplied: (cb) => {
           applied = cb
+          return () => {}
+        },
+        onSyncIssue: (cb) => {
+          issue = cb
           return () => {}
         },
         ...over,
@@ -92,6 +97,7 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
     invalidate,
     changed: (s: RekordboxQueueState) => changed(s),
     applied: (a: RekordboxQueueApplied) => applied(a),
+    issue: (i: RekordboxSyncIssue) => issue(i),
   }
 }
 
@@ -570,6 +576,24 @@ describe('useRekordboxQueue', () => {
     })
     expect(line.announce).not.toHaveBeenCalled()
     expect(line.record).not.toHaveBeenCalled()
+  })
+
+  // A conversion, a removal or a tag sync that reached a library on hold: the same failure as an
+  // edit it turns down, with the steps it was left with, and no second one beside it.
+  it('tells a write turned down by the hold as the failure of the library, with its own steps', async () => {
+    const files = [{ path: '/rb/master.db', copy: '/rb/master.db.surco-backup', left: {} }]
+    const broke: BrokenStore[] = [{ store: 'library', files }]
+    const { hook, line, issue } = setup({
+      cueQueue: async () => ({ tracks: 0, changes: 0, items: [], halted: true, broke }),
+    })
+    await waitFor(() => expect(hook.result.current.state.halted).toBe(true))
+    const unknown = vi.fn()
+    const stop = onUnknown(unknown)
+    act(() => issue({ blocked: 'write-unknown', ambiguous: [] }))
+    stop()
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', { broke })
+    expect(hook.result.current.notices).toEqual([])
+    expect(line.announce).not.toHaveBeenCalled()
   })
 
   it('says that the DJ asked when writing what is on hold fails again', async () => {

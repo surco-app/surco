@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -95,6 +95,46 @@ describe('Convert into Engine DJ while Engine DJ is open', () => {
     )
     expect(rows).toHaveLength(1)
     expect(rows[0][0]).toBeGreaterThan(1000)
+  })
+})
+
+// Engine is closed, and the next write would make its own copy over the one that puts it back.
+describe('Convert into Engine DJ while its library is on hold', () => {
+  let folder: string
+  let before: Record<string, string>
+  let surco: Scenario
+  const inside = () =>
+    Object.fromEntries(
+      readdirSync(folder).map((name) => [name, readFileSync(join(folder, name), 'base64')]),
+    )
+
+  beforeAll(async () => {
+    vi.mocked(isEngineDjRunning).mockResolvedValue(false)
+    const root = scenarioDir('engine-on-hold')
+    const library = join(root, 'Engine Library')
+    folder = join(library, 'Database2')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'm.db'), Buffer.from(await buildEngineDatabase([], 'Surco')))
+    before = inside()
+    makeTrack(join(root, 'Crate', 'a.flac'), { title: 'Plastic Dreams', artist: 'Jaydee' })
+    surco = await openSurco({
+      settings: { outputDir: join(root, 'Surco'), engineLibraryDir: library, addToEngineDj: true },
+      engineOnHold: true,
+    })
+    await surco.drop(join(root, 'Crate'))
+    await surco.convertAll()
+  }, 60_000)
+
+  it('converts the track and leaves the library byte for byte as it was', () => {
+    expect(surco.errors).toEqual([])
+    expect(surco.summary()?.failed ?? 0).toBe(0)
+    expect(inside()).toEqual(before)
+  })
+
+  it('keeps the track in the queue, for Apply now once the library is back', () => {
+    expect(surco.engineQueue().items).toEqual([
+      expect.objectContaining({ parts: expect.arrayContaining([{ kind: 'collection' }]) }),
+    ])
   })
 })
 

@@ -45,7 +45,7 @@ export function useRecovery(
         const before = told.current.has(program)
         // On hold, the queue answers it again each time the program closes, with nothing tried.
         if (before && queue && !asked) return
-        const hold = { broke, waits: true }
+        const hold = { broke, waits: now.current[program]?.waits ?? true }
         told.current.set(program, hold)
         line.fail({
           key: keyOf(program),

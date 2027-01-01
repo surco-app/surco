@@ -233,6 +233,7 @@ import {
   removalLibraryDeps,
   repointEngineQueued,
   repointRekordbox,
+  restoreUnlessHeld,
   SYNC_BLOCKED_KEY,
   SYNC_ISSUE_PROGRAMS,
   syncTagsInLibraries,
@@ -2482,6 +2483,8 @@ function registerIpc(): void {
       currentLibraryStatus((await shownRootLibraries()).serato.length > 0),
   )
 
+  const heldBy = (program: DjProgram): boolean =>
+    programQueues[program].queue.state().halted === true
   const hostFor = (win: BrowserWindow | null, sender: WebContents): LibraryHost => ({
     ensureClosed: (program, reason) => ensureClosed(program, win, reason),
     showBlockedDialog: (program) => {
@@ -2489,10 +2492,10 @@ function registerIpc(): void {
       if (key) showSyncBlockedDialog(win, key)
     },
     reportIssue: (program, issue) => {
-      if (SYNC_ISSUE_PROGRAMS.has(program) && !sender.isDestroyed())
-        sender.send(DJ_SYNC_ISSUE, { program, value: issue })
+      const reported = SYNC_ISSUE_PROGRAMS.has(program) || issue.blocked === 'write-unknown'
+      if (reported && !sender.isDestroyed()) sender.send(DJ_SYNC_ISSUE, { program, value: issue })
     },
-    rekordboxHeld: () => rekordboxQueue.state().halted === true,
+    held: heldBy,
     provisional: provisionalCues,
     rekordboxWitnessed: verifyRegistry.rekordboxWritten,
     review: {
@@ -2906,6 +2909,7 @@ function registerIpc(): void {
           musicPathKey,
         ),
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
+      engineHeld: () => heldBy('engine'),
       // The library folder is read at add time (not captured with the job) so a queue of
       // conversions follows a mid-run settings change; addToEngineLibrary serializes the
       // database writes itself, so no limiter is needed here.
@@ -3337,7 +3341,15 @@ function registerIpc(): void {
       store: fileStore(join(app.getPath('userData'), 'transfer-pending.json')),
     },
     restore: (program, copyId, win) =>
-      restoreProgramCopy(copiesPrograms[program], copyId, win, rekordboxBatchOpen, broadcast),
+      restoreUnlessHeld(
+        {
+          held: heldBy,
+          reportIssue: (of, issue) => broadcast(DJ_SYNC_ISSUE, { program: of, value: issue }),
+        },
+        program,
+        () =>
+          restoreProgramCopy(copiesPrograms[program], copyId, win, rekordboxBatchOpen, broadcast),
+      ),
     broadcast,
   })
   transferRunner = transfer.runner

@@ -2040,7 +2040,8 @@ export interface DockIconFrames {
 // collection-wide reason that stopped it (rekordbox being open has its own dialog), and
 // the converted files whose track the collection holds under more than one entry.
 export interface RekordboxSyncIssue {
-  blocked?: 'backup-failed' | 'read-only' | 'unreadable' | 'write-failed'
+  // write-unknown: an earlier write left the library on hold, and this one was not tried.
+  blocked?: 'backup-failed' | 'read-only' | 'unreadable' | 'write-failed' | 'write-unknown'
   ambiguous: string[]
   // Tracks whose row Engine DJ's own database refused to change; the others were written.
   turnedDown?: string[]

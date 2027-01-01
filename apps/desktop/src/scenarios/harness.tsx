@@ -197,6 +197,8 @@ export interface ScenarioOptions {
   djAsk?: DjAsk
   // The files whose date the app remembers, which it takes as there without asking the disk.
   remembers?: (path: string) => boolean
+  // An earlier write left Engine's library neither saved nor undone.
+  engineOnHold?: true
 }
 
 export interface DjAsk {
@@ -472,6 +474,7 @@ function processTrackInMain(
         closed: musicBatchFacts.of,
       }),
     isEngineDjRunning,
+    engineHeld: () => queuesNow().engine.state().halted === true,
     addToEngineDj: (target, meta, coverPath, replaces) => {
       const s = getSettings()
       return addToEngineLibrary(
@@ -586,7 +589,7 @@ function libraryHost(errors: string[]): LibraryHost {
       if (SYNC_ISSUE_PROGRAMS.has(program))
         errors.push(`${program}:sync-issue: ${JSON.stringify(issue)}`)
     },
-    rekordboxHeld: () => false,
+    held: (program) => queuesNow()[program].state().halted === true,
     provisional: { add: () => {} },
     review: { add: () => {}, list: () => [] },
     rekordboxWitnessed: () => {},
@@ -641,8 +644,8 @@ export const virtualdjRoots = () => {
 }
 const rootLibraries = () => ({ serato: seratoRoots(), virtualdj: virtualdjRoots() })
 
-function storeInMemory() {
-  let stored: string | null = null
+function storeInMemory(saved: string | null = null) {
+  let stored = saved
   return {
     read: () => stored,
     write: (text: string) => {
@@ -654,9 +657,11 @@ function storeInMemory() {
   }
 }
 
-function engineQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue {
+function engineQueueInMemory(checks: { current?: QueueChecks }, onHold?: boolean): RekordboxQueue {
+  const collection = getSettings().engineLibraryDir
+  const held = { version: 2, queues: [{ collection, repoints: [], ops: [], halted: true }] }
   return createRekordboxQueue({
-    store: storeInMemory(),
+    store: storeInMemory(onHold ? JSON.stringify(held) : null),
     collection: () => getSettings().engineLibraryDir,
     applyBatch: (libraryDir, ops, ensureClosed) =>
       applyEngineCuesBatch(libraryDir, ops, {
@@ -1676,7 +1681,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   const checks: Checks = {}
   const queues: Queues = {
     rekordbox: rekordboxQueueInMemory(checks),
-    engine: engineQueueInMemory(checks),
+    engine: engineQueueInMemory(checks, options.engineOnHold),
     traktor: traktorQueueInMemory(checks),
     virtualdj: virtualdjQueueInMemory(checks),
     serato: seratoQueueInMemory(checks),

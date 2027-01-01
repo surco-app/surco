@@ -341,7 +341,10 @@ export function appliedResult(
   }
 }
 
-const BLOCKED_WHY: Record<NonNullable<RekordboxSyncIssue['blocked']>, string> = {
+const BLOCKED_WHY: Record<
+  Exclude<NonNullable<RekordboxSyncIssue['blocked']>, 'write-unknown'>,
+  string
+> = {
   'read-only': 'queueNotice.why.readOnly',
   unreadable: 'queueNotice.why.cannotRead',
   'write-failed': 'queueNotice.why.asItWas',
@@ -374,7 +377,7 @@ export function issueNotices(
   }
   return [
     ...kept(turnedDown, 'queueNotice.why.notWrittenIn'),
-    ...(blocked
+    ...(blocked && blocked !== 'write-unknown'
       ? [
           {
             key: 'blocked',
