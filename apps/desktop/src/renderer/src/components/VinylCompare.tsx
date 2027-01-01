@@ -1,16 +1,15 @@
-import { Check, Loader2, TriangleAlert, X } from 'lucide-react'
+import { AudioLines, Check, Loader2, TriangleAlert, X } from 'lucide-react'
 import type React from 'react'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TrackProfile, VinylVerdict } from '../../../shared/vinylCompare'
 import { blockLabel, type VinylBlock } from '../../../shared/vinylCount'
-import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { type MenuPlacement, placeMenu } from './menuPlacement'
-import { ICON_BUTTON, VINYL_FIELD } from './vinylLabelStyles'
+import { BAR_BUTTON, ICON_BUTTON, VINYL_FIELD } from './vinylLabelStyles'
 
 export interface ComparedTrack {
   path: string
@@ -27,10 +26,12 @@ const ITEM =
 // Picks the track the record is in digital: one of the list, found by its name, or a file.
 export function CompareButton({
   tracks,
+  disabled,
   onPick,
 }: {
   // The selected one first.
   tracks: ComparedTrack[]
+  disabled: boolean
   onPick: (track: ComparedTrack) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -74,9 +75,11 @@ export function CompareButton({
         data-testid="vinyl-compare"
         aria-haspopup="dialog"
         aria-expanded={at !== null}
+        disabled={disabled}
         onClick={open}
-        className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
+        className={BAR_BUTTON}
       >
+        <AudioLines className="h-4 w-4" aria-hidden="true" />
         {tr('vinylLabel.compare.pick')}
       </button>
       {at &&

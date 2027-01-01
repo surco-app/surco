@@ -230,6 +230,7 @@ Una selección de varias pistas no tiene onda y conserva la composición de la c
 ## Una ventana
 
 - Una ventana de tarea abre con `ModalHeader`, su título sin icono delante y la línea de lado a lado.
+- La cabecera no lleva pestañas ni acciones. Lo que se configura una vez se abre desde el pie, a la izquierda, con icono y palabra, y desde ahí se vuelve.
 - A la derecha lleva `ModalCloseButton`, que cierra igual que Cancelar, Esc o un clic fuera. Si algo en curso no deja cerrar, el ✕ tampoco cierra.
 - Lo que la ventana pide o explica va en `below`, bajo el título.
 - Una alerta no lleva cabecera ni ✕. Es una pregunta y sus respuestas, como en macOS, o un resultado con su botón. Lo son `ConfirmDialog`, la de salir, las de Revisar y la de comentarios enviados.
