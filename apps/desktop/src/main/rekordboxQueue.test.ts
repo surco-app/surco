@@ -343,6 +343,21 @@ describe('rekordbox queue', () => {
     expect(q.state().halted).toBeUndefined()
   })
 
+  // Its moves found no track of theirs, so nothing was written over what broke.
+  it('stays held when only moves that changed nothing went before changes that are refused', async () => {
+    const d = deps({
+      repoint: vi.fn(async () => [{ written: false as const, reason: 'no-match' }]),
+    })
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'rekordbox-running' })
+    await q.apply(closed, { manual: true })
+    expect(q.state().halted).toBe(true)
+  })
+
   // VirtualDJ's database was on hold and this try put it in whole; only its lists were turned
   // down, which left them as they were. Nothing is half written any more.
   it('is no longer held once what broke is written, though the rest is refused', async () => {

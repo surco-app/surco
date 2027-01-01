@@ -83,9 +83,11 @@ import { appliedNotice, pressedNotice } from '../../main/rekordboxQueueIpc'
 import type { BatchResult, EditOp, QueueOp, TagsOp } from '../../main/rekordboxQueueOps'
 import { createSessionBackup } from '../../main/rekordboxSessionBackup'
 import { applySeratoBatch } from '../../main/seratoBatch'
+import { repointSerato } from '../../main/seratoRepoint'
 import { applyTraktorBatch } from '../../main/traktorCuesWrite'
 import { applyVirtualdjBatch } from '../../main/virtualdjBatch'
 import { virtualdjDriveRoots } from '../../main/virtualdjLibrary'
+import { repointVirtualdjTracks } from '../../main/virtualdjTrackWrite'
 import { useRecovery } from '../../renderer/src/hooks/useRecovery'
 import {
   PROGRAM_QUEUES,
@@ -154,6 +156,17 @@ const rename = (playlistId: string, name: string): EditOp => ({
   stamps: {},
   label: name,
 })
+const addTo = (playlistId: string, { path }: BatteryTrack): EditOp => ({
+  id: `add ${path}`,
+  kind: 'edit',
+  edit: {
+    kind: 'add',
+    playlistId,
+    tracks: [{ paths: [path] }],
+  } satisfies RekordboxPlaylistEdit,
+  stamps: {},
+  label: playlistId,
+})
 const retitle = (track: BatteryTrack, title: string): TagsOp => ({
   id: `title ${title}`,
   kind: 'tags',
@@ -168,6 +181,8 @@ type Write = (
   stillQueued: (id: string) => boolean,
 ) => Promise<BatchResult>
 
+type Repoint = QueueDeps['repoint']
+
 interface Bench {
   // The folder the program reads.
   library: string
@@ -176,6 +191,8 @@ interface Bench {
   // The write as it is in the app, and one that leaves the library neither saved nor undone.
   write: Write
   breaks: Write
+  // As a conversion moves it to the file it made.
+  repoint?: Repoint
 }
 
 const closed = async (): Promise<boolean> => true
@@ -202,7 +219,14 @@ function bench(program: DjProgram): Bench {
         stillQueued,
         virtualdjOpen: open,
       })
-    return { library, tracks, data, write, breaks: broken(library, 1, write) }
+    const repoint: Repoint = (_at, repoints) =>
+      repointVirtualdjTracks(repoints, {
+        roots: () => virtualdjDriveRoots(library, []),
+        backupDir: join(data, 'virtualdj-backups'),
+        virtualdjOpen: open,
+        lengthOf: async () => undefined,
+      })
+    return { library, tracks, data, write, breaks: broken(library, 1, write), repoint }
   }
   if (program === 'serato') {
     const library = join(home, 'Music', '_Serato_')
@@ -216,7 +240,13 @@ function bench(program: DjProgram): Bench {
         rewritten: () => {},
         seratoOpen: open,
       })
-    return { library, tracks, data, write, breaks: broken(library, 2, write) }
+    const repoint: Repoint = (_at, repoints) =>
+      repointSerato(repoints, {
+        roots: () => [{ dir: library, root: '/' }],
+        backupDir: join(data, 'serato-backups'),
+        seratoOpen: open,
+      })
+    return { library, tracks, data, write, breaks: broken(library, 2, write), repoint }
   }
   if (program === 'rekordbox') {
     const path = settings.rekordboxDbPath as string
@@ -267,8 +297,8 @@ function bench(program: DjProgram): Bench {
 }
 
 const broken =
-  (library: string, lets: number, write: Write): Write =>
-  async (...args) => {
+  <A extends unknown[], R>(library: string, lets: number, write: (...args: A) => Promise<R>) =>
+  async (...args: A): Promise<R> => {
     gone(library, lets)
     try {
       return await write(...args)
@@ -279,18 +309,19 @@ const broken =
 
 // The queue as the app builds it, with the window that hears it: what it tells goes through the
 // notices of main to the hooks that open the dialog.
-function app(program: DjProgram, { library, data, write }: Bench) {
+function app(program: DjProgram, { library, data, write, repoint }: Bench) {
   mkdirSync(data, { recursive: true })
   installApi({})
   const heard = new Set<(applied: RekordboxQueueApplied) => void>()
   const shown = new Set<(state: RekordboxQueueState) => void>()
   let writes = write
+  let repoints = repoint ?? (async () => [])
   const queue = createRekordboxQueue({
     store: fileStore(join(data, 'queue.json')),
     collection: () => library,
     stores: storesOf(program),
     applyBatch: (_path, ops, ensureClosed, stillQueued) => writes(ops, ensureClosed, stillQueued),
-    repoint: async () => [],
+    repoint: (...args) => repoints(...args),
     nodeStamps: async () => ({}),
     onChange: (state) => {
       for (const show of shown) show(structuredClone(state))
@@ -347,6 +378,9 @@ function app(program: DjProgram, { library, data, write }: Bench) {
     hook,
     using: (next: Write) => {
       writes = next
+    },
+    repointing: (next: Repoint) => {
+      repoints = next
     },
     // As the program closing does.
     applies: async (ops: QueueOp[] = []): Promise<QueueApply> => {
@@ -720,3 +754,52 @@ describe('a second write that breaks inside one hold', () => {
     },
   )
 })
+
+// A conversion leaves the library naming a file that is gone until this write goes in.
+describe.each([
+  ['serato', 1],
+  ['virtualdj', 0.5],
+  // Its database is in by then, and it is the lists that are left half way.
+  ['virtualdj', 1.5],
+] as const)(
+  'a converted track that %s was left half pointed at, after %s files',
+  (program, lets) => {
+    const start = async () => {
+      const made = bench(program)
+      if (program === 'virtualdj') {
+        await made.write([create('List')], closed, () => true)
+        await made.write([addTo('List', made.tracks[0])], closed, () => true)
+      }
+      const before = everything(made.library)
+      const surco = app(program, made)
+      const repoint = made.repoint as Repoint
+      const to = join(dirname(made.tracks[0].path), 'One.aiff')
+      writeFileSync(to, 'converted')
+      surco.repointing(broken(made.library, lets, repoint))
+      surco.queue.enqueue([], [{ from: made.tracks[0].path, to }])
+      await surco.applies()
+      return { ...made, before, surco, repoint }
+    }
+
+    it('opens the steps, and they put it back', async () => {
+      const { surco, library, data, before } = await start()
+      expect(everything(library)).not.toEqual(before)
+      expect(surco.opened).toHaveLength(1)
+      expect(surco.queue.state().items).toHaveLength(1)
+      follow(surco.opened[0], library, data)
+      const store = lets === 1.5 ? 'MyLists' : ''
+      for (const [name, bytes] of Object.entries(before))
+        if (name.startsWith(store)) expect(everything(library)[name], name).toBe(bytes)
+    })
+
+    // Nothing else waits: the library was written and the line kept saying that it was not.
+    it('is off hold once Apply now has written it', async () => {
+      const { surco, library, data, repoint } = await start()
+      follow(surco.opened[0], library, data)
+      surco.repointing(repoint)
+      await surco.pressesApply()
+      expect(surco.queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+      expect(surco.line.getState().failures).toEqual([])
+    })
+  },
+)

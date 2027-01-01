@@ -180,6 +180,7 @@ export const COLLECTION_WIDE: ReadonlySet<string> = new Set([
   'read-only',
   'unreadable',
   'write-failed',
+  'write-unknown',
 ])
 
 // A later save of the same track replaces the earlier one whole. A save of his cues alone
@@ -576,6 +577,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       }
       const wide = results.find((r) => !r.written && COLLECTION_WIDE.has(r.reason))
       if (wide && !wide.written) {
+        if (wide.reason === 'write-unknown') {
+          holdFor(q, { ok: false, reason: wide.reason, broke: wide.broke })
+          restack()
+          return { status: 'refused', reason: wide.reason, broke: brokeOf(q) }
+        }
         restack()
         return refused(wide.reason as RekordboxEditRefusal)
       }
@@ -601,6 +607,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           log.info(`rekordbox repoint found no match for ${basename(repoints[i].to)}`)
       }
       q.repoints = q.repoints.filter((r) => !repoints.includes(r))
+      // Going back to the copy of the hold would undo what has just been written.
+      if (repointedTo.size > 0 || q.ops.length === 0) release(q)
       save()
     }
     const ops = [...q.ops]

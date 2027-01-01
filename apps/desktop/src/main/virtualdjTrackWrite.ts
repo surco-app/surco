@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
 import log from 'electron-log/main'
+import type { BrokenStore } from '../shared/recovery'
 import { sameName, saysNew } from '../shared/sameName'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
@@ -376,7 +377,6 @@ function movedSong(
 
 const QUEUE_REASON: Partial<Record<VirtualdjCommit, string>> = {
   cancelled: 'rekordbox-running',
-  'write-unknown': 'write-failed',
 }
 
 export async function repointVirtualdjTracks(
@@ -411,8 +411,13 @@ export async function repointVirtualdjTracks(
     const roots = deps.roots()
     const listed = virtualdjListed(roots)
     const results = repoints.map((r, i) => movedSong(draft, r, facts[i], roots, listed))
-    const written = await commitVirtualdjDraft(draft, deps)
+    const broke: BrokenStore[] = []
+    const telling = { ...deps, onBroken: (b: BrokenStore) => broke.push(b) }
+    const unknown = () =>
+      repoints.map(() => ({ written: false, reason: 'write-unknown', broke }) as const)
+    const written = await commitVirtualdjDraft(draft, telling)
     if (written === 'changed') continue
+    if (written === 'write-unknown') return unknown()
     if (written !== 'written' && written !== 'nothing') {
       const reason = QUEUE_REASON[written] ?? written
       return repoints.map(() => ({ written: false, reason }))
@@ -422,7 +427,8 @@ export async function repointVirtualdjTracks(
       return results[i].written && size !== null ? [{ from: r.from, to: r.to, size }] : []
     })
     if (moves.length > 0) {
-      const lists = await moveVirtualdjListRows(moves, deps)
+      const lists = await moveVirtualdjListRows(moves, telling)
+      if (lists === 'write-unknown') return unknown()
       if (lists !== 'written' && lists !== 'nothing') {
         log.warn(`VirtualDJ lists not moved to the converted files yet: ${lists}`)
         const reason = lists === 'cancelled' ? 'rekordbox-running' : 'write-failed'

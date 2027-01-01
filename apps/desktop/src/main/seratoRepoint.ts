@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import log from 'electron-log/main'
+import type { BrokenStore } from '../shared/recovery'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { QueueApply, RekordboxQueue } from './rekordboxQueue'
@@ -61,7 +62,8 @@ export async function repointSerato(
   const outcomes = repoints.map((r) => repointOne(draft, r, deps))
   if (outcomes.includes('truncated')) return all('unreadable')
   const results = outcomes as LibraryRepointResult[]
-  switch (await commitSeratoDraft(draft, deps)) {
+  const broke: BrokenStore[] = []
+  switch (await commitSeratoDraft(draft, { ...deps, onBroken: (b) => broke.push(b) })) {
     case 'written':
     case 'nothing':
       return results
@@ -69,6 +71,8 @@ export async function repointSerato(
       return results.map((r) => (r.written ? { written: false, reason: 'rekordbox-running' } : r))
     case 'backup-failed':
       return all('backup-failed')
+    case 'write-unknown':
+      return repoints.map(() => ({ written: false, reason: 'write-unknown', broke }))
     default:
       return all('write-failed')
   }

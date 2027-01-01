@@ -1,3 +1,4 @@
+import type { BrokenStore } from '../shared/recovery'
 import type { RekordboxSyncIssue } from '../shared/types'
 import type { Activity } from './activity'
 import type { RekordboxRepoint } from './rekordboxBatch'
@@ -12,7 +13,8 @@ import type { RekordboxRepoint } from './rekordboxBatch'
 // kept: written, but for some name the library spells its own way (see engineTags.ts).
 export type LibraryRepointResult =
   | { written: true; kept?: boolean }
-  | { written: false; reason: string }
+  // broke: of a 'write-unknown', what puts the library back.
+  | { written: false; reason: string; broke?: BrokenStore[] }
 
 export interface SkippedRepoint {
   track: string
