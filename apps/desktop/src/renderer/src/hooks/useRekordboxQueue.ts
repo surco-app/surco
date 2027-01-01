@@ -129,13 +129,16 @@ export function useRekordboxQueue(
     [],
   )
   const keep = useCallback(
-    (added: QueueNotice[]) => {
+    (added: QueueNotice[], onHold?: string) => {
+      if (onHold && added.length === 0) line.announce(onHold)
       if (added.length === 0) return
       const keys = new Set(added.map((n) => n.key))
       setNotices((kept) => [...kept.filter((n) => !keys.has(n.key)), ...added])
-      for (const { text, why, detail, rows } of added)
+      for (const [i, { text, why, detail, rows }] of added.entries())
         line.announce(
-          [text, why, detail, ...rows.flatMap((r) => [r.title, r.sub])].filter(Boolean).join(' · '),
+          [i === 0 && onHold, text, why, detail, ...rows.flatMap((r) => [r.title, r.sub])]
+            .filter(Boolean)
+            .join(' · '),
         )
     },
     [line],
@@ -208,9 +211,8 @@ export function useRekordboxQueue(
         source.words,
       )
       if (done) tell({ text: done, tone: 'done', testid: 'rekordbox-edit-notice' })
-      if (onHold) line.announce(onHold)
       if (!('refused' in applied) && !applied.rest) closeNotice(REFUSED_KEY)
-      keep(left)
+      keep(left, onHold)
       if ('written' in applied) onWritten(applied.written)
       if ('cues' in applied && applied.cues) keepQueueWritten(applied.cues)
       if ('created' in applied && applied.created) onCreated?.(applied.created)

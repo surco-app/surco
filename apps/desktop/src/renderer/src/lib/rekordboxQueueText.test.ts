@@ -322,6 +322,24 @@ describe('rekordbox queue text', () => {
     ).toBe('Done in rekordbox · 2 changes')
   })
 
+  // The hold says that the last write is not known. The ones before it are in, and how many is
+  // what the DJ looks for before choosing the copy to go back to.
+  it('says what went in before the write that left rekordbox on hold', () => {
+    const applied = { tracks: 300, changes: 0, notices: [], written: [] }
+    expect(appliedResult(tr, { ...applied, rest: 'write-unknown' })).toEqual({
+      onHold: 'rekordbox changes on hold',
+      notices: [
+        {
+          key: 'refused',
+          tone: 'bad',
+          text: 'Some changes not saved to rekordbox',
+          why: 'Done in rekordbox · 300 tracks',
+          rows: [],
+        },
+      ],
+    })
+  })
+
   // A later write that goes well settles the refusal, and the tracks left out are still out.
   it('keeps what a failed batch left out apart from its refusal', () => {
     const notices = appliedResult(tr, {

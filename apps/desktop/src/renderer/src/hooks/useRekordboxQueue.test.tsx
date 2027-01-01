@@ -541,6 +541,15 @@ describe('useRekordboxQueue', () => {
     expect(hook.result.current.notices).toEqual([second])
   })
 
+  it('keeps what went in before rekordbox was left on hold, read aloud with the hold at once', () => {
+    const { hook, line, applied } = setup()
+    act(() => applied({ ...LANDED, tracks: 300, rest: 'write-unknown' }))
+    expect(hook.result.current.notices).toMatchObject([{ why: 'Done in rekordbox · 300 tracks' }])
+    expect(line.announce).toHaveBeenCalledExactlyOnceWith(
+      'rekordbox changes on hold · Some changes not saved to rekordbox · Done in rekordbox · 300 tracks',
+    )
+  })
+
   it('tells a refusal once however many times the queue is refused', () => {
     const { hook, applied } = setup()
     act(() => applied({ refused: 'backup-failed' }))

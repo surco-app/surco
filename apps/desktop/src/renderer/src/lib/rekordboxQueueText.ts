@@ -334,9 +334,10 @@ export function appliedResult(
   if ('refused' in applied) return { onHold, notices }
   const text = landed(tr, applied, words)
   // What earlier writes put in stays in: a refusal said alone would read as nothing changed.
-  if (text && notices[0])
+  // Also with the library on hold, whose own text says only that the last write is not known.
+  if (text && refused)
     notices[0] = {
-      ...notices[0],
+      ...(notices[0] ?? { key: REFUSED_KEY, tone: 'bad', rows: [] }),
       text: tr('queueNotice.restNotSaved', { program: words.program }),
       why: text,
     }
