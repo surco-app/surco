@@ -614,6 +614,18 @@ describe('recording', () => {
     expect(recorder.state().clipped).toBe(false)
   })
 
+  // The window asks when it opens, and the last change of state can be an hour old.
+  it('says how long the recording is at the moment it is asked', async () => {
+    const { recorder, open, record, child, peaks, states } = setup()
+    await open()
+    await record()
+    const before = states.length
+    child().say('levels', { peaks: peaks(), frames: 44_100 * 75, clips: 0 })
+    await settle()
+    expect(recorder.state().seconds).toBe(75)
+    expect(states).toHaveLength(before)
+  })
+
   it('keeps the computer awake from the start to the end, pauses included', async () => {
     const { recorder, open, record, stopped, world, child, peaks } = setup()
     await open()

@@ -393,7 +393,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   }
 
   return {
-    state: () => state,
+    // Its seconds go with the levels, and who has just opened has had none yet.
+    state: () => (take ? { ...state, seconds: take.frames / take.rate } : state),
     recording: () => take !== null,
     open,
     close: async () => {
