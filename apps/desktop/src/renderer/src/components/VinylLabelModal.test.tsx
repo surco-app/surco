@@ -167,6 +167,103 @@ describe('the parts of a DJ', () => {
   })
 })
 
+describe('the strokes of a line', () => {
+  const groups = () => screen.getAllByTestId('vinyl-stroke-group').map((g) => g.childElementCount)
+
+  // Mixed with the fives, 4 blocks and 3 bars read as a five and a two.
+  it('keeps the spare bars apart from the fives', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 4 * 16 + 12 }] })
+    expect(groups()).toEqual([4, 3])
+  })
+
+  it('counts whole blocks in fives', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 12 * 16 }] })
+    expect(groups()).toEqual([5, 5, 2])
+  })
+
+  // Closed up on its own, the longest line would be drawn shorter than the one before it.
+  it('draws every line at the same width of stroke', () => {
+    const rows = (blocks: number[]) => blocks.map((n) => ({ part: 'Base', beats: n * 16 }))
+    const dense = () => screen.getAllByTestId('vinyl-strokes').map((e) => e.dataset.dense)
+    open({ vinylParts: PARTS, vinylLastCount: rows([40, 1]) })
+    expect(dense()).toEqual(['false', 'false'])
+    cleanup()
+    open({ vinylParts: PARTS, vinylLastCount: rows([40, 41]) })
+    expect(dense()).toEqual(['true', 'true'])
+  })
+})
+
+describe('the mouse and the keys together', () => {
+  // A button left focused takes the next Return: a stroke again, or one more label off the roll.
+  it.each(['vinyl-key-B', 'vinyl-more-0', 'vinyl-print'])(
+    'gives the keys back to the sheet after clicking %s',
+    async (id) => {
+      open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 16 }] })
+      const button = screen.getByTestId(id)
+      button.focus()
+      await act(async () => fireEvent.click(button, { detail: 1 }))
+      expect(button).not.toHaveFocus()
+    },
+  )
+
+  // The menu puts the focus on its own option as it opens.
+  it('leaves the menu of a part open', () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 16 }] })
+    fireEvent.click(screen.getByTestId('vinyl-row-part-0'), { detail: 1 })
+    // In the app the click is still on its way up once the option has the focus.
+    fireEvent.click(document.body, { detail: 1 })
+    expect(screen.getByRole('listbox')).toContainElement(document.activeElement as HTMLElement)
+  })
+
+  it('leaves the focus where it is for who moves with the keyboard', async () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 16 }] })
+    const more = screen.getByTestId('vinyl-more-0')
+    more.focus()
+    fireEvent.click(more, { detail: 0 })
+    expect(more).toHaveFocus()
+  })
+})
+
+describe('where the sheet is', () => {
+  const count = Array.from({ length: 30 }, (_, i) => ({ part: i % 2 ? 'Base' : 'Baja', beats: 16 }))
+  const sheet = () => {
+    const el = screen.getByTestId('vinyl-sheet')
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1200 })
+    el.scrollTop = 0
+    return el
+  }
+
+  it('stays put when a line further up is removed', () => {
+    open({ vinylParts: PARTS, vinylLastCount: count })
+    const el = sheet()
+    fireEvent.click(screen.getByTestId('vinyl-remove-2'))
+    expect(el.scrollTop).toBe(0)
+  })
+
+  it('goes to the line being written with each stroke', () => {
+    open({ vinylParts: PARTS, vinylLastCount: count })
+    const el = sheet()
+    press('b')
+    expect(el.scrollTop).toBe(1200)
+  })
+})
+
+describe('setting the parts', () => {
+  it('goes to the name of a part just added, to write over it', () => {
+    open()
+    fireEvent.click(screen.getByTestId('vinyl-part-add'), { detail: 1 })
+    expect(screen.getByTestId('vinyl-part-name-3')).toHaveFocus()
+  })
+
+  it('says whose a key is when it is taken', () => {
+    open()
+    press('r', screen.getByTestId('vinyl-part-key-0'))
+    expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('La R ya es de Rollo')
+    press('g', screen.getByTestId('vinyl-part-key-0'))
+    expect(screen.queryByTestId('vinyl-problem')).toBeNull()
+  })
+})
+
 describe('copying the label', () => {
   // The page has no permission for the clipboard of the browser.
   it('copies through the app', async () => {
@@ -215,7 +312,7 @@ describe('a label on its way to the printer', () => {
     expect(printLabel).toHaveBeenCalledTimes(1)
     await act(async () => end.fail(Object.assign(new Error('x'), { reasonId: 1 })))
     expect(busy()).toBe('false')
-    expect(screen.getByTestId('vinyl-print-problem')).toBeInTheDocument()
+    expect(screen.getByTestId('vinyl-problem')).toBeInTheDocument()
   })
 
   it('says it failed on the bar once the window is closed', async () => {
@@ -254,7 +351,7 @@ describe('printing the label', () => {
     open(counted)
     await act(async () => fireEvent.click(button()))
     expect(printLabel).toHaveBeenCalledExactlyOnceWith(['12. BASE', '5⁺¹. BAJA'])
-    expect(screen.queryByTestId('vinyl-print-problem')).toBeNull()
+    expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
 
   // Every press is a label off the roll.
@@ -275,9 +372,9 @@ describe('printing the label', () => {
     vi.mocked(printLabel).mockRejectedValueOnce(Object.assign(new Error('x'), { reasonId: 2 }))
     open(counted)
     await act(async () => fireEvent.click(button()))
-    expect(screen.getByTestId('vinyl-print-problem')).toHaveTextContent('La B1 no tiene etiquetas')
+    expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('La B1 no tiene etiquetas')
     await act(async () => fireEvent.click(button()))
-    expect(screen.queryByTestId('vinyl-print-problem')).toBeNull()
+    expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
 
   it('has nothing to print until something is counted', () => {

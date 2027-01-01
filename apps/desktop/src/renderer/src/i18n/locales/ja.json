@@ -2018,6 +2018,7 @@
     "addPart": "パートを追加",
     "removePart": "{{name}}を削除",
     "partKey": "{{name}}のキー",
+    "keyTaken": "{{key}} は {{name}} で使用中です",
     "partName": "パートの名前",
     "newPart": "パート{{n}}",
     "rowPart": "パート{{n}}",
