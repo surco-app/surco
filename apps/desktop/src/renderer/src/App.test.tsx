@@ -6008,6 +6008,14 @@ describe('App USB export', () => {
     expect(screen.getByTestId('usb-connected-face')).toHaveTextContent('Stick B')
   })
 
+  it('keeps the result on screen when another stick is plugged in with its window open', async () => {
+    const { event, plugged } = await exporting('rekordbox')
+    event(SAVED)
+    expect(await screen.findByTestId('usb-done')).toBeInTheDocument()
+    plugged(stick('A', 'empty'), stick('B', 'surco'))
+    expect(screen.getByTestId('usb-done')).toBeInTheDocument()
+  })
+
 })
 
 describe('App source rail', () => {

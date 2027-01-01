@@ -46,8 +46,9 @@ export function UsbExportPill({
   const wentWell = useUsbExportState(endedWell, store)
   const offer = offers.at(-1)
   const offered = offers.map(({ name }) => tr('usbExport.connected', { name })).join(' · ')
-  // The next stick takes the place of an export that ended well, and only of that one.
-  const over = wentWell && offer !== undefined
+  // The next stick takes the place of an export that ended well, and only of that one. With its
+  // window open the result is on screen.
+  const over = !hidden && wentWell && offer !== undefined
   useEffect(() => {
     if (over) store.dispatch({ type: 'reset' })
   }, [over, store])
