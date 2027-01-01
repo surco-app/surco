@@ -487,7 +487,8 @@ export function TrackContextMenu({
     if (lastInputWasKeyboard()) {
       menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     } else {
-      menuRef.current?.focus({ focusVisible: false })
+      // Without scrolling to it: taller than the window, the menu would open at its end.
+      menuRef.current?.focus({ focusVisible: false, preventScroll: true })
     }
     return () => {
       const now = document.activeElement
@@ -951,7 +952,12 @@ export function TrackContextMenu({
   // On the body, out of the list's stacking context: inside it the panel divider beside the
   // list drew across the menu and took the clicks in its grip.
   return createPortal(
-    <div ref={rootRef} className="fixed inset-0 z-50">
+    // In a low window the menu is taller than the room there is. The layer scrolls and not the
+    // menu, which would cut off the submenus that hang from its side.
+    <div
+      ref={rootRef}
+      className="scrollbar-none fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain"
+    >
       <button
         type="button"
         data-testid="track-menu-backdrop"
@@ -976,7 +982,7 @@ export function TrackContextMenu({
             }),
           )
         }}
-        className="absolute inset-0"
+        className="fixed inset-0"
       />
       <div
         ref={menuRef}
@@ -987,7 +993,7 @@ export function TrackContextMenu({
         onKeyDown={onMenuKeyDown}
         onClickCapture={ignoreDisabledClick}
         style={{ top: pos.y, left: pos.x }}
-        className={`${MENU_SURFACE} absolute min-w-[210px] max-w-[320px]`}
+        className={`${MENU_SURFACE} absolute min-w-[210px] max-w-[320px] after:absolute after:top-full after:h-2 after:w-px`}
       >
         {groups.map((group, i) => (
           <Fragment key={group[0].key}>
