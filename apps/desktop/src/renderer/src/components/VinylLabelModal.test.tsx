@@ -3,17 +3,19 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_PRINTER, type LabelPrinter } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
 import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
-import { canPrint, printLabel } from '../lib/vinylLabelPrint'
+import { findPrinter, hasBluetooth, printLabel } from '../lib/vinylLabelPrint'
 import { VinylLabelModal } from './VinylLabelModal'
 
 vi.mock('../lib/vinylLabelPrint', async (original) => ({
   ...(await original<typeof import('../lib/vinylLabelPrint')>()),
   loadLabelFont: async () => {},
-  printLabel: vi.fn(async () => {}),
-  canPrint: vi.fn(() => true),
+  printLabel: vi.fn(async () => true),
+  findPrinter: vi.fn(),
+  hasBluetooth: vi.fn(() => true),
 }))
 
 const PARTS = [
@@ -381,7 +383,7 @@ describe('a label on its way to the printer', () => {
     let end = { ok: () => {}, fail: (_: Error) => {} }
     vi.mocked(printLabel).mockReturnValueOnce(
       new Promise((ok, fail) => {
-        end = { ok, fail }
+        end = { ok: () => ok(true), fail }
       }),
     )
     press('b')
@@ -430,11 +432,13 @@ describe('a label on its way to the printer', () => {
 })
 
 describe('printing the label', () => {
-  it('does not offer to print where the system has no Bluetooth for it', () => {
-    vi.mocked(canPrint).mockReturnValueOnce(false)
-    open()
-    expect(screen.queryByTestId('vinyl-print')).toBeNull()
-    expect(screen.getByTestId('vinyl-copy')).toBeInTheDocument()
+  // Linux has no Bluetooth for a page, and its DJs have printers all the same.
+  it('prints through the system where there is no Bluetooth', async () => {
+    vi.mocked(hasBluetooth).mockReturnValue(false)
+    open(counted)
+    await act(async () => fireEvent.click(button()))
+    expect(vi.mocked(printLabel).mock.calls[0][1].id).toBe('system')
+    vi.mocked(hasBluetooth).mockReturnValue(true)
   })
 
   const counted = {
@@ -449,17 +453,17 @@ describe('printing the label', () => {
   it('prints the lines that are on the preview', async () => {
     open(counted)
     await act(async () => fireEvent.click(button()))
-    expect(printLabel).toHaveBeenCalledExactlyOnceWith({
-      entries: ['12. BASE', '5⁺¹. BAJA'],
-      run: false,
-    })
+    expect(printLabel).toHaveBeenCalledExactlyOnceWith(
+      { entries: ['12. BASE', '5⁺¹. BAJA'], run: false },
+      DEFAULT_PRINTER,
+    )
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
 
   // Every press is a label off the roll.
   it('prints one label however many times it is pressed while it works', async () => {
     let end = (): void => {}
-    vi.mocked(printLabel).mockReturnValueOnce(new Promise((done) => (end = done)))
+    vi.mocked(printLabel).mockReturnValueOnce(new Promise((done) => (end = () => done(true))))
     open(counted)
     fireEvent.click(button())
     fireEvent.click(button())
@@ -482,5 +486,69 @@ describe('printing the label', () => {
   it('has nothing to print until something is counted', () => {
     open()
     expect(button()).toBeDisabled()
+  })
+})
+
+describe('the printers of a DJ', () => {
+  const SMALL: LabelPrinter = {
+    id: 'D110_M-G527051281',
+    model: 'D110_M',
+    dpi: 203,
+    head: 96,
+    size: { across: 12, along: 40 },
+  }
+  const pick = async (menu: string, name: RegExp) => {
+    fireEvent.click(screen.getByTestId(menu))
+    await act(async () => fireEvent.click(screen.getByRole('option', { name })))
+  }
+
+  it('looks for a printer once and remembers it, in place of the one it guessed', async () => {
+    vi.mocked(findPrinter).mockResolvedValueOnce(SMALL)
+    open()
+    await pick('vinyl-printer', /Buscar/)
+    expect(findPrinter).toHaveBeenCalledWith([])
+    expect(saved.labelPrinters?.map((p) => p.id)).toEqual([SMALL.id, 'system'])
+    expect(saved.labelPrinter).toBe(SMALL.id)
+    expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Niimbot D110 M')
+    expect(screen.getByTestId('vinyl-size')).toHaveTextContent('12 × 40 mm')
+  })
+
+  it('keeps the roll of each printer when going from one to the other', async () => {
+    const big = { ...DEFAULT_PRINTER, id: 'B1-G228060517' }
+    open({ labelPrinters: [big, SMALL], labelPrinter: big.id })
+    await pick('vinyl-size', /40 × 30/)
+    await pick('vinyl-printer', /D110/)
+    expect(screen.getByTestId('vinyl-size')).toHaveTextContent('12 × 40 mm')
+    await pick('vinyl-printer', /B1/)
+    expect(screen.getByTestId('vinyl-size')).toHaveTextContent('40 × 30 mm')
+  })
+
+  it('takes a roll that is not on the list, once it is a size', async () => {
+    open()
+    await pick('vinyl-size', /Otra medida/)
+    fireEvent.change(screen.getByTestId('vinyl-size-across'), { target: { value: '4' } })
+    expect(saved.labelPrinters).toBeUndefined()
+    fireEvent.change(screen.getByTestId('vinyl-size-across'), { target: { value: '45' } })
+    expect(saved.labelPrinters?.[0].size).toEqual({ across: 45, along: 30 })
+  })
+
+  it('says there is no other printer around, and keeps the one in use', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('navigator', { ...navigator, bluetooth: { getAvailability: async () => true } })
+    vi.mocked(findPrinter).mockRejectedValueOnce(new DOMException('none', 'NotFoundError'))
+    open()
+    await pick('vinyl-printer', /Buscar/)
+    expect(screen.getByTestId('vinyl-problem')).toHaveTextContent('No encuentro ninguna más')
+    expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Niimbot B1')
+    vi.unstubAllGlobals()
+  })
+
+  // Nobody has to be told that they closed a window.
+  it('says nothing when the print window of the system is closed', async () => {
+    vi.mocked(printLabel).mockResolvedValueOnce(false)
+    open({ vinylLastCount: [{ part: 'Base', beats: 64 }], labelPrinter: 'system' })
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    expect(screen.getByTestId('vinyl-print')).toHaveAttribute('aria-busy', 'false')
+    expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
 })

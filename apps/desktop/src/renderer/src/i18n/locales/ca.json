@@ -2035,11 +2035,13 @@
     "print": "Imprimeix",
     "printProblem": {
       "bluetoothOff": "Activa el Bluetooth de l'ordinador",
-      "notFound": "No trobo la B1. Encén-la i desconnecta-la del mòbil",
-      "coverOpen": "La tapa de la B1 està oberta",
-      "noPaper": "La B1 no té etiquetes",
-      "lowBattery": "La B1 té poca bateria",
-      "failed": "No s'ha pogut imprimir"
+      "notFound": "No trobo la {{printer}}. Encén-la i desconnecta-la del mòbil",
+      "coverOpen": "La tapa de la {{printer}} està oberta",
+      "noPaper": "La {{printer}} no té etiquetes",
+      "lowBattery": "La {{printer}} té poca bateria",
+      "failed": "No s'ha pogut imprimir",
+      "noneFound": "No en trobo cap més. Encén-la i desconnecta-la del mòbil",
+      "unknownModel": "Surco encara no sap imprimir a la {{printer}}"
     },
     "bar": "Compàs",
     "line": "Una altra línia",
@@ -2059,7 +2061,15 @@
     "nextPart": "Entre les parts",
     "newLine": "Altra línia",
     "inRun": "Seguit",
-    "separator": "Separador"
+    "separator": "Separador",
+    "printer": "Impressora",
+    "size": "Etiqueta",
+    "systemPrinter": "Una altra impressora",
+    "findPrinters": "Cerca impressores…",
+    "finding": "Cercant…",
+    "otherSize": "Una altra mida…",
+    "across": "Amplada en mil·límetres",
+    "along": "Alçada en mil·límetres"
   },
   "splitSide": {
     "title": "Separar en pistes",

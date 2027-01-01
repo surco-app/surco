@@ -2,6 +2,12 @@ import { Check, Loader2, Minus, Plus, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  DEFAULT_PRINTER,
+  type LabelPrinter,
+  SYSTEM_PRINTER,
+  SYSTEM_PRINTER_ID,
+} from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import {
   blockLabel,
@@ -25,9 +31,11 @@ import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
 import {
-  canPrint,
   drawLabel,
-  LABEL_DOTS,
+  hasBluetooth,
+  type LabelPage,
+  labelPageFor,
+  labelPages,
   loadLabelFont,
   printLabel,
   printProblem,
@@ -35,6 +43,7 @@ import {
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { isCut } from './ActionLine'
 import { FailureNote } from './FailureNote'
+import { LabelPrinterPicker } from './LabelPrinterPicker'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { ScrollFade } from './ScrollFade'
@@ -49,7 +58,7 @@ const KEY_BUTTON =
 const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
 const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
-// The label stands on its short side: 30 mm wide and 50 tall.
+// The room for the label, whatever its shape, so what is under it stays where it is.
 const LABEL = { width: 190, height: 317 }
 
 // Past this many they no longer fit at their usual width.
@@ -131,7 +140,14 @@ function PartButton({
 }
 
 // Drawn with the same hand as the printed one, so what is seen is what comes out.
-function LabelPreview({ label }: { label: VinylLabelText }): React.JSX.Element {
+function LabelPreview({
+  label,
+  printer,
+}: {
+  label: VinylLabelText
+  printer: LabelPrinter
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = plainLabel(label)
   const latest = useLatest(label)
@@ -146,39 +162,56 @@ function LabelPreview({ label }: { label: VinylLabelText }): React.JSX.Element {
       here = false
     }
   }, [])
-  const perDot = LABEL.width / LABEL_DOTS.width
-  const sharp = perDot * window.devicePixelRatio
+  const [page, setPage] = useState<LabelPage>(() => labelPages(printer)[0])
+  const perUnit = Math.min(LABEL.width / page.paper.width, LABEL.height / page.paper.height)
+  const sharp = perUnit * window.devicePixelRatio
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
+  useLayoutEffect(() => {
+    const ctx = canvas.current?.getContext('2d')
+    setPage(ctx && ready ? labelPageFor(ctx, latest.current, printer) : labelPages(printer)[0])
+  }, [text, ready, printer])
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx || !canvas.current || !ready) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.current.width, canvas.current.height)
     ctx.scale(sharp, sharp)
-    if (text) drawLabel(ctx, latest.current)
-  }, [text, ready, sharp, latest])
+    if (text) drawLabel(ctx, latest.current, page)
+  }, [text, ready, sharp, page, latest])
   return (
-    <>
+    <section
+      aria-label={tr('vinylLabel.preview')}
+      data-testid="vinyl-paper"
+      className="relative box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)]"
+      // The roll is white paper in both themes, so it takes no token that flips.
+      style={{
+        width: page.paper.width * perUnit,
+        height: page.paper.height * perUnit,
+        background: '#ffffff',
+      }}
+    >
       <canvas
         ref={canvas}
-        width={Math.round(LABEL_DOTS.width * sharp)}
-        height={Math.round(LABEL_DOTS.height * sharp)}
-        className="absolute left-0"
+        width={Math.round(page.width * sharp)}
+        height={Math.round(page.height * sharp)}
+        className="absolute"
         style={{
-          top: ((LABEL_DOTS.paper - LABEL_DOTS.height) / 2) * perDot,
-          width: LABEL.width,
-          height: LABEL_DOTS.height * perDot,
+          left: ((page.paper.width - page.width) / 2) * perUnit,
+          top: ((page.paper.height - page.height) / 2) * perUnit,
+          width: page.width * perUnit,
+          height: page.height * perUnit,
         }}
       />
       <pre data-testid="vinyl-preview" className="sr-only">
         {text}
       </pre>
-    </>
+    </section>
   )
 }
 
 // The label on its way to the printer. It outlives the window, and the printer takes one at a
 // time, so a window opened meanwhile follows it instead of sending another.
-let onItsWay: Promise<void> | null = null
+let onItsWay: { label: Promise<boolean>; printer: LabelPrinter } | null = null
 // The last window to follow it is the one that says how it ended.
 let follower = 0
 
@@ -205,6 +238,11 @@ export function VinylLabelModal({
   const block = settings.vinylBlock ?? 16
   const format = settings.vinylFormat ?? 'lines'
   const own = settings.vinylOwnFormat ?? DEFAULT_OWN_FORMAT
+  const found = settings.labelPrinters ?? (hasBluetooth() ? [DEFAULT_PRINTER] : [])
+  const printers = found.some((p) => p.id === SYSTEM_PRINTER_ID)
+    ? found
+    : [...found, SYSTEM_PRINTER]
+  const printer = printers.find((p) => p.id === settings.labelPrinter) ?? printers[0]
   const [tab, setTab] = useState<'count' | 'format'>('count')
   const [state, dispatch] = useReducer(countReducer, {
     ...EMPTY_COUNT,
@@ -225,23 +263,29 @@ export function VinylLabelModal({
   }, [rows, save])
 
   const [printing, setPrinting] = useState<'busy' | 'done' | null>(onItsWay && 'busy')
-  const [prints] = useState(canPrint)
   const { failure, say, clear } = useFailureHere()
-  const follow = useLatest(async (label: Promise<void>): Promise<void> => {
-    follower += 1
-    const me = follower
-    try {
-      await label
-      setPrinting('done')
-      setTimeout(() => setPrinting((now) => (now === 'done' ? null : now)), 2000)
-    } catch (error) {
-      if (me !== follower) return
-      console.error('[vinylLabel] print failed', error)
-      const problem = await printProblem(error)
-      setPrinting(null)
-      say(tr(`vinylLabel.printProblem.${problem}`))
-    }
-  })
+  const follow = useLatest(
+    async ({ label, printer }: NonNullable<typeof onItsWay>): Promise<void> => {
+      follower += 1
+      const me = follower
+      try {
+        if (!(await label)) {
+          setPrinting(null)
+          return
+        }
+        setPrinting('done')
+        setTimeout(() => setPrinting((now) => (now === 'done' ? null : now)), 2000)
+      } catch (error) {
+        if (me !== follower) return
+        console.error('[vinylLabel] print failed', error)
+        const problem = await printProblem(error)
+        setPrinting(null)
+        say(
+          tr(`vinylLabel.printProblem.${problem}`, { printer: printer.model.replaceAll('_', ' ') }),
+        )
+      }
+    },
+  )
   useEffect(() => {
     if (onItsWay) void follow.current(onItsWay)
   }, [follow])
@@ -296,7 +340,12 @@ export function VinylLabelModal({
     return () => window.removeEventListener('click', clicked)
   }, [])
 
-  const { ref: sideRef, moreBelow } = useScrollAffordance([parts.length, tab, format])
+  const { ref: sideRef, moreBelow } = useScrollAffordance([printer])
+  const { ref: formatRef, moreBelow: formatBelow } = useScrollAffordance([
+    parts.length,
+    tab,
+    format,
+  ])
 
   const listRef = useRef<HTMLDivElement>(null)
   const opening = useRef(true)
@@ -314,9 +363,12 @@ export function VinylLabelModal({
     if (onItsWay) return
     clear()
     setPrinting('busy')
-    onItsWay = printLabel(label).finally(() => {
-      onItsWay = null
-    })
+    onItsWay = {
+      printer,
+      label: printLabel(label, printer).finally(() => {
+        onItsWay = null
+      }),
+    }
     void follow.current(onItsWay)
   }
   const copy = async (): Promise<void> => {
@@ -359,7 +411,7 @@ export function VinylLabelModal({
       >
         {tab === 'format' ? (
           <div className="flex min-h-0 flex-col">
-            <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
+            <div ref={formatRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
               <VinylFormatPane
                 rows={rows}
                 parts={parts}
@@ -372,7 +424,7 @@ export function VinylLabelModal({
                 onProblem={(text) => (text ? say(text) : clear())}
               />
             </div>
-            <ScrollFade testid="vinyl-side-more" show={moreBelow} />
+            <ScrollFade testid="vinyl-format-more" show={formatBelow} />
           </div>
         ) : (
           <div className="flex min-h-0 flex-col">
@@ -501,15 +553,20 @@ export function VinylLabelModal({
             </div>
           </div>
         )}
-        <div className="min-h-0">
-          <section
-            aria-label={tr('vinylLabel.preview')}
-            className="relative box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)]"
-            // The roll is white paper in both themes, so it takes no token that flips.
-            style={{ width: LABEL.width, height: LABEL.height, background: '#ffffff' }}
-          >
-            <LabelPreview label={label} />
-          </section>
+        <div className="flex min-h-0 flex-col">
+          <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
+            <div className="mb-4" style={{ height: LABEL.height + 2 }}>
+              <LabelPreview label={label} printer={printer} />
+            </div>
+            <LabelPrinterPicker
+              printers={printers}
+              printer={printer}
+              busy={printing === 'busy'}
+              onSave={onSave}
+              onProblem={(text) => (text ? say(text) : clear())}
+            />
+          </div>
+          <ScrollFade testid="vinyl-side-more" show={moreBelow} />
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
@@ -540,27 +597,25 @@ export function VinylLabelModal({
           <span className={copied ? 'opacity-0' : ''}>{tr('vinylLabel.copy')}</span>
           {copied && <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />}
         </button>
-        {prints && (
-          <button
-            type="button"
-            data-testid="vinyl-print"
-            disabled={rows.length === 0}
-            aria-busy={printing === 'busy'}
-            onClick={print}
-            className={`${PRIMARY_BUTTON} relative shrink-0 whitespace-nowrap`}
-          >
-            <span className={printing ? 'opacity-0' : ''}>{tr('vinylLabel.print')}</span>
-            {printing === 'busy' && (
-              <Loader2
-                aria-hidden="true"
-                className="absolute inset-0 m-auto h-4 w-4 animate-spin motion-reduce:animate-none"
-              />
-            )}
-            {printing === 'done' && (
-              <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />
-            )}
-          </button>
-        )}
+        <button
+          type="button"
+          data-testid="vinyl-print"
+          disabled={rows.length === 0}
+          aria-busy={printing === 'busy'}
+          onClick={print}
+          className={`${PRIMARY_BUTTON} relative shrink-0 whitespace-nowrap`}
+        >
+          <span className={printing ? 'opacity-0' : ''}>{tr('vinylLabel.print')}</span>
+          {printing === 'busy' && (
+            <Loader2
+              aria-hidden="true"
+              className="absolute inset-0 m-auto h-4 w-4 animate-spin motion-reduce:animate-none"
+            />
+          )}
+          {printing === 'done' && (
+            <Check aria-hidden="true" className="absolute inset-0 m-auto h-4 w-4" />
+          )}
+        </button>
       </div>
     </ModalShell>
   )

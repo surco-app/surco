@@ -54,6 +54,7 @@ import {
   MY_FLOW,
   ONE_AT_32,
 } from '../shared/cueFlows'
+import { DEFAULT_PRINTER } from '../shared/labelPrinters'
 import type { Settings } from '../shared/types'
 import {
   configDirHasSettings,
@@ -186,7 +187,9 @@ describe('the way a DJ counts a record', () => {
       vinylLastCount: rows,
       vinylFormat: 'own',
       vinylOwnFormat: own,
-    } as const
+      labelPrinters: [{ ...DEFAULT_PRINTER, size: { across: 40, along: 30 } }],
+      labelPrinter: 'B1-',
+    } satisfies Partial<Settings>
     saveSettings(kept)
     saveSettings({ theme: 'dark' })
     expect(

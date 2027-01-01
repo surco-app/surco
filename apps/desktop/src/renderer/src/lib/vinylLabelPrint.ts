@@ -1,8 +1,49 @@
+import {
+  DEFAULT_PRINTER,
+  type LabelPrinter,
+  SYSTEM_EDGE_MM,
+  SYSTEM_PRINTER_ID,
+  usualSizes,
+} from '../../../shared/labelPrinters'
 import { layLabel, type VinylLabelText } from '../../../shared/vinylFormat'
 
-// The 30×50 mm label in dots of the Niimbot B1, 8 to the millimetre, standing on its short
-// side. The head prints 384 of the 400 dots of the long side.
-export const LABEL_DOTS = { width: 240, height: 384, paper: 400 }
+// The label is laid out in units of an eighth of a millimetre, the dots of the Niimbot B1, and
+// every other printer scales them to its own.
+const UNITS = 8
+// 203 dpi heads are made of eight dots to the millimetre.
+const dotsPerMm = (dpi: number): number => (dpi === 203 ? UNITS : dpi / 25.4)
+
+export interface LabelPage {
+  // What can be printed, as the label is read.
+  width: number
+  height: number
+  paper: { width: number; height: number }
+  // Read with the roll on its side.
+  turned: boolean
+}
+
+// The two ways a label can be read, the one that stands on its short side first.
+export function labelPages({ id, dpi, head, size }: LabelPrinter): LabelPage[] {
+  const edge = id === SYSTEM_PRINTER_ID ? SYSTEM_EDGE_MM * UNITS : 0
+  const paper = { across: size.across * UNITS, along: size.along * UNITS }
+  const reach = head ? (head * UNITS) / dotsPerMm(dpi) : paper.across
+  const across = Math.min(paper.across, reach) - 2 * edge
+  const along = paper.along - 2 * edge
+  return [
+    {
+      width: across,
+      height: along,
+      paper: { width: paper.across, height: paper.along },
+      turned: false,
+    },
+    {
+      width: along,
+      height: across,
+      paper: { width: paper.along, height: paper.across },
+      turned: true,
+    },
+  ].sort((a, b) => b.paper.height - a.paper.height)
+}
 
 // Tried on paper on 01/01/2027 against a label made in the Niimbot app with HarmonyOS Sans 12
 // and line spacing −0.7: 34 dots of type and of line, and the text tight to the corner.
@@ -39,18 +80,41 @@ export function labelPieces(line: string): { text: string; raised: boolean }[] {
     )
 }
 
-export function drawLabel(ctx: CanvasRenderingContext2D, label: VinylLabelText): void {
-  const widthOf = (p: { text: string; raised: boolean }): number => {
-    ctx.font = font(p.raised ? RAISED.type : TYPE)
-    return ctx.measureText(p.text).width
-  }
+function widthOf(ctx: CanvasRenderingContext2D, piece: { text: string; raised: boolean }): number {
+  ctx.font = font(piece.raised ? RAISED.type : TYPE)
+  return ctx.measureText(piece.text).width
+}
+
+function layOn(
+  ctx: CanvasRenderingContext2D,
+  label: VinylLabelText,
+  page: LabelPage,
+): { lines: string[]; scale: number } {
   const measure = (text: string): number =>
-    labelPieces(text).reduce((sum, p) => sum + widthOf(p), 0)
-  const { lines, scale } = layLabel(label, measure, {
-    width: LABEL_DOTS.width - LEFT - RIGHT,
-    height: LABEL_DOTS.height - TOP,
+    labelPieces(text).reduce((sum, p) => sum + widthOf(ctx, p), 0)
+  return layLabel(label, measure, {
+    width: page.width - LEFT - RIGHT,
+    height: page.height - TOP,
     line: TYPE,
   })
+}
+
+// Read whichever way leaves the type bigger, standing when it makes no difference.
+export function labelPageFor(
+  ctx: CanvasRenderingContext2D,
+  label: VinylLabelText,
+  printer: LabelPrinter,
+): LabelPage {
+  const [standing, lying] = labelPages(printer)
+  return layOn(ctx, label, lying).scale > layOn(ctx, label, standing).scale ? lying : standing
+}
+
+export function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  label: VinylLabelText,
+  page: LabelPage,
+): void {
+  const { lines, scale } = layOn(ctx, label, page)
   const pieces = lines.map(labelPieces)
   ctx.save()
   ctx.fillStyle = '#000'
@@ -63,7 +127,7 @@ export function drawLabel(ctx: CanvasRenderingContext2D, label: VinylLabelText):
   pieces.forEach((line, i) => {
     let x = 0
     for (const p of line) {
-      const width = widthOf(p)
+      const width = widthOf(ctx, p)
       ctx.fillText(p.text, x, i * TYPE + baseline - (p.raised ? RAISED.up : 0))
       x += width
     }
@@ -71,18 +135,24 @@ export function drawLabel(ctx: CanvasRenderingContext2D, label: VinylLabelText):
   ctx.restore()
 }
 
-// The roll comes out long side across, so the label goes to the printer lying down.
-export function labelBitmap(label: VinylLabelText): HTMLCanvasElement {
+// Always as wide as the head: a label read on its side goes to the printer lying down.
+export function labelBitmap(label: VinylLabelText, printer: LabelPrinter): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = LABEL_DOTS.height
-  canvas.height = LABEL_DOTS.width
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new Error('No 2D canvas')
+  const page = labelPageFor(ctx, label, printer)
+  const dots = dotsPerMm(printer.dpi) / UNITS
+  const [across, along] = page.turned ? [page.height, page.width] : [page.width, page.height]
+  canvas.width = Math.round(across * dots)
+  canvas.height = Math.round(along * dots)
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.translate(0, canvas.height)
-  ctx.rotate(-Math.PI / 2)
-  drawLabel(ctx, label)
+  if (page.turned) {
+    ctx.translate(0, canvas.height)
+    ctx.rotate(-Math.PI / 2)
+  }
+  ctx.scale(dots, dots)
+  drawLabel(ctx, label, page)
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
   // The encoder prints every dot that is not pure white, the soft edges of the type included.
   for (let i = 0; i < image.data.length; i += 4)
@@ -97,6 +167,7 @@ export type PrintProblem =
   | 'coverOpen'
   | 'noPaper'
   | 'lowBattery'
+  | 'unknownModel'
   | 'failed'
 
 // The codes are the printer's own, PrinterErrorCode in niimbluelib.
@@ -107,7 +178,15 @@ const SAID: Record<number, PrintProblem> = {
   8: 'noPaper',
 }
 
+// The library does not know how to talk to it.
+export class UnknownPrinter extends Error {
+  constructor(readonly model: string) {
+    super(`No way to print on ${model}`)
+  }
+}
+
 export async function printProblem(error: unknown): Promise<PrintProblem> {
+  if (error instanceof UnknownPrinter) return 'unknownModel'
   if (error instanceof DOMException && error.name === 'NotFoundError')
     return (await navigator.bluetooth.getAvailability()) ? 'notFound' : 'bluetoothOff'
   const reason = (error as { reasonId?: unknown } | null)?.reasonId
@@ -117,7 +196,7 @@ export async function printProblem(error: unknown): Promise<PrintProblem> {
 const PRINTER_SERVICE = 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'
 
 // Chromium leaves Web Bluetooth out on Linux.
-export const canPrint = (): boolean => 'bluetooth' in navigator
+export const hasBluetooth = (): boolean => 'bluetooth' in navigator
 
 // Works with the printer and lets go of it whatever happens: it takes one connection at a time,
 // and kept open neither the phone nor the next label could reach it. The device is let go of as
@@ -139,19 +218,61 @@ export async function connected(
   }
 }
 
-export async function printLabel(label: VinylLabelText): Promise<void> {
-  const [{ ImageEncoder, NiimbotBluetoothClient, PageColorType }] = await Promise.all([
-    import('@mmote/niimbluelib'),
-    loadLabelFont(),
-  ])
-  const image = ImageEncoder.encodeCanvas(labelBitmap(label), PageColorType.SingleColor, 'top')
+// Connects to the first printer not known yet and asks it what it is. The roll it takes is a guess
+// for the DJ to put right.
+export async function findPrinter(known: LabelPrinter[]): Promise<LabelPrinter> {
+  const { modelsLibrary, NiimbotBluetoothClient } = await import('@mmote/niimbluelib')
+  // Typed here because the types of Web Bluetooth do not know of the exclusions yet.
+  const wanted: RequestDeviceOptions & { exclusionFilters?: BluetoothLEScanFilter[] } = {
+    // By their first letter, as the library does: the name over Bluetooth is not always the one
+    // it has for the model. The main process leaves out what is not called like a printer.
+    filters: [...new Set(modelsLibrary.map(({ model }) => model[0]))].map((namePrefix) => ({
+      namePrefix,
+    })),
+    // An empty list is refused.
+    ...(known.length ? { exclusionFilters: known.map(({ id }) => ({ namePrefix: id })) } : {}),
+    optionalServices: [PRINTER_SERVICE],
+  }
+  const authorizedDevice = await navigator.bluetooth.requestDevice(wanted)
+  const client = new NiimbotBluetoothClient()
+  let found: LabelPrinter | undefined
+  await connected(client, authorizedDevice, async () => {
+    const name = authorizedDevice.name ?? ''
+    const meta = client.getModelMetadata()
+    if (!meta || !client.getPrintTaskType()) throw new UnknownPrinter(name.split('-')[0])
+    const printer = {
+      id: name,
+      model: meta.model,
+      dpi: meta.dpi,
+      head: client.getPrinterInfo().printheadWidth || (meta.printDirection === 'left' ? 96 : 384),
+      size: DEFAULT_PRINTER.size,
+    }
+    found = { ...printer, size: usualSizes(printer)[0] }
+  })
+  if (!found) throw new Error('The printer said nothing')
+  return found
+}
+
+// False when the DJ closed the print window of the system without printing.
+export async function printLabel(label: VinylLabelText, printer: LabelPrinter): Promise<boolean> {
+  await loadLabelFont()
+  const bitmap = labelBitmap(label, printer)
+  if (printer.id === SYSTEM_PRINTER_ID)
+    return window.api.printLabelPage(bitmap.toDataURL('image/png'), printer.size)
+
+  const { ImageEncoder, NiimbotBluetoothClient, PageColorType } = await import('@mmote/niimbluelib')
+  // 'top' is the bitmap as it is. The other way would turn it once more.
+  const image = ImageEncoder.encodeCanvas(bitmap, PageColorType.SingleColor, 'top')
   const authorizedDevice = await navigator.bluetooth.requestDevice({
-    filters: [{ namePrefix: 'B1-' }],
+    filters: [{ namePrefix: printer.id }],
     optionalServices: [PRINTER_SERVICE],
   })
   const client = new NiimbotBluetoothClient()
   await connected(client, authorizedDevice, async () => {
-    const task = client.protocol.newPrintTask('B1', { totalPages: 1, density: 3 })
+    const way = client.getPrintTaskType()
+    if (!way) throw new UnknownPrinter(printer.model)
+    const density = client.getModelMetadata()?.densityDefault
+    const task = client.protocol.newPrintTask(way, { totalPages: 1, density })
     try {
       await task.printInit()
       await task.printPage(image, 1)
@@ -161,4 +282,5 @@ export async function printLabel(label: VinylLabelText): Promise<void> {
       await client.protocol.printEnd().catch(() => {})
     }
   })
+  return true
 }

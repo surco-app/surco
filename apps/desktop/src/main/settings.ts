@@ -27,6 +27,7 @@ import {
 import type { DjProgram } from '../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../shared/editorSections'
 import { normalizeHiddenSources } from '../shared/hiddenSources'
+import { normalizeLabelPrinters } from '../shared/labelPrinters'
 import { normalizeMatchingDismissed } from '../shared/matchingSuggestions'
 import { FORMAT_SETTINGS } from '../shared/outputFormats'
 import {
@@ -478,6 +479,8 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     vinylBlock: normalizeVinylBlock(patch.vinylBlock ?? base.vinylBlock),
     vinylFormat: normalizeVinylFormat(patch.vinylFormat ?? base.vinylFormat),
     vinylOwnFormat: normalizeVinylOwnFormat(patch.vinylOwnFormat ?? base.vinylOwnFormat),
+    labelPrinters: normalizeLabelPrinters(patch.labelPrinters ?? base.labelPrinters),
+    labelPrinter: typeof patch.labelPrinter === 'string' ? patch.labelPrinter : base.labelPrinter,
     vinylLastCount: normalizeVinylRows(patch.vinylLastCount ?? base.vinylLastCount),
     cuePhrasesShown: (patch.cuePhrasesShown ?? base.cuePhrasesShown) !== false,
     cuePhrasesAuto: (patch.cuePhrasesAuto ?? base.cuePhrasesAuto) === true,

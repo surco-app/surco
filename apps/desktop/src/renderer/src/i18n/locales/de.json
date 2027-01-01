@@ -2035,11 +2035,13 @@
     "print": "Drucken",
     "printProblem": {
       "bluetoothOff": "Schalte Bluetooth am Computer ein",
-      "notFound": "B1 nicht gefunden. Schalte ihn ein und trenne ihn vom Handy",
-      "coverOpen": "Die Klappe des B1 ist offen",
-      "noPaper": "Der B1 hat keine Etiketten mehr",
-      "lowBattery": "Der Akku des B1 ist schwach",
-      "failed": "Drucken nicht möglich"
+      "notFound": "{{printer}} nicht gefunden. Schalte ihn ein und trenne ihn vom Handy",
+      "coverOpen": "Die Klappe des {{printer}} ist offen",
+      "noPaper": "Der {{printer}} hat keine Etiketten mehr",
+      "lowBattery": "Der Akku des {{printer}} ist schwach",
+      "failed": "Drucken nicht möglich",
+      "noneFound": "Kein weiterer Drucker gefunden. Schalte ihn ein und trenne ihn vom Handy",
+      "unknownModel": "Surco kann auf dem {{printer}} noch nicht drucken"
     },
     "bar": "Takt",
     "line": "Neue Zeile",
@@ -2059,7 +2061,15 @@
     "nextPart": "Zwischen den Teilen",
     "newLine": "Neue Zeile",
     "inRun": "In Folge",
-    "separator": "Trennzeichen"
+    "separator": "Trennzeichen",
+    "printer": "Drucker",
+    "size": "Etikett",
+    "systemPrinter": "Anderer Drucker",
+    "findPrinters": "Drucker suchen…",
+    "finding": "Suche…",
+    "otherSize": "Andere Größe…",
+    "across": "Breite in Millimetern",
+    "along": "Höhe in Millimetern"
   },
   "splitSide": {
     "title": "In Tracks aufteilen",

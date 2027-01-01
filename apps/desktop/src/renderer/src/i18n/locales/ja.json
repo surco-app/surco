@@ -2035,11 +2035,13 @@
     "print": "印刷",
     "printProblem": {
       "bluetoothOff": "パソコンのBluetoothをオンにしてください",
-      "notFound": "B1が見つかりません。電源を入れ、スマホとの接続を切ってください",
-      "coverOpen": "B1のカバーが開いています",
-      "noPaper": "B1のラベルがありません",
-      "lowBattery": "B1のバッテリーが残りわずかです",
-      "failed": "印刷できませんでした"
+      "notFound": "{{printer}}が見つかりません。電源を入れ、スマホとの接続を切ってください",
+      "coverOpen": "{{printer}}のカバーが開いています",
+      "noPaper": "{{printer}}のラベルがありません",
+      "lowBattery": "{{printer}}のバッテリーが残りわずかです",
+      "failed": "印刷できませんでした",
+      "noneFound": "ほかに見つかりません。電源を入れ、スマホとの接続を切ってください",
+      "unknownModel": "Surcoはまだ{{printer}}で印刷できません"
     },
     "bar": "小節",
     "line": "改行",
@@ -2059,7 +2061,15 @@
     "nextPart": "パートとパートの間",
     "newLine": "改行",
     "inRun": "続けて",
-    "separator": "区切り"
+    "separator": "区切り",
+    "printer": "プリンター",
+    "size": "ラベル",
+    "systemPrinter": "ほかのプリンター",
+    "findPrinters": "プリンターを探す…",
+    "finding": "検索中…",
+    "otherSize": "ほかのサイズ…",
+    "across": "幅（ミリ）",
+    "along": "高さ（ミリ）"
   },
   "splitSide": {
     "title": "トラックに分割",

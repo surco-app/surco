@@ -2035,11 +2035,13 @@
     "print": "Print",
     "printProblem": {
       "bluetoothOff": "Turn on your computer's Bluetooth",
-      "notFound": "B1 not found. Turn it on and disconnect it from your phone",
-      "coverOpen": "The B1 cover is open",
-      "noPaper": "The B1 is out of labels",
-      "lowBattery": "The B1 battery is low",
-      "failed": "Could not print"
+      "notFound": "{{printer}} not found. Turn it on and disconnect it from your phone",
+      "coverOpen": "The {{printer}} cover is open",
+      "noPaper": "The {{printer}} is out of labels",
+      "lowBattery": "The {{printer}} battery is low",
+      "failed": "Could not print",
+      "noneFound": "No other printer found. Turn it on and disconnect it from your phone",
+      "unknownModel": "Surco cannot print on the {{printer}} yet"
     },
     "bar": "Bar",
     "line": "New line",
@@ -2059,7 +2061,15 @@
     "nextPart": "Between parts",
     "newLine": "New line",
     "inRun": "In a row",
-    "separator": "Separator"
+    "separator": "Separator",
+    "printer": "Printer",
+    "size": "Label",
+    "systemPrinter": "Another printer",
+    "findPrinters": "Look for printers…",
+    "finding": "Looking…",
+    "otherSize": "Another size…",
+    "across": "Width in millimetres",
+    "along": "Height in millimetres"
   },
   "splitSide": {
     "title": "Split into tracks",

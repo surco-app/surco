@@ -2035,11 +2035,13 @@
     "print": "Imprimer",
     "printProblem": {
       "bluetoothOff": "Active le Bluetooth de l'ordinateur",
-      "notFound": "B1 introuvable. Allume-la et déconnecte-la du téléphone",
-      "coverOpen": "Le capot de la B1 est ouvert",
-      "noPaper": "La B1 n'a plus d'étiquettes",
-      "lowBattery": "La batterie de la B1 est faible",
-      "failed": "Impossible d'imprimer"
+      "notFound": "{{printer}} introuvable. Allume-la et déconnecte-la du téléphone",
+      "coverOpen": "Le capot de la {{printer}} est ouvert",
+      "noPaper": "La {{printer}} n'a plus d'étiquettes",
+      "lowBattery": "La batterie de la {{printer}} est faible",
+      "failed": "Impossible d'imprimer",
+      "noneFound": "Aucune autre imprimante. Allume-la et déconnecte-la du téléphone",
+      "unknownModel": "Surco ne sait pas encore imprimer sur la {{printer}}"
     },
     "bar": "Mesure",
     "line": "Autre ligne",
@@ -2059,7 +2061,15 @@
     "nextPart": "Entre les parties",
     "newLine": "À la ligne",
     "inRun": "À la suite",
-    "separator": "Séparateur"
+    "separator": "Séparateur",
+    "printer": "Imprimante",
+    "size": "Étiquette",
+    "systemPrinter": "Autre imprimante",
+    "findPrinters": "Chercher des imprimantes…",
+    "finding": "Recherche…",
+    "otherSize": "Autre format…",
+    "across": "Largeur en millimètres",
+    "along": "Hauteur en millimètres"
   },
   "splitSide": {
     "title": "Séparer en morceaux",

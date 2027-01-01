@@ -9,6 +9,7 @@ import type { DjProgram, LibraryProgram, UsbProgram, WritableProgram } from './d
 import type { EditorSectionPref } from './editorSections'
 import type { ErrorKey } from './errorKeys'
 import type { EditableGrid } from './gridEdit'
+import type { LabelPrinter } from './labelPrinters'
 import type { CommentMode } from './phraseCount'
 import type { ReplaceShift } from './replaceShift'
 import type { SessionWizardSettings } from './sessionTypes'
@@ -310,6 +311,9 @@ export interface Settings {
   // How the count is written on the label, and the way of this DJ when none of the ready ones is.
   vinylFormat?: VinylFormatId
   vinylOwnFormat?: VinylFormat
+  // The label printers found so far, and the one in use. Absent until one is found or set.
+  labelPrinters?: LabelPrinter[]
+  labelPrinter?: string
   // The last record counted, so closing the window does not lose it.
   vinylLastCount?: VinylRow[]
   cuePhrasesShown: boolean
