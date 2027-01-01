@@ -65,7 +65,7 @@ Imprimir:
 
 ### Forma de contar
 
-- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32 van los golpes que sobran tras un más, «1+16». Con 4 no sobra nada.
+- Golpes por bloque: 4, 16 o 32. Con 16 lo que sobra va como ⁺¹, ⁺² o ⁺³. Con 32 van los golpes que sobran tras un más, «1⁺¹⁶», en superíndice. Con 4 no sobra nada.
 - Hasta seis partes, cada una con nombre y tecla. Dos partes no comparten tecla. Vale una letra, una cifra o una flecha.
 
 ### Guardar
@@ -173,4 +173,4 @@ Capturada a 384×240 e impresa con `niimblue-cli print -t ble -a B1-… -p B1 -o
 4. ROLLO</div>
 ```
 - Un compás o más de música antes de la primera línea, que empieza en un cambio, es una línea que la cuenta se saltó y no una primera línea más larga. Surco propone añadirla delante con el nombre de las líneas que suenan como ella, y la onda la pinta aparte. Salió con «Vámonos!» el 01/01: Vicent suele saltarse ese ⁺¹ de baja y la propuesta decía 4⁺¹.
-- A 32 lo que sobra se escribe en golpes, «1+16. BASE», y medio bloque solo es «+16». Lo eligió Vicent el 01/01 frente a los paréntesis del comentario de una pista, «1 (16)», que le confundían, a los compases en superíndice y a las fracciones. Al corregir un número a mano se escribe igual. A 16 sigue su ⁺¹, y una línea de menos de un bloque va sin cero delante.
+- A 32 lo que sobra se escribe en golpes, «1⁺¹⁶. BASE», en superíndice como su ⁺¹, y medio bloque solo es «⁺¹⁶». Lo eligió Vicent el 01/01 frente a los paréntesis del comentario de una pista, «1 (16)», que le confundían, a los compases en superíndice y a las fracciones. Al corregir un número a mano se escribe igual. A 16 sigue su ⁺¹, y una línea de menos de un bloque va sin cero delante.

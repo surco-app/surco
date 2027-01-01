@@ -49,6 +49,8 @@ export const EMPTY_COUNT: CountState = { rows: [], newLine: false, past: [] }
 const BAR = 4
 
 const RAISED = ['', '⁺¹', '⁺²', '⁺³']
+const raisedDigits = (n: number): string =>
+  [...String(n)].map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]).join('')
 
 // What is left over a block: raised bars with 16, as Vicent writes them by hand, and the beats
 // themselves with 32, where up to seven raised bars were not read at a glance.
@@ -57,7 +59,7 @@ export function blockLabel(beats: number, block: VinylBlock): string {
   const left = beats % block
   if (!left) return `${blocks}`
   // A line of a bar or two is ⁺¹, as it is said, and not 0⁺¹.
-  return `${blocks || ''}${block === 32 ? `+${left}` : RAISED[left / BAR]}`
+  return `${blocks || ''}${block === 32 ? `⁺${raisedDigits(left)}` : RAISED[left / BAR]}`
 }
 
 // The same count as it is typed, which has no raised figures.
