@@ -58,9 +58,8 @@ export function LabelPrinterPicker({
     })
 
   return (
-    <>
-      <p className="mb-1.5 truncate text-xs text-fg-muted">{tr('vinylLabel.printer')}</p>
-      <div className="mb-4">
+    <div className="grid grid-cols-4 gap-3">
+      <div className="col-span-2">
         <Select
           fullWidth
           label={tr('vinylLabel.printer')}
@@ -87,40 +86,41 @@ export function LabelPrinterPicker({
           }}
         />
       </div>
-      <p className="mb-1.5 truncate text-xs text-fg-muted">{tr('vinylLabel.size')}</p>
-      <Select
-        fullWidth
-        label={tr('vinylLabel.size')}
-        testid="vinyl-size"
-        value={other ? OTHER : sizeName(printer.size)}
-        shown={`${sizeName(printer.size)} mm`}
-        options={[
-          ...sizes.map((s) => ({ value: sizeName(s), label: `${sizeName(s)} mm` })),
-          { value: OTHER, label: tr('vinylLabel.otherSize'), divided: true },
-        ]}
-        onChange={(name) => {
-          const size = sizes.find((s) => sizeName(s) === name)
-          setByHand(!size)
-          if (size) resize(size)
-        }}
-      />
-      {other && (
-        <div className="mt-2 flex items-center gap-2 text-sm text-fg-muted">
-          {(['across', 'along'] as const).map((side) => (
-            // Another printer brings its own size.
-            <Fragment key={`${printer.id} ${side}`}>
-              {side === 'along' && '×'}
-              <MillimetreField
-                side={side}
-                value={printer.size[side]}
-                onChange={(mm) => resize({ ...printer.size, [side]: mm })}
-              />
-            </Fragment>
-          ))}
-          mm
-        </div>
-      )}
-    </>
+      <div className="col-span-2">
+        <Select
+          fullWidth
+          label={tr('vinylLabel.size')}
+          testid="vinyl-size"
+          value={other ? OTHER : sizeName(printer.size)}
+          shown={`${sizeName(printer.size)} mm`}
+          options={[
+            ...sizes.map((s) => ({ value: sizeName(s), label: `${sizeName(s)} mm` })),
+            { value: OTHER, label: tr('vinylLabel.otherSize'), divided: true },
+          ]}
+          onChange={(name) => {
+            const size = sizes.find((s) => sizeName(s) === name)
+            setByHand(!size)
+            if (size) resize(size)
+          }}
+        />
+        {other && (
+          <div className="mt-2 flex items-center gap-2 text-sm text-fg-muted">
+            {(['across', 'along'] as const).map((side) => (
+              // Another printer brings its own size.
+              <Fragment key={`${printer.id} ${side}`}>
+                {side === 'along' && '×'}
+                <MillimetreField
+                  side={side}
+                  value={printer.size[side]}
+                  onChange={(mm) => resize({ ...printer.size, [side]: mm })}
+                />
+              </Fragment>
+            ))}
+            mm
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 

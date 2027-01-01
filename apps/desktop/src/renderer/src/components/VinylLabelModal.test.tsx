@@ -798,7 +798,7 @@ describe('how the label is set', () => {
 
   // Settings that come from another computer, or a font since removed.
   it('still names a font this computer does not have', async () => {
-    openFormat({
+    open({
       vinylParts: PARTS,
       labelFont: { family: 'Gotham', size: 12, bold: false, spacing: -0.7 },
     })
