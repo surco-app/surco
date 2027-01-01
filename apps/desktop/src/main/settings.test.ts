@@ -202,6 +202,7 @@ describe('the way a DJ counts a record', () => {
       vinylOwnFormat: own,
       labelPrinters: [{ ...DEFAULT_PRINTER, size: { across: 40, along: 30 } }],
       labelPrinter: 'B1-',
+      labelCopies: 2,
     } satisfies Partial<Settings>
     saveSettings(kept)
     saveSettings({ theme: 'dark' })

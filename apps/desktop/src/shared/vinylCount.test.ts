@@ -55,6 +55,16 @@ describe('parseBlocks', () => {
 })
 
 describe('countReducer', () => {
+  it('joins a line with the one above, which keeps its name', () => {
+    const joined = count(B, B, R, { type: 'join', index: 1 })
+    expect(joined.rows).toEqual([{ part: 'Base', beats: 48 }])
+    expect(countReducer(joined, { type: 'undo' }).rows).toHaveLength(2)
+  })
+
+  it('has nothing above the first line to join it with', () => {
+    expect(count(B, { type: 'join', index: 0 }).rows).toEqual([{ part: 'Base', beats: 16 }])
+  })
+
   it('puts a line at the count typed, and takes it back with undo', () => {
     const typed = count(B, { type: 'set', index: 0, beats: 480 })
     expect(typed.rows).toEqual([{ part: 'Base', beats: 480 }])

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import {
   type LabelPrinter,
   type LabelSize,
+  MAX_LABEL_COPIES,
   MAX_LABEL_MM,
   MIN_LABEL_MM,
   SYSTEM_PRINTER_ID,
@@ -13,6 +14,7 @@ import {
 } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import { hasBluetooth } from '../lib/vinylLabelPrint'
+import { CountStepper } from './CountStepper'
 import { Select } from './Select'
 import { VINYL_FIELD } from './vinylLabelStyles'
 
@@ -25,6 +27,7 @@ const sizeName = ({ across, along }: LabelSize): string => `${across} × ${along
 export function LabelPrinterPicker({
   printers,
   printer,
+  copies,
   busy,
   finding,
   onSave,
@@ -32,6 +35,7 @@ export function LabelPrinterPicker({
 }: {
   printers: LabelPrinter[]
   printer: LabelPrinter
+  copies: number
   // A label is on its way, and the printers take one connection at a time.
   busy: boolean
   finding: boolean
@@ -120,6 +124,21 @@ export function LabelPrinterPicker({
           mm
         </div>
       )}
+      <div className="mt-4 flex items-center justify-between gap-2 text-sm">
+        <span className="truncate text-xs text-fg-muted">{tr('vinylLabel.copies')}</span>
+        <CountStepper
+          value={copies}
+          min={1}
+          max={MAX_LABEL_COPIES}
+          onChange={(labelCopies) => onSave({ labelCopies })}
+          labels={{ fewer: tr('vinylLabel.copyLess'), more: tr('vinylLabel.copyMore') }}
+          testids={{
+            fewer: 'vinyl-copies-less',
+            value: 'vinyl-copies',
+            more: 'vinyl-copies-more',
+          }}
+        />
+      </div>
     </>
   )
 }

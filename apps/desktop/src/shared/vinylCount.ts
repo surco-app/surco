@@ -38,6 +38,7 @@ export type CountAction =
   | { type: 'set'; index: number; beats: number }
   | { type: 'part'; index: number; part: string }
   | { type: 'remove'; index: number }
+  | { type: 'join'; index: number }
   | { type: 'rename'; from: string; to: string }
   | { type: 'restart' }
 
@@ -105,6 +106,17 @@ export function countReducer(state: CountState, action: CountAction): CountState
       return edit(action.index, (row) => ({ ...row, beats: action.beats }))
     case 'part':
       return edit(action.index, (row) => ({ ...row, part: action.part }))
+    // The one above keeps its name.
+    case 'join': {
+      const joined = rows[action.index]
+      if (!joined || action.index < 1) return state
+      return to(
+        rows.flatMap((row, i) =>
+          i === action.index ? [] : [i === action.index - 1 ? add(row, joined.beats) : row],
+        ),
+        newLine,
+      )
+    }
     case 'remove':
       return to(rows.filter((_, i) => i !== action.index))
     // The same part under another name, in what can be undone to as well.

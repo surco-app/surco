@@ -591,7 +591,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     trashEmpty: async () => {},
     trashReveal: async () => {},
     copyText: async () => {},
-    printLabelPage: async () => true,
+    printLabelPages: async () => true,
     logError: noop,
     logInfo: noop,
     reportSnapshot: noop,

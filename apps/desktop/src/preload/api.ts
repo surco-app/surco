@@ -557,7 +557,7 @@ export interface Api {
   trashReveal: () => Promise<void>
   copyText: (text: string) => Promise<void>
   // False when the print window of the system is closed without printing.
-  printLabelPage: (image: string, size: LabelSize) => Promise<boolean>
+  printLabelPages: (images: string[], size: LabelSize) => Promise<boolean>
   // Fire-and-forget: renderer crashes land in main's log file, the only forensic
   // artifact in an app with no telemetry.
   logError: (message: string, stack?: string) => void

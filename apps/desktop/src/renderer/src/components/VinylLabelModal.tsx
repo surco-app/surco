@@ -1,4 +1,4 @@
-import { Check, Loader2, Minus, Plus, X } from 'lucide-react'
+import { Check, Loader2, Merge, Minus, Plus, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,8 +37,9 @@ import {
   findPrinter,
   hasBluetooth,
   type LabelPage,
-  labelPageFor,
+  type LabelSheets,
   labelPages,
+  labelSheets,
   loadLabelFont,
   printLabel,
   printProblem,
@@ -62,11 +63,12 @@ const KEY_BUTTON =
 const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
 const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
-// The room for the label, whatever its shape, so what is under it stays where it is.
-const LABEL = { width: 190, height: 317 }
+// The room for the labels, border included and whatever their shape, so what is under it stays where it is.
+const LABEL = { width: 192, height: 319 }
+const PAPER_GAP = 8
 
 // Past this many they no longer fit at their usual width.
-const ROOMY = 40
+const ROOMY = 36
 const strokesOf = (beats: number, block: VinylBlock): { whole: number; bars: number } => ({
   whole: Math.floor(beats / block),
   bars: (beats % block) / 4,
@@ -192,7 +194,22 @@ function PartButton({
   )
 }
 
-// Drawn with the same hand as the printed one, so what is seen is what comes out.
+// As big as they fit in the room for the labels. Side by side, as they are read, unless that makes
+// them clearly smaller.
+function paperScale(count: number, { width, height }: LabelPage['paper']): number {
+  const scales = Array.from({ length: count }, (_, i) => {
+    const across = i + 1
+    const down = Math.ceil(count / across)
+    return Math.min(
+      ((LABEL.width - (across - 1) * PAPER_GAP) / across - 2) / width,
+      ((LABEL.height - (down - 1) * PAPER_GAP) / down - 2) / height,
+    )
+  })
+  const most = Math.max(...scales)
+  return scales.findLast((scale) => scale > most * 0.95) ?? most
+}
+
+// Drawn with the same hand as the printed ones, so what is seen is what comes out.
 function LabelPreview({
   label,
   printer,
@@ -201,7 +218,6 @@ function LabelPreview({
   printer: LabelPrinter
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const canvas = useRef<HTMLCanvasElement>(null)
   const text = plainLabel(label)
   const latest = useLatest(label)
   const [ready, setReady] = useState(false)
@@ -215,25 +231,54 @@ function LabelPreview({
       here = false
     }
   }, [])
-  const [page, setPage] = useState<LabelPage>(() => labelPages(printer)[0])
-  const perUnit = Math.min(LABEL.width / page.paper.width, LABEL.height / page.paper.height)
-  const sharp = perUnit * window.devicePixelRatio
+  const blank = (): LabelSheets => ({ page: labelPages(printer)[0], labels: [label] })
+  const [{ page, labels }, setSheets] = useState<LabelSheets>(blank)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
   useLayoutEffect(() => {
-    const ctx = canvas.current?.getContext('2d')
-    setPage(ctx && ready ? labelPageFor(ctx, latest.current, printer) : labelPages(printer)[0])
+    const ctx = ready ? document.createElement('canvas').getContext('2d') : null
+    setSheets(ctx ? labelSheets(ctx, latest.current, printer) : blank())
   }, [text, ready, printer])
+  const perUnit = paperScale(labels.length, page.paper)
+  return (
+    <section
+      aria-label={tr('vinylLabel.preview')}
+      className="flex flex-wrap content-start"
+      style={{ gap: PAPER_GAP }}
+    >
+      {labels.map((one, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a label is its place on the roll
+        <Paper key={i} label={one} page={page} perUnit={perUnit} ready={ready} />
+      ))}
+      <pre data-testid="vinyl-preview" className="sr-only">
+        {text}
+      </pre>
+    </section>
+  )
+}
+
+function Paper({
+  label,
+  page,
+  perUnit,
+  ready,
+}: {
+  label: VinylLabelText
+  page: LabelPage
+  perUnit: number
+  ready: boolean
+}): React.JSX.Element {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const sharp = perUnit * window.devicePixelRatio
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx || !canvas.current || !ready) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.current.width, canvas.current.height)
     ctx.scale(sharp, sharp)
-    if (text) drawLabel(ctx, latest.current, page)
-  }, [text, ready, sharp, page, latest])
+    if (label.entries.length) drawLabel(ctx, label, page)
+  }, [label, ready, sharp, page])
   return (
-    <section
-      aria-label={tr('vinylLabel.preview')}
+    <div
       data-testid="vinyl-paper"
       className="relative box-content shrink-0 overflow-hidden rounded-lg border border-[var(--color-line-strong)]"
       // The roll is white paper in both themes, so it takes no token that flips.
@@ -255,10 +300,7 @@ function LabelPreview({
           height: page.height * perUnit,
         }}
       />
-      <pre data-testid="vinyl-preview" className="sr-only">
-        {text}
-      </pre>
-    </section>
+    </div>
   )
 }
 
@@ -291,6 +333,7 @@ export function VinylLabelModal({
       ],
   )
   const block = settings.vinylBlock ?? 16
+  const copies = settings.labelCopies ?? 1
   const format = settings.vinylFormat ?? 'lines'
   const own = settings.vinylOwnFormat ?? DEFAULT_OWN_FORMAT
   const remembered = settings.labelPrinters ?? [DEFAULT_PRINTER]
@@ -466,7 +509,7 @@ export function VinylLabelModal({
     setPrinting('busy')
     onItsWay = {
       printer,
-      label: printLabel(label, printer).finally(() => {
+      label: printLabel(label, printer, copies).finally(() => {
         onItsWay = null
       }),
     }
@@ -639,6 +682,17 @@ export function VinylLabelModal({
                       </button>
                       <button
                         type="button"
+                        data-testid={`vinyl-join-${i}`}
+                        disabled={i === 0}
+                        onClick={() => correct({ type: 'join', index: i })}
+                        aria-label={tr('vinylLabel.joinRow')}
+                        className={ICON_BUTTON}
+                      >
+                        <Merge className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Tooltip label={tr('vinylLabel.joinRow')} />
+                      </button>
+                      <button
+                        type="button"
                         data-testid={`vinyl-remove-${i}`}
                         onClick={() => correct({ type: 'remove', index: i })}
                         aria-label={tr('vinylLabel.removeRow', { n: i + 1 })}
@@ -661,12 +715,13 @@ export function VinylLabelModal({
         )}
         <div className="flex min-h-0 flex-col">
           <div ref={sideRef} className={`${WINDOW_SCROLL} flex-1 pb-1`}>
-            <div className="mb-4" style={{ height: LABEL.height + 2 }}>
+            <div className="mb-4" style={{ height: LABEL.height }}>
               <LabelPreview label={label} printer={printer} />
             </div>
             <LabelPrinterPicker
               printers={printers}
               printer={printer}
+              copies={copies}
               busy={printing === 'busy'}
               finding={finding}
               onSave={onSave}

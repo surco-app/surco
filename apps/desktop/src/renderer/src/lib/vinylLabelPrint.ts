@@ -5,7 +5,13 @@ import {
   SYSTEM_PRINTER_ID,
   usualSizes,
 } from '../../../shared/labelPrinters'
-import { layLabel, type VinylLabelText } from '../../../shared/vinylFormat'
+import {
+  type LabelRoom,
+  layLabel,
+  SMALLEST,
+  splitLabel,
+  type VinylLabelText,
+} from '../../../shared/vinylFormat'
 
 // The label is laid out in units of an eighth of a millimetre, the dots of the Niimbot B1, and
 // every other printer scales them to its own.
@@ -85,28 +91,48 @@ function widthOf(ctx: CanvasRenderingContext2D, piece: { text: string; raised: b
   return ctx.measureText(piece.text).width
 }
 
-function layOn(
-  ctx: CanvasRenderingContext2D,
-  label: VinylLabelText,
-  page: LabelPage,
-): { lines: string[]; scale: number } {
-  const measure = (text: string): number =>
+const measureOn =
+  (ctx: CanvasRenderingContext2D) =>
+  (text: string): number =>
     labelPieces(text).reduce((sum, p) => sum + widthOf(ctx, p), 0)
-  return layLabel(label, measure, {
-    width: page.width - LEFT - RIGHT,
-    height: page.height - TOP,
-    line: TYPE,
-  })
+
+const roomOf = (page: LabelPage): LabelRoom => ({
+  width: page.width - LEFT - RIGHT,
+  height: page.height - TOP,
+  line: TYPE,
+})
+
+export interface LabelSheets {
+  page: LabelPage
+  // What goes on each label of the roll, in order.
+  labels: VinylLabelText[]
 }
 
-// Read whichever way leaves the type bigger, standing when it makes no difference.
-export function labelPageFor(
+// Read whichever way can be read: on a narrow roll one label would do in type nobody sees. When
+// both can, the one that takes fewer labels, then the bigger type, and standing when it makes no
+// difference.
+export function betterReading<T extends { labels: VinylLabelText[]; scale: number }>(
+  standing: T,
+  lying: T,
+): T {
+  const fewer = standing.labels.length - lying.labels.length
+  const bothRead = Math.min(standing.scale, lying.scale) >= SMALLEST
+  if (bothRead && fewer !== 0) return fewer > 0 ? lying : standing
+  return lying.scale > standing.scale ? lying : standing
+}
+
+export function labelSheets(
   ctx: CanvasRenderingContext2D,
   label: VinylLabelText,
   printer: LabelPrinter,
-): LabelPage {
-  const [standing, lying] = labelPages(printer)
-  return layOn(ctx, label, lying).scale > layOn(ctx, label, standing).scale ? lying : standing
+): LabelSheets {
+  const measure = measureOn(ctx)
+  const [standing, lying] = labelPages(printer).map((page) => {
+    const room = roomOf(page)
+    const labels = splitLabel(label, measure, room)
+    return { page, labels, scale: Math.min(...labels.map((l) => layLabel(l, measure, room).scale)) }
+  })
+  return betterReading(standing, lying)
 }
 
 export function drawLabel(
@@ -114,7 +140,7 @@ export function drawLabel(
   label: VinylLabelText,
   page: LabelPage,
 ): void {
-  const { lines, scale } = layOn(ctx, label, page)
+  const { lines, scale } = layLabel(label, measureOn(ctx), roomOf(page))
   const pieces = lines.map(labelPieces)
   ctx.save()
   ctx.fillStyle = '#000'
@@ -135,12 +161,25 @@ export function drawLabel(
   ctx.restore()
 }
 
-// Always as wide as the head: a label read on its side goes to the printer lying down.
-export function labelBitmap(label: VinylLabelText, printer: LabelPrinter): HTMLCanvasElement {
+function newCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new Error('No 2D canvas')
-  const page = labelPageFor(ctx, label, printer)
+  return { canvas, ctx }
+}
+
+function labelBitmaps(label: VinylLabelText, printer: LabelPrinter): HTMLCanvasElement[] {
+  const { page, labels } = labelSheets(newCanvas().ctx, label, printer)
+  return labels.map((one) => labelBitmap(one, page, printer))
+}
+
+// Always as wide as the head: a label read on its side goes to the printer lying down.
+function labelBitmap(
+  label: VinylLabelText,
+  page: LabelPage,
+  printer: LabelPrinter,
+): HTMLCanvasElement {
+  const { canvas, ctx } = newCanvas()
   const dots = dotsPerMm(printer.dpi) / UNITS
   const [across, along] = page.turned ? [page.height, page.width] : [page.width, page.height]
   canvas.width = Math.round(across * dots)
@@ -261,16 +300,33 @@ export async function findPrinter(known: LabelPrinter[]): Promise<LabelPrinter> 
   return found
 }
 
+// A whole set after another, so two labels of one record come off the roll together.
+export const inSets = <T>(sheets: T[], copies: number): T[] =>
+  Array.from({ length: copies }, () => sheets).flat()
+
 // False when the DJ closed the print window of the system without printing.
-export async function printLabel(label: VinylLabelText, printer: LabelPrinter): Promise<boolean> {
+export async function printLabel(
+  label: VinylLabelText,
+  printer: LabelPrinter,
+  copies: number,
+): Promise<boolean> {
   await loadLabelFont()
-  const bitmap = labelBitmap(label, printer)
+  const bitmaps = labelBitmaps(label, printer)
   if (printer.id === SYSTEM_PRINTER_ID)
-    return window.api.printLabelPage(bitmap.toDataURL('image/png'), printer.size)
+    return window.api.printLabelPages(
+      inSets(
+        bitmaps.map((bitmap) => bitmap.toDataURL('image/png')),
+        copies,
+      ),
+      printer.size,
+    )
 
   const { ImageEncoder, NiimbotBluetoothClient, PageColorType } = await import('@mmote/niimbluelib')
   // 'top' is the bitmap as it is. The other way would turn it once more.
-  const image = ImageEncoder.encodeCanvas(bitmap, PageColorType.SingleColor, 'top')
+  const images = inSets(
+    bitmaps.map((bitmap) => ImageEncoder.encodeCanvas(bitmap, PageColorType.SingleColor, 'top')),
+    copies,
+  )
   const authorizedDevice = await navigator.bluetooth.requestDevice({
     filters: [{ namePrefix: printer.id }],
     optionalServices: [PRINTER_SERVICE],
@@ -280,10 +336,13 @@ export async function printLabel(label: VinylLabelText, printer: LabelPrinter): 
     const way = client.getPrintTaskType()
     if (!way) throw new UnknownPrinter(printer.model)
     const density = client.getModelMetadata()?.densityDefault
-    const task = client.protocol.newPrintTask(way, { totalPages: 1, density })
+    const task = client.protocol.newPrintTask(way, { totalPages: images.length, density })
     try {
       await task.printInit()
-      await task.printPage(image, 1)
+      for (const image of images) {
+        await task.printPage(image, 1)
+        await task.waitForPageFinished()
+      }
       await task.waitForFinished()
     } finally {
       // A printer that stopped answering must not hide what went wrong before.

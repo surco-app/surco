@@ -93,6 +93,13 @@ Cada DJ la escribe a su manera. Vicent aprobó el boceto https://claude.ai/artif
 - Lo seguido se parte entre partes, nunca dentro de una. La letra baja solo lo que haga falta.
 - Cambiar el nombre de una parte cambia también sus líneas en la cuenta abierta.
 
+### Cuando no cabe
+
+- La letra baja de 12 a 10 como mucho. Si aun así no cabe, la cuenta sigue en otra pegatina, a letra 12, y cada una se llena antes de empezar la siguiente. En la de 50 × 30 son 13 líneas por pegatina antes de pasar a dos.
+- La vista previa enseña todas las pegatinas.
+- Las copias, de 1 a 10, se recuerdan y salen por juegos completos.
+- Tras contar, dos líneas se juntan con un botón en la fila, que suma a la de arriba, o escribiendo encima del número.
+
 ### Otras impresoras
 
 - Cada impresora guarda su modelo, su resolución, el ancho de su cabezal y la medida del rollo, que ninguna dice.

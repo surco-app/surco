@@ -4,7 +4,9 @@ import {
   normalizeVinylFormat,
   normalizeVinylOwnFormat,
   plainLabel,
+  splitLabel,
   VINYL_FORMATS,
+  type VinylLabelText,
   vinylLabelText,
 } from './vinylFormat'
 
@@ -29,6 +31,41 @@ describe('vinylLabelText', () => {
   it('writes the name of a part that no longer has a key, so no line loses what it is', () => {
     const rows = [{ part: 'Puente', beats: 64 }]
     expect(plainLabel(vinylLabelText(rows, PARTS, 16, VINYL_FORMATS.run))).toBe('4PUENTE')
+  })
+})
+
+describe('splitLabel', () => {
+  // The roll of the B1 at the type it is printed with: 11 lines at 12, 12 at 11 and 13 at 10.
+  const room = { width: 220, height: 379, line: 34 }
+  const measure = (text: string) => text.length * 17
+  const lines = (n: number, text = '4. BAJA') => ({ entries: Array(n).fill(text), run: false })
+  const split = (label: VinylLabelText) =>
+    splitLabel(label, measure, room).map((l) => l.entries.length)
+
+  it('makes the type smaller down to 10, and only then takes another label', () => {
+    expect([11, 12, 13].map((n) => split(lines(n)))).toEqual([[11], [12], [13]])
+    expect(split(lines(14))).toEqual([11, 3])
+  })
+
+  // At its usual size again, now that there is room, and with what was there where it was.
+  it('fills each label before the next', () => {
+    expect(split(lines(25))).toEqual([11, 11, 3])
+  })
+
+  // Another label does not make a long name any shorter.
+  it('does not take another label for a name too long for the width', () => {
+    expect(split(lines(14, '12. MELODIA LARGA'))).toEqual([14])
+  })
+
+  it('keeps every part, in order, when they go in a run', () => {
+    const entries = Array.from({ length: 60 }, (_, i) => `${i}B-`)
+    const labels = splitLabel({ entries, run: true }, measure, room)
+    expect(labels.length).toBeGreaterThan(1)
+    expect(labels.flatMap((l) => l.entries)).toEqual(entries)
+  })
+
+  it('leaves an empty count on one label', () => {
+    expect(split({ entries: [], run: false })).toEqual([0])
   })
 })
 

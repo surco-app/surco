@@ -233,6 +233,22 @@ describe('the number of a line', () => {
   })
 })
 
+describe('joining two lines', () => {
+  it('adds a line to the one above with one press', () => {
+    open({
+      vinylParts: PARTS,
+      vinylLastCount: [
+        { part: 'Base', beats: 64 },
+        { part: 'Rollo', beats: 128 },
+        { part: 'Rollo', beats: 20 },
+      ],
+    })
+    expect(screen.getByTestId('vinyl-join-0')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('vinyl-join-2'))
+    expect(label()).toBe('4. BASE\n9⁺¹. ROLLO')
+  })
+})
+
 describe('the strokes of a line', () => {
   const groups = () => screen.getAllByTestId('vinyl-stroke-group').map((g) => g.childElementCount)
 
@@ -262,10 +278,10 @@ describe('the strokes of a line', () => {
   it('draws every line at the same width of stroke', () => {
     const rows = (blocks: number[]) => blocks.map((n) => ({ part: 'Base', beats: n * 16 }))
     const dense = () => screen.getAllByTestId('vinyl-strokes').map((e) => e.dataset.dense)
-    open({ vinylParts: PARTS, vinylLastCount: rows([40, 1]) })
+    open({ vinylParts: PARTS, vinylLastCount: rows([36, 1]) })
     expect(dense()).toEqual(['false', 'false'])
     cleanup()
-    open({ vinylParts: PARTS, vinylLastCount: rows([40, 41]) })
+    open({ vinylParts: PARTS, vinylLastCount: rows([36, 37]) })
     expect(dense()).toEqual(['true', 'true'])
   })
 })
@@ -545,6 +561,7 @@ describe('printing the label', () => {
     expect(printLabel).toHaveBeenCalledExactlyOnceWith(
       { entries: ['12. BASE', '5⁺¹. BAJA'], run: false },
       DEFAULT_PRINTER,
+      1,
     )
     expect(screen.queryByTestId('vinyl-problem')).toBeNull()
   })
@@ -638,6 +655,14 @@ describe('the printers of a DJ', () => {
     open({ labelPrinters: [SMALL], labelPrinter: SMALL.id })
     expect(screen.getByTestId('vinyl-printer')).toHaveTextContent('Otra impresora')
     vi.mocked(hasBluetooth).mockReturnValue(true)
+  })
+
+  it('prints the copies the DJ always makes, and remembers them', async () => {
+    open({ vinylParts: PARTS, vinylLastCount: [{ part: 'Base', beats: 64 }] })
+    fireEvent.click(screen.getByTestId('vinyl-copies-more'))
+    expect(saved.labelCopies).toBe(2)
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-print')))
+    expect(vi.mocked(printLabel).mock.calls[0][2]).toBe(2)
   })
 
   it('takes a roll that is not on the list, once it is a size', async () => {

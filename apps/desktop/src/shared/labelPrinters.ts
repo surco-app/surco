@@ -57,6 +57,13 @@ const KNOWN_MODELS = new Set(MODELS.trim().split(/\s+/).map(bare))
 export const isLabelPrinterName = (name: string): boolean =>
   KNOWN_MODELS.has(bare(name.slice(0, name.lastIndexOf('-'))))
 
+export const MAX_LABEL_COPIES = 10
+
+export const normalizeLabelCopies = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_LABEL_COPIES
+    ? value
+    : undefined
+
 export const MIN_LABEL_MM = 8
 export const MAX_LABEL_MM = 120
 

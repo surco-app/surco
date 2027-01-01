@@ -8,7 +8,7 @@ import { errorWithKey } from '../shared/errorKeys'
 import type { LabelSize } from '../shared/labelPrinters'
 import type { LibraryHold, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
 import { fileIdentity, isSameFile } from './inplace'
-import { printLabelPage } from './labelPrinter'
+import { printLabelPages } from './labelPrinter'
 import { libraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
 import { currentBackupPolicy } from './originalKeeper'
@@ -227,8 +227,8 @@ export function registerShellIpc(
   ipcMain.handle('files:identity', (_e, path: string) =>
     mediaAccess.isAllowed(path) ? fileIdentity(path) : undefined,
   )
-  ipcMain.handle('label:printPage', (_e, image: string, size: LabelSize) =>
-    printLabelPage(image, size),
+  ipcMain.handle('label:printPages', (_e, images: string[], size: LabelSize) =>
+    printLabelPages(images, size),
   )
   ipcMain.handle('clipboard:write', (_e, text: string) => clipboard.writeText(text))
   // The log path is resolved here (not sent by the renderer) so this can't be
