@@ -12,7 +12,6 @@ import {
   viewPatch,
 } from '../lib/sessionView'
 import { savedSides } from '../lib/sideSession'
-import { dismissToast, pushToast } from '../lib/toastQueue'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
 
@@ -24,10 +23,11 @@ interface Params {
   // The same pipeline a drop goes through, so a restored session gets identical media
   // access and metadata reads.
   addPaths: (paths: string[], restore?: Record<string, SessionEdit>) => Promise<void>
+  // None of the session's files could be opened.
+  reportNothingReopened: () => void
   seedRestoredEdits: (edits: Record<string, SessionEdit>) => void
   seedRestoredBaked: (baked: Record<string, SessionBaked>) => void
   store: AppStore
-  withdrawOffer: boolean
   // The anchor track's source path, saved so the reopen lands where the user left off.
   selectedPath: string | null
   selectedPaths: string[]
@@ -52,10 +52,9 @@ interface Params {
 
 // The last session: offered back at launch, and written out as it changes.
 //
-// A self-contained subsystem — it returns only the reopen command's pair — that was
-// living as three refs, two constants, three callbacks and four effects strewn through App's
-// body. Two rules carry the whole thing and are easy to break by accident, so they are
-// spelled out where they live:
+// A self-contained subsystem: it returns what the empty list offers and the reopen that the
+// offer and the command share. Two rules carry the whole thing and are easy to break by
+// accident, so they are spelled out where they live:
 //   · The launch-time empty list is never saved (the null sentinel), or it would wipe the
 //     stored session before the reopen offer could restore it.
 //   · A half-loaded import is never snapshotted, or a restore would overwrite the very edits
@@ -64,10 +63,10 @@ export function useSessionPersistence({
   tracks,
   tracksRef,
   addPaths,
+  reportNothingReopened,
   seedRestoredEdits,
   seedRestoredBaked,
   store,
-  withdrawOffer,
   selectedPath,
   selectedPaths,
   selectRestored,
@@ -77,37 +76,26 @@ export function useSessionPersistence({
   resumePlayback,
   sides,
   restoreSides,
-}: Params): { canReopen: () => boolean; reopen: () => void } {
-  // The launch-time "reopen last session" offer. Asked once, and only while Files is
-  // still empty — restoring the old list on top of a fresh import would mix two sessions,
-  // so the offer withdraws itself the moment Files has rows (the effect below). Accepting
-  // routes through the same expand pipeline as a drop, so media access and metadata
-  // reads behave exactly like a fresh import. Only the ✕ is an answer: it clears the stored
-  // session so the next launch doesn't re-ask about the list the user waved off. The
-  // countdown expiring only hides the offer, since the window can paint late enough for
-  // an unwatched countdown to run out before the user ever saw it.
-  const LAST_SESSION_PROMPT_TIMEOUT_MS = 6_000
-  const lastSessionToastId = useRef<string | null>(null)
+}: Params): { offered: number; canReopen: () => boolean; reopen: () => Promise<void> } {
+  // The session read at launch, which the empty list of Tracks offers back for as long as it is
+  // empty. Loading anything takes the offer away for the rest of the run: restoring the old list
+  // on top would mix two sessions, and a list emptied later is not where the user left off.
+  const [launchSession, setLaunchSession] = useState<SessionData | null>(null)
+  const loadedRef = useRef(false)
   const pendingSessionRef = useRef<SessionData | null>(null)
   const previousSessionRef = useRef<SessionData | null>(null)
   const reopeningRef = useRef(false)
   const sidesComing = useRef(false)
+  const [reopening, setReopening] = useState(false)
   // Counted for the save below, which has to run again for what it left out meanwhile.
   const [reopenings, setReopenings] = useState(0)
   const endReopening = (): void => {
     reopeningRef.current = false
     sidesComing.current = false
+    setReopening(false)
     setReopenings((n) => n + 1)
   }
-  const withdrawnRef = useRef(withdrawOffer)
-  withdrawnRef.current = withdrawOffer
   const restoreSession = useStableCallback(async (session: SessionData) => {
-    // Retire the prompt right here, not via the rows-exist effect below: the ref must
-    // clear immediately (a second click mid-import would double-load), and once it is
-    // null that effect can no longer find the toast — it would stay up forever.
-    if (lastSessionToastId.current) dismissToast(store, lastSessionToastId.current)
-    lastSessionToastId.current = null
-    pendingSessionRef.current = null
     sidesComing.current = !!session.sides?.length
     // Seeded BEFORE the expand: the walk streams its paths first, so the rows exist by the
     // time addPaths' own restore argument arrives and none of them counts as new any more.
@@ -123,61 +111,26 @@ export function useSessionPersistence({
     if (view) store.setState(viewPatch(view))
     // The staged edits ride along so each track's read overlays what the user had
     // retagged but not yet applied when the last session ended.
-    await addPaths(await window.api.expandPaths(session.paths), edits)
+    const found = await window.api.expandPaths(session.paths)
+    if (found.length === 0) {
+      reportNothingReopened()
+      return
+    }
+    pendingSessionRef.current = null
+    setLaunchSession(null)
+    await addPaths(found, edits)
     if (session.sides) restoreSides(session.sides)
     if (view && (view.selectedPath || view.selectedPaths.length > 0))
       selectRestored(view.selectedPath, view.selectedPaths)
     if (view?.playback) resumePlayback(view.playback.path, view.playback.time)
   })
-  const reopenLastSession = useStableCallback(async (session: SessionData) => {
-    if (reopeningRef.current) return
-    reopeningRef.current = true
-    try {
-      await restoreSession(session)
-    } finally {
-      endReopening()
-    }
-  })
-  // Stable identity so the ask-once effect below never re-runs, which would cancel the
-  // in-flight ask. The offer carries translation keys, not text: it is raised before the
-  // settings apply the user's language, so the card renders it in whatever is current.
-  const declineLastSession = useStableCallback(() => {
-    lastSessionToastId.current = null
-    pendingSessionRef.current = null
-    previousSessionRef.current = null
-    void window.api.saveLastSession([], {})
-    void window.api.clearPreviousSession()
-  })
-  const forgetLastSessionOffer = useStableCallback(() => {
-    lastSessionToastId.current = null
-  })
-  const offerLastSession = useStableCallback((session: SessionData) => {
-    if (
-      session.paths.length === 0 ||
-      tracksRef.current.some((t) => t.inFiles) ||
-      withdrawnRef.current
-    )
-      return
-    lastSessionToastId.current = pushToast(store, {
-      key: 'last-session',
-      tone: 'neutral',
-      testid: 'last-session',
-      message: { key: 'lastSession.prompt', values: { count: session.paths.length } },
-      action: {
-        label: { key: 'lastSession.load' },
-        onAction: () => void reopenLastSession(session),
-      },
-      onDismiss: declineLastSession,
-      duration: LAST_SESSION_PROMPT_TIMEOUT_MS,
-      onExpire: forgetLastSessionOffer,
-    })
-  })
   useEffect(() => {
     let cancelled = false
     void window.api.getLastSession().then((session) => {
       if (cancelled) return
-      if (session.paths.length > 0) pendingSessionRef.current = session
-      offerLastSession(session)
+      if (session.paths.length === 0) return
+      pendingSessionRef.current = session
+      if (!loadedRef.current) setLaunchSession(session)
     })
     void window.api.loadPreviousSession().then((previous) => {
       if (!cancelled) previousSessionRef.current = previous
@@ -185,17 +138,12 @@ export function useSessionPersistence({
     return () => {
       cancelled = true
     }
-  }, [offerLastSession])
+  }, [])
   useEffect(() => {
-    if (!withdrawOffer || !lastSessionToastId.current) return
-    dismissToast(store, lastSessionToastId.current)
-    lastSessionToastId.current = null
-  }, [withdrawOffer, store])
-  useEffect(() => {
-    if (!tracks.some((t) => t.inFiles) || !lastSessionToastId.current) return
-    dismissToast(store, lastSessionToastId.current)
-    lastSessionToastId.current = null
-  }, [tracks, store])
+    if (!tracks.some((t) => t.inFiles)) return
+    loadedRef.current = true
+    setLaunchSession(null)
+  }, [tracks])
 
   // What the next launch offers to reopen: the Files list's source paths plus each
   // track's staged edits, rewritten as they change so a crash or forced quit loses (at
@@ -307,12 +255,20 @@ export function useSessionPersistence({
   const reopen = useStableCallback(async () => {
     if (!canReopen()) return
     reopeningRef.current = true
+    setReopening(true)
     try {
       const session = pendingSessionRef.current ?? (await window.api.loadPreviousSession())
-      if (session && !tracksRef.current.some((t) => t.inFiles)) await restoreSession(session)
+      if (tracksRef.current.some((t) => t.inFiles)) return
+      // Its files were there at launch and are not any more.
+      if (!session) reportNothingReopened()
+      else await restoreSession(session)
     } finally {
       endReopening()
     }
   })
-  return { canReopen, reopen }
+  return {
+    offered: reopening ? 0 : (launchSession?.paths.length ?? 0),
+    canReopen,
+    reopen,
+  }
 }

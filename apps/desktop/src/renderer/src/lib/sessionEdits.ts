@@ -14,9 +14,7 @@ import { mergedOrigin } from './trackPrograms'
 // Only tracks whose state diverges from what some file already carries are included,
 // plus those with a loudness or click-repair dial of their own (kept out of the disk
 // signature so turning one never flips a converted track stale): a clean track restores
-// identically from the file itself, and the map being empty is how the reopen offer
-// knows expiring costs nothing (with staged edits it waits for an explicit answer
-// instead).
+// identically from the file itself.
 export function sessionEdits(tracks: TrackItem[]): Record<string, SessionEdit> {
   return Object.fromEntries(
     tracks

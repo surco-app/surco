@@ -53,9 +53,7 @@ describe('Come back to a crate the next day and find each track as it was left',
     const leftAs = getSettings()
     evening.close()
     surco = await openApp({ settings: leftAs })
-    fireEvent.click(
-      await screen.findByTestId('last-session-action', undefined, { timeout: 10_000 }),
-    )
+    fireEvent.click(await screen.findByTestId('reopen-session', undefined, { timeout: 10_000 }))
     await waitFor(
       () => {
         expect(screen.queryAllByTestId('track-row')).toHaveLength(2)

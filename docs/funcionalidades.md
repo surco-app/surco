@@ -5505,23 +5505,23 @@ metadatos».
 Se guardan las rutas cargadas y las ediciones no aplicadas, con debounce de 1 s y
 escritura atómica.
 
-La oferta de reabrir la sesión desaparece a los 6 segundos, pero caducar no la
-olvida: la ventana puede tardar unos 4 s en pintarse y quien no está mirando
-perdería la lista para siempre. Solo la ✕ descarta la sesión guardada; si no, el
-siguiente arranque vuelve a preguntar (`useSessionPersistence.ts`). Desde v1.0 la sesión guarda también el
+La oferta de reabrir la sesión está en la lista vacía de Pistas, bajo «para elegir»
+(`components/ReopenSession.tsx`). No caduca ni se descarta: se va al cargar cualquier pista y,
+si no se usa, el siguiente arranque la vuelve a ofrecer (`useSessionPersistence.ts`). Si sus
+archivos ya no están, la pantalla lo dice y la oferta sigue ahí. Desde v1.0 la sesión guarda también el
 volumen y la reparación de clics de cada pista (`main/session.ts`, `lib/sessionEdits.ts`).
 Desde v1.27.0 vuelve también la vista: filtros, orden, búsqueda, la pista seleccionada y las
 demás seleccionadas, las pistas escuchadas y la posición de la pista que sonaba
 (`SessionView`, `lib/sessionView.ts:20`).
 
 **«Reabrir la última sesión»** (v1.41.0). Un comando de la paleta y del menú Archivo
-(`reopen-last-session`, `commands.ts:1139`; `appMenu.ts:53`) vuelve a abrir la lista anterior
-después de que caducara la oferta del arranque. Antes, empezar una lista nueva pisaba la sesión
+(`reopen-last-session`, `commands.ts:1139`; `appMenu.ts:53`) vuelve a abrir la lista anterior,
+también desde otra pestaña o con la oferta del arranque ya retirada. Antes, empezar una lista nueva pisaba la sesión
 guardada y no había vuelta atrás; ahora, la primera vez que la lista guardada pasa a ser otra
 en cada arranque, Surco aparta la anterior en `session.prev.json` (`keepPreviousSession`,
 `main/session.ts:233`), y el comando reabre la que ofrecía el arranque o, si ya se empezó otra,
 esa anterior. Solo está activo con la lista de ficheros vacía (`canReopen`,
-`useSessionPersistence.ts:251`), y la ✕ de la oferta descarta las dos. Si no se puede apartar
+`useSessionPersistence.ts`). Si no se puede apartar
 la anterior, el registro lo dice y la lista nueva se guarda igual (`89831fb3e`).
 
 ### Menú de filtros

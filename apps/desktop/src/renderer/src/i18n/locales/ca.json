@@ -603,9 +603,9 @@
     "decline": "Ignorar"
   },
   "lastSession": {
-    "prompt_one": "Vols tornar a obrir l'última sessió? ({{count}} pista)",
-    "prompt_other": "Vols tornar a obrir l'última sessió? ({{count}} pistes)",
-    "load": "Tornar a obrir"
+    "reopen_one": "Tornar a obrir l'última sessió, {{count}} pista",
+    "reopen_other": "Tornar a obrir l'última sessió, {{count}} pistes",
+    "missing": "Aquests fitxers ja no hi són"
   },
   "update": {
     "ready": "La versió {{version}} està a punt",

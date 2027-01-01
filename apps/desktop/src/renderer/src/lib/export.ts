@@ -129,8 +129,7 @@ export function exportedPatch(
       normalizeUnmeasured: result.normalizeSkipped ? normalize : undefined,
       processedDeclick: declick,
       // The staged state was just written out (here, into the Apple Music copy), so
-      // nothing is at risk anymore: the session store stops persisting this track
-      // and the reopen offer may expire freely again.
+      // nothing is at risk anymore: the session store stops persisting this track.
       diskSignature: trackSignature(settledTrack),
       fileDate: fullDateOf(track.meta.year) || undefined,
       cleaned: undefined,
@@ -179,8 +178,8 @@ export function exportedPatch(
     normalizeUnmeasured: result.normalizeSkipped ? normalize : undefined,
     processedDeclick: declick,
     // The staged state now lives in the converted file, so nothing is at risk
-    // anymore: the session store stops persisting this track and the reopen offer
-    // may expire freely again. A library's file that was only copied still lacks it.
+    // anymore: the session store stops persisting this track. A library's file that was only
+    // copied still lacks it.
     ...(!copied && {
       diskSignature: trackSignature(settledTrack),
       fileDate: fullDateOf(track.meta.year) || undefined,

@@ -59,8 +59,7 @@ describe('sessionEdits', () => {
 
   // "Is there anything to lose?" is answered by the edits map alone: a track whose
   // editable state still matches what the file carries restores identically from the
-  // file itself, so it stays out — an all-clean session saves an empty map, which is
-  // what lets the reopen offer keep its auto-expiring countdown.
+  // file itself, so it stays out — an all-clean session saves an empty map.
   it('skips tracks whose state matches the file on disk', () => {
     const clean = track()
     clean.diskSignature = trackSignature(clean)

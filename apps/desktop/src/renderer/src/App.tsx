@@ -126,6 +126,7 @@ import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
 import { type ProgramQueue, QueuePill } from './components/QueuePill'
 import { QuitConfirm } from './components/QuitConfirm'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
+import { ReopenSession } from './components/ReopenSession'
 import { ResizeHandle } from './components/ResizeHandle'
 import { ReviewRunStart } from './components/ReviewRun'
 import { SessionBand } from './components/SessionBand'
@@ -1663,16 +1664,18 @@ export default function App(): React.JSX.Element {
 
   // With no tracks the DJ is looking at the screen that asks for them, so it is said there, until
   // the next try or until that screen goes.
-  const [noAudioHere, setNoAudioHere] = useState(false)
+  const [emptyFailure, setEmptyFailure] = useState<
+    'notices.noAudioFound' | 'lastSession.missing' | null
+  >(null)
   const emptyScreenRef = useRef<HTMLButtonElement | null>(null)
   const onEmptyScreen = useCallback((screen: HTMLButtonElement | null) => {
     emptyScreenRef.current = screen
-    if (!screen) setNoAudioHere(false)
+    if (!screen) setEmptyFailure(null)
   }, [])
-  const reportNoAudioFound = (): void => {
-    const text = tr('notices.noAudioFound')
+  const reportNothingLoaded = (why: NonNullable<typeof emptyFailure>): void => {
+    const text = tr(why)
     if (emptyScreenRef.current) {
-      setNoAudioHere(true)
+      setEmptyFailure(why)
       importLine.noAudio()
       lineStore.announce(text)
     } else importLine.noAudio(text)
@@ -1831,7 +1834,7 @@ export default function App(): React.JSX.Element {
     },
     onDuplicatesSkipped: (count) =>
       importLine.say('duplicates-skipped', tr('notices.duplicatesSkipped', { count })),
-    onNoAudioFound: reportNoAudioFound,
+    onNoAudioFound: () => reportNothingLoaded('notices.noAudioFound'),
     // Each row carries its own mark, so the line stays free and only a screen reader is told.
     onMetaReadFailed: (rows) => {
       const tell = (names: string[], replaces?: string): string => {
@@ -2470,7 +2473,7 @@ export default function App(): React.JSX.Element {
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
   const addToWorkingList = useStableCallback(async (paths: string[], cutFrom?: string) => {
-    if (paths.length > 0) setNoAudioHere(false)
+    if (paths.length > 0) setEmptyFailure(null)
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -2481,7 +2484,7 @@ export default function App(): React.JSX.Element {
     const inTracks = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
     const before = new Set(inTracks().map((t) => t.id))
     const expanded = await window.api.expandPaths(paths, true)
-    if (paths.length > 0 && expanded.length === 0) reportNoAudioFound()
+    if (paths.length > 0 && expanded.length === 0) reportNothingLoaded('notices.noAudioFound')
     await addPaths(expanded)
     const added = inTracks()
       .filter((t) => !before.has(t.id))
@@ -2694,20 +2697,24 @@ export default function App(): React.JSX.Element {
   // The recordings that songs stand for in the list: no sweep takes them in.
   const recordingsRef = useRef<ReadonlySet<string>>(new Set())
   // The last session: offered back at launch, written out as it changes. Self-contained —
-  // it hands back only the reopen command.
+  // it hands back only what the empty list offers and the reopen it shares with the command.
   const lastSession = useSessionPersistence({
     tracks,
     tracksRef,
     addPaths,
+    reportNothingReopened: () => reportNothingLoaded('lastSession.missing'),
     seedRestoredEdits,
     seedRestoredBaked,
     store,
-    withdrawOffer: review !== null,
     selectedPath: selectedSourcePath,
     selectedPaths: selectedSourcePaths,
     selectRestored,
     tracksListView,
-    showTracks: () => selectSource(null),
+    showTracks: () => {
+      startImport()
+      setEmptyFailure(null)
+      selectSource(null)
+    },
     playbackPosition: () => playbackPositionRef.current(),
     resumePlayback: (path, time) => resumeAtRef.current(path, time),
     sides,
@@ -10945,45 +10952,48 @@ export default function App(): React.JSX.Element {
                         // The whole panel is one native button, so a click anywhere on it and
                         // Enter or Space from the keyboard all open the same dialog as ⌘O. Its
                         // name is the action because the visible line only says where to drop.
-                        <button
-                          ref={onEmptyScreen}
-                          type="button"
-                          data-testid="add-files"
-                          aria-label={tr('empty.addTracks')}
-                          onClick={onAdd}
-                          className="flex h-full w-full items-center justify-center p-8 text-center"
-                        >
-                          <span
-                            data-testid="empty-dropzone"
-                            data-drop-over={dragging || undefined}
-                            className="empty-dropzone block w-full max-w-[460px] rounded-2xl px-4 py-8"
+                        <div className="relative h-full">
+                          <button
+                            ref={onEmptyScreen}
+                            type="button"
+                            data-testid="add-files"
+                            aria-label={tr('empty.addTracks')}
+                            onClick={onAdd}
+                            className="flex h-full w-full items-center justify-center p-8 text-center"
                           >
-                            <span className="mb-4 flex justify-center">
-                              <EmptyDisc />
-                            </span>
                             <span
-                              className="empty-copy-in block text-base font-semibold tracking-[-0.01em] text-balance text-fg"
-                              style={{ animationDelay: '0.10s' }}
+                              data-testid="empty-dropzone"
+                              data-drop-over={dragging || undefined}
+                              className="empty-dropzone block w-full max-w-[460px] rounded-2xl px-4 py-12 [anchor-name:--empty-dropzone]"
                             >
-                              {tr('empty.title')}
+                              <span className="mb-4 flex justify-center">
+                                <EmptyDisc />
+                              </span>
+                              <span
+                                className="empty-copy-in block text-base font-semibold tracking-[-0.01em] text-balance text-fg"
+                                style={{ animationDelay: '0.10s' }}
+                              >
+                                {tr('empty.title')}
+                              </span>
+                              <span
+                                className="empty-copy-in mt-1 flex justify-center text-xs text-fg-dim"
+                                style={{ animationDelay: '0.16s' }}
+                              >
+                                {emptyFailure ? (
+                                  <FailureNote testid="empty-failure" text={tr(emptyFailure)} />
+                                ) : (
+                                  <span data-testid="empty-pick-hint">
+                                    {tr('empty.pickHint', { shortcut: hintFor('add') })}
+                                  </span>
+                                )}
+                              </span>
                             </span>
-                            <span
-                              className="empty-copy-in mt-1 flex justify-center text-xs text-fg-dim"
-                              style={{ animationDelay: '0.16s' }}
-                            >
-                              {noAudioHere ? (
-                                <FailureNote
-                                  testid="empty-no-audio"
-                                  text={tr('notices.noAudioFound')}
-                                />
-                              ) : (
-                                <span data-testid="empty-pick-hint">
-                                  {tr('empty.pickHint', { shortcut: hintFor('add') })}
-                                </span>
-                              )}
-                            </span>
-                          </span>
-                        </button>
+                          </button>
+                          <ReopenSession
+                            count={lastSession.offered}
+                            onReopen={lastSession.reopen}
+                          />
+                        </div>
                       )}
                     </div>
                     {batching && (review !== null || !selected) && batchStrip}

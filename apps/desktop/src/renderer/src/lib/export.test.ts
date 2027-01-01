@@ -206,7 +206,7 @@ describe('exportedPatch', () => {
 
   // Converting writes the staged state into a file, so nothing is at risk anymore:
   // re-stamping the disk snapshot is what makes the session store stop persisting
-  // this track and lets the reopen offer expire freely again.
+  // this track.
   // The written year is the file's date from now on: a row converted with the plain year must
   // not take back the whole date its source carried when the full release date is turned on.
   it('takes the date it wrote as the file date', () => {

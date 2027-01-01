@@ -603,9 +603,9 @@
     "decline": "無視"
   },
   "lastSession": {
-    "prompt_one": "最後のセッションを再開しますか？ ({{count}} トラック)",
-    "prompt_other": "最後のセッションを再開しますか？ ({{count}} トラック)",
-    "load": "再開"
+    "reopen_one": "最後のセッションを再開、{{count}} トラック",
+    "reopen_other": "最後のセッションを再開、{{count}} トラック",
+    "missing": "ファイルはもうありません"
   },
   "update": {
     "ready": "バージョン {{version}} の準備ができました",

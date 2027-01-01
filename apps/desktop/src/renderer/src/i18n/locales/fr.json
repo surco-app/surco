@@ -603,9 +603,9 @@
     "decline": "Ignorer"
   },
   "lastSession": {
-    "prompt_one": "Rouvrir ta dernière session ? ({{count}} morceau)",
-    "prompt_other": "Rouvrir ta dernière session ? ({{count}} morceaux)",
-    "load": "Rouvrir"
+    "reopen_one": "Rouvrir ta dernière session, {{count}} morceau",
+    "reopen_other": "Rouvrir ta dernière session, {{count}} morceaux",
+    "missing": "Ces fichiers ne sont plus là"
   },
   "update": {
     "ready": "La version {{version}} est prête",

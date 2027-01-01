@@ -62,6 +62,7 @@ import type {
   Release,
   RestoreResult,
   SavedSide,
+  SessionData,
   SessionEdit,
   Settings,
   SourceNode,
@@ -643,7 +644,6 @@ function setApi(over: Record<string, unknown> = {}): void {
     getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({ paths: [], edits: {} }),
     saveLastSession: vi.fn().mockResolvedValue(undefined),
     loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
-    clearPreviousSession: vi.fn<Api['clearPreviousSession']>().mockResolvedValue(undefined),
     expandPaths: vi.fn((paths: string[]) => Promise.resolve(paths)),
     pathAliases: vi.fn((paths: string[]) => Promise.resolve(paths)),
     onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>(() => () => {}),
@@ -7834,15 +7834,15 @@ describe('App source playlists', () => {
         .mockResolvedValue({ paths: ['/m/b.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
     fireEvent.click(await screen.findByTestId('source-node-f'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     await act(async () => {})
-    expect(screen.getByTestId('last-session')).not.toHaveAttribute('aria-hidden')
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
 
-    fireEvent.click(screen.getByTestId('last-session-action'))
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() =>
       expect(screen.getAllByTestId('track-row').map((r) => r.textContent)).toEqual([
         expect.stringContaining('Bravo'),
@@ -18546,7 +18546,7 @@ describe('App import skeleton', () => {
     setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/no-audio']), expandPaths })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
-    const said = await screen.findByTestId('empty-no-audio')
+    const said = await screen.findByTestId('empty-failure')
     expect(said).toHaveTextContent(i18n.t('notices.noAudioFound'))
     expect(screen.getByTestId('add-files')).toContainElement(said)
     expect(screen.queryByTestId('import-notice')).toBeNull()
@@ -18557,7 +18557,7 @@ describe('App import skeleton', () => {
     fireEvent.contextMenu(row)
     fireEvent.click(screen.getByTestId('track-menu-remove'))
     expect(await screen.findByTestId('empty-pick-hint')).toBeInTheDocument()
-    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
+    expect(screen.queryByTestId('empty-failure')).toBeNull()
   })
 
   it('says in the line that a folder holds no audio when there are tracks on the list', async () => {
@@ -18571,7 +18571,7 @@ describe('App import skeleton', () => {
     // The DJ asked for those files and got none: it waits to be closed.
     expect(lineMessage('import-notice')).toHaveAttribute('data-tone', 'warn')
     expect(screen.getByTestId('action-line-close')).toBeInTheDocument()
-    expect(screen.queryByTestId('empty-no-audio')).toBeNull()
+    expect(screen.queryByTestId('empty-failure')).toBeNull()
   })
 
   // A Tracks row reopened from last session whose file was deleted or moved since was
@@ -20130,7 +20130,7 @@ describe('App non-audio notice', () => {
       dataTransfer: fakeDataTransfer([new File([''], 'notes.txt')]),
     })
 
-    expect(await screen.findByTestId('empty-no-audio')).toHaveTextContent(
+    expect(await screen.findByTestId('empty-failure')).toHaveTextContent(
       i18n.t('notices.noAudioFound'),
     )
     // Counting it in the bar as well would say the same twice.
@@ -20290,7 +20290,7 @@ describe('App multi-select convert', () => {
       processTrack,
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
@@ -30393,6 +30393,9 @@ describe('App metadata undo', () => {
 })
 
 describe('App reopen last session', () => {
+  const lastSessionOf = (...paths: string[]) =>
+    vi.fn<Api['getLastSession']>().mockResolvedValue({ paths, edits: {} })
+
   // ⌘Q right after typing: the field holds the last keystrokes for a short pause before they
   // reach the track, and the session written as the window goes away lost them.
   it('saves the text still in a field’s typing pause when the window goes away', async () => {
@@ -30423,8 +30426,7 @@ describe('App reopen last session', () => {
         .mockResolvedValue({ paths: ['/music/a.wav', '/music/b.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   })
 
@@ -30439,8 +30441,7 @@ describe('App reopen last session', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     await waitFor(() =>
       expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true'),
@@ -30459,8 +30460,7 @@ describe('App reopen last session', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     await waitFor(() =>
       expect(
@@ -30480,9 +30480,8 @@ describe('App reopen last session', () => {
         .mockResolvedValue({ paths: ['/music/a.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
-    await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
+    fireEvent.click(await screen.findByTestId('reopen-session'))
+    await waitFor(() => expect(screen.queryByTestId('reopen-session')).toBeNull())
   })
 
   // The offer is raised the moment the saved list comes back, which at launch is before
@@ -30501,14 +30500,13 @@ describe('App reopen last session', () => {
     })
     try {
       await renderApp()
-      await screen.findByTestId('last-session')
+      await screen.findByTestId('reopen-session')
       await act(async () => loadSettings(settings({ language: 'es' })))
       await waitFor(() =>
-        expect(screen.getByTestId('last-session-message')).toHaveTextContent(
-          '¿Reabrir la última sesión? (1 pista)',
+        expect(screen.getByTestId('reopen-session')).toHaveTextContent(
+          'Reabrir la última sesión, 1 pista',
         ),
       )
-      expect(screen.getByTestId('last-session-action')).toHaveTextContent('Reabrir')
     } finally {
       await act(async () => {
         await i18n.changeLanguage('en')
@@ -30519,24 +30517,99 @@ describe('App reopen last session', () => {
   it('stays quiet when there is no previous session', async () => {
     await renderApp()
     await screen.findByTestId('add-files')
-    expect(screen.queryByTestId('last-session')).toBeNull()
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
   })
 
-  // Dismissing the offer is an answer, not a snooze: the ✕ must clear the stored
-  // session so the next launch doesn't ask about the same list all over again.
-  it('clears the stored session when the offer is dismissed with the ✕', async () => {
-    const saveLastSession = vi.fn().mockResolvedValue(undefined)
+  // The window can paint late and the DJ may be looking elsewhere: an offer that went on its own
+  // took the way back to the list with it.
+  it('keeps offering the last session on the empty list, without losing it', async () => {
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    setApi({ getLastSession: lastSessionOf('/music/a.wav', '/music/b.wav'), saveLastSession })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await renderApp()
+      const offer = await screen.findByTestId('reopen-session')
+      expect(offer).toHaveAccessibleName('Reopen your last session, 2 tracks')
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(screen.getByTestId('reopen-session')).toBe(offer)
+      expect(saveLastSession).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The whole panel opens the file dialog, and the offer lies over it: one press doing both put
+  // a dialog in front of the session it was bringing back.
+  it('reopens the session without opening the file dialog, which the rest of the panel still does', async () => {
+    const pickFiles = vi.fn<Api['pickFiles']>().mockResolvedValue([])
+    setApi({ getLastSession: lastSessionOf('/music/a.wav'), pickFiles })
+    await renderApp()
+    const offer = await screen.findByTestId('reopen-session')
+    const panel = screen.getByTestId('add-files')
+    expect(panel).not.toContainElement(offer)
+    expect(panel.compareDocumentPosition(offer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    fireEvent.click(panel)
+    expect(pickFiles).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(offer)
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(pickFiles).toHaveBeenCalledTimes(1)
+  })
+
+  // The saved list can take seconds to read from a share: what the DJ is already looking at must
+  // not move under the pointer when the answer comes.
+  it('leaves the panel as it was when the offer arrives', async () => {
+    let answer: (session: SessionData) => void = () => {}
     setApi({
-      getLastSession: vi
-        .fn<Api['getLastSession']>()
-        .mockResolvedValue({ paths: ['/music/a.wav'], edits: {} }),
-      saveLastSession,
+      getLastSession: vi.fn<Api['getLastSession']>(
+        () =>
+          new Promise<SessionData>((resolve) => {
+            answer = resolve
+          }),
+      ),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-dismiss'))
-    await waitFor(() => expect(saveLastSession).toHaveBeenCalledWith([], {}))
-    await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
+    const before = (await screen.findByTestId('add-files')).outerHTML
+    await act(async () => answer({ paths: ['/music/a.wav'], edits: {} }))
+    expect(await screen.findByTestId('reopen-session')).toBeInTheDocument()
+    expect(screen.getByTestId('add-files').outerHTML).toBe(before)
+  })
+
+  it('takes files dropped over the offer as anywhere else on the panel', async () => {
+    setApi({
+      getLastSession: lastSessionOf('/music/old.wav'),
+      getPathForFile: vi.fn(() => '/music/new.wav'),
+    })
+    await renderApp()
+    const offer = await screen.findByTestId('reopen-session')
+
+    fireEvent.dragEnter(offer)
+    expect(screen.getByTestId('empty-dropzone')).toHaveAttribute('data-drop-over', 'true')
+
+    fireEvent.drop(offer, { dataTransfer: fakeDataTransfer([new File([''], 'new.wav')]) })
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row').map((r) => r.textContent)).toEqual([
+        expect.stringContaining('new'),
+      ]),
+    )
+  })
+
+  // The files were there at launch and are gone by the time the DJ presses, or their folder was
+  // moved: without a word and without the offer, the session seemed thrown away by the click.
+  it('says the files are gone and offers the session again when none could be loaded', async () => {
+    const expandPaths = vi.fn<Api['expandPaths']>().mockResolvedValueOnce([])
+    setApi({ getLastSession: lastSessionOf('/music/a.wav'), expandPaths })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('reopen-session'))
+    const said = await screen.findByTestId('empty-failure')
+    expect(said).toHaveTextContent(i18n.t('lastSession.missing'))
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(i18n.t('lastSession.missing'))
+
+    expandPaths.mockResolvedValue(['/music/a.wav'])
+    fireEvent.click(screen.getByTestId('reopen-session'))
+    expect(screen.queryByTestId('empty-failure')).toBeNull()
+    expect(await screen.findByTestId('track-row')).toBeInTheDocument()
   })
 
   // The save's expensive half (serializing every path and every staged edit) runs on the
@@ -30597,43 +30670,9 @@ describe('App reopen last session', () => {
     )
   })
 
-  // An unanswered launch offer for a paths-only session must not park in the corner
-  // forever: like the new-tracks prompt it carries a duration, so the shared toast
-  // retires the card on its own. Expiring only hides the offer; only the ✕ clears the
-  // saved session, which is why this notice keeps its ✕ while it counts down.
-  const offerLeavesOnItsOwn = async (session: Awaited<ReturnType<Api['getLastSession']>>) => {
-    const saveLastSession = vi.fn().mockResolvedValue(undefined)
-    setApi({
-      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue(session),
-      saveLastSession,
-    })
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      await renderApp()
-      await screen.findByTestId('last-session')
-      expect(screen.getByTestId('last-session-dismiss')).toBeInTheDocument()
-      act(() => vi.advanceTimersByTime(7000))
-      await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
-      expect(saveLastSession).not.toHaveBeenCalledWith([], {})
-    } finally {
-      vi.useRealTimers()
-    }
-  }
-
-  it('auto-dismisses the offer while still offering the ✕ that declines it', async () => {
-    await offerLeavesOnItsOwn({ paths: ['/music/a.wav'], edits: {} })
-  })
-
-  // A session with staged edits counts down the same way as a paths-only one.
-  it('counts down the offer even when the session carries staged edits', async () => {
-    await offerLeavesOnItsOwn({
-      paths: ['/music/a.wav'],
-      edits: { '/music/a.wav': { meta: { ...emptyMetadata(), title: 'Staged' } } },
-    })
-  })
-
   // If the user has already started importing, restoring the old list on top would mix
-  // two sessions — the offer withdraws itself the moment rows exist.
+  // two sessions — the offer goes the moment rows exist, and a list emptied later is not the
+  // last session: its way back is its own Undo.
   it('withdraws the offer once tracks arrive another way', async () => {
     setApi({
       getLastSession: vi
@@ -30641,9 +30680,12 @@ describe('App reopen last session', () => {
         .mockResolvedValue({ paths: ['/music/old.wav'], edits: {} }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     await addTwoTracks()
-    await waitFor(() => expect(screen.queryByTestId('last-session')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('reopen-session')).toBeNull())
+    runMenu('remove-all')
+    await screen.findByTestId('add-files')
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
   })
 
   it('remembers the loaded list for the next launch', async () => {
@@ -30688,9 +30730,8 @@ describe('App reopen last session', () => {
     expect(saveLastSession.mock.calls.at(-1)?.[1]['/music/b.wav']).toBeUndefined()
   })
 
-  // A session that was only loaded (nothing retagged) must save an empty edits map:
-  // that emptiness is the signal that lets the next launch's reopen offer keep its
-  // self-expiring countdown instead of demanding an answer.
+  // A session that was only loaded (nothing retagged) must save an empty edits map: its files
+  // already carry everything, and an edit restored over them would read as unsaved work.
   it('saves no edits when nothing was retagged', async () => {
     const saveLastSession = vi.fn().mockResolvedValue(undefined)
     setApi({ saveLastSession })
@@ -30734,8 +30775,7 @@ describe('App reopen last session', () => {
       readTags: vi.fn().mockResolvedValue({ title: 'Disk Title', artist: 'Disk Artist' }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
-    fireEvent.click(screen.getByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     await waitFor(() =>
       expect((screen.getByTestId('field-title') as HTMLInputElement).value).toBe('Staged Title'),
@@ -30754,7 +30794,7 @@ describe('App reopen last session', () => {
       saveLastSession,
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     expect(saveLastSession).not.toHaveBeenCalled()
   })
 })
@@ -31521,9 +31561,9 @@ describe('App Music review', () => {
     expect(cancelJob).toHaveBeenCalled()
   })
 
-  // The offer reopens tracks into a list the review hides; it steps aside without
-  // answering for the user, so the next launch still offers the session and its edits.
-  it('withdraws the reopen offer when the review opens and keeps the saved session', async () => {
+  // The offer belongs to the empty list, which the review covers: it is not answered by that, and
+  // is there again when the review closes, with the saved session and its edits untouched.
+  it('keeps the reopen offer on the empty list while the review covers it', async () => {
     const saveLastSession = vi.fn()
     reviewApi({
       saveLastSession,
@@ -31533,12 +31573,12 @@ describe('App Music review', () => {
       }),
     })
     await renderApp()
-    await screen.findByTestId('last-session')
+    await screen.findByTestId('reopen-session')
     runMenu('music-review')
     await screen.findByTestId('music-review')
-    await waitFor(() => expect(screen.queryByTestId('last-session')).not.toBeInTheDocument(), {
-      timeout: 3000,
-    })
+    expect(screen.queryByTestId('reopen-session')).toBeNull()
+    fireEvent.click(await screen.findByTestId('music-review-close'))
+    expect(await screen.findByTestId('reopen-session')).toBeInTheDocument()
     expect(saveLastSession).not.toHaveBeenCalled()
   })
 
@@ -33181,7 +33221,7 @@ describe('App Copias music files', () => {
       trashRestore: vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' }),
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await screen.findAllByTestId('track-row')
     readMeta.mockResolvedValue({ ...read, duration: 204 })
     runMenu('backups')
@@ -33217,7 +33257,7 @@ describe('App Copias music files', () => {
       processTrack,
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     fireEvent.click((await screen.findAllByTestId('track-row'))[0])
     // Nothing left to write until a tag changes.
     await screen.findByTestId('field-title')
@@ -39544,7 +39584,7 @@ describe('splitting a recorded side', () => {
       }),
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(saveLastSession.mock.lastCall?.[4]).toEqual([side]), {
       timeout: 4_000,
     })
@@ -39588,7 +39628,7 @@ describe('splitting a recorded side', () => {
       }),
     })
     await renderApp()
-    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click(await screen.findByTestId('reopen-session'))
     await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     await screen.findByTestId('side-editor')
@@ -39735,7 +39775,7 @@ describe('splitting a recorded side', () => {
         ...over,
       })
       await renderApp()
-      fireEvent.click(await screen.findByTestId('last-session-action'))
+      fireEvent.click(await screen.findByTestId('reopen-session'))
       await waitFor(() =>
         expect(rowKinds()).toEqual(
           [saved, ...others].flatMap(() => [null, 'song', 'song', 'song']),
