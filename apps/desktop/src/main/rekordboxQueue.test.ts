@@ -358,6 +358,36 @@ describe('rekordbox queue', () => {
     expect(q.state().halted).toBe(true)
   })
 
+  // What broke is still broken, so its steps are still needed. With nothing waiting, Discard ends it.
+  it('stays held with nothing waiting when the only move that waited found no track', async () => {
+    const d = deps({
+      repoint: vi.fn(async () => [{ written: false as const, reason: 'no-match' }]),
+    })
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    q.drop(rename.id)
+    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+    await q.apply(closed, { manual: true })
+    expect(q.state()).toMatchObject({ halted: true, items: [] })
+  })
+
+  it('stays held when the changes that waited were already there, since nothing was written', async () => {
+    const d = deps()
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    d.applyBatch.mockResolvedValueOnce({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: rename.id, applied: true, notices: [] }],
+    })
+    await q.apply(closed, { manual: true })
+    expect(q.state()).toMatchObject({ halted: true, items: [] })
+  })
+
   // VirtualDJ's database was on hold and this try put it in whole; only its lists were turned
   // down, which left them as they were. Nothing is half written any more.
   it('is no longer held once what broke is written, though the rest is refused', async () => {

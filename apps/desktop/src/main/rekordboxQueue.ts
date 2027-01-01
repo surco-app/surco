@@ -608,7 +608,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       }
       q.repoints = q.repoints.filter((r) => !repoints.includes(r))
       // Going back to the copy of the hold would undo what has just been written.
-      if (repointedTo.size > 0 || q.ops.length === 0) release(q)
+      if (repointedTo.size > 0) release(q)
       save()
     }
     const ops = [...q.ops]
@@ -648,7 +648,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       q.ops = q.ops.filter((o) => !given.has(o.id))
       deps.onSettled?.(leaving, done)
       opsChanged(q)
-      if (whole) release(q)
+      if (whole && wrote) release(q)
       save()
       if (wrote && (stamped || before)) {
         try {
