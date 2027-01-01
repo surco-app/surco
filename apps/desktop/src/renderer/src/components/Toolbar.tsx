@@ -282,9 +282,9 @@ export const Toolbar = memo(function Toolbar({
         {usbPill}
         {awaitingPill}
         {queuePill}
-        {/* Below 83rem what the bar says twice gives way here and in the pills, whether or not
+        {/* Below 85rem what the bar says twice gives way here and in the pills, whether or not
             there is a message, so the line has room for its longest one beside all of them. */}
-        <div aria-hidden="true" className="w-2 @max-[83rem]:hidden" />
+        <div aria-hidden="true" className="w-2 @max-[85rem]:hidden" />
         <button
           type="button"
           data-testid="open-palette"
@@ -295,7 +295,7 @@ export const Toolbar = memo(function Toolbar({
         >
           <span>{tr('header.paletteLabel')}</span>
           {hintFor('palette') && (
-            <kbd className="rounded px-[5px] font-sans text-label text-fg-faint @max-[83rem]:hidden">
+            <kbd className="rounded px-[5px] font-sans text-label text-fg-faint @max-[85rem]:hidden">
               {hintFor('palette')}
             </kbd>
           )}
