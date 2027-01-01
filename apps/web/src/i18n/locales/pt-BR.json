@@ -2607,7 +2607,7 @@
           },
           {
             "tab": "Processamento",
-            "setting": "Normalização de volume",
+            "setting": "Igualar volume",
             "value": "−1 dBFS",
             "optional": true,
             "note": "Sobe cada faixa até o pico mais alto ficar em −1 dBFS. Não comprime nada."
@@ -3131,7 +3131,7 @@
         "settings": [
           {
             "tab": "Processamento",
-            "setting": "Normalização de volume",
+            "setting": "Igualar volume",
             "value": "Streaming −14",
             "note": "O nível do Spotify e do Apple Music, seguro para ouvir. Para a cabine, “Club −9”."
           },

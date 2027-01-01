@@ -1315,9 +1315,9 @@
     "otherTagsRemove": "{{name}} entfernen",
     "otherTagsRestore": "{{name}} wiederherstellen",
     "loudnessRangeLufs": "Gut: -16 bis -8 LUFS.",
-    "loudnessFixLufs": "Korrigierbar. Die Lautheitsnormalisierung setzt den Zielwert.",
+    "loudnessFixLufs": "Korrigierbar. „Lautheit angleichen“ setzt den Zielwert.",
     "loudnessRangePeak": "Gut: -1 dBTP oder darunter.",
-    "loudnessFixPeak": "Korrigierbar. Die True-Peak-Grenze der Normalisierung begrenzt ihn.",
+    "loudnessFixPeak": "Korrigierbar. Die True-Peak-Grenze in „Lautheit angleichen“ begrenzt ihn.",
     "loudnessRangeRange": "Gut: 3 LU oder mehr.",
     "loudnessFixRange": "Hier nicht korrigierbar. Das steckt im Master. Normalisieren ändert den Pegel, nicht die Spanne.",
     "loudnessRangeCrest": "Gut: 8 dB oder mehr.",
@@ -1325,7 +1325,7 @@
     "loudnessRangeBalance": "Gut: unter 1 dB.",
     "loudnessFixBalance": "Kann sich mit dem Modus Peak und „Kanäle getrennt“ verbessern.",
     "loudnessRangeDc": "Gut: unter 0,2 %.",
-    "loudnessFixDc": "Korrigierbar. „DC entfernen“ unter Lautheitsnormalisierung aktivieren (Modus Lautheit oder Peak).",
+    "loudnessFixDc": "Korrigierbar. „DC entfernen“ unter „Lautheit angleichen“ aktivieren (Modus Lautheit oder Peak).",
     "loudnessRangeNoise": "Gut: -45 dB oder niedriger.",
     "loudnessFixNoise": "Bei einem Vinyl-Rip kann es mit „Hintergrundrauschen“ in Vinyl-Reparatur sinken. Sonst stammt es aus Quelle oder Aufnahme.",
     "loudnessAfterHeader": "jetzt → nach dem Konvertieren",
@@ -2049,7 +2049,7 @@
     "wholeSame": "Die Lautstärke bleibt gleich"
   },
   "normalize": {
-    "title": "Lautheitsnormalisierung",
+    "title": "Lautheit angleichen",
     "hint": "Gleicht jeden Track an eine Ziel-Lautheit oder einen Ziel-Peak an.",
     "editorHint": "Gleicht jeden Track an eine Ziel-Lautheit oder einen Ziel-Peak an. Limiter und MP3-Kodierung können die Peaks etwas verschieben. Surco misst die Datei und erzeugt sie mit niedriger gehaltenen Peaks neu, wenn sie die Obergrenze überschreiten. Sie kann dann etwas unter dem Ziel landen.",
     "fadeValue": "Nachher bei {{pct}} %",
@@ -2506,7 +2506,7 @@
       "output": "Ausgabename",
       "trim": "Stille kürzen",
       "declick": "Vinyl-Knackser-Reparatur",
-      "normalize": "Lautheitsnormalisierung",
+      "normalize": "Lautheit angleichen",
       "open": "Offen",
       "show": "Abschnitt im Editor anzeigen",
       "hide": "Abschnitt im Editor ausblenden",
@@ -2843,7 +2843,7 @@
       "destination": "Ordner, exportieren, Apple Music",
       "configDir": "iCloud, Dropbox, synchronisieren",
       "normalize": {
-        "title": "Lautheit, LUFS, Lautstärke"
+        "title": "Lautheit, LUFS, Lautstärke, Lautheitsnormalisierung"
       }
     },
     "searchField": {

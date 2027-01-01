@@ -1315,9 +1315,9 @@
     "otherTagsRemove": "Remover {{name}}",
     "otherTagsRestore": "Restaurar {{name}}",
     "loudnessRangeLufs": "Bom: entre -16 e -8 LUFS.",
-    "loudnessFixLufs": "Dá para corrigir. A normalização de volume leva ao seu alvo.",
+    "loudnessFixLufs": "Dá para corrigir. “Igualar volume” leva ao seu alvo.",
     "loudnessRangePeak": "Bom: -1 dBTP ou menos.",
-    "loudnessFixPeak": "Dá para corrigir. O teto de true peak da normalização limita isso.",
+    "loudnessFixPeak": "Dá para corrigir. O teto de true peak em “Igualar volume” limita isso.",
     "loudnessRangeRange": "Bom: 3 LU ou mais.",
     "loudnessFixRange": "Não dá para corrigir aqui. Vem do master. Normalizar muda o nível, não a variação.",
     "loudnessRangeCrest": "Bom: 8 dB ou mais.",
@@ -1325,7 +1325,7 @@
     "loudnessRangeBalance": "Bom: menos de 1 dB.",
     "loudnessFixBalance": "Pode melhorar com o modo Pico e “Canais separados”.",
     "loudnessRangeDc": "Bom: menos de 0,2%.",
-    "loudnessFixDc": "Dá para corrigir. Marque “Remover DC” em Normalização de volume (modo Volume ou Pico).",
+    "loudnessFixDc": "Dá para corrigir. Marque “Remover DC” em “Igualar volume” (modo Volume ou Pico).",
     "loudnessRangeNoise": "Bom: -45 dB ou menos.",
     "loudnessFixNoise": "Em um rip de vinil pode baixar com “Ruído de fundo” em Reparo de vinil. Senão, vem da fonte ou da captura.",
     "loudnessAfterHeader": "agora → após converter",
@@ -2049,7 +2049,7 @@
     "wholeSame": "O volume não muda"
   },
   "normalize": {
-    "title": "Normalização de volume",
+    "title": "Igualar volume",
     "hint": "Iguala cada faixa a um volume ou pico alvo.",
     "editorHint": "Iguala cada faixa a um volume ou pico alvo. O limitador e a codificação em MP3 podem mover um pouco os picos. O Surco mede o arquivo e, se passarem do teto, gera de novo com os picos mais baixos, então pode ficar um pouco abaixo do alvo.",
     "fadeValue": "Depois em {{pct}}%",
@@ -2506,7 +2506,7 @@
       "output": "Nome de saída",
       "trim": "Corte de silêncio",
       "declick": "Reparo de cliques de vinil",
-      "normalize": "Normalização de volume",
+      "normalize": "Igualar volume",
       "open": "Aberta",
       "show": "Mostrar a seção no editor",
       "hide": "Ocultar a seção do editor",
@@ -2843,7 +2843,7 @@
       "destination": "pasta, exportar, Apple Music",
       "configDir": "iCloud, Dropbox, sincronizar",
       "normalize": {
-        "title": "loudness, LUFS, volume"
+        "title": "loudness, LUFS, volume, normalização de volume"
       }
     },
     "searchField": {

@@ -1315,9 +1315,9 @@
     "otherTagsRemove": "Remove {{name}}",
     "otherTagsRestore": "Restore {{name}}",
     "loudnessRangeLufs": "Good: -16 to -8 LUFS.",
-    "loudnessFixLufs": "Fixable here. Loudness normalization sets this to your target.",
+    "loudnessFixLufs": "Fixable here. “Match loudness” sets this to your target.",
     "loudnessRangePeak": "Good: -1 dBTP or below.",
-    "loudnessFixPeak": "Fixable here. The true-peak ceiling in Loudness normalization caps it.",
+    "loudnessFixPeak": "Fixable here. The true-peak ceiling in “Match loudness” caps it.",
     "loudnessRangeRange": "Good: 3 LU or more.",
     "loudnessFixRange": "Not fixable here. It is baked into the master. Normalizing changes the level, not the spread.",
     "loudnessRangeCrest": "Good: 8 dB or more.",
@@ -1325,7 +1325,7 @@
     "loudnessRangeBalance": "Good: under 1 dB.",
     "loudnessFixBalance": "May improve with Peak mode and “Channels separately”.",
     "loudnessRangeDc": "Good: under 0.2%.",
-    "loudnessFixDc": "Fixable here. Tick “Remove DC” under Loudness normalization (Loudness or Peak mode).",
+    "loudnessFixDc": "Fixable here. Tick “Remove DC” under “Match loudness” (Loudness or Peak mode).",
     "loudnessRangeNoise": "Good: -45 dB or lower.",
     "loudnessFixNoise": "On a vinyl rip it may drop with “Background noise” in Vinyl repair. Otherwise it comes from the source or the capture.",
     "loudnessAfterHeader": "now → after converting",
@@ -2049,7 +2049,7 @@
     "wholeSame": "The volume stays as it is"
   },
   "normalize": {
-    "title": "Loudness normalization",
+    "title": "Match loudness",
     "hint": "Match every track to a target loudness or peak.",
     "editorHint": "Match every track to a target loudness or peak. The limiter and MP3 encoding can move the peaks a little. Surco measures the file and, if they pass the ceiling, renders it again with the peaks held lower, so it can land slightly under the target.",
     "fadeValue": "After at {{pct}}%",
@@ -2506,7 +2506,7 @@
       "output": "Output name",
       "trim": "Silence trim",
       "declick": "Vinyl click repair",
-      "normalize": "Loudness normalization",
+      "normalize": "Match loudness",
       "open": "Open",
       "show": "Show section in the editor",
       "hide": "Hide section from the editor",
@@ -2843,7 +2843,7 @@
       "destination": "folder, export, Apple Music",
       "configDir": "iCloud, Dropbox, sync",
       "normalize": {
-        "title": "loudness, LUFS, volume"
+        "title": "loudness, LUFS, volume, loudness normalization"
       }
     },
     "searchField": {

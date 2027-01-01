@@ -1315,9 +1315,9 @@
     "otherTagsRemove": "Supprimer {{name}}",
     "otherTagsRestore": "Restaurer {{name}}",
     "loudnessRangeLufs": "Bon : entre -16 et -8 LUFS.",
-    "loudnessFixLufs": "Corrigible. La normalisation loudness l’amène à ta cible.",
+    "loudnessFixLufs": "Corrigible. « Égaliser le volume » l’amène à ta cible.",
     "loudnessRangePeak": "Bon : -1 dBTP ou moins.",
-    "loudnessFixPeak": "Corrigible. Le plafond true-peak de la normalisation le limite.",
+    "loudnessFixPeak": "Corrigible. Le plafond true-peak dans « Égaliser le volume » le limite.",
     "loudnessRangeRange": "Bon : 3 LU ou plus.",
     "loudnessFixRange": "Non corrigible ici. C’est dans le master. Normaliser change le niveau, pas l’écart.",
     "loudnessRangeCrest": "Bon : 8 dB ou plus.",
@@ -1325,7 +1325,7 @@
     "loudnessRangeBalance": "Bon : moins de 1 dB.",
     "loudnessFixBalance": "Peut s’améliorer avec le mode Pic et « Canaux séparés ».",
     "loudnessRangeDc": "Bon : moins de 0,2 %.",
-    "loudnessFixDc": "Corrigible. Coche « Supprimer le DC » dans Normalisation du loudness (mode Loudness ou Pic).",
+    "loudnessFixDc": "Corrigible. Coche « Supprimer le DC » dans « Égaliser le volume » (mode Loudness ou Pic).",
     "loudnessRangeNoise": "Bon : -45 dB ou moins.",
     "loudnessFixNoise": "Sur un rip vinyle, il peut baisser avec « Bruit de fond » dans Réparation vinyle. Sinon, il vient de la source ou de la captation.",
     "loudnessAfterHeader": "avant → après conversion",
@@ -2049,7 +2049,7 @@
     "wholeSame": "Le volume ne change pas"
   },
   "normalize": {
-    "title": "Normalisation du loudness",
+    "title": "Égaliser le volume",
     "hint": "Aligne chaque morceau sur un loudness ou un pic cible.",
     "editorHint": "Aligne chaque morceau sur un loudness ou un pic cible. Le limiteur et l’encodage MP3 peuvent déplacer un peu les crêtes. Surco mesure le fichier et, si elles dépassent le plafond, le refait avec les crêtes tenues plus bas. Il peut donc finir un peu sous la cible.",
     "fadeValue": "Après à {{pct}} %",
@@ -2506,7 +2506,7 @@
       "output": "Nom de sortie",
       "trim": "Rognage du silence",
       "declick": "Réparation des clics de vinyle",
-      "normalize": "Normalisation du loudness",
+      "normalize": "Égaliser le volume",
       "open": "Ouverte",
       "show": "Afficher la section dans l’éditeur",
       "hide": "Masquer la section de l’éditeur",
@@ -2843,7 +2843,7 @@
       "destination": "dossier, exporter, Apple Music",
       "configDir": "iCloud, Dropbox, synchroniser",
       "normalize": {
-        "title": "sonie, LUFS, volume"
+        "title": "sonie, LUFS, volume, normalisation du loudness"
       }
     },
     "searchField": {

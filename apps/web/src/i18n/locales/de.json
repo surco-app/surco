@@ -2609,7 +2609,7 @@
           },
           {
             "tab": "Verarbeitung",
-            "setting": "Lautheitsnormalisierung",
+            "setting": "Lautheit angleichen",
             "value": "−1 dBFS",
             "optional": true,
             "note": "Hebt jeden Track an, bis sein lautester Peak bei −1 dBFS liegt. Komprimiert wird nichts."
@@ -3133,7 +3133,7 @@
         "settings": [
           {
             "tab": "Verarbeitung",
-            "setting": "Lautheitsnormalisierung",
+            "setting": "Lautheit angleichen",
             "value": "Streaming −14",
             "note": "Der Pegel von Spotify und Apple Music, sicher zum Hören. Für die Booth nimm „Club −9“."
           },

@@ -835,6 +835,31 @@ describe('TrackListHeader best with A', () => {
 // Under the decks the list gets the room djay gives it: one header row with the playlist, its
 // count, the filters and a small search at the end, and the column names over the rows.
 describe('TrackListHeader in the player', () => {
+  // The lost tracks are not rows of the list, so the head said "0 tracks" over them.
+  it('counts the tracks with no file while those are the ones on show', () => {
+    renderHeader({
+      player: true,
+      name: 'Lost ones',
+      headCount: 0,
+      lostCount: 3,
+      filterSelection: { ...EMPTY_FILTER, attention: 'lostFiles' },
+    })
+    expect(screen.getByTestId('list-head-title')).toHaveTextContent(
+      i18n.t('trackList.headCount', { count: 3, shown: '3' }),
+    )
+  })
+
+  it('gives no count until the tracks with no file have been looked for', () => {
+    renderHeader({
+      player: true,
+      name: 'Lost ones',
+      headCount: 0,
+      lostCount: undefined,
+      filterSelection: { ...EMPTY_FILTER, attention: 'lostFiles' },
+    })
+    expect(screen.getByTestId('list-head-title').textContent?.trim()).toBe('Lost ones')
+  })
+
   it('puts the playlist, its count, the filters and the search on one row', () => {
     renderHeader({
       player: true,

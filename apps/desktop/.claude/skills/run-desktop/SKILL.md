@@ -281,10 +281,10 @@ in the home goes in `quiet.env.HOME`. Two things stay outside it: the profile, w
 ## Layout audit
 
 `ui-audit.mjs` opens the built app in the eight languages and two window sizes, walks the
-first run, the news, the settings, the editor and its menus, the comparison, the filters, the
-dialogs, the automatic session, the USB export (over a made-up stick, nothing is copied) and the
-player, and fails if a label, heading, value or button takes two lines, or if a surface could not be opened.
-It takes about 5 minutes per window size. Run it after touching texts or layout, and before a
+first run, the news, the settings, the editor, the menus of the editor, the list and the tree, the
+comparison, the filters, the dialogs, the automatic session, the USB export (over a made-up stick, nothing is copied) and the
+player, and fails if a label, heading, value or button takes two lines, if a menu choice is cut or out of reach, or if a surface could not be opened.
+It takes about 7 minutes per window size. Run it after touching texts or layout, and before a
 release:
 
 ```bash

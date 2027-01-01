@@ -1191,6 +1191,60 @@ describe('OnboardingWizard DJ software', () => {
     expect(patch.hiddenSources).toEqual(['traktor', 'engine', 'serato', 'virtualdj'])
   })
 
+  // Opened again to change the format, say: a Traktor collection kept outside the home folder
+  // is not found by the wizard, and one only looked at has nothing ticked. Finishing took both
+  // out of the sidebar and the editor without the DJ having been asked about either.
+  it('keeps in the sidebar on a re-run what the DJ did not untick', async () => {
+    api.api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
+    detected.engine = async () => true
+    const onFinish = vi.fn()
+    const inUse: Settings = {
+      ...settings,
+      hasSeenOnboarding: true,
+      syncRekordbox: true,
+      traktorNmlPath: '/Volumes/USB/collection.nml',
+      hiddenSources: ['virtualdj'],
+      visibleFields: ['title', 'artist', 'traktorPlaylists', 'enginePlaylists'],
+    }
+    render(<OnboardingWizard settings={inUse} onFinish={onFinish} />)
+    await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 }))
+    finishWizard()
+    const patch = onFinish.mock.calls[0][0] as Partial<Settings>
+    expect({ ...inUse, ...patch }).toMatchObject({
+      hiddenSources: ['virtualdj'],
+      visibleFields: inUse.visibleFields,
+    })
+  })
+
+  it('hides on a re-run the program the DJ unticks', async () => {
+    api.api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
+    const onFinish = vi.fn()
+    render(
+      <OnboardingWizard
+        settings={{ ...settings, hasSeenOnboarding: true, syncRekordbox: true }}
+        onFinish={onFinish}
+      />,
+    )
+    await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 }))
+    goTo('programs')
+    fireEvent.click(screen.getByTestId('onboarding-sync-rekordbox'))
+    finishWizard()
+    const patch = onFinish.mock.calls[0][0] as Partial<Settings>
+    expect(patch.hiddenSources).toEqual(['rekordbox'])
+  })
+
+  // Off everywhere is an answer already given: ticking rekordbox again on a second look had
+  // Surco writing to a library the DJ had told it to leave alone.
+  it('ticks no program by itself on a re-run', async () => {
+    api.api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
+    render(
+      <OnboardingWizard settings={{ ...settings, hasSeenOnboarding: true }} onFinish={vi.fn()} />,
+    )
+    await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 }))
+    goTo('programs')
+    expect(screen.getByTestId('onboarding-sync-rekordbox')).not.toBeChecked()
+  })
+
   it('offers VirtualDJ with its folder, unticked, and keeps its tab only when the DJ picks it', async () => {
     detected.virtualdj = async () => true
     const onFinish = vi.fn()
