@@ -293,11 +293,19 @@ async function holdsAnalysedAudio(
   const track = raw && decodeTrackData(raw)
   if (!track) return !perf?.beatData
   const audio = await audioOf?.(file).catch(() => null)
-  return (
+  const analysed = track.sampleCount / track.sampleRate
+  const same =
     !!audio &&
     audio.sampleRate === track.sampleRate &&
-    Math.abs(track.sampleCount / track.sampleRate - audio.seconds) <= SAME_AUDIO_SEC
-  )
+    Math.abs(analysed - audio.seconds) <= SAME_AUDIO_SEC
+  // A cut still owed and a length measured wrong look the same in the DJ's warning.
+  if (!same)
+    log.warn(
+      `Engine DJ repoint: ${basename(file)} is not the audio Engine analysed: ` +
+        `${analysed.toFixed(3)} s at ${track.sampleRate} Hz there, ` +
+        `${audio ? `${audio.seconds.toFixed(3)} s at ${audio.sampleRate} Hz` : 'not measured'} in the file`,
+    )
+  return same
 }
 
 function relativeTo(libraryDir: string, file: string): string {
@@ -453,6 +461,12 @@ export async function writeEngineRepoints(
         (repoint.fromBytes === undefined || matches[0].fileBytes !== repoint.fromBytes) &&
         !(await sizeAloneIsOld(repoint, id))
       ) {
+        if (repoint.fromBytes !== undefined && matches[0].fileBytes !== sizes[i])
+          log.warn(
+            `Engine DJ repoint: left ${basename(repoint.to)} on the size Engine had: ` +
+              `${matches[0].fileBytes} bytes there, ${repoint.fromBytes} before the save, ${sizes[i]} now` +
+              `${repoint.engineShift ? ', with its cues still to move' : ''}`,
+          )
         results[i] = starsAlone
         continue
       }

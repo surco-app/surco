@@ -38,6 +38,7 @@ import { updateEngineTags } from './engineTags'
 import { unlistEngineReports } from './engineUnlist'
 import {
   countKeptSamples,
+  heldAudio,
   measureDuplicatePair,
   probeAudio,
   probeDuration,
@@ -1513,10 +1514,7 @@ function repointEngine(
     {
       sessionBackup: (path) => sessions.engine.ensure(path),
       bitrateOf: async (file) => engineBitrateKbps(await probeAudio(file)),
-      audioOf: async (file) => {
-        const [probe, seconds] = await Promise.all([probeAudio(file), probeDuration(file)])
-        return seconds === null ? null : { sampleRate: Number(probe.sampleRate), seconds }
-      },
+      audioOf: heldAudio,
     },
   )
 }

@@ -2384,6 +2384,19 @@ export async function countKeptSamples(path: string): Promise<number | undefined
   return (await decodedSource(path, probeAudio, undefined, true)).samples
 }
 
+// The audio a file holds, counted when its header can only guess the length. For a comparison
+// to the millisecond on a few files: probeDuration takes ffprobe's guess, percents off on a
+// VBR MP3 with no Xing frame, and its own decode reads up to 59 ms short (measured).
+export async function heldAudio(
+  input: string,
+): Promise<{ sampleRate: number; seconds: number } | null> {
+  const [probe, header] = await Promise.all([probeAudio(input), probeHeaderDuration(input)])
+  const sampleRate = Number(probe.sampleRate)
+  if (header !== null) return { sampleRate, seconds: header }
+  const samples = await countKeptSamples(input)
+  return samples === undefined ? null : { sampleRate, seconds: samples / sampleRate }
+}
+
 export function settleQuality(
   pins: Partial<ConversionQuality> | undefined,
   resolution: Resolution | undefined,
