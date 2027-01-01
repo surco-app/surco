@@ -69,6 +69,19 @@ applied. It writes `apps/web/public/hero-app-<lang>.webp` and saves nothing else
 Zoom events are stored in `timeline.json`, so a framing can be fixed by editing that
 file and running `--build-only` without recording again.
 
+## The reel
+
+`vinilo` is a vertical cut for Instagram (1080x1920, no voice), not a narrated case:
+
+```bash
+node cases/vinilo/record.mjs   # the take of the count
+node cases/vinilo/reel.mjs     # ~/Desktop/surco-etiqueta-vinilo-reel.mp4, or the path given
+```
+
+`count.mjs` holds the keys and the tempo. `reel.html` is drawn frame by frame in Brave as a
+function of time, and every key of the take is moved onto its beat, so the cuts fall on the music
+put over it. `REEL_STILLS=1.5,8.5` renders only those seconds, to check a framing.
+
 ## What each case touches
 
 Every session uses a throwaway `--user-data-dir`, deleted on exit, and launches the app
