@@ -1659,6 +1659,50 @@ describe('with a disk that does not answer', () => {
     expect(Math.min(...levels.map((l) => l.seconds))).toBe(3.5)
   })
 
+  // Ten seconds can be waiting to be written, and some more the folder itself.
+  it('stops waiting for a file that never closes, and lets its recorder go', async () => {
+    const { recorder, open, record, child, peaks, warned, world } = setup()
+    await open()
+    const path = await record()
+    child().say('levels', { peaks: peaks([0, 0.25]), frames: 44_100 * 3.5, clips: 0 })
+    await settle()
+    clock()
+    let finished = false
+    const finishing = recorder.finish().then(() => {
+      finished = true
+    })
+    await vi.advanceTimersByTimeAsync(19_000)
+    expect(finished).toBe(false)
+    expect(recorder.state().phase).toBe('recording')
+    await vi.advanceTimersByTimeAsync(1000)
+    await finishing
+    vi.useRealTimers()
+    expect(recorder.state()).toMatchObject({
+      phase: 'done',
+      problem: 'write',
+      recording: { path, seconds: 3.5, bits: null, lost: null, overloads: null, why: 'write' },
+    })
+    expect(child().closing).toBe(true)
+    expect(world.awake).toBe(0)
+    expect(warned.join()).toContain('did not close')
+    expect(await setup().recorder.pending()).toMatchObject([{ path }])
+  })
+
+  it('stops waiting for a wait that never ends, with nothing to keep', async () => {
+    const { recorder, open, child } = setup({}, { onSound: true })
+    await open()
+    await recorder.start()
+    child().say('waiting')
+    await settle()
+    clock()
+    const finishing = recorder.finish()
+    await vi.advanceTimersByTimeAsync(20_000)
+    await finishing
+    vi.useRealTimers()
+    expect(recorder.state()).toMatchObject({ phase: 'off', problem: 'write', recording: null })
+    expect(await recorder.pending()).toEqual([])
+  })
+
   // An unmounted disk answers at once that there is no such file.
   it('does not forget a recording whose disk has gone', async () => {
     const { recorder, open, record, child, peaks } = setup()

@@ -131,6 +131,9 @@ const DIE_MS = 2000
 // What a recording's disk may take to answer. It can be on the network, and one that is gone can
 // take minutes to say so. Enough for a file somebody holds to get its name (renameRetry.ts).
 const DISK_MS = 5000
+// What a file may take to close once it is told to. surco-rec holds ten seconds of sound for a
+// disk that lags, and quitting waits for this well within its own limit (quitGuard.ts).
+const FINISH_MS = 20_000
 // Far longer than an audio system takes to say what it has. One that hangs never will.
 const LIST_MS = 5000
 // Levels come 20 times a second. A second of them tells a pair with music from one where a
@@ -341,6 +344,16 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     if (!wanted) void hush()
   }
 
+  const endUnmeasured = (
+    from: Take,
+    why: 'device' | 'write',
+    read: { rate: number; seconds: number } | null,
+  ): void => {
+    const { path, rate, frames, peak, clips } = from
+    const length = read ?? { rate, seconds: frames / rate }
+    endTake({ path, ...length, bits: null, peak, clips, lost: null, overloads: null, why }, why)
+  }
+
   // With nobody to say how it ended, the file itself does. What it could have lost, and how
   // deep its samples were, is not known then.
   const endFromFile = async (from: Take, why: 'device' | 'write'): Promise<void> => {
@@ -348,11 +361,19 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     from.asking = true
     const length = await inTime(disk.length(from.path), DISK_MS)
     if (take !== from) return
-    const { path, rate, frames, peak, clips } = from
-    // A disk that is gone still has what came until then, for when it is back.
-    const known = length && length !== LATE ? length : { rate, seconds: frames / rate }
-    if (length !== LATE && !length && frames === 0) return dropTake(why)
-    endTake({ path, ...known, bits: null, peak, clips, lost: null, overloads: null, why }, why)
+    if (!length && from.frames === 0) return dropTake(why)
+    endUnmeasured(from, why, length === LATE ? null : length)
+  }
+
+  // Its disk does not let surco-rec close it. What came until then is there when it is back.
+  const giveUp = (on: Take): void => {
+    deps.warn('the recording did not close in time')
+    void hush()
+    if (on.begun) endUnmeasured(on, 'write', null)
+    else {
+      if (!on.waits) late.push(on.path)
+      dropTake('write')
+    }
   }
 
   const hear = (peaks: number[]): void => {
@@ -645,9 +666,11 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       set({ phase: 'recording', seconds: take.frames / take.rate })
     },
     finish: async () => {
-      if (!take) return
+      const stopping = take
+      if (!stopping) return
       tell({ cmd: 'stop' })
-      await take.ended
+      const how = await inTime(stopping.ended, FINISH_MS)
+      if (how === LATE && take === stopping) giveUp(stopping)
     },
     clearClip: () => {
       if (take) take.seenClips = take.clips
