@@ -4776,22 +4776,24 @@
     "intro": "L'ultima modifica non si è potuta salvare né annullare, quindi la libreria potrebbe essere cambiata.",
     "waiting": "Quello che è in attesa in Surco aspetta fino all'ultimo passo.",
     "opened": "Se lo hai già aperto ed è tutto a posto, vai all'ultimo passo.",
-    "again": "È fallito più di una volta. Quello che hai già rimesso a posto e qui ha una sola copia resta com'è.",
+    "again": "In ogni passo usa la copia del primo errore dopo l'ultima volta che hai recuperato la libreria, o del primo in assoluto se non l'hai mai recuperata. Se dopo non ce n'è nessuno, salta il passo.",
     "unsure": "Surco non sa se si è rotto il database o le liste. È quello con una copia di quando è fallito, e il più recente se ce l'hanno entrambi.",
     "outdated": "Non rimettere la copia se da allora hai rimosso o sostituito brani.",
     "see": "Vedi i passi",
     "mayHaveChanged": "La sua libreria potrebbe essere cambiata",
     "step": {
-      "files": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi metti in\n{{to}}\nuna copia di\n{{from}}",
-      "again": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi metti in\n{{to}}\nuna copia di quello che c'era prima del primo errore, {{first, moment}}\n{{from}}\no, solo se per allora l'avevi già rimesso a posto, dell'ultima, {{last, moment}}\n{{later}}",
-      "againNew": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi, solo se avevi già recuperato la libreria, {{last, moment}}, metti in\n{{to}}\nuna copia di\n{{later}}",
-      "replace": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi metti al suo posto, con il nome {{file}}, una copia di {{file}}.surco-backup, in Impostazioni → Avanzate → Copie delle collezioni",
+      "out": "Sposta fuori dalla sua cartella, se c'è ancora",
+      "put": "e poi metti in quella stessa cartella una copia di",
+      "was": "e poi metti in quella stessa cartella una copia di quello che c'era",
+      "before": "prima dell'errore del {{at, moment}}",
+      "nothing": "prima dell'errore del {{at, moment}} non c'era niente, non mettere niente",
+      "as": "e chiamala {{file}}",
+      "replace": "e poi metti al suo posto, con il nome {{file}}, una copia di {{file}}.surco-backup, in Impostazioni → Avanzate → Copie delle collezioni",
       "serato": "Nella cartella serato-backups dei dati di Surco, apri quella di quando è fallita. Per ogni file che contiene, sposta altrove il tuo con quel nome e metti al suo posto una copia. database V2 va in _Serato_ e i crate nella sua Subcrates",
       "database": "Se era il database, sposta database.xml altrove e metti al suo posto una copia di quello di quando è fallito, che è nella cartella virtualdj-backups dei dati di Surco",
       "lists": "Se erano le liste, sposta la cartella MyLists altrove e metti al suo posto una copia di quella di quando è fallito, che è nella cartella virtualdj-backups/lists dei dati di Surco",
       "finish": "Scegli «Applica ora» o «Scarta» nella barra",
-      "finishDiscard": "Scegli «Scarta» nella barra",
-      "out": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}"
+      "finishDiscard": "Scegli «Scarta» nella barra"
     }
   }
 }

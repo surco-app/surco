@@ -56,3 +56,25 @@ it('says there are more steps below until the last one is in view', () => {
   fireEvent.scroll(body)
   expect(screen.getByTestId('recovery-scroll-fade')).not.toBeVisible()
 })
+
+// Found at a glance among long paths: of each copy, when it is from, and under it where it is.
+it('tells the time of each copy apart from the paths under it', () => {
+  installApi({})
+  const copies = [1, 2, 3].map((n) => ({ path: `/${n}/database V2`, at: Date.UTC(2027, 0, n, 9) }))
+  const files = [{ path: '/_Serato_/database V2', copies }]
+  render(
+    <RecoveryDialog
+      program="serato"
+      hold={{ broke: [{ store: 'library', files }], waits: true }}
+      onClose={() => {}}
+    />,
+  )
+  const [step] = within(screen.getByTestId('recovery-steps')).getAllByRole('listitem')
+  expect(
+    within(step)
+      .getAllByTestId('recovery-path')
+      .map((path) => path.textContent),
+  ).toEqual(['/_Serato_/database V2', '/1/database V2', '/2/database V2', '/3/database V2'])
+  for (const line of within(step).getAllByTestId('recovery-line').slice(2))
+    expect(line).toHaveTextContent(/^before the failure on Jan \d, 2027/)
+})

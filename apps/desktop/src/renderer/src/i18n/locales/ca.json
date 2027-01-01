@@ -4776,22 +4776,24 @@
     "intro": "L'últim canvi no s'ha pogut desar ni desfer, així que la biblioteca pot haver canviat.",
     "waiting": "El que espera a Surco continua esperant fins a l'últim pas.",
     "opened": "Si ja l'has obert i tot està bé, ves a l'últim pas.",
-    "again": "Ha fallat més d'una vegada. El que ja hagis tornat al seu lloc i aquí tingui una sola còpia es queda com està.",
+    "again": "A cada pas fes servir la còpia de la primera fallada posterior a l'última vegada que vas recuperar la biblioteca, o la de la primera de totes si no l'has recuperada mai. Si no n'hi ha cap de posterior, salta't el pas.",
     "unsure": "Surco no sap si s'ha trencat la base de dades o les llistes. És la que tingui una còpia de quan va fallar, i si la tenen totes dues, la més tardana.",
     "outdated": "No hi posis la còpia si des de llavors has eliminat o substituït pistes.",
     "see": "Veure els passos",
     "mayHaveChanged": "La seva biblioteca pot haver canviat",
     "step": {
-      "files": "Treu de la seva carpeta, si encara hi és\n{{paths}}\ni després posa a\n{{to}}\nuna còpia de\n{{from}}",
-      "again": "Treu de la seva carpeta, si encara hi és\n{{paths}}\ni després posa a\n{{to}}\nuna còpia del que hi havia abans de la primera fallada, {{first, moment}}\n{{from}}\no, només si aleshores ja ho havies tornat al seu lloc, de l'última, {{last, moment}}\n{{later}}",
-      "againNew": "Treu de la seva carpeta, si encara hi és\n{{paths}}\ni després, només si ja havies recuperat la biblioteca, {{last, moment}}, posa a\n{{to}}\nuna còpia de\n{{later}}",
-      "replace": "Treu de la seva carpeta, si encara hi és\n{{paths}}\ni després posa al seu lloc, amb el nom {{file}}, una còpia de {{file}}.surco-backup, a Configuració → Avançat → Còpies de les col·leccions",
+      "out": "Treu de la seva carpeta, si encara hi és",
+      "put": "i després posa en aquesta mateixa carpeta una còpia de",
+      "was": "i després posa en aquesta mateixa carpeta una còpia del que hi havia",
+      "before": "abans de la fallada del {{at, moment}}",
+      "nothing": "abans de la fallada del {{at, moment}} no hi havia res, no hi posis res",
+      "as": "i posa-li el nom {{file}}",
+      "replace": "i després posa al seu lloc, amb el nom {{file}}, una còpia de {{file}}.surco-backup, a Configuració → Avançat → Còpies de les col·leccions",
       "serato": "A la carpeta serato-backups de les dades de Surco, obre la de quan va fallar. Per cada fitxer que tingui, mou a un altre lloc el teu d'aquest nom i posa-hi una còpia. database V2 va a _Serato_ i els crates a la seva Subcrates",
       "database": "Si va ser la base de dades, mou database.xml a un altre lloc i posa al seu lloc una còpia del de quan va fallar, a la carpeta virtualdj-backups de les dades de Surco",
       "lists": "Si van ser les llistes, mou la carpeta MyLists a un altre lloc i posa al seu lloc una còpia de la de quan va fallar, a la carpeta virtualdj-backups/lists de les dades de Surco",
       "finish": "Tria Aplicar ara o Descartar a la barra",
-      "finishDiscard": "Tria Descartar a la barra",
-      "out": "Treu de la seva carpeta, si encara hi és\n{{paths}}"
+      "finishDiscard": "Tria Descartar a la barra"
     }
   }
 }

@@ -4776,22 +4776,24 @@
     "intro": "El último cambio no se pudo guardar ni deshacer, así que la biblioteca puede haber cambiado.",
     "waiting": "Lo que espera en Surco sigue esperando hasta el último paso.",
     "opened": "Si ya lo has abierto y todo está bien, ve al último paso.",
-    "again": "Ha fallado más de una vez. Lo que ya hayas devuelto a su sitio y aquí tenga una sola copia se queda como está.",
+    "again": "En cada paso usa la copia del primer fallo posterior a la última vez que recuperaste la biblioteca, o la del primero de todos si nunca la has recuperado. Si no hay ninguno posterior, sáltate el paso.",
     "unsure": "Surco no sabe si se rompió la base de datos o las listas. Es la que tenga una copia de cuando falló, y si la tienen las dos, la más tardía.",
     "outdated": "No pongas la copia si desde entonces has eliminado o sustituido pistas.",
     "see": "Ver pasos",
     "mayHaveChanged": "Su biblioteca puede haber cambiado",
     "step": {
-      "files": "Saca de su carpeta, si sigue ahí\n{{paths}}\ny después pon en\n{{to}}\nuna copia de\n{{from}}",
-      "again": "Saca de su carpeta, si sigue ahí\n{{paths}}\ny después pon en\n{{to}}\nuna copia de lo que había antes del primer fallo, el {{first, moment}}\n{{from}}\no, solo si para entonces ya lo habías devuelto a su sitio, de la última, el {{last, moment}}\n{{later}}",
-      "againNew": "Saca de su carpeta, si sigue ahí\n{{paths}}\ny después, solo si ya habías recuperado la biblioteca el {{last, moment}}, pon en\n{{to}}\nuna copia de\n{{later}}",
-      "replace": "Saca de su carpeta, si sigue ahí\n{{paths}}\ny después pon en su lugar, con el nombre {{file}}, una copia de {{file}}.surco-backup, en Ajustes → Avanzado → Copias de las colecciones",
+      "out": "Saca de su carpeta, si sigue ahí",
+      "put": "y después pon en esa misma carpeta una copia de",
+      "was": "y después pon en esa misma carpeta una copia de lo que había",
+      "before": "antes del fallo del {{at, moment}}",
+      "nothing": "antes del fallo del {{at, moment}} no había nada, no pongas nada",
+      "as": "y llámala {{file}}",
+      "replace": "y después pon en su lugar, con el nombre {{file}}, una copia de {{file}}.surco-backup, en Ajustes → Avanzado → Copias de las colecciones",
       "serato": "En la carpeta serato-backups de los datos de Surco, abre la de cuando falló. Por cada archivo que tenga, mueve a otro sitio el tuyo de ese nombre y pon en su lugar una copia. database V2 va en _Serato_ y los crates en su Subcrates",
       "database": "Si fue la base de datos, mueve database.xml a otro sitio y pon en su lugar una copia del de cuando falló, que está en la carpeta virtualdj-backups de los datos de Surco",
       "lists": "Si fueron las listas, mueve la carpeta MyLists a otro sitio y pon en su lugar una copia de la de cuando falló, que está en la carpeta virtualdj-backups/lists de los datos de Surco",
       "finish": "Elige Aplicar ahora o Descartar en la barra",
-      "finishDiscard": "Elige Descartar en la barra",
-      "out": "Saca de su carpeta, si sigue ahí\n{{paths}}"
+      "finishDiscard": "Elige Descartar en la barra"
     }
   }
 }

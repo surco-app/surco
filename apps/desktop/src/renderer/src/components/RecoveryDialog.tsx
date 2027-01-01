@@ -6,7 +6,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { Hold } from '../../../shared/recovery'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
-import { recoveryOf, recoveryText } from '../lib/recovery'
+import { recoveryOf, recoveryText, sayLine } from '../lib/recovery'
 import { COPIED_FEEDBACK_MS } from './ActionLine'
 import { DIALOG_PANEL } from './ConfirmDialog'
 import { ModalShell } from './ModalShell'
@@ -60,13 +60,25 @@ export function RecoveryDialog({
           </p>
         ))}
         <ol data-testid="recovery-steps" className="mt-4 list-decimal space-y-2 pl-5 text-sm">
-          {steps
-            .map(({ key, values }) => tr(key, values))
-            .map((step) => (
-              <li key={step} className="whitespace-pre-line break-words pl-1 marker:text-fg-dim">
-                {step}
-              </li>
-            ))}
+          {steps.map((step) => (
+            <li
+              key={step.map((line) => sayLine(tr, line)).join('\n')}
+              className="break-words pl-1 marker:text-fg-dim"
+            >
+              {step.map((line) => {
+                const said = sayLine(tr, line)
+                return (
+                  <span
+                    key={said}
+                    data-testid={'path' in line ? 'recovery-path' : 'recovery-line'}
+                    className={`block ${'path' in line ? 'text-fg-dim' : ''}`}
+                  >
+                    {said}
+                  </span>
+                )
+              })}
+            </li>
+          ))}
         </ol>
       </div>
       <ScrollFade testid="recovery-scroll-fade" show={moreBelow} />

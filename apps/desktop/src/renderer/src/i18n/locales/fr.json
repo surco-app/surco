@@ -4776,22 +4776,24 @@
     "intro": "Le dernier changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer.",
     "waiting": "Ce qui attend dans Surco attend jusqu’à la dernière étape.",
     "opened": "Si tu l’as déjà ouvert et que tout va bien, passe à la dernière étape.",
-    "again": "L’échec s’est répété. Ce que tu as déjà remis en place et qui n’a ici qu’une copie reste tel quel.",
+    "again": "À chaque étape, prends la copie du premier échec survenu après la dernière fois où tu as récupéré la bibliothèque, ou du tout premier si tu ne l’as jamais récupérée. S’il n’y en a aucun après, passe l’étape.",
     "unsure": "Surco ne sait pas si c’est la base de données ou les listes qui ont souffert. C’est celle dont une copie date de l’échec, et la plus tardive si les deux en ont une.",
     "outdated": "Ne remets pas la copie si tu as supprimé ou remplacé des morceaux depuis.",
     "see": "Voir les étapes",
     "mayHaveChanged": "Sa bibliothèque a pu changer",
     "step": {
-      "files": "Sors de son dossier, si toujours présent\n{{paths}}\npuis mets dans\n{{to}}\nune copie de\n{{from}}",
-      "again": "Sors de son dossier, si toujours présent\n{{paths}}\npuis mets dans\n{{to}}\nune copie de ce qu’il y avait avant le premier échec, le {{first, moment}}\n{{from}}\nou, seulement si tu l’avais déjà remis en place à ce moment-là, de la dernière, le {{last, moment}}\n{{later}}",
-      "againNew": "Sors de son dossier, si toujours présent\n{{paths}}\npuis, seulement si tu avais déjà récupéré la bibliothèque le {{last, moment}}, mets dans\n{{to}}\nune copie de\n{{later}}",
-      "replace": "Sors de son dossier, si toujours présent\n{{paths}}\npuis mets à sa place, sous le nom {{file}}, une copie de {{file}}.surco-backup, dans Réglages → Avancé → Sauvegardes des collections",
+      "out": "Sors de son dossier, si toujours présent",
+      "put": "puis mets dans ce même dossier une copie de",
+      "was": "puis mets dans ce même dossier une copie de ce qu’il y avait",
+      "before": "avant l’échec du {{at, moment}}",
+      "nothing": "avant l’échec du {{at, moment}} il n’y avait rien, ne mets rien",
+      "as": "et nomme-la {{file}}",
+      "replace": "puis mets à sa place, sous le nom {{file}}, une copie de {{file}}.surco-backup, dans Réglages → Avancé → Sauvegardes des collections",
       "serato": "Dans le dossier serato-backups des données de Surco, ouvre celui du moment de l’échec. Pour chacun de ses fichiers, déplace ailleurs le tien qui porte ce nom et mets une copie à sa place. database V2 va dans _Serato_ et les crates dans son dossier Subcrates",
       "database": "Si c’était la base de données, déplace database.xml ailleurs et mets à sa place une copie de celui du moment de l’échec, dans le dossier virtualdj-backups des données de Surco",
       "lists": "Si c’étaient les listes, déplace le dossier MyLists ailleurs et mets à sa place une copie de celui du moment de l’échec, dans le dossier virtualdj-backups/lists des données de Surco",
       "finish": "Choisis Appliquer maintenant ou Abandonner dans la barre",
-      "finishDiscard": "Choisis Abandonner dans la barre",
-      "out": "Sors de son dossier, si toujours présent\n{{paths}}"
+      "finishDiscard": "Choisis Abandonner dans la barre"
     }
   }
 }

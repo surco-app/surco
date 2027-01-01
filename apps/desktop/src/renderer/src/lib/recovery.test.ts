@@ -10,7 +10,7 @@ import fr from '../i18n/locales/fr.json'
 import itIT from '../i18n/locales/it.json'
 import ja from '../i18n/locales/ja.json'
 import ptBR from '../i18n/locales/pt-BR.json'
-import { recoveryOf, recoveryText } from './recovery'
+import { recoveryOf, recoveryText, sayLine } from './recovery'
 
 const LOCALES = { en, es, de, fr, 'pt-BR': ptBR, ja, ca, it: itIT }
 const NAMES = Object.keys(LOCALES) as (keyof typeof LOCALES)[]
@@ -26,7 +26,9 @@ const UNKNOWN = (program: DjProgram) => ({ broke: unknownStores(program), waits:
 describe.each(NAMES)('what to do about a library left half written, in %s', (lng) => {
   const tr = fixedT(lng)
   const stepsOf = (program: DjProgram, broke = unknownStores(program), waits = true) =>
-    recoveryOf(program, { broke, waits }).steps.map(({ key, values }) => tr(key, values))
+    recoveryOf(program, { broke, waits }).steps.map((step) =>
+      step.map((line) => sayLine(tr, line)).join('\n'),
+    )
 
   // master.db put back beside a -wal that still holds frames: SQLite would play them over the copy.
   // Taken away without it, the work they hold is lost.
@@ -88,11 +90,10 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     ])
     expect(steps.map((step) => step.split('\n').filter((line) => line.startsWith('/')))).toEqual([
       ['/usb/_Serato_/New.crate'],
-      ['/usb/_Serato_/database V2', '/usb/_Serato_', '/copies/USB/database V2'],
+      ['/usb/_Serato_/database V2', '/copies/USB/database V2'],
       [
         '/usb/_Serato_/Subcrates/A, B.crate',
         '/usb/_Serato_/Subcrates/C.crate',
-        '/usb/_Serato_/Subcrates',
         '/copies/USB/Subcrates/A, B.crate',
         '/copies/USB/Subcrates/C.crate',
       ],
@@ -101,22 +102,44 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     for (const step of steps) expect(step).not.toMatch(/{{/)
   })
 
-  // Only the DJ knows whether he had put it back in between, and when he did.
-  it('gives the first copy and the last of what broke more than once, each with its local time', () => {
+  // Only the DJ knows before which of them he put it back, and that one can be any.
+  it('gives every copy of what broke more than once, each under its local time and oldest first', () => {
     const times = [Date.UTC(2026, 11, 31, 10), Date.UTC(2026, 11, 31, 11), Date.UTC(2027, 0, 1, 9)]
     const files = [
       at('/vdj/database.xml', ...times.map((t, i): [string, number] => [`/${i}/database.xml`, t])),
     ]
     const broke = [{ store: 'database' as const, files }]
     const [step] = stepsOf('virtualdj', broke)
-    const said = (t: number) =>
-      new Intl.DateTimeFormat(lng, { dateStyle: 'medium', timeStyle: 'medium' }).format(t)
-    const order = [said(times[0]), '/0/database.xml', said(times[2]), '/2/database.xml']
-    const places = order.map((part) => step.indexOf(part))
-    expect(places).not.toContain(-1)
-    expect(places).toEqual([...places].sort((a, b) => a - b))
-    expect(step).not.toContain('/1/database.xml')
-    expect(recoveryText(tr, 'virtualdj', { broke, waits: true })).toContain(tr('recovery.again'))
+    expect(step.split('\n').slice(3)).toEqual(
+      times.flatMap((t, i) => [tr('recovery.step.before', { at: t }), `/${i}/database.xml`]),
+    )
+    const said = new Intl.DateTimeFormat(lng, { dateStyle: 'medium', timeStyle: 'medium' })
+    for (const t of times) expect(step).toContain(said.format(t))
+    expect(
+      recoveryText(tr, 'virtualdj', { broke, waits: true }).split(tr('recovery.again')),
+    ).toHaveLength(2)
+  })
+
+  // The rule skips a step with no failure after the library was put back: it needs its time too.
+  it('says when a file broke that broke only once, if the rest broke again', () => {
+    const [once, , twice] = [1, 2, 3].map((day) => Date.UTC(2027, 0, day, 9))
+    const [step] = stepsOf('serato', [
+      {
+        store: 'library',
+        files: [
+          at('/c/A.crate', ['/1/A.crate', once]),
+          at('/d/B', ['/1/B', once], ['/2/B', twice]),
+        ],
+      },
+    ])
+    expect(step).toContain(tr('recovery.step.before', { at: once }))
+  })
+
+  it('has the one kept under another name called as the file it is of', () => {
+    const [step] = stepsOf('traktor', [
+      { store: 'library', files: [at('/t/collection.nml', ['/b/collection.nml.surco-backup', 1])] },
+    ])
+    expect(step).toContain(tr('recovery.step.as', { file: 'collection.nml' }))
   })
 
   // A step gives its time once: a file that broke at another moment would be told with a wrong one.
@@ -130,15 +153,18 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     expect(steps.filter((step) => step.includes('.crate'))).toHaveLength(2)
   })
 
-  it('only takes out what was not there before the first failure, unless it was put right since', () => {
+  it('says before which failure there was nothing to put back, and before which there was', () => {
     const [step] = stepsOf('serato', [
       {
         store: 'library',
         files: [at('/usb/New.crate', [null, 1], ['/2/New.crate', Date.UTC(2027, 0, 1, 9)])],
       },
     ])
-    expect(step).toContain('/2/New.crate')
-    expect(step).toContain('2027')
+    expect(step.split('\n').slice(-3)).toEqual([
+      tr('recovery.step.nothing', { at: 1 }),
+      tr('recovery.step.before', { at: Date.UTC(2027, 0, 1, 9) }),
+      '/2/New.crate',
+    ])
   })
 
   it('says nothing of a second failure when there was one', () => {

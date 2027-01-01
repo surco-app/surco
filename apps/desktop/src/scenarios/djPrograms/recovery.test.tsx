@@ -18,7 +18,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // From the moment it is armed, a library takes `lets` more files put in place and then nothing, as
 // a disk that goes away half way: neither the rest of the write nor its undo gets through. With a
@@ -118,6 +118,18 @@ afterEach(() => {
   disk.library = ''
   disk.lets = Number.POSITIVE_INFINITY
   disk.unplug = undefined
+})
+
+// A day goes by before each try, as the steps tell one failure from another by its time.
+const DAY_MS = 24 * 60 * 60 * 1000
+let days = 0
+beforeEach(() => {
+  const now = Date.now
+  days = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => now() + days * DAY_MS)
+})
+afterEach(() => {
+  vi.mocked(Date.now).mockRestore()
 })
 
 const gone = (library: string, lets: number): void => {
@@ -321,7 +333,15 @@ function bench(program: DjProgram): Bench {
           throw new Error('disk full')
         },
       })
-    return { library, tracks, data, write, breaks: breaksAt(1), undone, splits: breaksAt(2, 1) }
+    return {
+      library,
+      tracks,
+      data,
+      write,
+      breaks: breaksAt(1),
+      undone,
+      splits: breaksAt(2, 1),
+    }
   }
   const path =
     program === 'traktor'
@@ -401,9 +421,14 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
     },
     ready: async () => {},
     onIssue: () => () => {},
-    applyNow: async () => pressedNotice(await queue.apply(async () => isClosed, { manual: true })),
+    applyNow: async () => {
+      const result = await queue.apply(async () => isClosed, { manual: true })
+      answers.push(result)
+      return pressedNotice(result)
+    },
   }
   const opened: string[] = []
+  const answers: QueueApply[] = []
   const told: FailureTold[] = []
   const line = createActionLineStore((failure) => told.push(failure))
   const client = new QueryClient()
@@ -433,6 +458,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
   return {
     queue,
     opened,
+    answers,
     told,
     line,
     hook,
@@ -445,6 +471,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
     // As the program closing does.
     applies: async (ops: QueueOp[] = []): Promise<QueueApply> => {
       if (ops.length > 0) queue.enqueue(ops)
+      days += 1
       let result: QueueApply = { status: 'empty' }
       await act(async () => {
         result = await queue.apply(closed)
@@ -461,6 +488,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
       })
     },
     pressesApply: async (): Promise<void> => {
+      days += 1
       isClosed = true
       await act(async () => {
         await hook.result.current.handle.applyNow()
@@ -480,13 +508,14 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
 }
 
 // Does with the files what each step says, and nothing it does not. What is moved goes to `aside`.
-// `back` is the dialog the DJ had followed before this one, if he had.
-function follow(text: string, library: string, aside: string, back?: string): void {
+// `back` is when the DJ had last put the library back, if he had. Answers when he did this time.
+function follow(text: string, library: string, aside: string, back = 0): number {
   const steps = text
     .split(/^\d+\. /m)
     .slice(1)
     .map((step) => step.trimEnd().split('\n'))
   expect(steps.pop()?.join(' ')).toContain('Discard')
+  const dated = text.includes(i18n.t('recovery.again'))
   const moveOut = (path: string): void => {
     let place = join(aside, basename(path))
     for (let n = 2; existsSync(place); n++) place = join(aside, `${basename(path)} ${n}`)
@@ -497,20 +526,26 @@ function follow(text: string, library: string, aside: string, back?: string): vo
     expect(existsSync(to), to).toBe(false)
     cpSync(from, to, { recursive: true })
   }
-  const leavesAlone = text.includes(i18n.t('recovery.again'))
+  const isPath = (line: string): boolean => line.startsWith('/')
   for (const [move, ...rest] of steps) {
     expect(move).toBe('Move out of its folder, if still there')
-    const then = rest.findIndex((line) => line.startsWith('and then'))
-    const paths = (then === -1 ? rest : rest.slice(0, then)).map((path) =>
-      path.startsWith('/') ? path : join(library, path),
+    const end = rest.findIndex((line) => /^(and then|before) /.test(line))
+    const paths = (end === -1 ? rest : rest.slice(0, end)).map((path) =>
+      isPath(path) ? path : join(library, path),
     )
-    const [how, to, which, ...copies] = then === -1 ? [] : rest.slice(then)
-    const last = copies.findIndex((line) => line.startsWith('or, only if you had already put'))
-    if (leavesAlone && back && last === -1 && which && paths.every((path) => back.includes(path)))
-      if (!how.includes('only if')) continue
+    // Each copy the step gives, with the failure it is from before.
+    const given: { at: number; from: string[] }[] = dated ? [] : [{ at: 0, from: [] }]
+    for (const line of end === -1 ? [] : rest.slice(end)) {
+      const when = line.match(/^before the failure on (.+?[AP]M)/)
+      if (when) given.push({ at: Date.parse(when[1].replace(/\s/g, ' ')), from: [] })
+      else if (isPath(line)) given.at(-1)?.from.push(line)
+    }
+    const chosen = dated ? given.find(({ at }) => at > back) : given[0]
+    if (!chosen) continue
     for (const path of paths) if (existsSync(path)) moveOut(path)
-    if (!how) continue
-    const oneCopy = how.match(/^and then put in its place, with the name (\S+), a copy of (\S+),/)
+    const oneCopy = rest[end]?.match(
+      /^and then put in its place, with the name (\S+), a copy of (\S+),/,
+    )
     if (oneCopy) {
       const found = readdirSync(libraryBackupRoot(), { recursive: true, encoding: 'utf8' })
         .filter((name) => basename(name) === oneCopy[2] && name.startsWith(basename(library)))
@@ -519,10 +554,10 @@ function follow(text: string, library: string, aside: string, back?: string): vo
       put(found[0], join(library, oneCopy[1]))
       continue
     }
-    if (how.includes('only if you had already') && !back) continue
-    const chosen = last === -1 ? copies : back ? copies.slice(last + 1) : copies.slice(0, last)
-    for (const from of chosen) put(from, join(to, basename(from)))
+    const name = rest.at(-1)?.match(/^and name it (.+)$/)?.[1]
+    for (const from of chosen.from) put(from, join(dirname(paths[0]), name ?? basename(from)))
   }
+  return Date.now()
 }
 
 const databaseOf = (library: string): string => join(library, 'database.xml')
@@ -742,8 +777,7 @@ describe('following the steps destroys nothing', () => {
 
   it('gives back what the DJ did on a drive that came back, when a second try breaks', async () => {
     const { surco, library, tracks, data, write } = await unplugged()
-    const first = surco.opened[0]
-    follow(first, library, asideOf(data))
+    const back = follow(surco.opened[0], library, asideOf(data))
     const since = retitle(tracks[1], 'Since the drive came back')
     expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
     const worked = everything(library)
@@ -751,7 +785,7 @@ describe('following the steps destroys nothing', () => {
     await surco.pressesApply()
     const there = everything(library)
     const aside = asideOf(data, 'second')
-    follow(surco.fromThePill(), library, aside, first)
+    follow(surco.fromThePill(), library, aside, back)
     expect(everything(library)).toEqual(worked)
     expect(lost(there, library, aside)).toEqual([])
   })
@@ -988,7 +1022,7 @@ describe('trying again while the library is on hold', () => {
         program,
         CHANGES[program],
       )
-      follow(surco.opened[0], library, asideOf(data))
+      const back = follow(surco.opened[0], library, asideOf(data))
       const since = another(program, tracks, 'Since it went back')
       expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
       const worked = everything(library)
@@ -996,7 +1030,7 @@ describe('trying again while the library is on hold', () => {
       await surco.pressesApply()
       const there = everything(library)
       const aside = asideOf(data, 'second')
-      follow(surco.fromThePill(), library, aside, surco.opened[0])
+      follow(surco.fromThePill(), library, aside, back)
       expect(everything(library)).toEqual(worked)
       expect(lost(there, library, aside)).toEqual([])
     },
@@ -1009,7 +1043,7 @@ describe('trying again while the library is on hold', () => {
       rename('Battery', 'Renamed list'),
       retitle(one, 'Renamed'),
     ])
-    follow(surco.opened[0], library, asideOf(data))
+    const back = follow(surco.opened[0], library, asideOf(data))
     const since = [addTo('Battery', tracks[0]), create('Mine')]
     expect(await write(since, closed, () => true)).toMatchObject({ ok: true })
     surco.queue.dropMany(surco.queue.queuedOps().map((op) => op.id))
@@ -1017,7 +1051,7 @@ describe('trying again while the library is on hold', () => {
     surco.queue.enqueue([retitle(tracks[1], 'Later'), create('Later')])
     surco.using(broken(library, 1, write))
     await surco.pressesApply()
-    follow(surco.fromThePill(), library, asideOf(data, 'second'), surco.opened[0])
+    follow(surco.fromThePill(), library, asideOf(data, 'second'), back)
     expect(everything(library)).toEqual(worked)
   })
 
@@ -1042,11 +1076,11 @@ describe('trying again while the library is on hold', () => {
 
   it('gives back the first write of a split batch when the library had been put back', async () => {
     const { library, data, surco, splits } = await halfWritten('rekordbox', CHANGES.rekordbox)
-    follow(surco.opened[0], library, asideOf(data))
+    const back = follow(surco.opened[0], library, asideOf(data))
     surco.queue.enqueue([create('Second')])
     surco.using(splits as Write)
     await surco.pressesApply()
-    follow(surco.fromThePill(), library, asideOf(data, 'second'), surco.opened[0])
+    follow(surco.fromThePill(), library, asideOf(data, 'second'), back)
     const db = openRekordboxDb(join(library, 'master.db'), { readonly: true })
     const names = db?.prepare('SELECT Name FROM djmdPlaylist').pluck().all()
     db?.close()
@@ -1133,5 +1167,54 @@ describe('trying again while the library is on hold', () => {
       expect(everything(library)).toEqual(written)
     },
     30_000,
+  )
+
+  // Each try breaks, and the DJ puts the library back before one of them or before none.
+  it.each(
+    KEPT.flatMap((program) =>
+      [3, 4].flatMap((failures) =>
+        [0, 2, 3].map((backBefore) => [program, failures, backBefore] as const),
+      ),
+    ),
+  )(
+    'gives the right copy of %s after %i failures, put back before number %i',
+    async (program, failures, backBefore) => {
+      const made = bench(program)
+      // With a log it does not wait for the reader that keeps the write out, but what each try
+      // leaves is the same: where a copy in between is the good one, they have to differ.
+      if (program === 'rekordbox' && (backBefore === 0 || backBefore === failures)) {
+        const db = openRekordboxDb(join(made.library, 'master.db'))
+        db?.pragma('journal_mode = WAL')
+        db?.close()
+      }
+      const { library, tracks, data, write } = made
+      let sound = everything(library)
+      const surco = app(program, made)
+      surco.using(made.breaks)
+      await surco.applies(CHANGES[program](tracks))
+      let back = 0
+      for (let n = 2; n <= failures; n++) {
+        if (n === backBefore) {
+          back = follow(surco.fromThePill(), library, asideOf(data, `before ${n}`), back)
+          expect(everything(library)).toEqual(sound)
+          const since = another(program, tracks, 'Since it went back')
+          expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
+          sound = everything(library)
+        }
+        surco.queue.enqueue(
+          program === 'serato'
+            ? [retitle(tracks[1], `Try ${n}`), create(`Try ${n}`)]
+            : [create(`Try ${n}`)],
+        )
+        await surco.pressesApply()
+        expect(everything(library)).not.toEqual(sound)
+      }
+      const there = everything(library)
+      const aside = asideOf(data)
+      follow(surco.fromThePill(), library, aside, back)
+      expect(everything(library)).toEqual(sound)
+      expect(lost(there, library, aside)).toEqual([])
+    },
+    60_000,
   )
 })

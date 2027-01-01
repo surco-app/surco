@@ -4776,22 +4776,24 @@
     "intro": "The last change was neither saved nor undone, so the library may have changed.",
     "waiting": "What is waiting in Surco stays there until the last step.",
     "opened": "If you have already opened it and everything is right, go to the last step.",
-    "again": "It has failed more than once. What you have already put back and has only one copy here stays as it is.",
+    "again": "In each step, use the copy from the first failure after you last put the library back, or from the first of all if you never did. If there is none after that, skip the step.",
     "unsure": "Surco doesn't know whether the database or the lists broke. It is the one with a copy from when it failed, and the later one if both have it.",
     "outdated": "Don't put the copy back if you have removed or replaced tracks since then.",
     "see": "See steps",
     "mayHaveChanged": "Its library may have changed",
     "step": {
-      "files": "Move out of its folder, if still there\n{{paths}}\nand then put in\n{{to}}\na copy of\n{{from}}",
-      "again": "Move out of its folder, if still there\n{{paths}}\nand then put in\n{{to}}\na copy of what there was before the first failure, on {{first, moment}}\n{{from}}\nor, only if you had already put it back by then, of the last one, on {{last, moment}}\n{{later}}",
-      "againNew": "Move out of its folder, if still there\n{{paths}}\nand then, only if you had already put the library back by {{last, moment}}, put in\n{{to}}\na copy of\n{{later}}",
-      "replace": "Move out of its folder, if still there\n{{paths}}\nand then put in its place, with the name {{file}}, a copy of {{file}}.surco-backup, in Settings → Advanced → Collection backups",
+      "out": "Move out of its folder, if still there",
+      "put": "and then put in that same folder a copy of",
+      "was": "and then put in that same folder a copy of what was there",
+      "before": "before the failure on {{at, moment}}",
+      "nothing": "before the failure on {{at, moment}} there was nothing, so put nothing",
+      "as": "and name it {{file}}",
+      "replace": "and then put in its place, with the name {{file}}, a copy of {{file}}.surco-backup, in Settings → Advanced → Collection backups",
       "serato": "In the serato-backups folder of Surco's data, open the one from when it failed. For each file in it, move the one you have with that name somewhere else and put a copy in its place. database V2 goes in _Serato_, the crates in its Subcrates",
       "database": "If it was the database, move database.xml somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups folder of Surco's data",
       "lists": "If it was the lists, move the MyLists folder somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups/lists folder of Surco's data",
       "finish": "Choose Apply now or Discard in the bar",
-      "finishDiscard": "Choose Discard in the bar",
-      "out": "Move out of its folder, if still there\n{{paths}}"
+      "finishDiscard": "Choose Discard in the bar"
     }
   }
 }
