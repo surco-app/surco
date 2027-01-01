@@ -494,6 +494,24 @@ impl Session {
         }
     }
 
+    // What came before an order still belongs to the recording it is for. Trying a disk takes
+    // seconds, and a stop can have been waiting behind it.
+    fn heed(&mut self, order: Order, feed: &mut Feed) {
+        self.catch_up(feed);
+        self.obey(order);
+    }
+
+    fn end(&mut self, why: &str, feed: &mut Feed) {
+        self.catch_up(feed);
+        self.stop(why);
+    }
+
+    fn catch_up(&mut self, feed: &mut Feed) {
+        if self.take.is_some() {
+            self.take_in(feed);
+        }
+    }
+
     fn obey(&mut self, order: Order) {
         match order {
             Order::Record(target) => self.start(target),
@@ -547,15 +565,15 @@ fn run(mut session: Session, mut feed: Feed, words: Receiver<Word>, broken: Rece
             .map_or((0, 0), |(t, _)| (t.frames(), t.clips()));
         say(json!({ "event": "levels", "peaks": peaks, "frames": frames, "clips": clips }));
         if let Ok(message) = broken.try_recv() {
-            session.stop("device");
+            session.end("device", &mut feed);
             return fail("device", message);
         }
         loop {
             match words.try_recv() {
-                Ok(Word::Order(order)) => session.obey(order),
+                Ok(Word::Order(order)) => session.heed(order, &mut feed),
                 Ok(Word::Unread(message)) => fail("order", message),
                 Ok(Word::End) | Err(TryRecvError::Disconnected) => {
-                    return session.stop("closed");
+                    return session.end("closed", &mut feed);
                 }
                 Err(TryRecvError::Empty) => break,
             }
@@ -1079,6 +1097,59 @@ mod tests {
         s.take_in(&mut feed);
         let (_, summary) = s.take.take().unwrap().0.finish().unwrap();
         assert_eq!((summary.frames, summary.lost, summary.overloads), (6, 3, 1));
+    }
+
+    // While the disk is being tried nothing is read, and all of it is still to be recorded.
+    #[test]
+    fn records_what_had_come_by_the_time_it_is_stopped() {
+        let folder = Folder::new("stop");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(64);
+        let mut s = session();
+        s.heed(record(path.clone(), None, false), &mut feed);
+        inlet.take(&[0.5; 7 * CHANNELS], at_ms(0.0));
+        s.heed(Order::Stop, &mut feed);
+        assert_eq!(frames_of(&path), 7);
+    }
+
+    #[test]
+    fn records_what_came_before_a_pause_and_not_what_came_in_it() {
+        let folder = Folder::new("pause");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(64);
+        let mut s = session();
+        s.heed(record(path.clone(), None, false), &mut feed);
+        inlet.take(&[0.5; 2 * CHANNELS], at_ms(0.0));
+        s.heed(Order::Pause, &mut feed);
+        inlet.take(&[0.5; 5 * CHANNELS], at_ms(2.0));
+        s.heed(Order::Resume, &mut feed);
+        inlet.take(&[0.5; CHANNELS], at_ms(7.0));
+        s.heed(Order::Stop, &mut feed);
+        assert_eq!(frames_of(&path), 3);
+    }
+
+    #[test]
+    fn a_wait_that_is_stopped_makes_no_file_of_a_sound_it_had_not_heard_yet() {
+        let folder = Folder::new("late");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(64);
+        let mut s = session();
+        s.heed(record(path.clone(), None, true), &mut feed);
+        inlet.take(&[0.5; CHANNELS], at_ms(0.0));
+        s.heed(Order::Stop, &mut feed);
+        assert!(!Path::new(&path).exists());
+    }
+
+    #[test]
+    fn records_what_had_come_by_the_time_the_device_goes_or_surco_closes() {
+        let folder = Folder::new("gone");
+        let path = folder.path("a.wav");
+        let (mut inlet, mut feed) = line(64);
+        let mut s = session();
+        s.heed(record(path.clone(), None, false), &mut feed);
+        inlet.take(&[0.5; 3 * CHANNELS], at_ms(0.0));
+        s.end("device", &mut feed);
+        assert_eq!(frames_of(&path), 3);
     }
 
     // The second before the sound would have a hole nobody tells of.
