@@ -90,7 +90,10 @@ const KEY_BUTTON =
 // As tall as the keys, so the line under them does not move on going into the settings and back.
 const BACK_BUTTON =
   'press flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
-const ACTION_BUTTON = `${SECONDARY_BUTTON_SMALL} h-8 whitespace-nowrap`
+// Closer together than other bare words, so that four parts, these three and the settings fit in
+// one row in every language.
+const ACTION_BUTTON =
+  'press inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent'
 const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
 // The room for a label, border included and whatever its shape, so what is under it stays where it is.
@@ -862,7 +865,7 @@ export function VinylLabelModal({
                     />
                   ))}
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 gap-0.5">
                   <button
                     type="button"
                     data-testid="vinyl-key-bar"
