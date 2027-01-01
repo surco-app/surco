@@ -226,8 +226,10 @@ const PLAYLISTS_FIELD_OFFERED = {
 export function programChoicePatch(
   chosen: readonly LibraryProgram[],
   settings: Pick<Settings, 'hiddenSources' | 'visibleFields'>,
+  // The programs an answer of no hides: all of them on the first run.
+  hideable: readonly LibraryProgram[] = LIBRARY_PROGRAMS,
 ): Partial<Settings> {
-  const unchosen = LIBRARY_PROGRAMS.filter((p) => !chosen.includes(p))
+  const unchosen = hideable.filter((p) => !chosen.includes(p))
   const kept = settings.hiddenSources.filter((s) => !chosen.includes(s as LibraryProgram))
   const hidden = unchosen.map((p) => PLAYLIST_FIELDS[p])
   return {
