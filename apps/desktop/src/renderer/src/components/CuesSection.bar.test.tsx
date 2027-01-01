@@ -88,7 +88,10 @@ const pillOf = (
           notices: [],
           onCloseNotice: vi.fn(),
           onGoToCue: vi.fn(),
-          onApplyNow: vi.fn(),
+          busy: false,
+          stillOpen: false,
+          isOpen: async () => true,
+          onApplyNow: async () => true,
           onDiscard,
         },
       ]}
@@ -642,7 +645,7 @@ describe('the editor gets its keyboard back', () => {
     fireEvent.click(pill)
     screen.getByTestId('rekordbox-queue-apply').focus()
     fireEvent.click(screen.getByTestId('rekordbox-queue-apply'))
-    expect(el).toHaveFocus()
+    await waitFor(() => expect(el).toHaveFocus())
     pill.focus()
     fireEvent.click(pill)
     fireEvent.click(pill)

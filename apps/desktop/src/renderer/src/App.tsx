@@ -145,7 +145,6 @@ import { UsbExportPill } from './components/UsbExportPill'
 import { UsbTopProgress } from './components/UsbTopProgress'
 import { useActivityLog, useRunningOutsidePill } from './hooks/useActivityLog'
 import { useAppleMusicArtwork } from './hooks/useAppleMusicArtwork'
-import { useAppliesLaterToasts } from './hooks/useAppliesLaterToasts'
 import { useAppNotifications } from './hooks/useAppNotifications'
 import { useAutoMatch } from './hooks/useAutoMatch'
 import { useBakedReport } from './hooks/useBakedReport'
@@ -271,7 +270,7 @@ import {
 import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/analysisQueries'
 import { withinAnswerLimit } from './lib/answerLimit'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
-import { askToApply } from './lib/appliesLater'
+import { askToApply, onAppliesLater } from './lib/appliesLater'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { askTraktorCanSave } from './lib/askTraktorCanSave'
 import { routeAudio, setAudioOutput } from './lib/audioOutput'
@@ -1974,6 +1973,7 @@ export default function App(): React.JSX.Element {
       say: told(lineStore.say),
       arrive: told(lineStore.arrive),
       announce: lineStore.announce,
+      getState: lineStore.getState,
     }
   }, [lineStore, dropEditCard])
   const {
@@ -2138,7 +2138,11 @@ export default function App(): React.JSX.Element {
             focusCue(spot)
             setRevealing(spot)
           },
-          onApplyNow: () => void queue.applyNow(),
+          busy: queue.busy,
+          stillOpen: queue.stillOpen,
+          isOpen: queue.isOpen,
+          onApplyNow: queue.applyNow,
+          onCloseProgram: queue.closeProgram,
           onDiscard: () => void queue.discard(),
         },
       ]
@@ -2198,7 +2202,17 @@ export default function App(): React.JSX.Element {
     enabled: usbModal !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  useAppliesLaterToasts(store)
+  // The queue's pill shows it waiting. Whoever does not see the pill hears it.
+  useEffect(
+    () =>
+      onAppliesLater((program) =>
+        lineStore.announce({
+          key: 'notices.appliesLater',
+          values: { program: LIBRARY_NAME[program] },
+        }),
+      ),
+    [lineStore],
+  )
   useUsbExportToasts({
     store,
     usbVolumes,

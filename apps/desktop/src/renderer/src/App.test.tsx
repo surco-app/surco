@@ -10792,8 +10792,8 @@ describe('App source playlists', () => {
         )
       })
 
-      // The Undo notice already says the partner went; a second card saying rekordbox is open
-      // would cover it and the DJ would read two messages for one click.
+      // The Undo notice already says the partner went, and a second voice saying rekordbox is
+      // open would be two messages for one click.
       it('tells an unpairing left waiting with its Undo notice alone', async () => {
         const queue = waitingQueue()
         await openFactory({ dj: playedReads(queue.reads) })
@@ -10803,7 +10803,9 @@ describe('App source playlists', () => {
         await screen.findByTestId('action-line-action')
         await act(async () => {})
         expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('applies-later-rekordbox')).not.toBeInTheDocument()
+        expect(screen.getByTestId('action-line-live')).not.toHaveTextContent(
+          'Applies when rekordbox closes',
+        )
       })
 
       it('stops suggesting the waiting pair in the Matching playlist too', async () => {
@@ -15611,8 +15613,10 @@ describe('App source playlists', () => {
         fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
         fireEvent.click(await screen.findByTestId('track-menu-reverse-match'))
         await waitFor(() => expect(match).toHaveBeenCalledTimes(2))
-        expect(await screen.findByTestId('applies-later-rekordbox-message')).toHaveTextContent(
-          'Applies when rekordbox closes',
+        await waitFor(() =>
+          expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+            'Applies when rekordbox closes',
+          ),
         )
       })
 
@@ -34012,6 +34016,7 @@ describe('paste tracklist from the tree', () => {
   function openRekordboxTree(
     editOverride?: Mock<ProgramReads['editPlaylist']>,
     program: DjProgram = 'rekordbox',
+    over: Partial<ProgramReads> = {},
   ) {
     const editPlaylist =
       editOverride ??
@@ -34033,6 +34038,7 @@ describe('paste tracklist from the tree', () => {
               artist: 'Jessy',
             },
           ]),
+          ...over,
         },
       }),
     })
@@ -34246,24 +34252,42 @@ describe('paste tracklist from the tree', () => {
     )
   })
 
-  // Saving with rekordbox open no longer stops on a dialog: the playlist waits in the queue,
-  // and one notice says so with the way to close rekordbox, not a second line repeating it.
-  it('lets a playlist wait for an open rekordbox without asking, with one notice that can close it', async () => {
+  // Saving with rekordbox open does not stop on a dialog nor cover anything: the playlist waits
+  // in the pill, which has the way to close rekordbox, and who cannot see it hears it.
+  it('lets a playlist wait for an open rekordbox in the pill, which can close it', async () => {
+    let tell: (s: RekordboxQueueState) => void = () => {}
     const edit = openRekordboxTree(
       vi
         .fn<ProgramReads['editPlaylist']>()
         .mockResolvedValue({ applied: false, queued: true, opId: 'op1' }),
+      'rekordbox',
+      {
+        running: async () => true,
+        onCueQueueChanged: (cb) => {
+          tell = cb
+          return () => {}
+        },
+      },
     )
     vi.mocked(window.api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
     await pasteAndAdd('sets', 'Mi set')
     await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
-    await act(async () => {})
-    expect(screen.getByTestId('applies-later-rekordbox-message')).toHaveTextContent(
+    act(() =>
+      tell({
+        tracks: 0,
+        changes: 1,
+        items: [{ key: 'edit:e1', label: 'Mi set', parts: [{ kind: 'tree', edit: 'create' }] }],
+      }),
+    )
+    saidNothing()
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
       'Applies when rekordbox closes',
     )
-    expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('applies-later-rekordbox-action'))
+    vi.mocked(window.api.dj.quitProgram).mockResolvedValue(false)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    fireEvent.click(screen.getByTestId('rekordbox-queue-close-program'))
     expect(window.api.dj.quitProgram).toHaveBeenCalledExactlyOnceWith('rekordbox')
+    expect(await screen.findByTestId('rekordbox-queue-still-open')).toBeInTheDocument()
   })
 
   it('tells the user why a playlist with its tracks could not be created, and says nothing went in', async () => {

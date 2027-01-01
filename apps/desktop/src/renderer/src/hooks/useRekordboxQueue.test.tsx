@@ -10,11 +10,13 @@ import type {
   RekordboxSyncIssue,
 } from '../../../shared/types'
 import '../i18n'
+import { createActionLineStore } from '../lib/actionLine'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import { keepQueueRefused, resetCueSession, useQueueRefused } from '../lib/cueSession'
 import { djReads, installApi, type ProgramReads } from '../test/api'
 import {
   ENGINE_CUE_QUEUE,
+  PROGRAM_QUEUES,
   type QueueLine,
   SERATO_CUE_QUEUE,
   useRekordboxQueue,
@@ -24,6 +26,7 @@ import {
 afterEach(cleanup)
 
 const lineStub = () => ({
+  getState: vi.fn<QueueLine['getState']>(() => createActionLineStore().getState()),
   say: vi.fn<QueueLine['say']>(() => () => {}),
   arrive: vi.fn<QueueLine['arrive']>(() => () => {}),
   announce: vi.fn<QueueLine['announce']>(),
@@ -310,13 +313,14 @@ describe('useRekordboxQueue', () => {
     expect(calls).toEqual(['ask', 'apply'])
   })
 
-  // With rekordbox open the write would only be refused and add a red line under the
-  // notice that already says the queue waits for it to close and offers to close it.
-  it('leaves Apply now to the waiting notice while rekordbox is open', async () => {
+  // With rekordbox open the write would only be refused, and red is for what went wrong.
+  it('says rekordbox is still open instead of writing when Apply now finds it so', async () => {
     const applyCueQueue = vi.fn<ProgramReads['applyCueQueue']>(async () => null)
     const { hook, api, line } = setup({ applyCueQueue })
     vi.mocked(api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
-    await act(() => hook.result.current.applyNow())
+    await act(async () => expect(await hook.result.current.applyNow()).toBe(false))
+    expect(hook.result.current.stillOpen).toBe(true)
+    expect(line.announce).toHaveBeenCalledWith('rekordbox is still open')
     expect(applyCueQueue).not.toHaveBeenCalled()
     expect(line.say).not.toHaveBeenCalled()
     expect(line.arrive).not.toHaveBeenCalled()
@@ -382,6 +386,56 @@ describe('useRekordboxQueue', () => {
       { tone: 'bad', text: 'Changes not saved to rekordbox' },
     ])
     expect(onDiscarded).not.toHaveBeenCalled()
+  })
+
+  const LANDED = { tracks: 1, changes: 0, notices: [], written: [] }
+
+  // The DJ pressed and looks at the bar for the answer, so it comes as the answer to a press.
+  it('says what went in once the DJ closes the program from here', async () => {
+    const { hook, api, line, applied } = setup()
+    vi.mocked(api.dj.quitProgram).mockResolvedValue(true)
+    await act(async () => expect(await hook.result.current.closeProgram?.()).toBe(true))
+    expect(api.dj.quitProgram).toHaveBeenCalledExactlyOnceWith('rekordbox')
+    act(() => applied(LANDED))
+    expect(line.say).toHaveBeenCalledWith(done('Done in rekordbox · 1 track'))
+    act(() => applied(LANDED))
+    expect(line.say).toHaveBeenCalledOnce()
+    expect(line.arrive).toHaveBeenCalledOnce()
+  })
+
+  it('only reads it aloud over a message that is the only way back', async () => {
+    const { hook, api, line, applied } = setup()
+    vi.mocked(api.dj.quitProgram).mockResolvedValue(true)
+    const store = createActionLineStore()
+    store.say({ text: 'Moved to the Trash', tone: 'done', onlyWayBack: true })
+    line.getState.mockImplementation(store.getState)
+    await act(async () => void (await hook.result.current.closeProgram?.()))
+    act(() => applied(LANDED))
+    expect(line.say).not.toHaveBeenCalled()
+    expect(line.announce).toHaveBeenCalledWith('Done in rekordbox · 1 track')
+  })
+
+  // The DJ kept it playing. What waits goes on waiting, and the menu has to say why.
+  it('says the program is still open when it does not close, until it does', async () => {
+    const { hook, api, applied } = setup()
+    vi.mocked(api.dj.quitProgram).mockResolvedValue(false)
+    await act(async () => expect(await hook.result.current.closeProgram?.()).toBe(false))
+    expect(hook.result.current.stillOpen).toBe(true)
+    act(() => applied(LANDED))
+    expect(hook.result.current.stillOpen).toBe(false)
+  })
+
+  it('offers to close only the programs Surco can close', () => {
+    const offers = Object.fromEntries(
+      Object.entries(PROGRAM_QUEUES).map(([p, { source }]) => [p, !!source.quit]),
+    )
+    expect(offers).toEqual({
+      rekordbox: true,
+      traktor: true,
+      engine: true,
+      serato: false,
+      virtualdj: false,
+    })
   })
 
   const LEFT = {

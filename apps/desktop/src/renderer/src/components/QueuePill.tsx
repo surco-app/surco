@@ -1,6 +1,6 @@
 import { Clock, Loader2 } from 'lucide-react'
 import type React from 'react'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
 import { usePillMenu } from '../hooks/usePillMenu'
@@ -25,7 +25,12 @@ export interface ProgramQueue {
   notices: QueueNotice[]
   onCloseNotice: (key: string) => void
   onGoToCue: (spot: CueSpot) => void
-  onApplyNow: () => void
+  busy: boolean
+  stillOpen: boolean
+  isOpen: () => Promise<boolean>
+  // Both answer whether the menu has nothing else to say.
+  onApplyNow: () => Promise<boolean>
+  onCloseProgram?: () => Promise<boolean>
   onDiscard: () => void
 }
 
@@ -131,7 +136,20 @@ export function QueuePill({
 }
 
 function QueuePart({
-  queue: { testid, words, state, notices, onCloseNotice, onGoToCue, onApplyNow, onDiscard },
+  queue: {
+    testid,
+    words,
+    state,
+    notices,
+    onCloseNotice,
+    onGoToCue,
+    busy,
+    stillOpen,
+    isOpen,
+    onApplyNow,
+    onCloseProgram,
+    onDiscard,
+  },
   title,
   waits,
   onDone,
@@ -144,6 +162,27 @@ function QueuePart({
   const { t: tr } = useTranslation()
   const [confirming, setConfirming] = useState(false)
   const titleId = useId()
+  // What waits for an open program goes in by closing it. Closed, as after a write that failed
+  // or on hold, it is written from here. Open is what it almost always is, so until the answer
+  // comes that is the button shown.
+  const [closed, setClosed] = useState(false)
+  const closable = onCloseProgram !== undefined
+  useEffect(() => {
+    if (!closable) return
+    let live = true
+    void isOpen().then(
+      (isIt) => {
+        if (live) setClosed(!isIt)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [closable, isOpen])
+  const closes =
+    closable && !state.halted && !state.unplugged && (stillOpen || !closed) ? onCloseProgram : null
+  const go = closes ?? onApplyNow
   // Discard and its question take each other's place, so the focus goes to what replaced the
   // button pressed: first the answer that keeps everything.
   const swapped = useRef(false)
@@ -202,6 +241,11 @@ function QueuePart({
           </li>
         ))}
       </ul>
+      {waits && stillOpen && (
+        <p data-testid={`${testid}-still-open`} className="mt-2 truncate px-1.5 text-xs text-fg">
+          {tr('queuePill.stillOpen', { program: words.program })}
+        </p>
+      )}
       {!waits ? null : confirming ? (
         <div className="mt-2 text-xs">
           <p className="mb-2 px-1.5 text-fg-muted">{tr(words.discardConfirm)}</p>
@@ -242,14 +286,17 @@ function QueuePart({
           {state.items.length > 0 && (
             <button
               type="button"
-              data-testid={`${testid}-apply`}
+              data-testid={`${testid}-${closes ? 'close-program' : 'apply'}`}
+              aria-disabled={busy}
               onClick={() => {
-                onApplyNow()
-                onDone()
+                if (busy) return
+                void go().then((over) => {
+                  if (over) onDone()
+                })
               }}
-              className="press rounded bg-[var(--color-accent-soft)] px-2 py-1 text-fg hover:bg-[var(--color-hover)]"
+              className="press rounded bg-[var(--color-accent-soft)] px-2 py-1 text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent-soft)]"
             >
-              {tr('rekordboxQueue.applyNow')}
+              {tr(closes ? 'notices.closeNow' : 'rekordboxQueue.applyNow')}
             </button>
           )}
         </div>
