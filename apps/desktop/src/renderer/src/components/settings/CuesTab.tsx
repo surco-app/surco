@@ -261,7 +261,7 @@ export function CuesTab({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2" data-search-id="cueFlows.flows">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-2">
           <h3 className={`${HEADING} shrink-0`}>{tr('settings.cueFlows.flows')}</h3>
           <div data-testid="cue-flow-failure-slot" className="flex min-w-0 text-label">
             {failure && <FailureNote text={failure} testid="cue-flow-failed" />}
