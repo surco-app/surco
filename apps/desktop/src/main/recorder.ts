@@ -1,0 +1,451 @@
+import { existsSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+import type { Readable, Writable } from 'node:stream'
+import {
+  firstSounding,
+  pairsOf,
+  preferredInput,
+  type RecorderInput,
+  type RecorderLevels,
+  type RecorderProblem,
+  type RecorderState,
+  type Recording,
+} from '../shared/recorder'
+import type { KeepAwake } from './keepAwake'
+import {
+  createUnsettledLog,
+  newRecordingPath,
+  readRecordingLength,
+  renameRecording,
+} from './recordingFiles'
+
+// What surco-rec says, one JSON line each (native/surco-rec/src/main.rs).
+type RecorderEvent =
+  | { event: 'devices'; devices: RecorderInput[] }
+  | { event: 'listening'; channels: number; rate: number }
+  | { event: 'levels'; peaks: number[]; frames: number; clips: number }
+  | { event: 'recording'; path: string; rate: number }
+  | ({ event: 'stopped'; frames: number } & Omit<Recording, 'seconds'>)
+  | { event: 'error'; kind: 'open' | 'device' | 'write' | 'busy' | 'order'; message: string }
+
+type Order =
+  | { cmd: 'record'; path: string; pair: number }
+  | { cmd: 'pause' }
+  | { cmd: 'resume' }
+  | { cmd: 'stop' }
+
+export interface RecorderProcess {
+  stdin: Writable
+  stdout: Readable
+  kill: () => boolean
+  on(event: 'close', cb: () => void): unknown
+  on(event: 'error', cb: (err: Error) => void): unknown
+}
+
+export interface RecorderDeps {
+  supported: boolean
+  // Null when surco-rec did not come with this build.
+  run: (args: string[]) => RecorderProcess | null
+  askPermission: () => Promise<boolean>
+  savedInput: () => string | undefined
+  saveInput: (id: string) => void
+  folder: () => string
+  // Where the recordings nobody has kept nor discarded are listed.
+  unsettledFile: string
+  trash: (path: string) => Promise<void>
+  keepAwake: Pick<KeepAwake, 'hold'>
+  sendState: (state: RecorderState) => void
+  sendLevels: (levels: RecorderLevels) => void
+  warn: (message: string) => void
+}
+
+export interface Recorder {
+  state: () => RecorderState
+  // Whether a recording is going on, paused or not, its first and last moments included.
+  recording: () => boolean
+  open: () => Promise<void>
+  close: () => Promise<void>
+  choose: (id: string, pair: number) => Promise<void>
+  start: () => Promise<void>
+  pause: () => void
+  resume: () => void
+  // Stops the recording and resolves once its file is closed.
+  finish: () => Promise<void>
+  clearClip: () => void
+  keep: (name: string) => Promise<string | null>
+  discard: () => Promise<void>
+  pending: () => Recording[]
+}
+
+// A recording from the order to start it until its file is closed.
+interface Take {
+  path: string
+  begun: boolean
+  // The disk failed. surco-rec closes the file next, unless that fails as well.
+  broken: boolean
+  rate: number
+  frames: number
+  peak: number
+  clips: number
+  // The clips the DJ has already seen and cleared.
+  seenClips: number
+  moved: () => void
+  ended: Promise<void>
+  end: () => void
+}
+
+const LEAVE_MS = 2000
+// Levels come 20 times a second. A second of them tells a pair with music from one where a
+// needle has just clicked.
+const HEAR_TICKS = 20
+// -60 dB. Under it a pair brings only the noise of its own inputs.
+const AUDIBLE = 0.001
+
+function listenTo(child: RecorderProcess, onEvent: (e: RecorderEvent) => void): Promise<void> {
+  // An order written to a process that has just died must not take Surco with it.
+  child.stdin.on('error', () => {})
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    let e: RecorderEvent
+    try {
+      e = JSON.parse(line)
+    } catch {
+      return
+    }
+    onEvent(e)
+  })
+  return new Promise((gone) => {
+    child.on('close', gone)
+    child.on('error', () => gone())
+  })
+}
+
+export function createRecorder(deps: RecorderDeps): Recorder {
+  const unsettled = createUnsettledLog(deps.unsettledFile)
+  let state: RecorderState = {
+    supported: deps.supported,
+    phase: 'off',
+    inputs: [],
+    input: null,
+    pair: 0,
+    rate: 0,
+    seconds: 0,
+    clipped: false,
+    recording: null,
+    problem: null,
+  }
+  let listening: { child: RecorderProcess; gone: Promise<void> } | null = null
+  let take: Take | null = null
+  // Whether a window is showing the recorder.
+  let wanted = false
+  // Opening, choosing and closing wait for things in between, and the last one wins.
+  let turn = 0
+  // What each channel has brought since the last look, until a pair is settled on.
+  let heard: { peaks: number[]; ticks: number } | null = null
+
+  const set = (patch: Partial<RecorderState>): void => {
+    state = { ...state, ...patch }
+    deps.sendState(state)
+  }
+  const tell = (order: Order): void => {
+    listening?.child.stdin.write(`${JSON.stringify(order)}\n`)
+  }
+  // A disk too full to write the list must not stop the recording from being closed and shown.
+  const remember = (recording: Recording): void => {
+    try {
+      unsettled.put(recording)
+    } catch (err) {
+      deps.warn(`recording not listed: ${err}`)
+    }
+  }
+  const forget = (path: string): void => {
+    try {
+      unsettled.drop(path)
+    } catch (err) {
+      deps.warn(`recording still listed: ${err}`)
+    }
+  }
+
+  // surco-rec leaves on its own once nobody writes to it, closing what it had open.
+  const hush = async (): Promise<void> => {
+    if (!listening) return
+    const { child, gone } = listening
+    listening = null
+    child.stdin.end()
+    const timer = setTimeout(() => child.kill(), LEAVE_MS)
+    await gone
+    clearTimeout(timer)
+  }
+
+  const endTake = (recording: Recording, problem: RecorderProblem | null): void => {
+    const ended = take
+    take = null
+    remember(recording)
+    set({ phase: 'done', recording, seconds: recording.seconds, clipped: false, problem })
+    ended?.end()
+    if (!wanted) void hush()
+  }
+
+  // There is no file to show for it.
+  const dropTake = (problem: RecorderProblem): void => {
+    const dropped = take
+    take = null
+    if (dropped) forget(dropped.path)
+    const phase = listening && wanted ? 'listening' : 'off'
+    set({ phase, seconds: 0, clipped: false, problem })
+    dropped?.end()
+    if (!wanted) void hush()
+  }
+
+  // With nobody to say how it ended, the file itself does. What it could have lost, and how
+  // deep its samples were, is not known then.
+  const endFromFile = (from: Take, why: 'device' | 'write'): void => {
+    const length = readRecordingLength(from.path)
+    if (!length) {
+      dropTake(why)
+      return
+    }
+    const { path, peak, clips } = from
+    endTake({ path, ...length, bits: 0, peak, clips, lost: 0, why }, why)
+  }
+
+  const hear = (peaks: number[]): void => {
+    if (!heard) return
+    const before = heard.peaks
+    heard = { peaks: peaks.map((p, i) => Math.max(p, before[i] ?? 0)), ticks: heard.ticks + 1 }
+    if (heard.ticks < HEAR_TICKS) return
+    const all = heard.peaks
+    if (Math.max(...all) < AUDIBLE) {
+      heard = { peaks: [], ticks: 0 }
+      return
+    }
+    heard = null
+    const pair = firstSounding(
+      pairsOf(all.length).map((_, n) => Math.max(...all.slice(n * 2, n * 2 + 2))),
+    )
+    if (pair !== state.pair) set({ pair })
+  }
+
+  const onLevels = (peaks: number[], frames: number, clips: number): void => {
+    if (take?.broken) endFromFile(take, 'write')
+    if (take) {
+      take.moved()
+      take.frames = frames
+      take.clips = clips
+      if (state.phase === 'recording')
+        take.peak = Math.max(take.peak, ...peaks.slice(state.pair * 2, state.pair * 2 + 2))
+      if (clips > take.seenClips && !state.clipped) set({ clipped: true })
+    } else if (state.phase === 'listening') hear(peaks)
+    deps.sendLevels({ peaks, seconds: take ? frames / take.rate : 0 })
+  }
+
+  const onError = (kind: string, message: string): void => {
+    deps.warn(`surco-rec ${kind}: ${message}`)
+    if (kind !== 'write' || !take) return
+    if (take.begun) take.broken = true
+    else dropTake('write')
+  }
+
+  const onEvent = (e: RecorderEvent): void => {
+    switch (e.event) {
+      case 'listening':
+        set({ phase: 'listening', rate: e.rate })
+        break
+      case 'levels':
+        onLevels(e.peaks, e.frames, e.clips)
+        break
+      case 'recording':
+        if (!take) break
+        take.begun = true
+        take.rate = e.rate
+        set({ phase: 'recording', seconds: 0, problem: null })
+        break
+      case 'stopped': {
+        if (!take) break
+        const { path, rate, frames, bits, peak, clips, lost, why } = e
+        endTake(
+          { path, rate, seconds: frames / rate, bits, peak, clips, lost, why },
+          why === 'device' || why === 'write' ? why : null,
+        )
+        break
+      }
+      case 'error':
+        onError(e.kind, e.message)
+    }
+  }
+
+  const listen = async (id: string): Promise<void> => {
+    const mine = turn
+    await hush()
+    if (mine !== turn) return
+    const child = deps.run(['listen', '--device', id])
+    if (!child) return set({ phase: 'off', problem: 'missing' })
+    const gone = listenTo(child, (e) => {
+      if (listening?.child === child) onEvent(e)
+    })
+    listening = { child, gone }
+    void gone.then(() => {
+      if (listening?.child !== child) return
+      listening = null
+      if (take) endFromFile(take, take.broken ? 'write' : 'device')
+      else if (state.phase !== 'done') set({ phase: 'off', problem: 'device' })
+    })
+  }
+
+  const list = async (): Promise<RecorderInput[] | null> => {
+    const child = deps.run(['list'])
+    if (!child) return null
+    let inputs: RecorderInput[] = []
+    await listenTo(child, (e) => {
+      if (e.event === 'devices') inputs = e.devices
+    })
+    return inputs
+  }
+
+  const open = async (): Promise<void> => {
+    if (!deps.supported) return
+    wanted = true
+    if (take || state.phase === 'done' || state.phase === 'listening') return
+    const mine = ++turn
+    const granted = await deps.askPermission()
+    if (mine !== turn) return
+    if (!granted) return set({ problem: 'permission' })
+    const inputs = await list()
+    if (mine !== turn) return
+    if (!inputs) return set({ problem: 'missing' })
+    const input = preferredInput(inputs, deps.savedInput())
+    heard = { peaks: [], ticks: 0 }
+    set({
+      inputs,
+      input: input?.id ?? null,
+      pair: 0,
+      rate: input?.rate ?? 0,
+      problem: input ? null : 'noInputs',
+    })
+    if (input) await listen(input.id)
+  }
+
+  // The finished recording has gone somewhere: ready for the next one.
+  const settled = (path: string): void => {
+    forget(path)
+    set({
+      phase: listening ? 'listening' : 'off',
+      recording: null,
+      seconds: 0,
+      problem: null,
+    })
+    if (!listening && wanted) void open()
+  }
+
+  return {
+    state: () => state,
+    recording: () => take !== null,
+    open,
+    close: async () => {
+      wanted = false
+      if (take) return
+      turn++
+      if (state.phase !== 'done') set({ phase: 'off', problem: null })
+      await hush()
+    },
+    choose: async (id, pair) => {
+      const input = state.inputs.find((i) => i.id === id)
+      if (take || state.phase === 'done' || !input) return
+      if (pair < 0 || pair >= pairsOf(input.channels).length) return
+      heard = null
+      deps.saveInput(id)
+      if (id === state.input && listening) return set({ pair })
+      turn++
+      set({ phase: 'off', input: id, pair, rate: input.rate, problem: null })
+      await listen(id)
+    },
+    start: async () => {
+      if (take || !listening || state.phase !== 'listening') return
+      let path: string
+      try {
+        path = newRecordingPath(deps.folder(), new Date())
+      } catch (err) {
+        deps.warn(`no folder to record in: ${err}`)
+        return set({ problem: 'write' })
+      }
+      heard = null
+      let end = (): void => {}
+      const ended = new Promise<void>((resolve) => {
+        end = resolve
+      })
+      const started: Take = {
+        path,
+        begun: false,
+        broken: false,
+        rate: state.rate,
+        frames: 0,
+        peak: 0,
+        clips: 0,
+        seenClips: 0,
+        moved: () => {},
+        ended,
+        end,
+      }
+      take = started
+      void deps.keepAwake.hold((moved) => {
+        started.moved = moved
+        return ended
+      })
+      const { rate } = state
+      remember({ path, rate, seconds: 0, bits: 0, peak: 0, clips: 0, lost: 0, why: 'closed' })
+      tell({ cmd: 'record', path, pair: state.pair })
+    },
+    pause: () => {
+      if (!take || state.phase !== 'recording') return
+      tell({ cmd: 'pause' })
+      set({ phase: 'paused', seconds: take.frames / take.rate })
+    },
+    resume: () => {
+      if (!take || state.phase !== 'paused') return
+      tell({ cmd: 'resume' })
+      set({ phase: 'recording', seconds: take.frames / take.rate })
+    },
+    finish: async () => {
+      if (!take) return
+      tell({ cmd: 'stop' })
+      await take.ended
+    },
+    clearClip: () => {
+      if (take) take.seenClips = take.clips
+      if (state.clipped) set({ clipped: false })
+    },
+    keep: async (name) => {
+      if (!state.recording) return null
+      const { path } = state.recording
+      let kept = path
+      try {
+        kept = renameRecording(path, name)
+      } catch (err) {
+        deps.warn(`recording not renamed: ${err}`)
+      }
+      settled(path)
+      return kept
+    },
+    discard: async () => {
+      if (!state.recording) return
+      const { path } = state.recording
+      try {
+        await deps.trash(path)
+      } catch (err) {
+        // Gone already, by hand or by a second press: that is what was asked for.
+        if (existsSync(path)) throw err
+      }
+      if (state.recording?.path === path) settled(path)
+    },
+    pending: () => {
+      const ours = take?.path ?? (wanted ? state.recording?.path : undefined)
+      const left = unsettled.list().filter((r) => r.path !== ours)
+      for (const r of left) forget(r.path)
+      if (state.recording && !wanted) settled(state.recording.path)
+      return left.flatMap((r) => {
+        if (!existsSync(r.path)) return []
+        // It never said how it ended, so its file does.
+        return r.why === 'closed' ? [{ ...r, ...readRecordingLength(r.path) }] : [r]
+      })
+    },
+  }
+}
