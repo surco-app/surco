@@ -2848,7 +2848,7 @@
       "destination": "folder, export, Apple Music",
       "configDir": "iCloud, Dropbox, sync",
       "normalize": {
-        "title": "loudness, LUFS, volume, normalization"
+        "title": "loudness, LUFS, volume, loudness normalization"
       }
     },
     "searchField": {

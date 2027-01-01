@@ -81,7 +81,7 @@ describe('the shipped index', () => {
     ['kHz', 'sampleRate'],
     ['dark', 'theme'],
     ['LUFS', 'normalize.title'],
-    ['normalization', 'normalize.title'],
+    ['loudness normalization', 'normalize.title'],
     ['iCloud', 'configDir'],
   ])(
     'finds a setting by the word a DJ would type (%s) even when the label says it otherwise',
