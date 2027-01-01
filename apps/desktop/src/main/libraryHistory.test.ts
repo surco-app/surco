@@ -5,10 +5,11 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { BrokenStore } from '../shared/recovery'
 import { backupOf, setLibraryBackupRoot } from './libraryBackups'
@@ -263,6 +264,31 @@ describe('the copy a library on hold sends the DJ to', () => {
     const { path, only, broke } = await held()
     await keepHeldCopies(path, broke)
     expect(readFileSync(only, 'utf8')).toBe('sound')
+  })
+
+  // rekordbox gives the analysis of every track the same file name, each in its own folder.
+  it('keeps two copies of the same file name apart', async () => {
+    const { path } = await held()
+    const files = ['one', 'two'].map((track) => {
+      const analysis = join(dirname(path), track, 'ANLZ0000.DAT')
+      const copy = backupOf(analysis, 'backup')
+      mkdirSync(dirname(copy), { recursive: true })
+      writeFileSync(copy, track)
+      return { path: analysis, copies: [{ path: copy, at: 1 }] }
+    })
+    const [store] = await keepHeldCopies(path, [{ store: 'library', files }])
+    expect(store.files.map((f) => readFileSync(f.copies[0].path ?? '', 'utf8'))).toEqual([
+      'one',
+      'two',
+    ])
+  })
+
+  // Apply now does not write until the copies have their own name: one that is gone would stop it
+  // for good.
+  it('does not stop at a copy that is no longer there', async () => {
+    const { path, broke } = await held()
+    rmSync(backupOf(path, 'backup'))
+    expect(await keepHeldCopies(path, broke)).toEqual(broke)
   })
 
   // A hold of Surco 1.62 says nothing of what broke, and its copy is the one there is.
