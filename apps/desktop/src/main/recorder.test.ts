@@ -614,6 +614,25 @@ describe('recording', () => {
     expect(recorder.state().clipped).toBe(false)
   })
 
+  // It would be shown, and said out loud, when the window opens again.
+  it('does not keep a clip once it stops listening', async () => {
+    const { recorder, open, child } = setup()
+    const clip = async (): Promise<void> => {
+      await open()
+      await recorder.choose('mixer', 1)
+      child().say('levels', { peaks: Array(12).fill(1), frames: 0, clips: 0 })
+      await settle()
+      expect(recorder.state().clipped).toBe(true)
+    }
+    await clip()
+    await recorder.close()
+    expect(recorder.state()).toMatchObject({ phase: 'off', clipped: false })
+    await clip()
+    child().exit()
+    await settle()
+    expect(recorder.state()).toMatchObject({ phase: 'off', clipped: false })
+  })
+
   // The window asks when it opens, and the last change of state can be an hour old.
   it('says how long the recording is at the moment it is asked', async () => {
     const { recorder, open, record, child, peaks, states } = setup()

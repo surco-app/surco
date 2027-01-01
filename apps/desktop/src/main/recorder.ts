@@ -158,8 +158,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let highest = 0
 
   const set = (patch: Partial<RecorderState>): void => {
-    // What was measured belongs to the pair it came by.
-    const anew = patch.pair !== undefined || patch.phase === 'listening'
+    // What was measured belongs to the pair it came by, and is over once nobody listens.
+    const anew = patch.pair !== undefined || patch.phase === 'listening' || patch.phase === 'off'
     if (anew) highest = 0
     state = { ...state, ...(anew && { clipped: false }), ...patch }
     deps.sendState(state)
