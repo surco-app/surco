@@ -42,9 +42,10 @@ export function RecorderWave({
     const ctx = canvas.current?.getContext('2d')
     if (!ctx || !raster) return
     const ratio = raster.height / height
-    const step = STEP * ratio
+    // In whole dots, or the bars would take turns at two widths of gap as they move.
+    const step = Math.round(STEP * ratio)
     const last = bars.current[bars.current.length - 1]?.at ?? 0
-    const leftOf = (at: number): number => Math.round(raster.width - (last - at + 1) * step)
+    const leftOf = (at: number): number => raster.width - (last - at + 1) * step
     while (bars.current.length > 0 && leftOf(bars.current[0].at) < 0) bars.current.shift()
     ctx.clearRect(0, 0, raster.width, raster.height)
     ctx.fillStyle = color

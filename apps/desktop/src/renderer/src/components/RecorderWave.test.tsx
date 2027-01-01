@@ -111,6 +111,16 @@ describe('RecorderWave', () => {
     expect(Math.min(...drawn.map((b) => b.x))).toBeGreaterThanOrEqual(0)
   })
 
+  // At 125% a bar every 3.75 dots would take turns between 3 and 4, and shimmer as it moves.
+  it('keeps every bar at the same distance on a screen of fractional scale', () => {
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.25)
+    render(wave('recording'))
+    sound(0, Array(20).fill([1, 1]))
+    const steps = drawn.slice(1).map((b, i) => b.x - drawn[i].x)
+    expect(new Set(steps)).toEqual(new Set([4]))
+    expect(new Set(drawn.map((b) => b.w))).toEqual(new Set([3]))
+  })
+
   it('draws nothing once its window is closed', () => {
     const { unmount } = render(wave('recording'))
     sound(0, [[1, 1]])
