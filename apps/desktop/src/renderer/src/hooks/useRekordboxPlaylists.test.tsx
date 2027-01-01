@@ -653,7 +653,9 @@ describe('usePlaylistsSpec on a library copy', () => {
     await act(async () => {
       hook.result.current?.single.onChange([])
     })
-    await waitFor(() => expect(refused).toHaveBeenCalledWith('rekordbox', 'unreadable', undefined))
+    await waitFor(() =>
+      expect(refused).toHaveBeenCalledWith('rekordbox', 'unreadable', undefined, undefined),
+    )
     expect(editPlaylist).not.toHaveBeenCalled()
   })
 
@@ -733,7 +735,7 @@ describe('usePlaylistsSpec on a library copy', () => {
         hook.result.current?.bulk.onToggle(verano, false)
       })
       await waitFor(() =>
-        expect(refused).toHaveBeenCalledWith('rekordbox', 'unreadable', undefined),
+        expect(refused).toHaveBeenCalledWith('rekordbox', 'unreadable', undefined, undefined),
       )
       expect(editPlaylist).not.toHaveBeenCalled()
     })
