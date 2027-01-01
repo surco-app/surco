@@ -1,0 +1,199 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: Geist;
+    src: url('__FONT__') format('woff2');
+    font-weight: 100 900;
+  }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #16161e; }
+  body { font-family: Geist, system-ui, sans-serif; color: #c0caf5; -webkit-font-smoothing: antialiased; }
+  #glow { position: absolute; left: 50%; top: 50%; width: 1700px; height: 1700px; margin: -850px; border-radius: 50%;
+    background: radial-gradient(closest-side, #283457, transparent); }
+  .scene { position: absolute; inset: 0; transform-origin: 50% 45%; }
+  .grad { background: linear-gradient(90deg, #7aa2f7, #7dcfff); -webkit-background-clip: text; color: transparent; }
+  .big { position: absolute; left: 60px; right: 60px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.02; white-space: nowrap; }
+  #hook .big { top: 370px; font-size: 168px; }
+  #hook .big span { display: block; transform-origin: 0 60%; }
+  #tally { position: absolute; left: 0; right: 0; top: 1080px; display: flex; justify-content: center; gap: 62px; }
+  #tally div { display: flex; gap: 24px; }
+  #tally i { display: block; width: 15px; height: 150px; border-radius: 8px; background: #c0caf5; transform-origin: 50% 100%; }
+  .caption { top: 250px; font-size: 150px; text-align: center; transform-origin: 50% 50%; }
+  .caption span { display: block; }
+  canvas { position: absolute; display: block; border-radius: 20px; box-shadow: 0 30px 80px #0b0b10; }
+  #keys { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 56px; }
+  .key { width: 220px; text-align: center; font-size: 40px; color: #a9b1d6; }
+  .key b { display: flex; align-items: center; justify-content: center; width: 220px; height: 220px; margin-bottom: 26px;
+    border-radius: 36px; border: 3px solid #3b4261; font-size: 110px; font-weight: 500; color: #c0caf5; }
+  #slot { position: absolute; left: 190px; right: 190px; height: 14px; border-radius: 7px; background: #0b0b10; }
+  #end { display: flex; flex-direction: column; align-items: center; }
+  #end img { width: 230px; height: 230px; margin-top: 540px; border-radius: 52px; }
+  #end h1 { font-size: 120px; font-weight: 600; letter-spacing: -0.035em; margin-top: 36px; color: #c0caf5; }
+  #pill { margin-top: 150px; padding: 12px 30px; border-radius: 999px; background: #283457; color: #7aa2f7; font-size: 34px; letter-spacing: 0.14em; font-weight: 500; }
+  #end h2 { font-size: 104px; font-weight: 600; letter-spacing: -0.035em; margin-top: 34px; white-space: nowrap; }
+</style>
+<div id="glow"></div>
+<div class="scene" id="hook">
+  <div class="big"><span>¿Cuentas</span><span>tus vinilos</span><span class="grad">a palotes?</span></div>
+  <div id="tally"></div>
+</div>
+<div class="scene" id="count">
+  <div class="big caption"><span>Una tecla,</span><span class="grad">una rayita</span></div>
+  <canvas id="sheet"></canvas>
+  <div id="keys"></div>
+</div>
+<div class="scene" id="label">
+  <div class="big caption"><span>Y la etiqueta</span><span class="grad">ya está hecha</span></div>
+  <div id="slot"></div>
+  <canvas id="paper"></canvas>
+</div>
+<div class="scene" id="end">
+  <img src="__ICON__" />
+  <h1>Surco</h1>
+  <div id="pill">NUEVO</div>
+  <h2 class="grad">Etiqueta de vinilo</h2>
+</div>
+<script>
+  const D = __DATA__
+  const B = D.beat
+  const $ = (id) => document.getElementById(id)
+  const clamp = (x) => Math.max(0, Math.min(1, x))
+  const outBack = (u) => 1 + 2.9 * (u - 1) ** 3 + 1.9 * (u - 1) ** 2
+  // From nothing to its place, a little past it first.
+  const pop = (t, at, d = 0.26) => (t < at ? 0 : outBack(clamp((t - at) / d)))
+  // A blow that dies away.
+  const hit = (t, at, d = 0.22) => (t < at ? 0 : (1 - clamp((t - at) / d)) ** 2)
+  const jitter = (n) => ((n * 7919) % 13) / 13 - 0.5
+
+  for (let g = 0; g < 4; g++) {
+    const group = document.createElement('div')
+    for (let n = 0; n < 4; n++) group.appendChild(document.createElement('i'))
+    $('tally').appendChild(group)
+  }
+  const strokes = [...document.querySelectorAll('#tally i')]
+  const words = [...document.querySelectorAll('#hook .big span')]
+  for (const [cap, name] of D.parts) {
+    const k = document.createElement('div')
+    k.className = 'key'
+    k.innerHTML = `<b>${cap}</b>${name}`
+    $('keys').appendChild(k)
+  }
+  const caps = [...document.querySelectorAll('.key')]
+
+  const SHEET_W = 960
+  const sheet = $('sheet')
+  const sheetH = Math.round((SHEET_W * D.crop.h) / D.crop.w)
+  sheet.width = SHEET_W
+  sheet.height = sheetH
+  const SHEET_TOP = 660
+  Object.assign(sheet.style, { left: '60px', top: `${SHEET_TOP}px` })
+  $('keys').style.top = `${SHEET_TOP + sheetH + 90}px`
+
+  const paper = $('paper')
+  const PAPER_W = D.paperWidth
+  const paperH = Math.round((PAPER_W * D.paper.h) / D.paper.w)
+  paper.width = PAPER_W
+  paper.height = paperH
+  const PAPER_TOP = 670
+  Object.assign(paper.style, { left: `${(1080 - PAPER_W) / 2}px`, top: `${PAPER_TOP}px`, borderRadius: '10px' })
+  $('slot').style.top = `${PAPER_TOP - 14}px`
+
+  const load = (src) =>
+    new Promise((done) => {
+      const img = new Image()
+      img.onload = () => done(img)
+      img.src = src
+    })
+  const cache = new Map()
+  const frame = async (name) => {
+    if (!cache.has(name)) {
+      cache.clear()
+      cache.set(name, await load(`${D.frames}/${name}`))
+    }
+    return cache.get(name)
+  }
+  const draw = (canvas, img, box) => {
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    const s = img.naturalWidth / 1440
+    ctx.drawImage(img, box.x * s, box.y * s, box.w * s, box.h * s, 0, 0, canvas.width, canvas.height)
+  }
+  // The frame of the take that a moment of the reel shows: every key falls on its beat of the
+  // reel, whatever the take was late by.
+  const sourceAt = (t) => {
+    const keys = D.keys
+    let i = 0
+    while (i + 1 < keys.length && keys[i + 1].at <= t) i++
+    const k = keys[i]
+    const src = t < k.at ? k.src - (k.at - t) : Math.min(k.src + (t - k.at), (keys[i + 1]?.src ?? Infinity) - 0.02)
+    let f = 0
+    while (f + 1 < D.times.length && D.times[f + 1] <= src) f++
+    return D.names[f]
+  }
+
+  const S = D.scenes
+  window.ready = Promise.all([document.fonts.load('600 100px Geist'), load(`${D.frames}/${D.names.at(-1)}`)]).then(
+    ([, last]) => draw(paper, last, D.paper),
+  )
+  window.render = async (t) => {
+    const scene = t < S.count ? 'hook' : t < S.label ? 'count' : t < S.end ? 'label' : 'end'
+    const from = { hook: 0, count: S.count, label: S.label, end: S.end }[scene]
+    for (const el of document.querySelectorAll('.scene')) {
+      el.style.visibility = el.id === scene ? 'visible' : 'hidden'
+      el.style.transform = `scale(${1 + 0.07 * hit(t, from, 0.3)})`
+    }
+    const beat = Math.floor(t / B)
+    $('glow').style.opacity = 0.55 + 0.45 * hit(t, beat * B, B * 0.9)
+
+    if (scene === 'hook') {
+      words.forEach((w, n) => {
+        const p = pop(t, n * B)
+        w.style.opacity = p > 0 ? 1 : 0
+        w.style.transform = `translateY(${(1 - p) * 70}px) scale(${0.9 + 0.1 * p})`
+      })
+      strokes.forEach((s, n) => {
+        const p = pop(t, 3 * B + (n * B) / 4, 0.16)
+        s.style.opacity = p > 0 ? 1 : 0
+        s.style.transform = `rotate(${jitter(n + 1) * 9}deg) scaleY(${p})`
+      })
+    }
+    if (scene === 'count') {
+      draw(sheet, await frame(sourceAt(t)), D.crop)
+      const cap = document.querySelector('#count .caption')
+      cap.style.transform = `scale(${0.9 + 0.1 * pop(t, S.count)})`
+      let row = 0
+      D.keys.forEach((k, n) => {
+        if (k.at <= t && (n === 0 || D.keys[n - 1].part !== k.part)) row = Math.max(row, hit(t, k.at, 0.3))
+      })
+      sheet.style.transform = `scale(${1 + 0.03 * row})`
+      caps.forEach((c, p) => {
+        const mine = D.keys.filter((k) => k.part === p && k.at <= t)
+        const h = mine.length ? hit(t, mine.at(-1).at, 0.2) : 0
+        const b = c.firstChild
+        c.style.transform = `scale(${1 - 0.1 * h})`
+        b.style.background = `rgba(122,162,247,${h})`
+        b.style.borderColor = h > 0.05 ? '#7aa2f7' : '#3b4261'
+        b.style.color = h > 0.4 ? '#16161e' : '#c0caf5'
+        c.style.color = h > 0.05 ? '#7aa2f7' : '#a9b1d6'
+      })
+    }
+    if (scene === 'label') {
+      const out = clamp((t - S.label - B * 0.5) / (B * 3))
+      // It comes out of the printer a step a half beat, as a label does.
+      const stepped = Math.min(1, Math.floor(out * 6 + 0.001) / 6 + pop(out, Math.floor(out * 6) / 6, 0.09) / 6)
+      const shown = out >= 1 ? 1 : clamp(stepped)
+      paper.style.clipPath = `inset(${(1 - shown) * 100}% 0 0 0)`
+      paper.style.transform = `translateY(${-(1 - shown) * paperH}px) scale(${1 + 0.04 * hit(t, S.label + B * 4, 0.3)})`
+      document.querySelector('#label .caption').style.transform = `scale(${0.9 + 0.1 * pop(t, S.label)})`
+    }
+    if (scene === 'end') {
+      const parts = [...$('end').children]
+      parts.forEach((el, n) => {
+        const p = pop(t, S.end + (n < 2 ? 0 : (n - 1) * B))
+        el.style.opacity = p > 0 ? 1 : 0
+        el.style.transform = `translateY(${(1 - p) * 50}px) scale(${0.92 + 0.08 * p})`
+      })
+    }
+  }
+</script>
