@@ -60,7 +60,7 @@ describe('loudness help copy', () => {
 
   // By the name the section carries, or the DJ looks for one that is not in the editor.
   it('points the fixable ones at the setting that fixes them', () => {
-    for (const locale of [en, de]) {
+    for (const locale of LOCALES) {
       for (const fix of ['loudnessFixDc', 'loudnessFixLufs', 'loudnessFixPeak'] as const) {
         expect(locale.editor[fix]).toContain(locale.normalize.title)
       }

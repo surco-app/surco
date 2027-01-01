@@ -2611,7 +2611,7 @@
           },
           {
             "tab": "Traitement",
-            "setting": "Normalisation du loudness",
+            "setting": "Égaliser le volume",
             "value": "−1 dBFS",
             "optional": true,
             "note": "Monte chaque morceau jusqu’à ce que son pic le plus fort soit à −1 dBFS. Ne compresse rien."
@@ -3135,7 +3135,7 @@
         "settings": [
           {
             "tab": "Traitement",
-            "setting": "Normalisation du loudness",
+            "setting": "Égaliser le volume",
             "value": "Streaming −14",
             "note": "Le niveau de Spotify et d’Apple Music, sûr pour l’écoute. Pour la cabine, « Club −9 »."
           },
