@@ -942,52 +942,61 @@ export function useTrackLibrary({
   async function readTrackMeta(base: TrackItem): Promise<boolean> {
     const path = base.inputPath
     const saved = takeRestoredEdit(path)
+    let why: Pick<MetaRead, 'missing' | 'denied'> = {}
     try {
       const read = wantsLightRead(base)
         ? await window.api.readMetaLight(path)
         : { ...(await window.api.readMeta(path)), partial: false }
-      return landRead(base, read, saved)
-    } catch {
-      const savedOrigin = saved && fromLegacy(saved)
-      // The row survives on its file-name parse, but flagged: without the mark, an
-      // unreadable file is indistinguishable from a file that simply carries no tags.
-      // A restored edit still applies — its metadata is better than the name parse,
-      // and losing it to a transient read failure is exactly what the store prevents.
-      // The disk snapshot is the name-parse state the row fell back to, so edits
-      // typed on top of an unreadable file still count as staged.
-      const patch: Partial<TrackItem> = {
-        loadingMeta: false,
-        metaReadFailed: true,
-        diskSignature: trackSignature({ meta: base.meta }),
+      // A failed read carries no tags to land, only why there are none.
+      if (!read.failed) {
+        landRead(base, read, saved)
+        return true
       }
-      const { dials, duration } = takeRestored(path, undefined, saved, base.id)
-      if (dials) Object.assign(patch, { inputBaked: dials, duration })
-      const restored = saved ? restoredPatch(saved) : {}
-      enqueueMetaPatch(base.id, (t) => ({
-        ...t,
-        ...patch,
-        ...restoredUnder(base, t, restored),
-        ...coverOver({}, t, {
-          known: false,
-          restored: restoredUnder(base, t, restored),
-          replaceLowRes: replaceLowResCoverRef.current,
-        }),
-        ...(savedOrigin && originUnder(base, t, savedOrigin)),
-        meta: saved ? mergeReadMeta(base.meta, t.meta, saved.meta) : t.meta,
-        ...clearedUnread(t),
-      }))
-      return false
+      why = read
+    } catch {
+      // Unread all the same, for a reason nobody knows.
     }
+    const savedOrigin = saved && fromLegacy(saved)
+    // The row survives on its file-name parse, but flagged: without the mark, an
+    // unreadable file is indistinguishable from a file that simply carries no tags.
+    // A restored edit still applies — its metadata is better than the name parse,
+    // and losing it to a transient read failure is exactly what the store prevents.
+    // The disk snapshot is the name-parse state the row fell back to, so edits
+    // typed on top of an unreadable file still count as staged.
+    const patch: Partial<TrackItem> = {
+      loadingMeta: false,
+      metaReadFailed: true,
+      metaFileMissing: why.missing,
+      metaDenied: why.denied,
+      diskSignature: trackSignature({ meta: base.meta }),
+    }
+    const { dials, duration } = takeRestored(path, undefined, saved, base.id)
+    if (dials) Object.assign(patch, { inputBaked: dials, duration })
+    const restored = saved ? restoredPatch(saved) : {}
+    enqueueMetaPatch(base.id, (t) => ({
+      ...t,
+      ...patch,
+      ...restoredUnder(base, t, restored),
+      ...coverOver({}, t, {
+        known: false,
+        restored: restoredUnder(base, t, restored),
+        replaceLowRes: replaceLowResCoverRef.current,
+      }),
+      ...(savedOrigin && originUnder(base, t, savedOrigin)),
+      meta: saved ? mergeReadMeta(base.meta, t.meta, saved.meta) : t.meta,
+      ...clearedUnread(t),
+    }))
+    return false
   }
 
   function landRead(
     base: TrackItem,
     read: MetaRead & { partial: boolean },
     edit: SessionEdit | undefined,
-  ): boolean {
+  ): void {
     const path = base.inputPath
     const { tags, duration, durationWithTags, cover, foreignTags } = read
-    const { failed, missing, denied, reviewRaw, fileDate } = read
+    const { reviewRaw, fileDate } = read
     const s = searchFromTags(parseFileName(path), tags)
     const live = tracksRef.current.find((t) => t.id === base.id)
     const { saved, ...held } = takeRestored(path, duration, edit, base.id, durationWithTags)
@@ -1078,29 +1087,21 @@ export function useTrackLibrary({
       ...patch,
       ...restoredUnder(base, t, restored),
       ...coverOver(patch, t, {
-        known: !read.partial && !failed,
+        known: !read.partial,
         restored: restoredUnder(base, t, restored),
         replaceLowRes: replaceLowResCoverRef.current,
       }),
       ...(savedOrigin && originUnder(base, t, savedOrigin)),
-      // A read that succeeded clears the mark a failed one left; a degraded read sets
-      // it, so the row says so instead of looking like a file with no tags.
-      ...(failed ? { metaReadFailed: true } : t.metaReadFailed ? { metaReadFailed: false } : {}),
-      ...(missing
-        ? { metaFileMissing: true }
-        : t.metaFileMissing
-          ? { metaFileMissing: false }
-          : {}),
-      ...(denied ? { metaDenied: true } : t.metaDenied ? { metaDenied: false } : {}),
+      // A read that succeeded clears the marks a failed one left.
+      ...(t.metaReadFailed && { metaReadFailed: false }),
+      ...(t.metaFileMissing && { metaFileMissing: false }),
+      ...(t.metaDenied && { metaDenied: false }),
       ...(t.queryTyped && { query: t.query, queryTyped: true }),
       // Against the read the row holds by now: one can land between the start of this read
       // and its end, and its tags, compared with an older base, would pass for typed ones.
       meta: mergeReadMeta(diskMeta(t) ?? base.meta, t.meta, finalMeta),
       ...clearedUnread(t, foreignTags),
     }))
-    // Reported like a thrown failure so the batch's aggregate notice counts it: the
-    // read degraded, whether or not it raised on the way.
-    return !failed
   }
 
   // Right-click "Start over": rebuild the row from the file alone, exactly as if it had

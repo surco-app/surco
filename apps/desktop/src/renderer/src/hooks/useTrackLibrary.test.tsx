@@ -2088,6 +2088,47 @@ describe('useTrackLibrary meta read failures', () => {
     expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([broken])
   })
 
+  // What main answers for a file it could not read: no tags at all, not empty ones, and why. Taken
+  // for a read that broke, a file that is only gone was told as one whose tags are damaged.
+  it('says why a file could not be read, keeping the session edit it was waiting for', async () => {
+    const onMetaReadFailed = vi.fn()
+    setApi({
+      readMeta: vi.fn((path: string) =>
+        Promise.resolve({
+          tags: {} as ReturnType<typeof emptyMetadata>,
+          duration: null,
+          cover: null,
+          foreignTags: [],
+          failed: true as const,
+          ...(path.includes('gone') ? { missing: true as const } : { denied: true as const }),
+        }),
+      ),
+    })
+    const { result } = renderHook(() =>
+      useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed,
+      }),
+    )
+    await act(() =>
+      result.current.addPaths(['/music/gone.mp3', '/music/locked.mp3'], {
+        '/music/gone.mp3': { meta: { ...emptyMetadata(), title: 'Typed by hand' } },
+      }),
+    )
+
+    const [gone, locked] = result.current.tracks
+    expect(gone).toMatchObject({ metaFileMissing: true, loadingMeta: false })
+    expect(gone.meta.title).toBe('Typed by hand')
+    expect(locked).toMatchObject({ metaDenied: true, metaReadFailed: true })
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith([locked])
+  })
+
   // The same flag, reached the other way. readMeta does NOT reject when the probe fails:
   // it resolves with empty fields so a transient failure never costs the row (see its
   // own comment). That left the catch above unreachable for the commonest case — a
