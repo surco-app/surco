@@ -507,9 +507,27 @@ describe('recording', () => {
     await open()
     vi.useFakeTimers()
     const closing = recorder.close()
-    await vi.advanceTimersByTimeAsync(5000)
+    // As long as a device can take to open at one rate and go back to its own.
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(child().kill).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3000)
     await closing
-    expect(child().kill).toHaveBeenCalled()
+    expect(child().kill).toHaveBeenCalledTimes(1)
+  })
+
+  // Quitting asks only for the file. surco-rec leaves on its own, and can take seconds.
+  it('does not make quitting wait for a process that takes its time to leave', async () => {
+    const { recorder, open, record, stopped, world, child } = setup()
+    world.deaf = true
+    await open()
+    const path = await record()
+    void recorder.close()
+    const quitting = recorder.finish()
+    await stopped('asked', path)
+    await quitting
+    expect(child().closing).toBe(true)
+    expect(child().exited).toBe(false)
+    await recorder.finish()
   })
 
   // Another input would cut the recording.

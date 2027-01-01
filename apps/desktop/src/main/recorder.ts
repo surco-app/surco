@@ -115,9 +115,11 @@ interface Take {
   end: () => void
 }
 
-// macOS can take 3 seconds to put a device back at its own rate, and killed halfway it stays at the
-// other for the whole computer.
-const LEAVE_MS = 5000
+// What macOS can take to open a device at another rate. Told to leave meanwhile, surco-rec finishes
+// opening it and then puts it back at its own, which is another as long. Killed halfway, the device
+// stays at the other rate for the whole computer.
+const RATE_MS = 3000
+const LEAVE_MS = 3 * RATE_MS
 // Far longer than an audio system takes to say what it has. One that hangs never will.
 const LIST_MS = 5000
 // Levels come 20 times a second. A second of them tells a pair with music from one where a
