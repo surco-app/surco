@@ -83,7 +83,8 @@ export function Pill({
   onPress?: () => void
   children: React.ReactNode
 }): React.JSX.Element | null {
-  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(hidden)
+  // Without a menu there is nothing to open either: left open, it came back with the next one.
+  const { open, setOpen, keyed, rootRef, faceRef, focus } = usePillMenu(hidden || !menu)
   if (hidden) return null
   return (
     <div ref={rootRef} data-pill="" {...focus} className="group/pill relative">

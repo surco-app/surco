@@ -109,6 +109,19 @@ describe('UsbExportPill', () => {
     expect(onOpen).toHaveBeenCalledOnce()
   })
 
+  // Left open with nothing in it, it took the next Escape and opened by itself with the next stick.
+  it('closes its menu when the stick beside a failed export is pulled out', () => {
+    const { start, send, plug } = setup()
+    start()
+    send(FAILED)
+    plug(STICK)
+    fireEvent.click(screen.getByTestId('usb-ended-face'))
+    expect(screen.getByTestId('usb-ended-menu')).toBeInTheDocument()
+    plug()
+    plug(STICK)
+    expect(screen.queryByTestId('usb-ended-menu')).toBeNull()
+  })
+
   // Beside another stick there is one line for each fact: that most of it went in was cut short,
   // and hid the reason of the amber under it.
   it('says beside another stick only what was left out', () => {
