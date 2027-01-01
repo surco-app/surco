@@ -4773,23 +4773,24 @@
   },
   "recovery": {
     "title": "Prima di aprire {{program}}",
-    "intro": "L'ultima modifica non si è potuta salvare né annullare, quindi la libreria potrebbe essere cambiata. Quello che è in attesa in Surco aspetta fino all'ultimo passo.",
+    "intro": "L'ultima modifica non si è potuta salvare né annullare, quindi la libreria potrebbe essere cambiata.",
+    "waiting": "Quello che è in attesa in Surco aspetta fino all'ultimo passo.",
     "opened": "Se lo hai già aperto ed è tutto a posto, vai all'ultimo passo.",
+    "again": "È fallito più di una volta. Quello che hai già rimesso a posto e qui ha una sola copia resta com'è.",
     "unsure": "Surco non sa se si è rotto il database o le liste. È quello con una copia di quando è fallito, e il più recente se ce l'hanno entrambi.",
     "outdated": "Non rimettere la copia se da allora hai rimosso o sostituito brani.",
     "see": "Vedi i passi",
     "mayHaveChanged": "La sua libreria potrebbe essere cambiata",
     "step": {
-      "file": "Sostituisci\n{{to}}\ncon questa copia\n{{from}}",
-      "files": "Copia in\n{{to}}\nqueste copie, sostituendo ciò che ha lo stesso nome\n{{from}}",
-      "folder": "Sposta altrove\n{{to}}\ne metti al suo posto una copia di\n{{from}}",
-      "replace": "Sostituisci {{file}} con la copia {{file}}.surco-backup, in Impostazioni → Avanzate → Copie delle collezioni",
-      "serato": "Copia dalla copia fatta quando è fallita, nella cartella serato-backups dei dati di Surco, database V2 in _Serato_ e i crate, file per file, nella sua Subcrates. Il resto va dov'era",
-      "database": "Se era il database, sostituisci database.xml con quello di quella copia, nella cartella virtualdj-backups dei dati di Surco",
-      "lists": "Se erano le liste, sposta la cartella MyLists altrove e metti al suo posto una copia di quella di quella copia, nella cartella virtualdj-backups/lists dei dati di Surco",
+      "files": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi metti in\n{{to}}\nuna copia di\n{{from}}",
+      "again": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi metti in\n{{to}}\nuna copia di quello che c'era prima del primo errore, {{first, moment}}\n{{from}}\no, solo se per allora l'avevi già rimesso a posto, dell'ultima, {{last, moment}}\n{{later}}",
+      "againNew": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi, solo se avevi già recuperato la libreria, {{last, moment}}, metti in\n{{to}}\nuna copia di\n{{later}}",
+      "replace": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}\ne poi metti al suo posto, con il nome {{file}}, una copia di {{file}}.surco-backup, in Impostazioni → Avanzate → Copie delle collezioni",
+      "serato": "Nella cartella serato-backups dei dati di Surco, apri quella di quando è fallita. Per ogni file che contiene, sposta altrove il tuo con quel nome e metti al suo posto una copia. database V2 va in _Serato_ e i crate nella sua Subcrates",
+      "database": "Se era il database, sposta database.xml altrove e metti al suo posto una copia di quello di quando è fallito, che è nella cartella virtualdj-backups dei dati di Surco",
+      "lists": "Se erano le liste, sposta la cartella MyLists altrove e metti al suo posto una copia di quella di quando è fallito, che è nella cartella virtualdj-backups/lists dei dati di Surco",
       "finish": "Scegli «Applica ora» o «Scarta» nella barra",
       "finishDiscard": "Scegli «Scarta» nella barra",
-      "finishReplaces": "Solo allora scegli «Applica ora» o «Scarta» nella barra, perché «Applica ora» sostituisce quella copia",
       "out": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}"
     }
   }

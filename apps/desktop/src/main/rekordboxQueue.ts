@@ -12,8 +12,9 @@ import type {
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
 } from '../shared/types'
+import { keepHeldCopies } from './libraryHistory'
 import type { LibraryRepointResult } from './libraryRepointFlush'
-import { joinBroken, keepCopiesOf, stillBroken } from './recoveryFiles'
+import { joinBroken, keepCopiesOf, type LeftStore } from './recoveryFiles'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import {
   type BatchResult,
@@ -432,8 +433,9 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
 
   const refused = (reason: RekordboxEditRefusal): QueueApply => ({ status: 'refused', reason })
 
-  const unsure = (): BrokenStore[] =>
-    (deps.stores ?? ['library']).map((store) => ({ store, files: [], unknown: true }))
+  const stores = deps.stores ?? ['library']
+  const unsure = (): (BrokenStore & LeftStore)[] =>
+    stores.map((store) => ({ store, files: [], unknown: true }))
 
   // Also of a hold kept by a version that did not say what it was for.
   const brokeOf = (q: CollectionQueue<QueuedRepoint>): BrokenStore[] => q.broke ?? unsure()
@@ -443,18 +445,31 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     delete q.broke
   }
 
-  // A part that breaks inside a hold joins what broke first. One the batch wrote whole is let go:
-  // going back to its copy would undo that write.
-  const holdFor = (q: CollectionQueue<R>, result: Extract<BatchResult, { ok: false }>): void => {
-    const now = result.reason === 'write-unknown' ? (result.broke ?? unsure()) : []
-    const before = q.halted ? brokeOf(q).filter((b) => !result.sound?.includes(b.store)) : []
-    const broke = joinBroken(before, now)
-    if (broke.length === 0) {
-      release(q)
-      return
-    }
-    q.halted = true
+  // The parts an apply wrote whole are let go: going back to their copy would undo that write.
+  const letGo = (q: CollectionQueue<R>, sound: LibraryStore[]): void => {
+    if (!q.halted) return
+    const broke = brokeOf(q).filter((b) => !sound.includes(b.store))
+    if (broke.length > 0) q.broke = broke
+    else release(q)
+  }
+
+  const nameCopies = async (q: CollectionQueue<R>): Promise<void> => {
+    const broke = brokeOf(q)
     q.broke = broke
+    const named = await keepHeldCopies(q.collection ?? here(), broke)
+    // Let go or joined by another while they were copied, this is no longer what it holds.
+    if (q.broke !== broke) return
+    q.broke = named
+    save()
+  }
+
+  const holdFor = async (q: CollectionQueue<R>, now: LeftStore[] = unsure()): Promise<void> => {
+    q.broke = joinBroken(q.halted ? brokeOf(q) : [], now, Date.now())
+    q.halted = true
+    save()
+    await nameCopies(q).catch((err) =>
+      log.warn(`the copies of a library on hold keep their name: ${String(err)}`),
+    )
   }
 
   keepCopiesOf(() => file.queues.flatMap((q) => q.broke ?? []))
@@ -543,8 +558,12 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     if (q.halted && !manual)
       return { status: 'refused', reason: 'write-unknown', broke: brokeOf(q) }
     if (q.halted) {
-      q.broke = stillBroken(brokeOf(q))
-      save()
+      try {
+        await nameCopies(q)
+      } catch (err) {
+        log.warn(`the copies of a library on hold could not be kept: ${String(err)}`)
+        return refused('backup-failed')
+      }
     }
     const repoints = [...q.repoints]
     let askBatch = ensureClosed
@@ -578,7 +597,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       const wide = results.find((r) => !r.written && COLLECTION_WIDE.has(r.reason))
       if (wide && !wide.written) {
         if (wide.reason === 'write-unknown') {
-          holdFor(q, { ok: false, reason: wide.reason, broke: wide.broke })
+          await holdFor(q, wide.broke)
           restack()
           return { status: 'refused', reason: wide.reason, broke: brokeOf(q) }
         }
@@ -607,12 +626,14 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           log.info(`rekordbox repoint found no match for ${basename(repoints[i].to)}`)
       }
       q.repoints = q.repoints.filter((r) => !repoints.includes(r))
-      // Going back to the copy of the hold would undo what has just been written.
-      if (repointedTo.size > 0) release(q)
       save()
     }
     const ops = [...q.ops]
-    if (ops.length === 0)
+    if (ops.length === 0) {
+      if (repointedTo.size > 0) {
+        release(q)
+        save()
+      }
       return {
         status: 'applied',
         tracks: repointedTo.size,
@@ -621,6 +642,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         written: [],
         outcomes: [],
       }
+    }
     let before: Record<string, number> | null = null
     const askAndSnapshot = async (): Promise<boolean> => {
       if (!(await askBatch())) return false
@@ -648,7 +670,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       q.ops = q.ops.filter((o) => !given.has(o.id))
       deps.onSettled?.(leaving, done)
       opsChanged(q)
-      if (whole && wrote) release(q)
+      if (whole && (wrote || repointedTo.size > 0)) release(q)
       save()
       if (wrote && (stamped || before)) {
         try {
@@ -792,10 +814,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         const rest = ops.filter((op) => !written.has(op.id))
         return { ...refusedAnalyses(q, rest, result.reason), applied }
       }
-      if (unknown || q.halted) {
-        holdFor(q, result)
-        save()
-      }
+      const wrote = repointedTo.size > 0 || result.written?.some((o) => o.applied)
+      letGo(q, result.sound ?? (wrote && !unknown ? stores : []))
+      if (unknown) await holdFor(q, result.broke)
+      else save()
       const broke = unknown && { broke: brokeOf(q) }
       if (!result.written?.length) return { status: 'refused', reason: result.reason, ...broke }
       const applied = await settleWritten(

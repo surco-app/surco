@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -8,7 +9,9 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
@@ -191,8 +194,12 @@ interface Bench {
   // The write as it is in the app, and one that leaves the library neither saved nor undone.
   write: Write
   breaks: Write
+  // One that fails and is undone, so the library is as it was.
+  undone: Write
   // As a conversion moves it to the file it made.
   repoint?: Repoint
+  // A batch in several writes: the first goes in and the second breaks.
+  splits?: Write
 }
 
 const closed = async (): Promise<boolean> => true
@@ -226,7 +233,15 @@ function bench(program: DjProgram): Bench {
         virtualdjOpen: open,
         lengthOf: async () => undefined,
       })
-    return { library, tracks, data, write, breaks: broken(library, 1, write), repoint }
+    return {
+      library,
+      tracks,
+      data,
+      write,
+      breaks: broken(library, 1, write),
+      undone: undone(library, write),
+      repoint,
+    }
   }
   if (program === 'serato') {
     const library = join(home, 'Music', '_Serato_')
@@ -246,36 +261,67 @@ function bench(program: DjProgram): Bench {
         backupDir: join(data, 'serato-backups'),
         seratoOpen: open,
       })
-    return { library, tracks, data, write, breaks: broken(library, 2, write), repoint }
+    return {
+      library,
+      tracks,
+      data,
+      write,
+      breaks: broken(library, 2, write),
+      undone: undone(library, write),
+      repoint,
+    }
   }
   if (program === 'rekordbox') {
     const path = settings.rekordboxDbPath as string
     const library = dirname(path)
-    const write: Write = (ops, _closed, stillQueued) =>
-      applyRekordboxBatch(path, ops, { ...shared, stillQueued, realPath: realpathSync })
+    const write: Write = (ops, ensureClosed, stillQueued) =>
+      applyRekordboxBatch(path, ops, {
+        ...shared,
+        ensureClosed,
+        stillQueued,
+        realPath: realpathSync,
+      })
     // A reader left open keeps the commit from going in, once the XML is already the new one.
-    const breaks: Write = async (ops, _closed, stillQueued) => {
-      const reader = openRekordboxDb(path, { readonly: true })
-      try {
-        return await applyRekordboxBatch(path, ops, {
-          ...shared,
-          stillQueued,
-          realPath: realpathSync,
-          onWrite: () => {
-            reader?.exec('BEGIN')
-            reader?.prepare('SELECT count(*) FROM djmdPlaylist').get()
-            gone(library, 1)
-          },
-          onRollback: () => {
-            throw new Error('disk gone')
-          },
-        })
-      } finally {
-        reader?.close()
-        back()
+    const breaksAt =
+      (at: number, perWrite?: number): Write =>
+      async (ops, ensureClosed, stillQueued) => {
+        let writes = 0
+        const reader = openRekordboxDb(path, { readonly: true })
+        try {
+          return await applyRekordboxBatch(path, ops, {
+            ...shared,
+            ensureClosed,
+            stillQueued,
+            realPath: realpathSync,
+            perWrite,
+            onWrite: () => {
+              writes += 1
+              if (writes < at) return
+              reader?.exec('BEGIN')
+              reader?.prepare('SELECT count(*) FROM djmdPlaylist').get()
+              // With a log a reader keeps nothing out, and it is the XML that does not go in.
+              gone(library, reader?.pragma('journal_mode', { simple: true }) === 'wal' ? 0 : 1)
+            },
+            onRollback: () => {
+              throw new Error('disk gone')
+            },
+          })
+        } finally {
+          reader?.close()
+          back()
+        }
       }
-    }
-    return { library, tracks, data, write, breaks }
+    const undone: Write = (ops, ensureClosed, stillQueued) =>
+      applyRekordboxBatch(path, ops, {
+        ...shared,
+        ensureClosed,
+        stillQueued,
+        realPath: realpathSync,
+        onWrite: () => {
+          throw new Error('disk full')
+        },
+      })
+    return { library, tracks, data, write, breaks: breaksAt(1), undone, splits: breaksAt(2, 1) }
   }
   const path =
     program === 'traktor'
@@ -293,13 +339,26 @@ function bench(program: DjProgram): Bench {
     writeFileSync(path, readFileSync(path).subarray(0, 100))
     return { ok: false, reason: 'write-unknown' }
   }
-  return { library: dirname(path), tracks, data, write, breaks }
+  return { library: dirname(path), tracks, data, write, breaks, undone: write }
 }
 
 const broken =
   <A extends unknown[], R>(library: string, lets: number, write: (...args: A) => Promise<R>) =>
   async (...args: A): Promise<R> => {
     gone(library, lets)
+    try {
+      return await write(...args)
+    } finally {
+      back()
+    }
+  }
+
+// The disk fails once and then takes everything again, the undo with it.
+const undone =
+  (library: string, write: Write): Write =>
+  async (...args) => {
+    gone(library, 0.5)
+    disk.unplug = back
     try {
       return await write(...args)
     } finally {
@@ -315,6 +374,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
   const heard = new Set<(applied: RekordboxQueueApplied) => void>()
   const shown = new Set<(state: RekordboxQueueState) => void>()
   let writes = write
+  let isClosed = true
   let repoints = repoint ?? (async () => [])
   const queue = createRekordboxQueue({
     store: fileStore(join(data, 'queue.json')),
@@ -341,7 +401,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
     },
     ready: async () => {},
     onIssue: () => () => {},
-    applyNow: async () => pressedNotice(await queue.apply(closed, { manual: true })),
+    applyNow: async () => pressedNotice(await queue.apply(async () => isClosed, { manual: true })),
   }
   const opened: string[] = []
   const told: FailureTold[] = []
@@ -401,6 +461,13 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
       })
     },
     pressesApply: async (): Promise<void> => {
+      isClosed = true
+      await act(async () => {
+        await hook.result.current.handle.applyNow()
+      })
+    },
+    pressesApplyWithItOpen: async (): Promise<void> => {
+      isClosed = false
       await act(async () => {
         await hook.result.current.handle.applyNow()
       })
@@ -412,14 +479,9 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
   }
 }
 
-// As Finder puts something where there is already something of its name: in its place, whole.
-function put(from: string, to: string): void {
-  rmSync(to, { recursive: true, force: true })
-  cpSync(from, to, { recursive: true })
-}
-
 // Does with the files what each step says, and nothing it does not. What is moved goes to `aside`.
-function follow(text: string, library: string, aside: string): string[][] {
+// `back` is the dialog the DJ had followed before this one, if he had.
+function follow(text: string, library: string, aside: string, back?: string): void {
   const steps = text
     .split(/^\d+\. /m)
     .slice(1)
@@ -430,28 +492,37 @@ function follow(text: string, library: string, aside: string): string[][] {
     for (let n = 2; existsSync(place); n++) place = join(aside, `${basename(path)} ${n}`)
     renameSync(path, place)
   }
-  const whole = (path: string): string => (path.startsWith('/') ? path : join(library, path))
-  const said = (step: string[], ...shape: string[]): boolean =>
-    shape.every((words, i) => step[i * 2] === words)
-  for (const step of steps) {
-    const oneCopy = step[0].match(/^Replace (.+) with the copy (.+\.surco-backup), in Settings/)
-    if (step[0] === 'Move out of its folder, if still there')
-      for (const path of step.slice(1).map(whole)) existsSync(path) && moveOut(path)
-    else if (said(step, 'Move somewhere else', 'and put in its place a copy of')) {
-      moveOut(step[1])
-      put(step[3], step[1])
-    } else if (said(step, 'Replace', 'with this copy')) put(step[3], step[1])
-    else if (said(step, 'Copy to', 'these copies, replacing what has the same name'))
-      for (const from of step.slice(3)) put(from, join(step[1], basename(from)))
-    else if (oneCopy) {
-      const copies = readdirSync(libraryBackupRoot(), { recursive: true, encoding: 'utf8' })
+  // Nothing is ever put over something that is there.
+  const put = (from: string, to: string): void => {
+    expect(existsSync(to), to).toBe(false)
+    cpSync(from, to, { recursive: true })
+  }
+  const leavesAlone = text.includes(i18n.t('recovery.again'))
+  for (const [move, ...rest] of steps) {
+    expect(move).toBe('Move out of its folder, if still there')
+    const then = rest.findIndex((line) => line.startsWith('and then'))
+    const paths = (then === -1 ? rest : rest.slice(0, then)).map((path) =>
+      path.startsWith('/') ? path : join(library, path),
+    )
+    const [how, to, which, ...copies] = then === -1 ? [] : rest.slice(then)
+    const last = copies.findIndex((line) => line.startsWith('or, only if you had already put'))
+    if (leavesAlone && back && last === -1 && which && paths.every((path) => back.includes(path)))
+      if (!how.includes('only if')) continue
+    for (const path of paths) if (existsSync(path)) moveOut(path)
+    if (!how) continue
+    const oneCopy = how.match(/^and then put in its place, with the name (\S+), a copy of (\S+),/)
+    if (oneCopy) {
+      const found = readdirSync(libraryBackupRoot(), { recursive: true, encoding: 'utf8' })
         .filter((name) => basename(name) === oneCopy[2] && name.startsWith(basename(library)))
         .map((name) => join(libraryBackupRoot(), name))
-      expect(copies).toHaveLength(1)
-      put(copies[0], join(library, oneCopy[1]))
-    } else throw new Error(`nobody could do this: ${step.join(' / ')}`)
+      expect(found).toHaveLength(1)
+      put(found[0], join(library, oneCopy[1]))
+      continue
+    }
+    if (how.includes('only if you had already') && !back) continue
+    const chosen = last === -1 ? copies : back ? copies.slice(last + 1) : copies.slice(0, last)
+    for (const from of chosen) put(from, join(to, basename(from)))
   }
-  return steps
 }
 
 const databaseOf = (library: string): string => join(library, 'database.xml')
@@ -647,7 +718,7 @@ describe('following the steps destroys nothing', () => {
         rewritten: () => {},
         seratoOpen: open,
       })
-    const surco = app('serato', { library, tracks, data, write, breaks: write })
+    const surco = app('serato', { library, tracks, data, write, breaks: write, undone: write })
     surco.using(async (...args) => {
       disk.unplug = () => renameSync(drive, away)
       try {
@@ -657,7 +728,7 @@ describe('following the steps destroys nothing', () => {
       }
     })
     await surco.applies([...CHANGES.serato(tracks), rename('Battery', 'Renamed list')])
-    return { surco, library, before, data, write }
+    return { surco, library, tracks, before, data, write }
   }
 
   it('keeps every crate the write never touched when the drive went away during it', async () => {
@@ -669,10 +740,45 @@ describe('following the steps destroys nothing', () => {
     expect(surco.queue.state().items).toEqual([])
   })
 
+  it('gives back what the DJ did on a drive that came back, when a second try breaks', async () => {
+    const { surco, library, tracks, data, write } = await unplugged()
+    const first = surco.opened[0]
+    follow(first, library, asideOf(data))
+    const since = retitle(tracks[1], 'Since the drive came back')
+    expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
+    const worked = everything(library)
+    surco.using(broken(library, 2, write))
+    await surco.pressesApply()
+    const there = everything(library)
+    const aside = asideOf(data, 'second')
+    follow(surco.fromThePill(), library, aside, first)
+    expect(everything(library)).toEqual(worked)
+    expect(lost(there, library, aside)).toEqual([])
+  })
+
   // The crate was going to be made and never was, so one of that name is the DJ's.
   it('does not name what the write had only planned', async () => {
     const { surco } = await unplugged()
     expect(surco.opened[0]).not.toContain('Other.crate')
+  })
+
+  // No file of it goes into a copy, so there is nothing to put back: VirtualDJ makes the folder.
+  it('moves away the lists of a VirtualDJ that had none, and Apply now works after', async () => {
+    const made = bench('virtualdj')
+    const lists = listsOf(made.library)
+    rmSync(lists, { recursive: true })
+    mkdirSync(lists)
+    const surco = app('virtualdj', made)
+    surco.using(made.breaks)
+    await surco.applies([create('New')])
+    const there = everything(made.library)
+    const aside = asideOf(made.data)
+    follow(surco.opened[0], made.library, aside)
+    expect(existsSync(lists)).toBe(false)
+    expect(lost(there, made.library, aside)).toEqual([])
+    surco.using(made.write)
+    await surco.pressesApply()
+    expect(readdirSync(lists)).toContain('New.vdjfolder')
   })
 
   it('keeps what of the lists of VirtualDJ never went into the copy, and the lists made since', async () => {
@@ -735,24 +841,6 @@ describe('a second write that breaks inside one hold', () => {
     },
     20_000,
   )
-
-  // The first copy would take away what the DJ did since he put the library back.
-  it.each(['serato', 'virtualdj'] as const)(
-    'goes back to the last copy of %s once the DJ put it back and went on working',
-    async (program) => {
-      const { library, tracks, data, surco, write } = await halfWritten(program, CHANGES[program])
-      const aside = join(data, 'aside')
-      mkdirSync(aside)
-      follow(surco.opened[0], library, aside)
-      const since =
-        program === 'serato' ? retitle(tracks[1], 'Since') : create('Since the library went back')
-      expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
-      const worked = everything(library)
-      await surco.pressesApply()
-      follow(surco.opened[1], library, aside)
-      expect(everything(library)).toEqual(worked)
-    },
-  )
 })
 
 // A conversion leaves the library naming a file that is gone until this write goes in.
@@ -803,3 +891,247 @@ describe.each([
     })
   },
 )
+
+type Kept = 'rekordbox' | 'serato' | 'virtualdj'
+const KEPT = ['rekordbox', 'serato', 'virtualdj'] as const
+
+const asideOf = (data: string, name = 'aside'): string => {
+  const aside = join(data, name)
+  mkdirSync(aside)
+  return aside
+}
+
+// What was there and is now neither in the library nor where the steps had it moved.
+function lost(there: Record<string, string>, ...places: string[]): string[] {
+  const kept = new Set(places.flatMap((place) => Object.values(everything(place))))
+  return Object.keys(there).filter((name) => !kept.has(there[name]))
+}
+
+// The copies the steps name, with what is in them.
+const copiesIn = (text: string, data: string): Record<string, unknown> =>
+  Object.fromEntries(
+    text
+      .split('\n')
+      .filter((line) => line.startsWith(data) || line.startsWith(libraryBackupRoot()))
+      .map((path) => [
+        path,
+        statSync(path).isDirectory() ? everything(path) : readFileSync(path, 'base64'),
+      ]),
+  )
+
+// rekordbox dying with changes of its own in the log, which the next to open the collection folds.
+function leavesLog(library: string, data: string): void {
+  const db = join(library, 'master.db')
+  const names = [db, `${db}-wal`]
+  const reader = openRekordboxDb(db)
+  reader?.pragma('journal_mode = WAL')
+  reader?.exec('BEGIN')
+  reader?.prepare('SELECT count(*) FROM djmdPlaylist').get()
+  const writer = openRekordboxDb(db)
+  writer?.exec("UPDATE djmdPlaylist SET Name = Name || ' seen'")
+  for (const name of names) cpSync(name, join(data, basename(name)))
+  writer?.close()
+  reader?.close()
+  for (const name of names) renameSync(join(data, basename(name)), name)
+  rmSync(`${db}-shm`, { force: true })
+  expect(statSync(`${db}-wal`).size).not.toBe(0)
+}
+
+describe('trying again while the library is on hold', () => {
+  const another = (program: Kept, tracks: BatteryTrack[], name: string): QueueOp =>
+    program === 'serato' ? retitle(tracks[1], name) : create(name)
+  // What the first try left in place is not written again, and it takes more than that to break.
+  const more = (program: Kept, tracks: BatteryTrack[]): QueueOp[] => [
+    ...(program === 'serato' ? [retitle(tracks[1], 'More')] : []),
+    create('More'),
+  ]
+
+  // The DJ presses Apply now with nothing put back: each try backs up what the first one left.
+  it.each(KEPT)(
+    'keeps the steps of %s whole after two undone tries, and gives both copies after a third that breaks',
+    async (program) => {
+      const { library, tracks, data, before, surco, undone, breaks } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      const first = surco.opened[0]
+      const copies = copiesIn(first, data)
+      expect(Object.keys(copies)).not.toEqual([])
+      if (program === 'rekordbox') leavesLog(library, data)
+      surco.queue.enqueue(more(program, tracks))
+      surco.using(undone)
+      for (const _ of [1, 2]) {
+        const waited = surco.queue.state().items
+        await surco.pressesApply()
+        expect(surco.queue.state().items).toEqual(waited)
+        expect(surco.fromThePill()).toBe(first)
+        expect(copiesIn(first, data)).toEqual(copies)
+      }
+      surco.using(breaks)
+      await surco.pressesApply()
+      const both = surco.fromThePill()
+      for (const path of Object.keys(copies)) expect(both).toContain(path)
+      expect(Object.keys(copiesIn(both, data)).length).toBeGreaterThan(Object.keys(copies).length)
+      const there = everything(library)
+      const aside = asideOf(data)
+      follow(both, library, aside)
+      expect(everything(library)).toEqual(before)
+      expect(lost(there, library, aside)).toEqual([])
+    },
+    30_000,
+  )
+
+  it.each(KEPT)(
+    'gives back what the DJ did in %s after putting it back, when a second try breaks',
+    async (program) => {
+      const { library, tracks, data, surco, write, breaks } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      follow(surco.opened[0], library, asideOf(data))
+      const since = another(program, tracks, 'Since it went back')
+      expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
+      const worked = everything(library)
+      surco.using(breaks)
+      await surco.pressesApply()
+      const there = everything(library)
+      const aside = asideOf(data, 'second')
+      follow(surco.fromThePill(), library, aside, surco.opened[0])
+      expect(everything(library)).toEqual(worked)
+      expect(lost(there, library, aside)).toEqual([])
+    },
+    30_000,
+  )
+
+  // The second try never gets to what the first one broke, which the DJ had put back by then.
+  it('leaves alone a crate put back that only the first try broke', async () => {
+    const { library, tracks, data, surco, write } = await halfWritten('serato', ([one]) => [
+      rename('Battery', 'Renamed list'),
+      retitle(one, 'Renamed'),
+    ])
+    follow(surco.opened[0], library, asideOf(data))
+    const since = [addTo('Battery', tracks[0]), create('Mine')]
+    expect(await write(since, closed, () => true)).toMatchObject({ ok: true })
+    surco.queue.dropMany(surco.queue.queuedOps().map((op) => op.id))
+    const worked = everything(library)
+    surco.queue.enqueue([retitle(tracks[1], 'Later'), create('Later')])
+    surco.using(broken(library, 1, write))
+    await surco.pressesApply()
+    follow(surco.fromThePill(), library, asideOf(data, 'second'), surco.opened[0])
+    expect(everything(library)).toEqual(worked)
+  })
+
+  it('keeps what rekordbox took in the first write of a batch whose second one breaks', async () => {
+    const { library, data, before, surco, splits } = await halfWritten(
+      'rekordbox',
+      CHANGES.rekordbox,
+    )
+    surco.queue.enqueue([create('Second')])
+    const noCopy = surco.opened[0]
+    surco.using(splits as Write)
+    await surco.pressesApply()
+    expect(surco.queue.state().items).toHaveLength(1)
+    const both = surco.fromThePill()
+    for (const path of Object.keys(copiesIn(noCopy, data))) expect(both).toContain(path)
+    const there = everything(library)
+    const aside = asideOf(data)
+    follow(both, library, aside)
+    expect(everything(library)).toEqual(before)
+    expect(lost(there, library, aside)).toEqual([])
+  }, 30_000)
+
+  it('gives back the first write of a split batch when the library had been put back', async () => {
+    const { library, data, surco, splits } = await halfWritten('rekordbox', CHANGES.rekordbox)
+    follow(surco.opened[0], library, asideOf(data))
+    surco.queue.enqueue([create('Second')])
+    surco.using(splits as Write)
+    await surco.pressesApply()
+    follow(surco.fromThePill(), library, asideOf(data, 'second'), surco.opened[0])
+    const db = openRekordboxDb(join(library, 'master.db'), { readonly: true })
+    const names = db?.prepare('SELECT Name FROM djmdPlaylist').pluck().all()
+    db?.close()
+    expect(names).toContain('New')
+    expect(names).not.toContain('Second')
+  }, 30_000)
+
+  // Nobody put it back: the program rewrote it as it closed, and its date says nothing.
+  it.each(KEPT)(
+    'still gives the first copy of %s when the program rewrote a file in between',
+    async (program) => {
+      const { library, tracks, data, before, surco, write, breaks } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      surco.queue.enqueue(more(program, tracks))
+      if (program === 'rekordbox') {
+        const db = openRekordboxDb(join(library, 'master.db'))
+        db?.exec("UPDATE djmdPlaylist SET Name = Name || ' seen'")
+        db?.close()
+      } else if (program === 'serato')
+        await write([retitle(tracks[1], 'By Serato')], closed, () => true)
+      else
+        for (const name of Object.keys(everything(library)))
+          if (/MyLists.+Battery/.test(name)) appendFileSync(join(library, name), '\n')
+      for (const name of Object.keys(everything(library)))
+        utimesSync(join(library, name), new Date(), new Date())
+      surco.using(breaks)
+      await surco.pressesApply()
+      const there = everything(library)
+      const aside = asideOf(data)
+      follow(surco.fromThePill(), library, aside)
+      expect(everything(library)).toEqual(before)
+      expect(lost(there, library, aside)).toEqual([])
+    },
+    30_000,
+  )
+
+  it.each(KEPT)(
+    'keeps the steps of %s whole when it is put back, worked on and Apply now finds it open',
+    async (program) => {
+      const { library, tracks, data, before, surco, write } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      const first = surco.opened[0]
+      follow(first, library, asideOf(data))
+      const since = another(program, tracks, 'Since it went back')
+      expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
+      const there = everything(library)
+      await surco.pressesApplyWithItOpen()
+      expect(surco.queue.state().halted).toBe(true)
+      expect(surco.fromThePill()).toBe(first)
+      const aside = asideOf(data, 'second')
+      follow(surco.fromThePill(), library, aside)
+      expect(everything(library)).toEqual(before)
+      expect(lost(there, library, aside)).toEqual([])
+    },
+    30_000,
+  )
+
+  it.each(KEPT)(
+    'gives only the new copy of %s once a try went in and a later one breaks',
+    async (program) => {
+      const { library, tracks, data, surco, write, breaks } = await halfWritten(
+        program,
+        CHANGES[program],
+      )
+      const old = Object.keys(copiesIn(surco.opened[0], data))
+      follow(surco.opened[0], library, asideOf(data))
+      surco.using(write)
+      await surco.pressesApply()
+      expect(surco.queue.state().halted).toBeUndefined()
+      const written = everything(library)
+      surco.using(breaks)
+      await surco.applies([
+        another(program, tracks, 'Later'),
+        create('Later too'),
+        create('And this'),
+      ])
+      const text = surco.fromThePill()
+      for (const path of old) expect(text).not.toContain(path)
+      follow(text, library, asideOf(data, 'second'))
+      expect(everything(library)).toEqual(written)
+    },
+    30_000,
+  )
+})

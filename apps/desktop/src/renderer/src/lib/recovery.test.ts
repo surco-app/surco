@@ -29,11 +29,18 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     recoveryOf(program, { broke, waits }).steps.map(({ key, values }) => tr(key, values))
 
   // master.db put back beside a -wal that still holds frames: SQLite would play them over the copy.
-  it('takes the -wal and the -shm of rekordbox away before its copy is put back', () => {
-    const [aside, replace] = stepsOf('rekordbox')
-    expect(aside).toContain('master.db-wal')
-    expect(aside).toContain('master.db-shm')
-    expect(replace).toContain('master.db.surco-backup')
+  // Taken away without it, the work they hold is lost.
+  it('moves the -wal and the -shm of rekordbox in one step with its master.db, and never alone', () => {
+    const files = [{ path: '/rb/master.db', copies: [{ path: '/copies/master.db', at: 1 }] }]
+    for (const broke of [unknownStores('rekordbox'), [{ store: 'library' as const, files }]]) {
+      const steps = stepsOf('rekordbox', broke)
+      expect(steps).toHaveLength(2)
+      for (const name of ['master.db', 'master.db-wal', 'master.db-shm'])
+        expect(
+          steps[0].split('\n').some((line) => line.endsWith(name)),
+          name,
+        ).toBe(true)
+    }
   })
 
   it.each([
@@ -60,79 +67,75 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     for (const name of ['database V2', '_Serato_', 'Subcrates']) expect(step).toContain(name)
   })
 
-  it('does with each file what main says it has to be done with it', () => {
-    const steps = stepsOf('virtualdj', [
-      {
-        store: 'database',
-        files: [
-          { path: '/vdj/a.surco-write', copy: null, left: {} },
-          { path: '/vdj/b', copy: null, left: {} },
-          { path: '/vdj/database.xml', copy: '/copies/database.xml', left: {} },
-        ],
-      },
-      {
-        store: 'lists',
-        files: [{ path: '/vdj/MyLists', copy: '/copies/MyLists', folder: true, left: {} }],
-      },
-    ])
-    expect(steps).toHaveLength(4)
-    // Joined in a line, nobody can tell where a path with a comma in it ends.
-    expect(steps[0].split('\n').slice(1)).toEqual(['/vdj/a.surco-write', '/vdj/b'])
-    for (const [step, name] of [
-      [steps[1], 'database.xml'],
-      [steps[2], 'MyLists'],
-    ]) {
-      expect(step).toContain(`/copies/${name}`)
-      expect(step).toContain(`/vdj/${name}`)
-      expect(step).not.toMatch(/{{/)
-    }
+  const at = (path: string, ...copies: [string | null, number][]) => ({
+    path,
+    copies: copies.map(([copy, when]) => ({ path: copy, at: when })),
   })
 
-  // Finder replaces a folder of the same name whole, with every crate nobody touched in it.
-  it('copies the files of a folder one by one, and never says to put the folder over the other', () => {
+  // Joined in a line, nobody can tell where a path with a comma in it ends. Put over what is
+  // there, a copy would destroy it, so what is there is named first.
+  it('moves away what is there before it puts in each copy, a path on each line', () => {
     const steps = stepsOf('serato', [
       {
         store: 'library',
-        files: ['database V2', 'Subcrates/A, B.crate', 'Subcrates/C.crate'].map((name) => ({
-          path: `/usb/_Serato_/${name}`,
-          copy: `/copies/USB/${name}`,
-          left: {},
-        })),
+        files: [
+          at('/usb/_Serato_/New.crate', [null, 1]),
+          ...['database V2', 'Subcrates/A, B.crate', 'Subcrates/C.crate'].map((name) =>
+            at(`/usb/_Serato_/${name}`, [`/copies/USB/${name}`, 1]),
+          ),
+        ],
       },
     ])
-    expect(steps).toHaveLength(3)
-    expect(steps[0].split('\n')).toEqual([
-      expect.any(String),
-      '/usb/_Serato_/database V2',
-      expect.any(String),
-      '/copies/USB/database V2',
+    expect(steps.map((step) => step.split('\n').filter((line) => line.startsWith('/')))).toEqual([
+      ['/usb/_Serato_/New.crate'],
+      ['/usb/_Serato_/database V2', '/usb/_Serato_', '/copies/USB/database V2'],
+      [
+        '/usb/_Serato_/Subcrates/A, B.crate',
+        '/usb/_Serato_/Subcrates/C.crate',
+        '/usb/_Serato_/Subcrates',
+        '/copies/USB/Subcrates/A, B.crate',
+        '/copies/USB/Subcrates/C.crate',
+      ],
+      [],
     ])
-    expect(steps[1].split('\n')).toEqual([
-      expect.any(String),
-      '/usb/_Serato_/Subcrates',
-      expect.any(String),
-      '/copies/USB/Subcrates/A, B.crate',
-      '/copies/USB/Subcrates/C.crate',
-    ])
+    for (const step of steps) expect(step).not.toMatch(/{{/)
   })
 
-  // Pressed first, it writes the library again and the one good copy is gone.
-  it.each(['rekordbox', 'traktor', 'engine'] as const)(
-    'leaves Apply now for the end in %s, since it replaces that copy',
-    (program) => {
-      const last = stepsOf(program).at(-1)
-      expect(last).toContain(tr('rekordboxQueue.applyNow'))
-      expect(last).toContain(tr('rekordboxQueue.discard'))
-      expect(last).toBe(tr('recovery.step.finishReplaces'))
-    },
-  )
+  // Only the DJ knows whether he had put it back in between, and when he did.
+  it('gives the first copy and the last of what broke more than once, each with its local time', () => {
+    const times = [Date.UTC(2026, 11, 31, 10), Date.UTC(2026, 11, 31, 11), Date.UTC(2027, 0, 1, 9)]
+    const files = [
+      at('/vdj/database.xml', ...times.map((t, i): [string, number] => [`/${i}/database.xml`, t])),
+    ]
+    const broke = [{ store: 'database' as const, files }]
+    const [step] = stepsOf('virtualdj', broke)
+    const said = (t: number) =>
+      new Intl.DateTimeFormat(lng, { dateStyle: 'medium', timeStyle: 'medium' }).format(t)
+    const order = [said(times[0]), '/0/database.xml', said(times[2]), '/2/database.xml']
+    const places = order.map((part) => step.indexOf(part))
+    expect(places).not.toContain(-1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(step).not.toContain('/1/database.xml')
+    expect(recoveryText(tr, 'virtualdj', { broke, waits: true })).toContain(tr('recovery.again'))
+  })
 
-  it.each(['serato', 'virtualdj'] as const)(
-    'does not say so of %s, which keeps every copy',
-    (program) => {
-      expect(stepsOf(program).at(-1)).toBe(tr('recovery.step.finish'))
-    },
-  )
+  it('only takes out what was not there before the first failure, unless it was put right since', () => {
+    const [step] = stepsOf('serato', [
+      {
+        store: 'library',
+        files: [at('/usb/New.crate', [null, 1], ['/2/New.crate', Date.UTC(2027, 0, 1, 9)])],
+      },
+    ])
+    expect(step).toContain('/2/New.crate')
+    expect(step).toContain('2027')
+  })
+
+  it('says nothing of a second failure when there was one', () => {
+    const files = [at('/vdj/database.xml', ['/1/database.xml', 1])]
+    expect(
+      recoveryText(tr, 'virtualdj', { broke: [{ store: 'database', files }], waits: true }),
+    ).not.toContain(tr('recovery.again'))
+  })
 
   // With nothing left waiting the bar only has Discard, and Apply now is looked for in vain.
   it.each(DJ_PROGRAMS)('asks only for Discard in %s when nothing waits', (program) => {
@@ -140,6 +143,11 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
       const last = stepsOf(program, broke, false).at(-1)
       expect(last).toContain(tr('rekordboxQueue.discard'))
       expect(last).not.toContain(tr('rekordboxQueue.applyNow'))
+      expect(stepsOf(program, broke).at(-1)).toContain(tr('rekordboxQueue.applyNow'))
+      expect(recoveryText(tr, program, { broke, waits: false })).not.toContain(
+        tr('recovery.waiting'),
+      )
+      expect(recoveryText(tr, program, { broke, waits: true })).toContain(tr('recovery.waiting'))
     }
   })
 
@@ -166,7 +174,7 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
       const text = recoveryText(tr, program, UNKNOWN(program))
       for (const [i, step] of stepsOf(program).entries())
         expect(text).toContain(`${i + 1}. ${step}`)
-      expect(text).not.toMatch(/—|: |recovery\./)
+      expect(text).not.toMatch(/—|: |recovery\.|undefined/)
     }
   })
 })

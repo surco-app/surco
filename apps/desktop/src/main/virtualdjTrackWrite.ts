@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
 import log from 'electron-log/main'
-import type { BrokenStore } from '../shared/recovery'
 import { sameName, saysNew } from '../shared/sameName'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
+import type { LeftStore } from './recoveryFiles'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import type { SeratoTagField } from './seratoDatabaseWrite'
@@ -411,8 +411,8 @@ export async function repointVirtualdjTracks(
     const roots = deps.roots()
     const listed = virtualdjListed(roots)
     const results = repoints.map((r, i) => movedSong(draft, r, facts[i], roots, listed))
-    const broke: BrokenStore[] = []
-    const telling = { ...deps, onBroken: (b: BrokenStore) => broke.push(b) }
+    const broke: LeftStore[] = []
+    const telling = { ...deps, onBroken: (b: LeftStore) => broke.push(b) }
     const unknown = () =>
       repoints.map(() => ({ written: false, reason: 'write-unknown', broke }) as const)
     const written = await commitVirtualdjDraft(draft, telling)

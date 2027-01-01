@@ -3,16 +3,11 @@ import type { DjProgram } from './djProgram'
 // The parts of a library that a program keeps apart, each with its own copies.
 export type LibraryStore = 'library' | 'database' | 'lists'
 
-// One file, or one folder whole, that a write left neither saved nor undone, with whole paths: the
-// copy is the one of that very write, since others may have been made after it.
+// One file, or one folder whole, that writes left neither saved nor undone, with whole paths: a copy
+// per write that broke it, the first one first, and when it did. Null when it was not there.
 export interface BrokenFile {
   path: string
-  // None when it was not there before, so it only has to go.
-  copy: string | null
-  folder?: true
-  // How that write left each file it got to, null when the disk did not answer. Whoever finds them
-  // otherwise knows that somebody has put them right since.
-  left: Record<string, string | null>
+  copies: { path: string | null; at: number }[]
 }
 
 export interface BrokenStore {

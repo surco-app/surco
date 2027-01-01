@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
+import { backupOf } from './libraryBackups'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import type { ContentFacts } from './rekordboxContentAdd'
@@ -386,6 +390,31 @@ describe('rekordbox queue', () => {
     })
     await q.apply(closed, { manual: true })
     expect(q.state()).toMatchObject({ halted: true, items: [] })
+  })
+
+  // The write would take the place of the one copy that puts the library back.
+  it('writes nothing while it cannot keep the copy of the hold under another name', async () => {
+    const at = join(mkdtempSync(join(tmpdir(), 'surco-queue-')), 'master.db')
+    const copy = backupOf(at, 'backup')
+    mkdirSync(dirname(copy), { recursive: true })
+    writeFileSync(copy, 'sound')
+    writeFileSync(join(dirname(copy), 'history'), 'in the way')
+    const d = deps({ collection: () => at })
+    d.applyBatch.mockResolvedValueOnce({
+      ok: false,
+      reason: 'write-unknown',
+      broke: [{ store: 'library', files: [{ path: at, copy }] }],
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    d.applyBatch.mockClear()
+    const again = await q.apply(closed, { manual: true })
+    expect(again).toMatchObject({ status: 'refused', reason: 'backup-failed' })
+    expect(d.applyBatch).not.toHaveBeenCalled()
+    expect(q.state()).toMatchObject({ halted: true, changes: 1 })
+    rmSync(join(dirname(copy), 'history'))
+    expect(await q.apply(closed, { manual: true })).toMatchObject({ status: 'applied' })
   })
 
   // VirtualDJ's database was on hold and this try put it in whole; only its lists were turned

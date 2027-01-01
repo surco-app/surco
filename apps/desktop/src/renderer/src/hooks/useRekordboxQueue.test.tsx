@@ -581,7 +581,7 @@ describe('useRekordboxQueue', () => {
   // A conversion, a removal or a tag sync that reached a library on hold: the same failure as an
   // edit it turns down, with the steps it was left with, and no second one beside it.
   it('tells a write turned down by the hold as the failure of the library, with its own steps', async () => {
-    const files = [{ path: '/rb/master.db', copy: '/rb/master.db.surco-backup', left: {} }]
+    const files = [{ path: '/rb/master.db', copies: [{ path: '/copies/master.db', at: 1 }] }]
     const broke: BrokenStore[] = [{ store: 'library', files }]
     const { hook, line, issue } = setup({
       cueQueue: async () => ({ tracks: 0, changes: 0, items: [], halted: true, broke }),

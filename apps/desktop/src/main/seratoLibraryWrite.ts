@@ -11,10 +11,9 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import log from 'electron-log/main'
-import type { BrokenStore } from '../shared/recovery'
 import { concat } from '../shared/serato'
 import { makeDir, removeMadeDirs } from './madeDirs'
-import { holdsCopyIn, toMoveOut, toPutBack } from './recoveryFiles'
+import { holdsCopyIn, type LeftStore, toMoveOut, toPutBack } from './recoveryFiles'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 
 export interface FileStamp {
@@ -163,7 +162,7 @@ export interface SeratoCommitDeps {
   now?: () => Date
   sessionBackup?: () => Promise<void>
   // Told right before a 'write-unknown', with what puts back what it may have left half done.
-  onBroken?: (broken: BrokenStore) => void
+  onBroken?: (broken: LeftStore) => void
 }
 
 export type SeratoCommit =

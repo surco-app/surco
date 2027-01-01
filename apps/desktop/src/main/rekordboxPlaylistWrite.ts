@@ -15,7 +15,6 @@ import {
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
-import type { BrokenFile } from '../shared/recovery'
 import { withoutBreaks } from '../shared/separatorRefs'
 import { trackChange } from '../shared/trackChange'
 import type {
@@ -29,7 +28,7 @@ import type {
 import { backupOf } from './libraryBackups'
 import { reindexedPhrases } from './phraseReindex'
 import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
-import { keepsCopyOf, toMoveOut, toPutBack } from './recoveryFiles'
+import { type LeftFile, toMoveOut, toPutBack } from './recoveryFiles'
 import {
   type AnalysisPlan,
   analysisPathOf,
@@ -192,21 +191,16 @@ function toUndo(
   lost: boolean,
   files: string[],
   created: CreationLog,
-): BrokenFile[] {
+): LeftFile[] {
   const back = [...(lost ? [collectionPath] : []), ...files]
   return [
     ...toMoveOut([
       ...created.flatMap(({ path, folder }) => (folder ? [] : [path])),
       ...files.map(replaceTempOf),
     ]),
-    // SQLite would play what is left in them over the copy. They come and go with whoever opens
-    // the collection, so they are named though they are not there now.
-    ...(lost ? sqliteSides(collectionPath).map((path) => ({ path, copy: null, left: {} })) : []),
     ...toPutBack(back.map((path) => [path, backupOf(path, 'backup')])),
   ]
 }
-
-const sqliteSides = (path: string): string[] => [`${path}-wal`, `${path}-shm`]
 
 // Undoes the open transaction; false when even that failed, so the collection's state is
 // no longer known.
@@ -1111,8 +1105,6 @@ async function applyRekordboxWrite(
   const xmlPath = playlistXmlPath(collectionPath)
   const shareDir = rekordboxShareDir(collectionPath)
   const hasXml = existsSync(xmlPath)
-  // Asked before anything opens the collection, which may fold its -wal into it.
-  const copied = new Set([collectionPath, xmlPath].filter(keepsCopyOf))
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
   let dependent = new Set<string>()
@@ -1185,7 +1177,7 @@ async function applyRekordboxWrite(
     checkpointCollection(collectionPath, key)
     for (const path of touched) {
       await deps.sessionBackup(path)
-      if (!copied.has(path)) await writeBackup(path, backupOf(path, 'backup'))
+      await writeBackup(path, backupOf(path, 'backup'))
     }
     if (hasXml) xml = await readFile(xmlPath, 'utf8')
   } catch (err) {
@@ -1345,7 +1337,6 @@ export async function editRekordboxPlaylist(
     [{ id: 'edit', kind: 'edit', edit, stamps: {} }],
     deps,
   )
-  if (!result.ok)
-    return { applied: false, reason: result.reason, ...(result.broke && { broke: result.broke }) }
+  if (!result.ok) return { applied: false, reason: result.reason }
   return editResultOfOutcome(result.outcomes[0])
 }

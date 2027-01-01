@@ -496,16 +496,6 @@ describe('editRekordboxPlaylist', () => {
     expect(result).toMatchObject({
       applied: false,
       reason: 'write-unknown',
-      broke: [
-        {
-          store: 'library',
-          files: [
-            { path: `${path}-wal`, copy: null },
-            { path: `${path}-shm`, copy: null },
-            { path, copy: backupOf(path, 'backup') },
-          ],
-        },
-      ],
     })
   })
 

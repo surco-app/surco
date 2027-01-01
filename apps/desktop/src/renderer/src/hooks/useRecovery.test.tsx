@@ -37,7 +37,7 @@ function mount() {
 
 const COPY: BrokenStore = {
   store: 'library',
-  files: [{ path: '/traktor/collection.nml', copy: '/copies/collection.nml', left: {} }],
+  files: [{ path: '/traktor/collection.nml', copies: [{ path: '/copies/collection.nml', at: 1 }] }],
 }
 const UNKNOWN: RekordboxEditResult = {
   applied: false,

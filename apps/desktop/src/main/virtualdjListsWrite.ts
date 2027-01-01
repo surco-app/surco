@@ -1,7 +1,6 @@
 import { isUtf8 } from 'node:buffer'
 import {
   type Dirent,
-  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -15,7 +14,6 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import log from 'electron-log/main'
 import { validVirtualdjListName as validVirtualdjName } from '../shared/playlistNames'
 import { sortedSlots } from '../shared/playlistOrder'
-import type { BrokenFile, BrokenStore } from '../shared/recovery'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -25,7 +23,7 @@ import type {
   RekordboxQueueNotice,
 } from '../shared/types'
 import { escapeXml } from '../shared/xml'
-import { folderToPutBack, toMoveOut } from './recoveryFiles'
+import type { LeftStore } from './recoveryFiles'
 import type {
   BatchResult,
   CrateStamp,
@@ -827,17 +825,6 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
   ]
   const touched = new Set<string>()
   const done: Step[] = []
-  const broken = (): BrokenFile[] =>
-    copied
-      ? [
-          folderToPutBack(
-            d.root,
-            copied,
-            // One it never got to make tells nothing of whether the DJ put the folder back.
-            [...touched].filter((file) => d.disk.files.has(file) || existsSync(file)),
-          ),
-        ]
-      : toMoveOut([...temps, ...done.flatMap((step) => step.files)])
   const rollback = (): boolean => {
     try {
       for (const tmp of temps) rmSync(tmp, { force: true })
@@ -845,7 +832,7 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
       return true
     } catch (e) {
       log.error('VirtualDJ lists rollback failed', e)
-      deps.onBroken?.({ store: 'lists', files: broken() })
+      deps.onBroken?.({ store: 'lists', files: [{ path: d.root, copy: copied }] })
       return false
     }
   }
@@ -895,7 +882,7 @@ export async function applyVirtualdjListOps(
               ? applyListTrack(d, op)
               : { id: op.id, applied: false, reason: 'write-failed', notices: [] },
     )
-    const broke: BrokenStore[] = []
+    const broke: LeftStore[] = []
     const written = await commitLists(d, { ...deps, onBroken: (b) => broke.push(b) })
     if (written === 'changed') continue
     if (written !== 'written' && written !== 'nothing')

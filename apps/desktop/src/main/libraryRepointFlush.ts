@@ -1,6 +1,6 @@
-import type { BrokenStore } from '../shared/recovery'
 import type { RekordboxSyncIssue } from '../shared/types'
 import type { Activity } from './activity'
+import type { LeftStore } from './recoveryFiles'
 import type { RekordboxRepoint } from './rekordboxBatch'
 
 // Applies a run's accumulated repoints to a DJ library, lifted out of the IPC handler so
@@ -14,7 +14,7 @@ import type { RekordboxRepoint } from './rekordboxBatch'
 export type LibraryRepointResult =
   | { written: true; kept?: boolean }
   // broke: of a 'write-unknown', what puts the library back.
-  | { written: false; reason: string; broke?: BrokenStore[] }
+  | { written: false; reason: string; broke?: LeftStore[] }
 
 export interface SkippedRepoint {
   track: string

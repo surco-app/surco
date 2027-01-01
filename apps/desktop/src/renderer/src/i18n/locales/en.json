@@ -4773,23 +4773,24 @@
   },
   "recovery": {
     "title": "Before you open {{program}}",
-    "intro": "The last change was neither saved nor undone, so the library may have changed. What is waiting in Surco stays there until the last step.",
+    "intro": "The last change was neither saved nor undone, so the library may have changed.",
+    "waiting": "What is waiting in Surco stays there until the last step.",
     "opened": "If you have already opened it and everything is right, go to the last step.",
+    "again": "It has failed more than once. What you have already put back and has only one copy here stays as it is.",
     "unsure": "Surco doesn't know whether the database or the lists broke. It is the one with a copy from when it failed, and the later one if both have it.",
     "outdated": "Don't put the copy back if you have removed or replaced tracks since then.",
     "see": "See steps",
     "mayHaveChanged": "Its library may have changed",
     "step": {
-      "file": "Replace\n{{to}}\nwith this copy\n{{from}}",
-      "files": "Copy to\n{{to}}\nthese copies, replacing what has the same name\n{{from}}",
-      "folder": "Move somewhere else\n{{to}}\nand put in its place a copy of\n{{from}}",
-      "replace": "Replace {{file}} with the copy {{file}}.surco-backup, in Settings → Advanced → Collection backups",
-      "serato": "Copy from the copy made when it failed, in the serato-backups folder of Surco's data, database V2 to _Serato_ and the crates, file by file, to the Subcrates inside it. The rest goes where it was",
-      "database": "If it was the database, replace database.xml with the one in that copy, in the virtualdj-backups folder of Surco's data",
-      "lists": "If it was the lists, move the MyLists folder somewhere else and put in its place a copy of the one in that copy, in the virtualdj-backups/lists folder of Surco's data",
+      "files": "Move out of its folder, if still there\n{{paths}}\nand then put in\n{{to}}\na copy of\n{{from}}",
+      "again": "Move out of its folder, if still there\n{{paths}}\nand then put in\n{{to}}\na copy of what there was before the first failure, on {{first, moment}}\n{{from}}\nor, only if you had already put it back by then, of the last one, on {{last, moment}}\n{{later}}",
+      "againNew": "Move out of its folder, if still there\n{{paths}}\nand then, only if you had already put the library back by {{last, moment}}, put in\n{{to}}\na copy of\n{{later}}",
+      "replace": "Move out of its folder, if still there\n{{paths}}\nand then put in its place, with the name {{file}}, a copy of {{file}}.surco-backup, in Settings → Advanced → Collection backups",
+      "serato": "In the serato-backups folder of Surco's data, open the one from when it failed. For each file in it, move the one you have with that name somewhere else and put a copy in its place. database V2 goes in _Serato_, the crates in its Subcrates",
+      "database": "If it was the database, move database.xml somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups folder of Surco's data",
+      "lists": "If it was the lists, move the MyLists folder somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups/lists folder of Surco's data",
       "finish": "Choose Apply now or Discard in the bar",
       "finishDiscard": "Choose Discard in the bar",
-      "finishReplaces": "Only then choose Apply now or Discard in the bar, since Apply now replaces that copy",
       "out": "Move out of its folder, if still there\n{{paths}}"
     }
   }

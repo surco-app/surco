@@ -1,6 +1,6 @@
 import type { WantedCue } from '../shared/cueRules'
 import type { CommentMode } from '../shared/phraseCount'
-import type { BrokenStore, LibraryStore } from '../shared/recovery'
+import type { LibraryStore } from '../shared/recovery'
 import type {
   PlaylistAddReport,
   RekordboxEditRefusal,
@@ -10,6 +10,7 @@ import type {
   RekordboxQueueNotice,
   SaveCuesRequest,
 } from '../shared/types'
+import type { LeftStore } from './recoveryFiles'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { withNodeTimestamp } from './rekordboxMasterXml'
 import type { RekordboxMeta } from './rekordboxMetadata'
@@ -145,7 +146,7 @@ export type BatchResult =
       written?: OpOutcome[]
       stamped?: Record<string, OwnStamp>
       // Of a 'write-unknown', what it may have left half done and how to put it back.
-      broke?: BrokenStore[]
+      broke?: LeftStore[]
       // What the same batch wrote whole before it failed.
       sound?: LibraryStore[]
     }

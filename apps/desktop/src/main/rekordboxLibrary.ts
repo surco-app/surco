@@ -4,7 +4,6 @@ import { basename, extname } from 'node:path'
 import log from 'electron-log/main'
 import { nearestBeat, type WantedCue } from '../shared/cueRules'
 import { backupOf } from './libraryBackups'
-import { keepsCopyOf } from './recoveryFiles'
 import {
   discardArtwork,
   rekordboxShareDir,
@@ -262,8 +261,6 @@ export async function repointTracks(
   batch: RepointBatchOptions = {},
 ): Promise<RepointResult[]> {
   const copy = batch.backup ?? writeBackup
-  // Asked before anything opens the collection, which may fold its -wal into it.
-  const copied = keepsCopyOf(collectionPath)
   const results: (RepointResult | undefined)[] = repoints.map(() => undefined)
   const pending: { index: number; size: number; fileType: number; file?: FileFacts | null }[] = []
   for (const [index, { from, to }] of repoints.entries()) {
@@ -378,7 +375,7 @@ export async function repointTracks(
     // The run's own copy first: it has to describe the collection as it was BEFORE the
     // run. Then the copy the rollback below restores.
     await batch.sessionBackup?.(collectionPath)
-    if (!copied) await copy(collectionPath, backupOf(collectionPath, 'backup'))
+    await copy(collectionPath, backupOf(collectionPath, 'backup'))
   } catch (e) {
     log.warn(`rekordbox collection: backup of ${collectionPath} failed: ${(e as Error).message}`)
     // No backup, no write.

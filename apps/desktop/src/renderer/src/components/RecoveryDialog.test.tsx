@@ -24,7 +24,6 @@ it('says the steps one under another, in the order they have to be done', () => 
   open()
   const steps = within(screen.getByTestId('recovery-steps')).getAllByRole('listitem')
   expect(steps.map((step) => step.textContent)).toEqual([
-    expect.stringContaining('master.db-wal'),
     expect.stringContaining('master.db.surco-backup'),
     expect.stringContaining('Apply now'),
   ])

@@ -2,9 +2,8 @@ import { isUtf8 } from 'node:buffer'
 import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import log from 'electron-log/main'
-import type { BrokenStore } from '../shared/recovery'
 import { makeDir, removeMadeDirs } from './madeDirs'
-import { toMoveOut, toPutBack } from './recoveryFiles'
+import { type LeftStore, toMoveOut, toPutBack } from './recoveryFiles'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { type FileStamp, fileStampOf, takeRotatedBackups } from './seratoLibraryWrite'
 import { parseVirtualdjDatabase, type VirtualdjSong } from './virtualdjDatabase'
@@ -141,7 +140,7 @@ export interface VirtualdjCommitDeps {
   now?: () => Date
   sessionBackup?: () => Promise<void>
   // Told right before a 'write-unknown', with what puts back what it may have left half done.
-  onBroken?: (broken: BrokenStore) => void
+  onBroken?: (broken: LeftStore) => void
 }
 
 export type VirtualdjCommit =
@@ -286,7 +285,7 @@ export async function applyVirtualdjDraftOps(
           : apply(draft, op, roots),
       )
     }
-    const broke: BrokenStore[] = []
+    const broke: LeftStore[] = []
     const written = await commitVirtualdjDraft(draft, { ...deps, onBroken: (b) => broke.push(b) })
     if (written === 'changed') continue
     if (written !== 'written' && written !== 'nothing')

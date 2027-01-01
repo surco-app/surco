@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -9,15 +10,19 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { setLibraryBackupRoot } from './libraryBackups'
+import type { BrokenStore } from '../shared/recovery'
+import { backupOf, setLibraryBackupRoot } from './libraryBackups'
 import {
   copyFolder,
+  keepHeldCopies,
   listCopies,
   recoverRestoreSlot,
   restoreSlot,
   stageRestoreCopy,
   takeCopy,
 } from './libraryHistory'
+import { keepCopiesOf } from './recoveryFiles'
+import { writeBackup } from './rekordboxSessionBackup'
 
 let dir: string
 
@@ -228,5 +233,57 @@ describe('libraryHistory', () => {
     writeFileSync(db, 'restored')
     await recoverRestoreSlot(db)
     expect((await restoreSlot(db))?.absent).toEqual([db])
+  })
+})
+
+// rekordbox, Traktor and Engine have one copy per file, and the next write takes its place.
+describe('the copy a library on hold sends the DJ to', () => {
+  const held = async () => {
+    const path = collection('rekordbox', 'master.db', 'sound')
+    const only = backupOf(path, 'backup')
+    await writeBackup(path, only)
+    const broke: BrokenStore[] = [
+      { store: 'library', files: [{ path, copies: [{ path: only, at: 1 }] }] },
+    ]
+    return { path, only, broke }
+  }
+  const copyIn = (broke: BrokenStore[]): string => broke[0].files[0].copies[0].path as string
+
+  it('is kept under a name no write uses, and with the one of the file it is of', async () => {
+    const { path, only, broke } = await held()
+    const named = await keepHeldCopies(path, broke)
+    writeFileSync(only, 'of the next write')
+    expect(copyIn(named)).toMatch(/[\\/]master\.db$/)
+    expect(readFileSync(copyIn(named), 'utf8')).toBe('sound')
+    expect(await keepHeldCopies(path, named)).toEqual(named)
+  })
+
+  // That an analysis has one is how Surco knows that its grid is its own.
+  it('leaves the other where it was', async () => {
+    const { path, only, broke } = await held()
+    await keepHeldCopies(path, broke)
+    expect(readFileSync(only, 'utf8')).toBe('sound')
+  })
+
+  // A hold of Surco 1.62 says nothing of what broke, and its copy is the one there is.
+  it('is found for a hold that did not say which it was', async () => {
+    const { path } = await held()
+    const unknown: BrokenStore[] = [{ store: 'library', files: [], unknown: true }]
+    const [store] = await keepHeldCopies(path, unknown)
+    expect(store.unknown).toBe(true)
+    expect(readFileSync(copyIn([store]), 'utf8')).toBe('sound')
+  })
+
+  it('is cleared with the history once no hold names it, and not before', async () => {
+    const { path, broke } = await held()
+    let now = await keepHeldCopies(path, broke)
+    const kept = copyIn(now)
+    keepCopiesOf(() => now)
+    for (let n = 1; n <= 8; n++) await takeCopy(path, [], 'run', n)
+    expect(readFileSync(kept, 'utf8')).toBe('sound')
+    expect(await listCopies(path)).toHaveLength(5)
+    now = []
+    await takeCopy(path, [], 'run', 9)
+    expect(existsSync(kept)).toBe(false)
   })
 })

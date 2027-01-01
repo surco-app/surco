@@ -323,7 +323,6 @@ describe('saving an edited beat grid to rekordbox', () => {
             files: [dat, dat.replace(/DAT$/, 'EXT')].map((path) => ({
               path,
               copy: backupOf(path, 'backup'),
-              left: { [path]: expect.any(String) },
             })),
           },
         ],
