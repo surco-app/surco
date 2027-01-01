@@ -1,3 +1,4 @@
+import type { LibraryStore } from '../shared/recovery'
 import { askDrives, type DriveProbe, trackPaths } from './macDrive'
 import type { BatchResult, OpOutcome, QueueOp, TrackOp } from './rekordboxQueueOps'
 import { applyVirtualdjCueOp } from './virtualdjCuesWrite'
@@ -42,16 +43,17 @@ export async function applyVirtualdjBatch(ops: QueueOp[], deps: Deps): Promise<B
       (draft, roots) => askDrives(trackPaths(database), deps.volumes, roots, draft, deps.probe),
     )
   if (!first.ok) return first
+  const written: LibraryStore[] = first.wrote ? ['database'] : []
   const placed = new Map(first.outcomes.map((o) => [o.id, o]))
   const rows = database.filter((op) => withLists(op, placed.get(op.id)))
-  if (lists.length + rows.length === 0) return first
+  if (lists.length + rows.length === 0) return { ...first, sound: written }
   const second = await applyVirtualdjListOps([...lists, ...rows], deps)
-  // What was on hold for the database is over: this very write has just put it in whole.
-  if (!second.ok) return first.wrote ? { ...second, sound: ['database'] } : second
+  if (!second.ok) return { ...second, sound: written }
   const listed = new Map(second.outcomes.map((o) => [o.id, o]))
   return {
     ok: true,
     wrote: first.wrote || second.wrote,
+    sound: second.wrote ? [...written, 'lists'] : written,
     outcomes: [
       ...first.outcomes.map((o) => merged(o, listed.get(o.id))),
       ...second.outcomes.filter((o) => !placed.has(o.id)),

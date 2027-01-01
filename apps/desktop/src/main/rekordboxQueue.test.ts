@@ -392,6 +392,90 @@ describe('rekordbox queue', () => {
     expect(q.state()).toMatchObject({ halted: true, items: [] })
   })
 
+  describe('with files of its library half written', () => {
+    const onHold = async (names: string[], made: string[] = []) => {
+      const dir = mkdtempSync(join(tmpdir(), 'surco-hold-'))
+      const at = (name: string) => join(dir, name)
+      for (const name of [...names, ...made]) writeFileSync(at(name), 'half')
+      const d = deps({ repoint: vi.fn(async () => [{ written: true as const }]) })
+      d.applyBatch.mockResolvedValueOnce({
+        ok: false,
+        reason: 'write-unknown',
+        broke: [
+          {
+            store: 'library',
+            files: [
+              ...names.map((name) => ({ path: at(name), copy: at(`${name} copy`) })),
+              ...made.map((name) => ({ path: at(name), copy: null })),
+            ],
+          },
+        ],
+      })
+      const q = createRekordboxQueue(d)
+      q.enqueue([rename])
+      await q.apply(closed)
+      // A later try that puts in these files whole, and no other.
+      const writes = async (...written: string[]) => {
+        d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+          await ensureClosed()
+          for (const name of written) writeFileSync(at(name), `whole ${name}`)
+          return applied(ops)
+        })
+        return q.apply(closed, { manual: true })
+      }
+      const held = () =>
+        q.state().broke?.flatMap((b) => b.files.map((file) => file.path.slice(dir.length + 1)))
+      return { at, d, q, writes, held }
+    }
+
+    // Serato: `database V2` stayed half written, and what went in was a crate.
+    it('keeps its hold for the ones a later apply did not write', async () => {
+      const { q, writes, held } = await onHold(['database V2', 'A.crate'])
+      await writes('A.crate')
+      expect(held()).toEqual(['database V2'])
+      expect(q.state()).toMatchObject({ halted: true, items: [] })
+      q.enqueue([rename])
+      await writes('database V2')
+      expect(q.state().halted).toBeUndefined()
+    })
+
+    it('does not take what the DJ put back while his program was being closed for a write of it', async () => {
+      const { at, d, q, held } = await onHold(['database V2'])
+      d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+        await ensureClosed()
+        return applied(ops)
+      })
+      await q.apply(
+        async () => {
+          writeFileSync(at('database V2'), 'put back')
+          return true
+        },
+        { manual: true },
+      )
+      expect(held()).toEqual(['database V2'])
+    })
+
+    // Nobody will write it again, and there is nothing left to do with it.
+    it('asks no more for one that had to go and is gone', async () => {
+      const { at, q, writes } = await onHold(['database V2'], ['New.crate'])
+      rmSync(at('New.crate'))
+      await writes('database V2')
+      expect(q.state().halted).toBeUndefined()
+    })
+
+    // The batch was undone, so the file it touched is the half written one again.
+    it('lets go of nothing when the rest is refused, though its move went in', async () => {
+      const { at, d, q, held } = await onHold(['database V2'])
+      q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+      d.applyBatch.mockImplementationOnce(async () => {
+        writeFileSync(at('database V2'), 'undone')
+        return { ok: false, reason: 'write-failed' }
+      })
+      await q.apply(closed, { manual: true })
+      expect(held()).toEqual(['database V2'])
+    })
+  })
+
   // The write would take the place of the one copy that puts the library back.
   it('writes nothing while it cannot keep the copy of the hold under another name', async () => {
     const at = join(mkdtempSync(join(tmpdir(), 'surco-queue-')), 'master.db')

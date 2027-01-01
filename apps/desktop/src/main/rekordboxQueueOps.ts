@@ -138,7 +138,14 @@ export interface OwnStamp {
 
 export type BatchResult =
   // stamped: what the writes of a batch split in several stamped, by playlist id.
-  | { ok: true; wrote: boolean; outcomes: OpOutcome[]; stamped?: Record<string, OwnStamp> }
+  // sound: the parts it wrote, of a library that keeps several; all of it when it does not say.
+  | {
+      ok: true
+      wrote: boolean
+      outcomes: OpOutcome[]
+      stamped?: Record<string, OwnStamp>
+      sound?: LibraryStore[]
+    }
   // written: what earlier writes of a batch split in several put in before this one failed.
   | {
       ok: false

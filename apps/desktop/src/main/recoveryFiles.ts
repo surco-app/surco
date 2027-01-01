@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { dirname, sep } from 'node:path'
+import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join, sep } from 'node:path'
 import type { BrokenFile, BrokenStore, LibraryStore } from '../shared/recovery'
 
 // What one write left neither saved nor undone, with the copy it took of each before it. None when
@@ -24,6 +24,27 @@ export const toMoveOut = (paths: Iterable<string>): LeftFile[] =>
 
 export const toPutBack = (copies: Iterable<[path: string, copy: string]>): LeftFile[] =>
   [...copies].map(([path, copy]) => ({ path, copy }))
+
+// Changes with each write of the file, or of anything in the folder; empty when it is not there.
+export function stampOf(path: string): string {
+  try {
+    const at = statSync(path)
+    const inside = at.isDirectory() ? readdirSync(path, { recursive: true, encoding: 'utf8' }) : []
+    return [at, ...inside.map((name) => lstatSync(join(path, name)))]
+      .map(({ ino, size, mtimeMs }) => `${ino} ${size} ${mtimeMs}`)
+      .join('\n')
+  } catch {
+    return ''
+  }
+}
+
+// What is still to be put back after a write that went in: what it did not write, which is as it
+// was before, and what had to go and is still there.
+export const leftUnwritten = (files: BrokenFile[], before: Map<string, string>): BrokenFile[] =>
+  files.filter(({ path, copies }) => {
+    const now = stampOf(path)
+    return now === before.get(path) && (now !== '' || copies.some((copy) => copy.path))
+  })
 
 // A later write that breaks adds its own copies and takes nothing away: whether the DJ had put a
 // file back by then cannot be told from the file, so he is given both.
