@@ -95,6 +95,28 @@ describe('recording', () => {
     expect(words('recorder-toggle')).toBe('Parar')
   })
 
+  // Nothing is in the file yet, so there is nothing to pause, only to give up.
+  it('waits for the sound with the button that stops', async () => {
+    await open()
+    set({ phase: 'waiting' })
+    expect(screen.getByRole('img')).toHaveAccessibleName('Esperando a que suene')
+    expect(text('recorder-time')).toBe('0:00')
+    expect(text('recorder-format')).toBe('Esperando a que suene')
+    expect(line.getState().announcements.at(-1)?.text).toBe('Esperando a que suene')
+    expect(screen.getByTestId('recorder-input')).toBeDisabled()
+    expect(screen.getByTestId('recorder-options')).toBeDisabled()
+    expect(screen.getByTestId('recorder-pause')).toBeDisabled()
+    levels([0.1, 0.1], 0)
+    const [fill] = screen.getAllByTestId('recorder-meter-fill')
+    expect(fill.style.transform).not.toBe('scaleX(0)')
+    expect(words('recorder-toggle')).toBe('Parar')
+    fireEvent.click(screen.getByTestId('recorder-toggle'))
+    expect(fake.api.stop).toHaveBeenCalledTimes(1)
+    expect(fake.api.start).not.toHaveBeenCalled()
+    set({ phase: 'recording' })
+    expect(text('recorder-format')).toBe('WAV · 24 bits · 44,1 kHz')
+  })
+
   it('leaves the input alone while it records', async () => {
     await open()
     expect(screen.getByTestId('recorder-input')).toBeEnabled()
@@ -255,6 +277,17 @@ describe('what it tells', () => {
 })
 
 describe('what goes wrong', () => {
+  // The recording goes on, so its levels stay in sight.
+  it('says the recording is not in the folder that was chosen, and goes on', async () => {
+    await open({ phase: 'recording' })
+    expect(screen.queryByTestId('recorder-notice')).toBeNull()
+    set({ notice: 'folder' })
+    const said = 'No se puede usar tu carpeta. Va a la de siempre'
+    expect(screen.getByTestId('recorder-notice')).toHaveTextContent(said)
+    expect(line.getState().announcements.at(-1)?.text).toBe(said)
+    expect(screen.getByTestId('recorder-levels')).toBeInTheDocument()
+  })
+
   it.each([
     ['permission', 'Surco no tiene permiso para usar el micrófono'],
     ['noInputs', 'No hay ninguna entrada de audio conectada'],

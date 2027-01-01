@@ -2030,6 +2030,19 @@
       "write": "Il disco non si lascia scrivere. Controlla che ci sia spazio",
       "missing": "Il registratore non parte. Reinstalla Surco"
     },
+    "options": "Opzioni avanzate",
+    "optionsChanged": "Opzioni avanzate, modificate",
+    "waiting": "In attesa del suono",
+    "start": "Inizio",
+    "startPress": "Alla pressione",
+    "startSound": "Quando suona",
+    "rate": "Frequenza",
+    "rateOwn": "Del dispositivo",
+    "folder": "Salva in",
+    "pickFolder": "Scegli cartella…",
+    "notice": {
+      "folder": "Cartella non disponibile. Si salva nella solita"
+    },
     "openPrivacy": "Apri Impostazioni di Sistema",
     "openPrivacyWin": "Apri Impostazioni"
   },

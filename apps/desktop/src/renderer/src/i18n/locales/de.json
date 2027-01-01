@@ -2030,6 +2030,19 @@
       "write": "Die Festplatte lässt sich nicht beschreiben. Prüf, ob noch Platz ist",
       "missing": "Der Rekorder startet nicht. Installier Surco neu"
     },
+    "options": "Erweiterte Optionen",
+    "optionsChanged": "Erweiterte Optionen, geändert",
+    "waiting": "Wartet auf Ton",
+    "start": "Start",
+    "startPress": "Beim Drücken",
+    "startSound": "Sobald Ton kommt",
+    "rate": "Abtastrate",
+    "rateOwn": "Die des Geräts",
+    "folder": "Speichern in",
+    "pickFolder": "Ordner wählen…",
+    "notice": {
+      "folder": "Ordner nicht verfügbar. Gespeichert im üblichen"
+    },
     "openPrivacy": "Systemeinstellungen öffnen",
     "openPrivacyWin": "Einstellungen öffnen"
   },

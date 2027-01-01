@@ -2030,6 +2030,19 @@
       "write": "ディスクに書き込めません。空き容量を確認してください",
       "missing": "録音機能が起動しません。Surco を再インストールしてください"
     },
+    "options": "詳細オプション",
+    "optionsChanged": "詳細オプション（変更あり）",
+    "waiting": "音を待っています",
+    "start": "開始",
+    "startPress": "押したとき",
+    "startSound": "音が鳴ったとき",
+    "rate": "サンプルレート",
+    "rateOwn": "機器の設定",
+    "folder": "保存先",
+    "pickFolder": "フォルダーを選択…",
+    "notice": {
+      "folder": "フォルダーが使えないため、いつもの場所に保存"
+    },
     "openPrivacy": "システム設定を開く",
     "openPrivacyWin": "設定を開く"
   },

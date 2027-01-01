@@ -2030,6 +2030,19 @@
       "write": "El disc no deixa escriure. Comprova que hi queda espai",
       "missing": "La gravadora no arrenca. Torna a instal·lar Surco"
     },
+    "options": "Opcions avançades",
+    "optionsChanged": "Opcions avançades, amb canvis",
+    "waiting": "Esperant que soni",
+    "start": "Començar",
+    "startPress": "En prémer",
+    "startSound": "Quan soni",
+    "rate": "Freqüència",
+    "rateOwn": "La de l'aparell",
+    "folder": "Desar a",
+    "pickFolder": "Triar carpeta…",
+    "notice": {
+      "folder": "La teva carpeta no es pot usar. Va a la de sempre"
+    },
     "openPrivacy": "Obrir la Configuració del Sistema",
     "openPrivacyWin": "Obrir la Configuració"
   },

@@ -36,7 +36,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 | Acción principal, foco y lo que va a cambiar al convertir | `accent` |
 | Texto, de más a menos fuerte | `fg`, `fg-muted`, `fg-dim`, `fg-faint` |
 
-Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca adornan ni rellenan una gráfica. Cada uno lleva además su forma, círculo, triángulo y cuadrado, para que se distinga sin ver el color (`GRADE_MARK`). Junto a un texto que se lee, un aviso o un fallo llevan el triángulo o el círculo con exclamación de las filas (`TriangleAlert`, `CircleAlert`). El único `danger` que no es un fallo es el punto de grabar, lleno mientras graba y hueco en pausa, siempre junto a su tiempo.
+Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca adornan ni rellenan una gráfica. Cada uno lleva además su forma, círculo, triángulo y cuadrado, para que se distinga sin ver el color (`GRADE_MARK`). Junto a un texto que se lee, un aviso o un fallo llevan el triángulo o el círculo con exclamación de las filas (`TriangleAlert`, `CircleAlert`). El único `danger` que no es un fallo es el punto de grabar, lleno mientras graba y hueco en pausa o mientras espera a que suene, siempre junto a su tiempo.
 
 ## Letra, esquinas y movimiento
 
@@ -115,13 +115,14 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir lo mismo que la barra en una sección a toda la ventana, que la tapa. Lleva la línea y, en el editor de cues, la cola de su programa | `MaximizedBarSlot` | `components/MaximizedBarSlot.tsx` |
 | Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Decir en la fila por qué un filtro la enseña, como los «15 ms» de «Cues mal». `soft` va en gris si es una sugerencia, y `side` pone la flecha del inicio o del final de la pista. Con dos notas en una lista estrecha cede el formato | `GridNote`, con `noteOf` | `lib/gridNote.ts`, `components/TrackList.tsx` |
-| Decir en una línea lo que ha fallado, donde ha fallado. Va en un hueco que guarda su alto, y si no cabe se lee entero al pasar por encima | `FailureNote`, con `useFailureHere` | `components/FailureNote.tsx`, `hooks/useFailureHere.ts` |
+| Decir en una línea lo que ha fallado, donde ha fallado. Va en un hueco que guarda su alto, y si no cabe se lee entero al pasar por encima. Con `mild` lleva el triángulo de aviso, para lo que se ha hecho de otra manera, como grabar en la carpeta de siempre | `FailureNote`, con `useFailureHere` | `components/FailureNote.tsx`, `hooks/useFailureHere.ts` |
 | Ofrecer la sesión de la última vez en la lista vacía de Pistas, bajo sus dos líneas. Es hermana del botón que ocupa toda la pantalla y cae en el aire que ya tiene debajo, así que nada se mueve al llegar ni al irse | `ReopenSession` | `components/ReopenSession.tsx` |
 | Elegir la impresora de etiquetas y la medida de su rollo. Buscar una es la última opción del menú, no un botón aparte | `LabelPrinterPicker` | `components/LabelPrinterPicker.tsx` |
 | Elegir entre pocas formas de escribir algo, cada una enseñada con un ejemplo de verdad. Fondo `strip`, la elegida en `accent-soft`, sin borde ni marca | Las tarjetas de formato | `components/VinylFormatPane.tsx` |
 | Contar con el teclado, una tecla por cada cosa. Lo que se cuenta va con fondo `strip` y su tecla delante, y lo que corrige o deshace es una palabra sin caja. Lo contado se dibuja en `fg` | Las teclas de la ventana | `components/VinylLabelModal.tsx` |
 | Elegir la entrada de la que se graba, cada par con su nivel en vivo | `RecorderInputMenu` | `components/RecorderInputMenu.tsx` |
 | El nivel en vivo de un canal, en decibelios y en acento. Se pinta con `useLevels`, sin volver a dibujar la ventana | `RecorderMeter` | `components/RecorderMeter.tsx` |
+| Lo que solo ajusta un experto, sin cargar la ventana de los demás. Un icono `SlidersHorizontal` al final de su fila, en acento si algo no está como viene y con «con cambios» en su nombre. Abre hacia arriba un panel flotante de 368 px con una fila por opción, el rótulo a la izquierda y un `Select` de 208 px a la derecha. Nada de la ventana se mueve, y mientras graba o espera está apagado | `RecorderOptions` | `components/RecorderOptions.tsx` |
 | La onda de lo que se está grabando, que entra por la derecha y en pausa se queda en `fg-faint`. Su fondo es `spectrum-floor`, el del espectro, porque `field` en claro es el blanco de la ventana y vacía no se vería | `RecorderWave` | `components/RecorderWave.tsx` |
 | Un botón que cambia de palabra al pulsarlo, como Grabar y Parar. Las dos comparten celda y mide siempre lo que la más larga | El botón principal de la ventana | `components/RecorderModal.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |

@@ -2030,6 +2030,19 @@
       "write": "Impossible d’écrire sur le disque. Vérifie qu’il reste de la place",
       "missing": "L’enregistreur ne démarre pas. Réinstalle Surco"
     },
+    "options": "Options avancées",
+    "optionsChanged": "Options avancées, modifiées",
+    "waiting": "En attente de son",
+    "start": "Démarrer",
+    "startPress": "En appuyant",
+    "startSound": "Dès qu’il y a du son",
+    "rate": "Fréquence",
+    "rateOwn": "Celle de l’appareil",
+    "folder": "Enregistrer dans",
+    "pickFolder": "Choisir un dossier…",
+    "notice": {
+      "folder": "Dossier indisponible. Enregistré dans l’habituel"
+    },
     "openPrivacy": "Ouvrir Réglages Système",
     "openPrivacyWin": "Ouvrir les Paramètres"
   },

@@ -16,6 +16,7 @@ import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { RecorderInputMenu } from './RecorderInputMenu'
 import { RecorderMeter } from './RecorderMeter'
+import { RecorderOptions } from './RecorderOptions'
 import { RecorderWave } from './RecorderWave'
 import { Tooltip } from './Tooltip'
 import { useFocusHandBack } from './useFocusTrap'
@@ -34,7 +35,7 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
   const { t: tr, i18n } = useTranslation()
   const line = useActionLine()
   const { state, levels } = useRecorder()
-  const { phase, pair, rate, problem, clipped } = state
+  const { phase, pair, rate, problem, notice, clipped } = state
   useEffect(() => {
     void window.api.recorder.open()
     return () => void window.api.recorder.close()
@@ -49,8 +50,12 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
     if (wrong) line.announce(wrong)
   }, [wrong, line])
   useEffect(() => {
-    if (phase === 'recording') line.announce(tr('recorder.recording'))
+    if (phase === 'recording' || phase === 'waiting') line.announce(tr(`recorder.${phase}`))
   }, [phase, line, tr])
+  const noted = notice && tr(`recorder.notice.${notice}`)
+  useEffect(() => {
+    if (noted) line.announce(noted)
+  }, [noted, line])
   useEffect(() => {
     if (clipped) line.announce(tr('recorder.clipped'))
   }, [clipped, line, tr])
@@ -61,7 +66,8 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
   // biome-ignore lint/correctness/useExhaustiveDependencies: they are what takes a control away
   useLayoutEffect(() => handBack(), [clipped, problem, handBack])
 
-  const taking = phase === 'recording' || phase === 'paused'
+  const recording = phase === 'recording' || phase === 'paused'
+  const taking = recording || phase === 'waiting'
   const pauseLabel = tr(phase === 'paused' ? 'recorder.resume' : 'recorder.pause')
   const format = [
     'WAV',
@@ -95,7 +101,7 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
             data-testid="recorder-format"
             className="ml-auto shrink-0 text-xs whitespace-nowrap text-fg-dim tabular-nums"
           >
-            {rate > 0 && format}
+            {phase === 'waiting' ? tr('recorder.waiting') : rate > 0 && format}
           </span>
         </div>
         <div className="mt-3 mb-4">
@@ -120,7 +126,7 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
             </div>
           </div>
         )}
-        <div className="mt-6 flex shrink-0 items-center gap-3">
+        <div className="relative mt-6 flex shrink-0 items-center gap-3">
           <span className="shrink-0 text-xs text-fg-dim">{tr('recorder.input')}</span>
           <div className="w-60 shrink-0">
             <RecorderInputMenu
@@ -129,15 +135,19 @@ export function RecorderModal({ onClose }: { onClose: () => void }): React.JSX.E
               onChoose={(id, next) => void window.api.recorder.choose(id, next)}
             />
           </div>
-          {/* The place of the options, which come later. */}
-          <span aria-hidden="true" className="ml-auto h-7 w-7 shrink-0" />
+          {noted && (
+            <div className="min-w-0 text-xs">
+              <FailureNote mild testid="recorder-notice" text={noted} />
+            </div>
+          )}
+          <RecorderOptions state={state} />
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center justify-end gap-2 border-t border-[var(--color-line)] px-6 pt-3">
         <button
           type="button"
           data-testid="recorder-pause"
-          disabled={!taking}
+          disabled={!recording}
           aria-label={pauseLabel}
           onClick={() =>
             void (phase === 'paused' ? window.api.recorder.resume() : window.api.recorder.pause())
@@ -182,11 +192,11 @@ function Dot({ phase }: { phase: RecorderState['phase'] }): React.JSX.Element {
   const { t: tr } = useTranslation()
   if (phase === 'recording')
     return <span role="img" aria-label={tr('recorder.recording')} className={`${DOT} bg-danger`} />
-  if (phase === 'paused')
+  if (phase === 'paused' || phase === 'waiting')
     return (
       <span
         role="img"
-        aria-label={tr('recorder.paused')}
+        aria-label={tr(`recorder.${phase}`)}
         className={`${DOT} border-2 border-danger`}
       />
     )

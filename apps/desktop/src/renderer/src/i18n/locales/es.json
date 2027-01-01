@@ -2030,6 +2030,19 @@
       "write": "El disco no deja escribir. Comprueba que queda espacio",
       "missing": "La grabadora no arranca. Vuelve a instalar Surco"
     },
+    "options": "Opciones avanzadas",
+    "optionsChanged": "Opciones avanzadas, con cambios",
+    "waiting": "Esperando a que suene",
+    "start": "Empezar",
+    "startPress": "Al pulsar",
+    "startSound": "Al sonar",
+    "rate": "Frecuencia",
+    "rateOwn": "La del aparato",
+    "folder": "Guardar en",
+    "pickFolder": "Elegir carpeta…",
+    "notice": {
+      "folder": "No se puede usar tu carpeta. Va a la de siempre"
+    },
     "openPrivacy": "Abrir Ajustes del Sistema",
     "openPrivacyWin": "Abrir Configuración"
   },

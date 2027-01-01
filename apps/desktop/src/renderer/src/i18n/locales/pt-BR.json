@@ -2030,6 +2030,19 @@
       "write": "Não dá para gravar no disco. Confira se há espaço",
       "missing": "O gravador não abre. Instale o Surco de novo"
     },
+    "options": "Opções avançadas",
+    "optionsChanged": "Opções avançadas, com mudanças",
+    "waiting": "Esperando o som",
+    "start": "Começar",
+    "startPress": "Ao clicar",
+    "startSound": "Ao tocar",
+    "rate": "Frequência",
+    "rateOwn": "A do aparelho",
+    "folder": "Salvar em",
+    "pickFolder": "Escolher pasta…",
+    "notice": {
+      "folder": "Sua pasta não está disponível. Vai para a de sempre"
+    },
     "openPrivacy": "Abrir Ajustes do Sistema",
     "openPrivacyWin": "Abrir Configurações"
   },

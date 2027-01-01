@@ -2030,6 +2030,19 @@
       "write": "The disk cannot be written to. Check that it has room",
       "missing": "The recorder does not start. Install Surco again"
     },
+    "options": "Advanced options",
+    "optionsChanged": "Advanced options, changed",
+    "waiting": "Waiting for sound",
+    "start": "Start",
+    "startPress": "When pressed",
+    "startSound": "On sound",
+    "rate": "Sample rate",
+    "rateOwn": "The device’s own",
+    "folder": "Save in",
+    "pickFolder": "Choose folder…",
+    "notice": {
+      "folder": "Your folder is not available. Saving in the usual one"
+    },
     "openPrivacy": "Open System Settings",
     "openPrivacyWin": "Open Settings"
   },
