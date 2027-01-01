@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import {
-  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -9,6 +8,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const disk = vi.hoisted(() => ({
   library: '',
   lets: Number.POSITIVE_INFINITY,
+  unplug: undefined as (() => void) | undefined,
   gate(name: string, args: unknown[]): void {
     const moves = name.startsWith('rename') || name.startsWith('copyFile')
     const path = String(args[moves ? 1 : 0])
@@ -30,6 +31,8 @@ const disk = vi.hoisted(() => ({
     const renames = name.startsWith('rename')
     if (this.lets <= 0 || (renames && this.lets < 1)) {
       this.lets = 0
+      this.unplug?.()
+      this.unplug = undefined
       throw Object.assign(new Error('disk gone'), { code: 'EIO' })
     }
     if (renames) this.lets--
@@ -109,6 +112,7 @@ afterEach(() => {
   cleanup()
   disk.library = ''
   disk.lets = Number.POSITIVE_INFINITY
+  disk.unplug = undefined
 })
 
 const gone = (library: string, lets: number): void => {
@@ -140,6 +144,13 @@ const create = (name: string): EditOp => ({
   id: `create ${name}`,
   kind: 'edit',
   edit: { kind: 'create', parentId: 'root', name, folder: false } satisfies RekordboxPlaylistEdit,
+  stamps: {},
+  label: name,
+})
+const rename = (playlistId: string, name: string): EditOp => ({
+  id: `rename ${playlistId}`,
+  kind: 'edit',
+  edit: { kind: 'rename', playlistId, name } satisfies RekordboxPlaylistEdit,
   stamps: {},
   label: name,
 })
@@ -365,43 +376,44 @@ function app(program: DjProgram, { library, data, write }: Bench) {
   }
 }
 
-function copyOver(from: string, to: string): void {
-  for (const entry of readdirSync(from, { withFileTypes: true }))
-    cpSync(join(from, entry.name), join(to, entry.name), { recursive: true })
+// As Finder puts something where there is already something of its name: in its place, whole.
+function put(from: string, to: string): void {
+  rmSync(to, { recursive: true, force: true })
+  cpSync(from, to, { recursive: true })
 }
 
-// Does with the files what each line says, and nothing it does not.
-function follow(text: string, library: string, aside: string): string[] {
-  const steps = text.split('\n').flatMap((line) => line.match(/^\d+\. (.*)$/)?.slice(1) ?? [])
-  const last = steps.pop()
-  expect(last).toContain('Apply now')
+// Does with the files what each step says, and nothing it does not. What is moved goes to `aside`.
+function follow(text: string, library: string, aside: string): string[][] {
+  const steps = text
+    .split(/^\d+\. /m)
+    .slice(1)
+    .map((step) => step.trimEnd().split('\n'))
+  expect(steps.pop()?.join(' ')).toContain('Discard')
+  const moveOut = (path: string): void => {
+    let place = join(aside, basename(path))
+    for (let n = 2; existsSync(place); n++) place = join(aside, `${basename(path)} ${n}`)
+    renameSync(path, place)
+  }
+  const whole = (path: string): string => (path.startsWith('/') ? path : join(library, path))
+  const said = (step: string[], ...shape: string[]): boolean =>
+    shape.every((words, i) => step[i * 2] === words)
   for (const step of steps) {
-    const said = (shape: RegExp): string[] | undefined => step.match(shape)?.slice(1)
-    const moved = said(/^Move (.+) and (.+) out of (?:its|their) folder$/)
-    const file = said(/^Replace (.+) with the copy (\/.+)$/)
-    const oneCopy = said(/^Replace (.+) with the copy (.+\.surco-backup), in Settings/)
-    const folder = said(/^Delete (.+) and put the folder (.+) in its place$/)
-    const inside = said(/^Copy everything in (.+) to (.+), replacing what has the same name$/)
-    const leftover = said(/^Delete (.+), if still there$/)
-    if (moved) {
-      for (const name of moved) {
-        const path = name.startsWith('/') ? name : join(library, name)
-        if (existsSync(path)) renameSync(path, join(aside, basename(path)))
-      }
-    } else if (file) copyFileSync(file[1], file[0])
+    const oneCopy = step[0].match(/^Replace (.+) with the copy (.+\.surco-backup), in Settings/)
+    if (step[0] === 'Move out of its folder, if still there')
+      for (const path of step.slice(1).map(whole)) existsSync(path) && moveOut(path)
+    else if (said(step, 'Move somewhere else', 'and put in its place a copy of')) {
+      moveOut(step[1])
+      put(step[3], step[1])
+    } else if (said(step, 'Replace', 'with this copy')) put(step[3], step[1])
+    else if (said(step, 'Copy to', 'these copies, replacing what has the same name'))
+      for (const from of step.slice(3)) put(from, join(step[1], basename(from)))
     else if (oneCopy) {
       const copies = readdirSync(libraryBackupRoot(), { recursive: true, encoding: 'utf8' })
-        .filter((name) => basename(name) === oneCopy[1] && name.startsWith(basename(library)))
+        .filter((name) => basename(name) === oneCopy[2] && name.startsWith(basename(library)))
         .map((name) => join(libraryBackupRoot(), name))
       expect(copies).toHaveLength(1)
-      copyFileSync(copies[0], join(library, oneCopy[0]))
-    } else if (folder) {
-      rmSync(folder[0], { recursive: true })
-      cpSync(folder[1], folder[0], { recursive: true })
-    } else if (inside) copyOver(inside[0], inside[1])
-    else if (leftover)
-      for (const path of leftover[0].split(', ')) rmSync(path, { recursive: true, force: true })
-    else throw new Error(`nobody could do this: ${step}`)
+      put(copies[0], join(library, oneCopy[1]))
+    } else throw new Error(`nobody could do this: ${step.join(' / ')}`)
   }
   return steps
 }
@@ -570,6 +582,117 @@ describe('doing what the dialog says', () => {
       follow(surco.opened[0], library, data)
       const found = everything(library)
       for (const [name, bytes] of Object.entries(before)) expect(found[name], name).toBe(bytes)
+    },
+  )
+})
+
+describe('following the steps destroys nothing', () => {
+  // Serato's library of a drive that goes away half way through a write.
+  const unplugged = async () => {
+    const root = realpathSync(scenarioDir('recovery-unplugged'))
+    const drive = join(root, 'USB')
+    const away = join(root, 'USB out')
+    const tracks = tracksIn(join(root, 'Music'))
+    TEST_LIBRARIES.serato.build({ root, home: root }, tracks, 'Battery')
+    const library = join(drive, '_Serato_')
+    mkdirSync(drive)
+    renameSync(join(root, 'Music', '_Serato_'), library)
+    writeFileSync(join(library, 'Subcrates', 'Never touched.crate'), 'mine')
+    const before = everything(library)
+    const roots = () => (existsSync(library) ? [{ dir: library, root: '/' }] : [])
+    const data = join(root, 'data')
+    const write: Write = (ops, ensureClosed, stillQueued) =>
+      applySeratoBatch(ops, {
+        roots,
+        volumes: join(root, 'Volumes'),
+        backupDir: join(data, 'serato-backups'),
+        ensureClosed,
+        stillQueued,
+        rewritten: () => {},
+        seratoOpen: open,
+      })
+    const surco = app('serato', { library, tracks, data, write, breaks: write })
+    surco.using(async (...args) => {
+      disk.unplug = () => renameSync(drive, away)
+      try {
+        return await broken(library, 2, write)(...args)
+      } finally {
+        renameSync(away, drive)
+      }
+    })
+    await surco.applies([...CHANGES.serato(tracks), rename('Battery', 'Renamed list')])
+    return { surco, library, before, data, write }
+  }
+
+  it('keeps every crate the write never touched when the drive went away during it', async () => {
+    const { surco, library, before, data, write } = await unplugged()
+    follow(surco.opened[0], library, data)
+    expect(everything(library)).toEqual(before)
+    surco.using(write)
+    await surco.pressesApply()
+    expect(surco.queue.state().items).toEqual([])
+  })
+
+  // The crate was going to be made and never was, so one of that name is the DJ's.
+  it('does not name what the write had only planned', async () => {
+    const { surco } = await unplugged()
+    expect(surco.opened[0]).not.toContain('Other.crate')
+  })
+
+  it('keeps what of the lists of VirtualDJ never went into the copy, and the lists made since', async () => {
+    const made = bench('virtualdj')
+    const lists = listsOf(made.library)
+    writeFileSync(join(made.data, '..', 'elsewhere.vdjfolder'), 'linked')
+    symlinkSync(join(made.data, '..', 'elsewhere.vdjfolder'), join(lists, 'Linked.vdjfolder'))
+    const surco = app('virtualdj', made)
+    surco.using(made.breaks)
+    await surco.applies([create('New')])
+    writeFileSync(join(lists, 'Made since.vdjfolder'), 'since')
+    const aside = join(made.data, 'aside')
+    mkdirSync(aside)
+    follow(surco.opened[0], made.library, aside)
+    expect(existsSync(join(aside, 'MyLists', 'Linked.vdjfolder'))).toBe(true)
+    expect(existsSync(join(aside, 'MyLists', 'Made since.vdjfolder'))).toBe(true)
+  })
+})
+
+describe('a second write that breaks inside one hold', () => {
+  const PROGRAMS = ['rekordbox', 'serato', 'virtualdj'] as const
+
+  // Its own copy is of the library the first one left half written.
+  it.each(PROGRAMS)(
+    'goes back to the first copy of %s when nobody put it back',
+    async (program) => {
+      const { library, tracks, data, before, surco } = await halfWritten(program, CHANGES[program])
+      surco.queue.enqueue([
+        create('Later'),
+        ...(program === 'serato' ? [retitle(tracks[1], 'Later')] : []),
+      ])
+      await surco.pressesApply()
+      expect(surco.opened).toHaveLength(2)
+      const aside = join(data, 'aside')
+      mkdirSync(aside)
+      follow(surco.opened[1], library, aside)
+      expect(everything(library)).toEqual(before)
+    },
+    20_000,
+  )
+
+  // The first copy would take away what the DJ did since he put the library back.
+  it.each(['serato', 'virtualdj'] as const)(
+    'goes back to the last copy of %s once the DJ put it back and went on working',
+    async (program) => {
+      const { library, tracks, data, surco, write } = await halfWritten(program, CHANGES[program])
+      const aside = join(data, 'aside')
+      mkdirSync(aside)
+      follow(surco.opened[0], library, aside)
+      const since =
+        program === 'serato' ? retitle(tracks[1], 'Since') : create('Since the library went back')
+      expect(await write([since], closed, () => true)).toMatchObject({ ok: true, wrote: true })
+      const worked = everything(library)
+      await surco.pressesApply()
+      follow(surco.opened[1], library, aside)
+      expect(everything(library)).toEqual(worked)
     },
   )
 })

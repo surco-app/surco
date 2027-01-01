@@ -4778,17 +4778,16 @@
     "see": "Schritte ansehen",
     "mayHaveChanged": "Seine Bibliothek kann sich geändert haben",
     "step": {
-      "aside": "Verschiebe {{one}} und {{other}} aus dem Ordner",
-      "remove": "Lösche {{paths}}, falls noch vorhanden",
-      "file": "Ersetze {{to}} durch die Kopie {{from}}",
-      "folder": "Lösche {{to}} und lege den Ordner {{from}} an seine Stelle",
-      "inside": "Kopiere alles aus {{from}} nach {{to}} und ersetze, was gleich heißt",
+      "file": "Ersetze\n{{to}}\ndurch diese Kopie\n{{from}}",
+      "files": "Kopiere nach\n{{to}}\ndiese Kopien und ersetze, was gleich heißt\n{{from}}",
+      "folder": "Verschiebe woandershin\n{{to}}\nund lege an die Stelle eine Kopie von\n{{from}}",
       "replace": "Ersetze {{file}} durch die Kopie {{file}}.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-      "serato": "Stelle alles aus der Kopie vom Zeitpunkt des Fehlers wieder her, im Ordner serato-backups in den Surco-Daten. database V2 gehört in _Serato_, die Crates in dessen Subcrates und der Rest an seinen Platz, ohne Vorhandenes zu löschen",
+      "serato": "Kopiere aus der Kopie vom Zeitpunkt des Fehlers, im Ordner serato-backups in den Surco-Daten, database V2 nach _Serato_ und die Crates, Datei für Datei, in dessen Subcrates. Der Rest kommt an seinen Platz",
       "database": "Wenn es die Datenbank war, ersetze database.xml durch die aus dieser Kopie, im Ordner virtualdj-backups in den Surco-Daten",
-      "lists": "Wenn es die Listen waren, ersetze den Ordner MyLists durch den aus dieser Kopie, im Ordner virtualdj-backups/lists in den Surco-Daten",
+      "lists": "Wenn es die Listen waren, verschiebe den Ordner MyLists woandershin und lege an seine Stelle eine Kopie dessen aus dieser Kopie, im Ordner virtualdj-backups/lists in den Surco-Daten",
       "finish": "Wähle in der Leiste Jetzt anwenden oder Verwerfen",
-      "finishReplaces": "Wähle erst danach in der Leiste Jetzt anwenden oder Verwerfen, denn Jetzt anwenden ersetzt diese Kopie"
+      "finishReplaces": "Wähle erst danach in der Leiste Jetzt anwenden oder Verwerfen, denn Jetzt anwenden ersetzt diese Kopie",
+      "out": "Verschiebe aus dem Ordner, falls noch vorhanden\n{{paths}}"
     }
   }
 }

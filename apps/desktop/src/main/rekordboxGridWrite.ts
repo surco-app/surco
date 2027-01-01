@@ -6,6 +6,7 @@ import log from 'electron-log/main'
 import { anlzSections } from './anlz'
 import { encodePqt2, encodePqtz, replaceSection } from './anlzWrite'
 import { backupOf } from './libraryBackups'
+import { keepsCopyOf } from './recoveryFiles'
 import { insideShare } from './rekordboxArtwork'
 import { GRID_LOCK } from './rekordboxCues'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
@@ -47,7 +48,7 @@ export async function replaceAtomically(
   const original = backupOf(path, 'session')
   if (!existsSync(original)) await writeBackup(path, original)
   const again = written.includes(path)
-  if (!again) await writeBackup(path, backupOf(path, 'backup'))
+  if (!again && !keepsCopyOf(path)) await writeBackup(path, backupOf(path, 'backup'))
   await replaceFile(path, bytes)
   if (!again) written.push(path)
 }

@@ -4778,17 +4778,16 @@
     "see": "Veure els passos",
     "mayHaveChanged": "La seva biblioteca pot haver canviat",
     "step": {
-      "aside": "Treu {{one}} i {{other}} de la seva carpeta",
-      "remove": "Esborra {{paths}}, si encara hi és",
-      "file": "Substitueix {{to}} per la còpia {{from}}",
-      "folder": "Esborra {{to}} i posa al seu lloc la carpeta {{from}}",
-      "inside": "Copia tot el que hi ha a {{from}} a {{to}}, substituint el que es digui igual",
+      "file": "Substitueix\n{{to}}\nper aquesta còpia\n{{from}}",
+      "files": "Copia a\n{{to}}\naquestes còpies, substituint el que es digui igual\n{{from}}",
+      "folder": "Mou a un altre lloc\n{{to}}\ni posa al seu lloc una còpia de\n{{from}}",
       "replace": "Substitueix {{file}} per la còpia {{file}}.surco-backup, a Configuració → Avançat → Còpies de les col·leccions",
-      "serato": "Recupera tot el de la còpia feta quan va fallar, a la carpeta serato-backups de les dades de Surco. database V2 va a _Serato_, els crates a la seva Subcrates i la resta on era, sense esborrar el que hi hagi",
+      "serato": "Copia de la còpia feta quan va fallar, a la carpeta serato-backups de les dades de Surco, database V2 a _Serato_ i els crates, fitxer a fitxer, a la seva Subcrates. La resta va on era",
       "database": "Si va ser la base de dades, substitueix database.xml pel d'aquella còpia, a la carpeta virtualdj-backups de les dades de Surco",
-      "lists": "Si van ser les llistes, substitueix la carpeta MyLists per la d'aquella còpia, a la carpeta virtualdj-backups/lists de les dades de Surco",
+      "lists": "Si van ser les llistes, mou la carpeta MyLists a un altre lloc i posa al seu lloc una còpia de la que hi ha en aquesta còpia, a la carpeta virtualdj-backups/lists de les dades de Surco",
       "finish": "Tria Aplicar ara o Descartar a la barra",
-      "finishReplaces": "Només llavors tria Aplicar ara o Descartar a la barra, perquè Aplicar ara substitueix aquesta còpia"
+      "finishReplaces": "Només llavors tria Aplicar ara o Descartar a la barra, perquè Aplicar ara substitueix aquesta còpia",
+      "out": "Treu de la seva carpeta, si encara hi és\n{{paths}}"
     }
   }
 }

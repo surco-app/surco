@@ -4778,17 +4778,16 @@
     "see": "Ver pasos",
     "mayHaveChanged": "Su biblioteca puede haber cambiado",
     "step": {
-      "aside": "Saca {{one}} y {{other}} de su carpeta",
-      "remove": "Borra {{paths}}, si sigue ahí",
-      "file": "Sustituye {{to}} por la copia {{from}}",
-      "folder": "Borra {{to}} y pon en su lugar la carpeta {{from}}",
-      "inside": "Copia todo lo de {{from}} en {{to}}, sustituyendo lo que se llame igual",
+      "file": "Sustituye\n{{to}}\npor esta copia\n{{from}}",
+      "files": "Copia en\n{{to}}\nestas copias, sustituyendo lo que se llame igual\n{{from}}",
+      "folder": "Mueve a otro sitio\n{{to}}\ny pon en su lugar una copia de\n{{from}}",
       "replace": "Sustituye {{file}} por la copia {{file}}.surco-backup, en Ajustes → Avanzado → Copias de las colecciones",
-      "serato": "Recupera todo lo de la copia hecha cuando falló, en la carpeta serato-backups de los datos de Surco. database V2 va en _Serato_, los crates en su Subcrates y lo demás donde estaba, sin borrar lo que haya",
+      "serato": "Copia de la copia hecha cuando falló, en la carpeta serato-backups de los datos de Surco, database V2 en _Serato_ y los crates, archivo a archivo, en su Subcrates. Lo demás va donde estaba",
       "database": "Si fue la base de datos, sustituye database.xml por el de esa copia, en la carpeta virtualdj-backups de los datos de Surco",
-      "lists": "Si fueron las listas, sustituye la carpeta MyLists por la de esa copia, en la carpeta virtualdj-backups/lists de los datos de Surco",
+      "lists": "Si fueron las listas, mueve la carpeta MyLists a otro sitio y pon en su lugar una copia de la que hay en esa copia, en la carpeta virtualdj-backups/lists de los datos de Surco",
       "finish": "Elige Aplicar ahora o Descartar en la barra",
-      "finishReplaces": "Solo entonces elige Aplicar ahora o Descartar en la barra, porque Aplicar ahora sustituye esa copia"
+      "finishReplaces": "Solo entonces elige Aplicar ahora o Descartar en la barra, porque Aplicar ahora sustituye esa copia",
+      "out": "Saca de su carpeta, si sigue ahí\n{{paths}}"
     }
   }
 }

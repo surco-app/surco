@@ -63,7 +63,7 @@ export function RecoveryDialog({
           {steps
             .map(({ key, values }) => tr(key, values))
             .map((step) => (
-              <li key={step} className="break-words pl-1 marker:text-fg-dim">
+              <li key={step} className="whitespace-pre-line break-words pl-1 marker:text-fg-dim">
                 {step}
               </li>
             ))}

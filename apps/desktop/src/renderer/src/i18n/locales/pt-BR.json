@@ -4778,17 +4778,16 @@
     "see": "Ver passos",
     "mayHaveChanged": "A biblioteca pode ter mudado",
     "step": {
-      "aside": "Tire {{one}} e {{other}} da pasta dele",
-      "remove": "Apague {{paths}}, se ainda estiver lá",
-      "file": "Substitua {{to}} pela cópia {{from}}",
-      "folder": "Apague {{to}} e coloque no lugar a pasta {{from}}",
-      "inside": "Copie tudo de {{from}} para {{to}}, substituindo o que tiver o mesmo nome",
+      "file": "Substitua\n{{to}}\npor esta cópia\n{{from}}",
+      "files": "Copie para\n{{to}}\nestas cópias, substituindo o que tiver o mesmo nome\n{{from}}",
+      "folder": "Mova para outro lugar\n{{to}}\ne coloque no lugar uma cópia de\n{{from}}",
       "replace": "Substitua {{file}} pelo backup {{file}}.surco-backup, em Ajustes → Avançado → Cópias das coleções",
-      "serato": "Recupere tudo da cópia feita quando falhou, na pasta serato-backups dos dados do Surco. database V2 vai em _Serato_, os crates na Subcrates dela e o resto onde estava, sem apagar o que houver",
+      "serato": "Copie da cópia feita quando falhou, na pasta serato-backups dos dados do Surco, database V2 para _Serato_ e os crates, arquivo por arquivo, para a Subcrates dela. O resto vai para onde estava",
       "database": "Se foi o banco de dados, substitua database.xml pelo dessa cópia, na pasta virtualdj-backups dos dados do Surco",
-      "lists": "Se foram as listas, substitua a pasta MyLists pela dessa cópia, na pasta virtualdj-backups/lists dos dados do Surco",
+      "lists": "Se foram as listas, mova a pasta MyLists para outro lugar e coloque no lugar uma cópia da que está nessa cópia, na pasta virtualdj-backups/lists dos dados do Surco",
       "finish": "Escolha Aplicar agora ou Descartar na barra",
-      "finishReplaces": "Só então escolha Aplicar agora ou Descartar na barra, pois Aplicar agora substitui essa cópia"
+      "finishReplaces": "Só então escolha Aplicar agora ou Descartar na barra, pois Aplicar agora substitui essa cópia",
+      "out": "Tire da pasta, se ainda estiver lá\n{{paths}}"
     }
   }
 }

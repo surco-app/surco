@@ -3,8 +3,8 @@ import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'n
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import log from 'electron-log/main'
 import type { BrokenStore } from '../shared/recovery'
-import { removeLeftovers } from './leftovers'
 import { makeDir, removeMadeDirs } from './madeDirs'
+import { toMoveOut, toPutBack } from './recoveryFiles'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { type FileStamp, fileStampOf, takeRotatedBackups } from './seratoLibraryWrite'
 import { parseVirtualdjDatabase, type VirtualdjSong } from './virtualdjDatabase'
@@ -166,7 +166,7 @@ function backupPathOf(file: string, roots: VirtualdjRoot[]): string {
 }
 
 export function takeBackups(files: string[], deps: VirtualdjCommitDeps): Map<string, string> {
-  return takeRotatedBackups(files, deps, backupPathOf, KEPT_BACKUPS, [
+  return takeRotatedBackups(files, deps, deps.roots(), backupPathOf, KEPT_BACKUPS, [
     LIST_BACKUPS,
     HISTORY_BACKUPS,
   ])
@@ -209,7 +209,6 @@ export async function commitVirtualdjDraft(
   const done: string[] = []
   const temps = new Set<string>()
   const made: string[] = []
-  const fresh = changes.map((c) => c.file).filter((file) => !stamps.get(file))
   const undo = (): boolean => {
     try {
       for (const tmp of temps) rmSync(tmp, { force: true })
@@ -224,9 +223,9 @@ export async function commitVirtualdjDraft(
       log.error('VirtualDJ database rollback failed', e)
       deps.onBroken?.({
         store: 'database',
-        steps: [
-          ...removeLeftovers([...temps, ...fresh, ...made]),
-          ...[...copies].map(([to, from]) => ({ do: 'file' as const, from, to })),
+        files: [
+          ...toMoveOut([...temps, ...done.filter((file) => !copies.has(file))]),
+          ...toPutBack(copies),
         ],
       })
       return false

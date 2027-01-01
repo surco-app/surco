@@ -4778,17 +4778,16 @@
     "see": "Voir les étapes",
     "mayHaveChanged": "Sa bibliothèque a pu changer",
     "step": {
-      "aside": "Sors {{one}} et {{other}} de son dossier",
-      "remove": "Supprime {{paths}}, si c’est encore là",
-      "file": "Remplace {{to}} par la copie {{from}}",
-      "folder": "Supprime {{to}} et mets à sa place le dossier {{from}}",
-      "inside": "Copie tout ce qui est dans {{from}} vers {{to}}, en remplaçant ce qui porte le même nom",
+      "file": "Remplace\n{{to}}\npar cette copie\n{{from}}",
+      "files": "Copie dans\n{{to}}\nces copies, en remplaçant ce qui porte le même nom\n{{from}}",
+      "folder": "Déplace ailleurs\n{{to}}\net mets à sa place une copie de\n{{from}}",
       "replace": "Remplace {{file}} par la copie {{file}}.surco-backup, dans Réglages → Avancé → Sauvegardes des collections",
-      "serato": "Remets tout ce que contient la copie faite lors de l’échec, dans le dossier serato-backups des données de Surco. database V2 va dans _Serato_, les crates dans son Subcrates et le reste à sa place, sans supprimer ce qui s’y trouve",
+      "serato": "Copie depuis la copie faite au moment de l’échec, dans le dossier serato-backups des données de Surco, database V2 dans _Serato_ et les crates, fichier par fichier, dans son dossier Subcrates. Le reste va où il était",
       "database": "Si c’était la base de données, remplace database.xml par celui de cette copie, dans le dossier virtualdj-backups des données de Surco",
-      "lists": "Si c’étaient les listes, remplace le dossier MyLists par celui de cette copie, dans le dossier virtualdj-backups/lists des données de Surco",
+      "lists": "Si c’étaient les listes, déplace le dossier MyLists ailleurs et mets à sa place une copie de celui de cette copie, dans le dossier virtualdj-backups/lists des données de Surco",
       "finish": "Choisis Appliquer maintenant ou Abandonner dans la barre",
-      "finishReplaces": "Choisis seulement ensuite Appliquer maintenant ou Abandonner dans la barre, car Appliquer maintenant remplace cette copie"
+      "finishReplaces": "Choisis seulement ensuite Appliquer maintenant ou Abandonner dans la barre, car Appliquer maintenant remplace cette copie",
+      "out": "Sors de son dossier, si toujours présent\n{{paths}}"
     }
   }
 }

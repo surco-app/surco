@@ -61,15 +61,20 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     const steps = stepsOf('virtualdj', [
       {
         store: 'database',
-        steps: [
-          { do: 'remove', paths: ['/vdj/a.surco-write', '/vdj/b'] },
-          { do: 'file', from: '/copies/database.xml', to: '/vdj/database.xml' },
+        files: [
+          { path: '/vdj/a.surco-write', copy: null, left: {} },
+          { path: '/vdj/b', copy: null, left: {} },
+          { path: '/vdj/database.xml', copy: '/copies/database.xml', left: {} },
         ],
       },
-      { store: 'lists', steps: [{ do: 'folder', from: '/copies/MyLists', to: '/vdj/MyLists' }] },
+      {
+        store: 'lists',
+        files: [{ path: '/vdj/MyLists', copy: '/copies/MyLists', folder: true, left: {} }],
+      },
     ])
     expect(steps).toHaveLength(4)
-    expect(steps[0]).toContain('/vdj/a.surco-write, /vdj/b')
+    // Joined in a line, nobody can tell where a path with a comma in it ends.
+    expect(steps[0].split('\n').slice(1)).toEqual(['/vdj/a.surco-write', '/vdj/b'])
     for (const [step, name] of [
       [steps[1], 'database.xml'],
       [steps[2], 'MyLists'],
@@ -78,6 +83,34 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
       expect(step).toContain(`/vdj/${name}`)
       expect(step).not.toMatch(/{{/)
     }
+  })
+
+  // Finder replaces a folder of the same name whole, with every crate nobody touched in it.
+  it('copies the files of a folder one by one, and never says to put the folder over the other', () => {
+    const steps = stepsOf('serato', [
+      {
+        store: 'library',
+        files: ['database V2', 'Subcrates/A, B.crate', 'Subcrates/C.crate'].map((name) => ({
+          path: `/usb/_Serato_/${name}`,
+          copy: `/copies/USB/${name}`,
+          left: {},
+        })),
+      },
+    ])
+    expect(steps).toHaveLength(3)
+    expect(steps[0].split('\n')).toEqual([
+      expect.any(String),
+      '/usb/_Serato_/database V2',
+      expect.any(String),
+      '/copies/USB/database V2',
+    ])
+    expect(steps[1].split('\n')).toEqual([
+      expect.any(String),
+      '/usb/_Serato_/Subcrates',
+      expect.any(String),
+      '/copies/USB/Subcrates/A, B.crate',
+      '/copies/USB/Subcrates/C.crate',
+    ])
   })
 
   // Pressed first, it writes the library again and the one good copy is gone.

@@ -1,9 +1,9 @@
 import type { TFunction } from 'i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import {
+  type BrokenFile,
   type BrokenStore,
   type LibraryStore,
-  type RecoveryStep,
   storesOf,
 } from '../../../shared/recovery'
 import { LIBRARY_NAME } from './reviewLibraries'
@@ -20,12 +20,45 @@ const ONE_COPY: Partial<Record<DjProgram, string>> = {
   engine: 'm.db',
 }
 
-function said(step: RecoveryStep): Said {
-  if (step.do === 'aside')
-    return { key: 'recovery.step.aside', values: { one: step.paths[0], other: step.paths[1] } }
-  if (step.do === 'remove')
-    return { key: 'recovery.step.remove', values: { paths: step.paths.join(', ') } }
-  return { key: `recovery.step.${step.do}`, values: { from: step.from, to: step.to } }
+const inFolder = (path: string): [folder: string, name: string] => {
+  const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  return [path.slice(0, at), path.slice(at + 1)]
+}
+
+// Each path goes on a line of its own, and done to the letter none of it destroys anything: Finder
+// puts a folder in the place of another of its name, so only MyLists goes whole, and the one there
+// is moved away first.
+function stepsFor(files: BrokenFile[]): Said[] {
+  const out = files.filter(({ copy }) => copy === null)
+  const copies = files.flatMap(({ path, copy, folder }) =>
+    copy && !folder ? [{ path, copy }] : [],
+  )
+  const steps = (out.length > 0 ? [out] : []).map(
+    (gone): Said => ({
+      key: 'recovery.step.out',
+      values: { paths: gone.map(({ path }) => path).join('\n') },
+    }),
+  )
+  const places = new Map<string, { path: string; copy: string }[]>()
+  for (const file of copies) {
+    const [folder, name] = inFolder(file.path)
+    // One kept under another name cannot be copied over the file it is of.
+    const place = inFolder(file.copy)[1] === name ? folder : file.path
+    places.set(place, [...(places.get(place) ?? []), file])
+  }
+  for (const [place, of] of places)
+    steps.push(
+      of.length === 1
+        ? { key: 'recovery.step.file', values: { to: of[0].path, from: of[0].copy } }
+        : {
+            key: 'recovery.step.files',
+            values: { to: place, from: of.map(({ copy }) => copy).join('\n') },
+          },
+    )
+  for (const { path, copy, folder } of files)
+    if (folder && copy)
+      steps.push({ key: 'recovery.step.folder', values: { to: path, from: copy } })
+  return steps
 }
 
 // Where to look when nobody kept which copy is the one.
@@ -35,7 +68,7 @@ function unsureSteps(program: DjProgram, store: LibraryStore): Said[] {
   return [
     // SQLite would play what is left in them over the copy.
     ...(program === 'rekordbox'
-      ? [{ key: 'recovery.step.aside', values: { one: 'master.db-wal', other: 'master.db-shm' } }]
+      ? [{ key: 'recovery.step.out', values: { paths: 'master.db-wal\nmaster.db-shm' } }]
       : []),
     { key: 'recovery.step.replace', values: { file: ONE_COPY[program] ?? '' } },
   ]
@@ -47,8 +80,10 @@ export function recoveryOf(
   broke: BrokenStore[],
 ): { title: Said; intro: Said[]; steps: Said[] } {
   const parts: BrokenStore[] =
-    broke.length > 0 ? broke : storesOf(program).map((store) => ({ store, steps: [] }))
-  const unsure = parts.some(({ steps }) => steps.length === 0) && program === 'virtualdj'
+    broke.length > 0
+      ? broke
+      : storesOf(program).map((store) => ({ store, files: [], unknown: true }))
+  const unsure = parts.some(({ unknown }) => unknown) && program === 'virtualdj'
   return {
     title: { key: 'recovery.title', values: { program: LIBRARY_NAME[program] } },
     intro: [
@@ -57,8 +92,8 @@ export function recoveryOf(
       ...(unsure ? [{ key: 'recovery.unsure' }] : []),
     ],
     steps: [
-      ...parts.flatMap(({ store, steps }) =>
-        steps.length > 0 ? steps.map(said) : unsureSteps(program, store),
+      ...parts.flatMap(({ store, files, unknown }) =>
+        unknown ? unsureSteps(program, store) : stepsFor(files),
       ),
       { key: program in ONE_COPY ? 'recovery.step.finishReplaces' : 'recovery.step.finish' },
     ],

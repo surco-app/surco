@@ -3,20 +3,23 @@ import type { DjProgram } from './djProgram'
 // The parts of a library that a program keeps apart, each with its own copies.
 export type LibraryStore = 'library' | 'database' | 'lists'
 
-// What puts back a part of a library that a write left neither saved nor undone, with whole paths:
-// the copy is the one of that very write, since others may have been made after it.
-export type RecoveryStep =
-  | { do: 'aside'; paths: [string, string] }
-  | { do: 'file'; from: string; to: string }
-  | { do: 'folder'; from: string; to: string }
-  // Into a folder with more in it than what the write touched, which stays.
-  | { do: 'inside'; from: string; to: string }
-  | { do: 'remove'; paths: string[] }
+// One file, or one folder whole, that a write left neither saved nor undone, with whole paths: the
+// copy is the one of that very write, since others may have been made after it.
+export interface BrokenFile {
+  path: string
+  // None when it was not there before, so it only has to go.
+  copy: string | null
+  folder?: true
+  // How that write left each file it got to, null when the disk did not answer. Whoever finds them
+  // otherwise knows that somebody has put them right since.
+  left: Record<string, string | null>
+}
 
 export interface BrokenStore {
   store: LibraryStore
-  // None when nobody knows whether this was the part that broke, as in a hold of Surco 1.62.
-  steps: RecoveryStep[]
+  files: BrokenFile[]
+  // Nobody kept what broke, nor whether it was this part, as in a hold of Surco 1.62.
+  unknown?: true
 }
 
 export const storesOf = (program: DjProgram): LibraryStore[] =>

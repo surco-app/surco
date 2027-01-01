@@ -94,7 +94,7 @@ const closed = async () => true
 const ON_HOLD = {
   status: 'refused',
   reason: 'write-unknown',
-  broke: [{ store: 'library', steps: [] }],
+  broke: [{ store: 'library', files: [], unknown: true }],
 }
 
 describe('rekordbox queue', () => {
@@ -350,7 +350,7 @@ describe('rekordbox queue', () => {
     d.applyBatch.mockResolvedValueOnce({
       ok: false,
       reason: 'write-unknown',
-      broke: [{ store: 'database', steps: [] }],
+      broke: [{ store: 'database', files: [] }],
     })
     const q = createRekordboxQueue(d)
     q.enqueue([rename])

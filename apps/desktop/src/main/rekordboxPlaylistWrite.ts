@@ -16,7 +16,7 @@ import {
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { GRID_BPM_MAX, GRID_BPM_MIN, gridBeats, gridTempos } from '../shared/gridEdit'
 import { phrasedComment } from '../shared/phraseCount'
-import type { RecoveryStep } from '../shared/recovery'
+import type { BrokenFile } from '../shared/recovery'
 import { withoutBreaks } from '../shared/separatorRefs'
 import { trackChange } from '../shared/trackChange'
 import type {
@@ -27,10 +27,10 @@ import type {
   RekordboxQueueNotice,
   TrackCues,
 } from '../shared/types'
-import { removeLeftovers } from './leftovers'
 import { backupOf } from './libraryBackups'
 import { reindexedPhrases } from './phraseReindex'
 import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
+import { keepsCopyOf, toMoveOut, toPutBack } from './recoveryFiles'
 import {
   type AnalysisPlan,
   analysisPathOf,
@@ -188,27 +188,26 @@ async function restoreFile(path: string): Promise<boolean> {
   }
 }
 
-function stepsBack(
+function toUndo(
   collectionPath: string,
   lost: boolean,
   files: string[],
   created: CreationLog,
-): RecoveryStep[] {
-  const copyOf = (to: string): RecoveryStep => ({ do: 'file', from: backupOf(to, 'backup'), to })
-  const made = created.filter(
-    ({ path }) => !created.some((other) => other.folder && dirname(path) === other.path),
-  )
+): BrokenFile[] {
+  const back = [...(lost ? [collectionPath] : []), ...files]
   return [
-    ...removeLeftovers([...made.map(({ path }) => path), ...files.map(replaceTempOf)]),
-    // SQLite would play what is left in them over the copy.
-    ...(lost
-      ? [{ do: 'aside' as const, paths: sqliteSides(collectionPath) }, copyOf(collectionPath)]
-      : []),
-    ...files.map(copyOf),
+    ...toMoveOut([
+      ...created.flatMap(({ path, folder }) => (folder ? [] : [path])),
+      ...files.map(replaceTempOf),
+    ]),
+    // SQLite would play what is left in them over the copy. They come and go with whoever opens
+    // the collection, so they are named though they are not there now.
+    ...(lost ? sqliteSides(collectionPath).map((path) => ({ path, copy: null, left: {} })) : []),
+    ...toPutBack(back.map((path) => [path, backupOf(path, 'backup')])),
   ]
 }
 
-const sqliteSides = (path: string): [string, string] => [`${path}-wal`, `${path}-shm`]
+const sqliteSides = (path: string): string[] => [`${path}-wal`, `${path}-shm`]
 
 // Undoes the open transaction; false when even that failed, so the collection's state is
 // no longer known.
@@ -1113,6 +1112,8 @@ async function applyRekordboxWrite(
   const xmlPath = playlistXmlPath(collectionPath)
   const shareDir = rekordboxShareDir(collectionPath)
   const hasXml = existsSync(xmlPath)
+  // Asked before anything opens the collection, which may fold its -wal into it.
+  const copied = new Set([collectionPath, xmlPath].filter(keepsCopyOf))
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
   let dependent = new Set<string>()
@@ -1185,7 +1186,7 @@ async function applyRekordboxWrite(
     checkpointCollection(collectionPath, key)
     for (const path of touched) {
       await deps.sessionBackup(path)
-      await writeBackup(path, backupOf(path, 'backup'))
+      if (!copied.has(path)) await writeBackup(path, backupOf(path, 'backup'))
     }
     if (hasXml) xml = await readFile(xmlPath, 'utf8')
   } catch (err) {
@@ -1320,7 +1321,7 @@ async function applyRekordboxWrite(
       return {
         ok: false,
         reason: 'write-unknown',
-        broke: [{ store: 'library', steps: stepsBack(collectionPath, lost, left, created) }],
+        broke: [{ store: 'library', files: toUndo(collectionPath, lost, left, created) }],
       }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)

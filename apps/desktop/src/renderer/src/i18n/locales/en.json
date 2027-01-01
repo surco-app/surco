@@ -4778,17 +4778,16 @@
     "see": "See steps",
     "mayHaveChanged": "Its library may have changed",
     "step": {
-      "aside": "Move {{one}} and {{other}} out of its folder",
-      "remove": "Delete {{paths}}, if still there",
-      "file": "Replace {{to}} with the copy {{from}}",
-      "folder": "Delete {{to}} and put the folder {{from}} in its place",
-      "inside": "Copy everything in {{from}} to {{to}}, replacing what has the same name",
+      "file": "Replace\n{{to}}\nwith this copy\n{{from}}",
+      "files": "Copy to\n{{to}}\nthese copies, replacing what has the same name\n{{from}}",
+      "folder": "Move somewhere else\n{{to}}\nand put in its place a copy of\n{{from}}",
       "replace": "Replace {{file}} with the copy {{file}}.surco-backup, in Settings → Advanced → Collection backups",
-      "serato": "Put back everything in the copy made when it failed, in the serato-backups folder of Surco's data. database V2 goes in _Serato_, the crates in its Subcrates and the rest where it was, without deleting what is there",
+      "serato": "Copy from the copy made when it failed, in the serato-backups folder of Surco's data, database V2 to _Serato_ and the crates, file by file, to the Subcrates inside it. The rest goes where it was",
       "database": "If it was the database, replace database.xml with the one in that copy, in the virtualdj-backups folder of Surco's data",
-      "lists": "If it was the lists, replace the MyLists folder with the one in that copy, in the virtualdj-backups/lists folder of Surco's data",
+      "lists": "If it was the lists, move the MyLists folder somewhere else and put in its place a copy of the one in that copy, in the virtualdj-backups/lists folder of Surco's data",
       "finish": "Choose Apply now or Discard in the bar",
-      "finishReplaces": "Only then choose Apply now or Discard in the bar, since Apply now replaces that copy"
+      "finishReplaces": "Only then choose Apply now or Discard in the bar, since Apply now replaces that copy",
+      "out": "Move out of its folder, if still there\n{{paths}}"
     }
   }
 }

@@ -1,6 +1,7 @@
 import { isUtf8 } from 'node:buffer'
 import {
   type Dirent,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -14,7 +15,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import log from 'electron-log/main'
 import { validVirtualdjListName as validVirtualdjName } from '../shared/playlistNames'
 import { sortedSlots } from '../shared/playlistOrder'
-import type { BrokenStore, RecoveryStep } from '../shared/recovery'
+import type { BrokenFile, BrokenStore } from '../shared/recovery'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -24,7 +25,7 @@ import type {
   RekordboxQueueNotice,
 } from '../shared/types'
 import { escapeXml } from '../shared/xml'
-import { removeLeftovers } from './leftovers'
+import { folderToPutBack, toMoveOut } from './recoveryFiles'
 import type {
   BatchResult,
   CrateStamp,
@@ -812,9 +813,9 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
     ...newDirs.map((dir) => ({ run: () => mkdirSync(dir), undo: () => rmdirSync(dir), files: [] })),
     ...writes.map(([file, bytes]) => {
       const tmp = `${file}${WRITING}`
-      temps.add(tmp)
       return {
         run: () => {
+          temps.add(tmp)
           writeFileSync(tmp, bytes)
           renameSync(tmp, file)
           temps.delete(tmp)
@@ -826,10 +827,17 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
   ]
   const touched = new Set<string>()
   const done: Step[] = []
-  const back = (): RecoveryStep[] =>
+  const broken = (): BrokenFile[] =>
     copied
-      ? [{ do: 'folder', from: copied, to: d.root }]
-      : removeLeftovers([...temps, ...writes.map(([file]) => file), ...newDirs])
+      ? [
+          folderToPutBack(
+            d.root,
+            copied,
+            // One it never got to make tells nothing of whether the DJ put the folder back.
+            [...touched].filter((file) => d.disk.files.has(file) || existsSync(file)),
+          ),
+        ]
+      : toMoveOut([...temps, ...done.flatMap((step) => step.files)])
   const rollback = (): boolean => {
     try {
       for (const tmp of temps) rmSync(tmp, { force: true })
@@ -837,7 +845,7 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
       return true
     } catch (e) {
       log.error('VirtualDJ lists rollback failed', e)
-      deps.onBroken?.({ store: 'lists', steps: back() })
+      deps.onBroken?.({ store: 'lists', files: broken() })
       return false
     }
   }

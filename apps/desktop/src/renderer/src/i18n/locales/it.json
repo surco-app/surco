@@ -4778,17 +4778,16 @@
     "see": "Vedi i passi",
     "mayHaveChanged": "La sua libreria potrebbe essere cambiata",
     "step": {
-      "aside": "Togli {{one}} e {{other}} dalla sua cartella",
-      "remove": "Elimina {{paths}}, se c'è ancora",
-      "file": "Sostituisci {{to}} con la copia {{from}}",
-      "folder": "Elimina {{to}} e metti al suo posto la cartella {{from}}",
-      "inside": "Copia tutto il contenuto di {{from}} in {{to}}, sostituendo ciò che ha lo stesso nome",
+      "file": "Sostituisci\n{{to}}\ncon questa copia\n{{from}}",
+      "files": "Copia in\n{{to}}\nqueste copie, sostituendo ciò che ha lo stesso nome\n{{from}}",
+      "folder": "Sposta altrove\n{{to}}\ne metti al suo posto una copia di\n{{from}}",
       "replace": "Sostituisci {{file}} con la copia {{file}}.surco-backup, in Impostazioni → Avanzate → Copie delle collezioni",
-      "serato": "Rimetti tutto il contenuto della copia fatta quando è fallito, nella cartella serato-backups dei dati di Surco. database V2 va in _Serato_, i crate nella sua Subcrates e il resto dov'era, senza eliminare ciò che c'è",
+      "serato": "Copia dalla copia fatta quando è fallita, nella cartella serato-backups dei dati di Surco, database V2 in _Serato_ e i crate, file per file, nella sua Subcrates. Il resto va dov'era",
       "database": "Se era il database, sostituisci database.xml con quello di quella copia, nella cartella virtualdj-backups dei dati di Surco",
-      "lists": "Se erano le liste, sostituisci la cartella MyLists con quella di quella copia, nella cartella virtualdj-backups/lists dei dati di Surco",
+      "lists": "Se erano le liste, sposta la cartella MyLists altrove e metti al suo posto una copia di quella di quella copia, nella cartella virtualdj-backups/lists dei dati di Surco",
       "finish": "Scegli «Applica ora» o «Scarta» nella barra",
-      "finishReplaces": "Solo allora scegli «Applica ora» o «Scarta» nella barra, perché «Applica ora» sostituisce quella copia"
+      "finishReplaces": "Solo allora scegli «Applica ora» o «Scarta» nella barra, perché «Applica ora» sostituisce quella copia",
+      "out": "Sposta fuori dalla sua cartella, se c'è ancora\n{{paths}}"
     }
   }
 }

@@ -320,10 +320,10 @@ describe('saving an edited beat grid to rekordbox', () => {
         broke: [
           {
             store: 'library',
-            steps: [dat, dat.replace(/DAT$/, 'EXT')].map((to) => ({
-              do: 'file',
-              from: backupOf(to, 'backup'),
-              to,
+            files: [dat, dat.replace(/DAT$/, 'EXT')].map((path) => ({
+              path,
+              copy: backupOf(path, 'backup'),
+              left: { [path]: expect.any(String) },
             })),
           },
         ],

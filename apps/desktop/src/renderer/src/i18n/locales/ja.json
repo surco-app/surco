@@ -4778,17 +4778,16 @@
     "see": "手順を見る",
     "mayHaveChanged": "ライブラリが変更された可能性があります",
     "step": {
-      "aside": "{{one}} と {{other}} をそのフォルダーの外へ移動します",
-      "remove": "{{paths}} が残っていれば削除します",
-      "file": "{{to}} をコピー {{from}} で置き換えます",
-      "folder": "{{to}} を削除し、代わりにフォルダー {{from}} を置きます",
-      "inside": "{{from}} の中身をすべて {{to}} にコピーし、同じ名前のものは置き換えます",
+      "file": "次のファイルを\n{{to}}\nこのコピーで置き換えます\n{{from}}",
+      "files": "次のフォルダーに\n{{to}}\nこれらをコピーし、同じ名前のものは置き換えます\n{{from}}",
+      "folder": "次のフォルダーを別の場所へ移動し\n{{to}}\n代わりに次のフォルダーのコピーを置きます\n{{from}}",
       "replace": "設定 → 詳細 → コレクションのバックアップ にあるコピー {{file}}.surco-backup で {{file}} を置き換えます",
-      "serato": "Surco のデータ内の serato-backups フォルダーから、失敗した時点のコピーの中身をすべて戻します。database V2 は _Serato_ に、クレートはその Subcrates に、残りは元の場所に入れ、既存のものは削除しません",
+      "serato": "Surco のデータ内の serato-backups フォルダーにある、失敗した時点のコピーから、database V2 を _Serato_ に、クレートを 1 ファイルずつその Subcrates にコピーします。残りは元の場所に入れます",
       "database": "データベースの場合は、Surco のデータ内の virtualdj-backups フォルダーにあるそのコピーの database.xml で置き換えます",
-      "lists": "リストの場合は、Surco のデータ内の virtualdj-backups/lists フォルダーにあるそのコピーの MyLists フォルダーで置き換えます",
+      "lists": "リストの場合は、MyLists フォルダーを別の場所へ移動し、代わりに Surco のデータ内の virtualdj-backups/lists フォルダーにあるそのコピーの MyLists のコピーを置きます",
       "finish": "バーの「今すぐ適用」か「破棄」を選びます",
-      "finishReplaces": "その後で、バーの「今すぐ適用」か「破棄」を選びます。「今すぐ適用」はそのコピーを置き換えます"
+      "finishReplaces": "その後で、バーの「今すぐ適用」か「破棄」を選びます。「今すぐ適用」はそのコピーを置き換えます",
+      "out": "残っていれば、そのフォルダーの外へ移動します\n{{paths}}"
     }
   }
 }

@@ -499,9 +499,10 @@ describe('editRekordboxPlaylist', () => {
       broke: [
         {
           store: 'library',
-          steps: [
-            { do: 'aside', paths: [`${path}-wal`, `${path}-shm`] },
-            { do: 'file', from: backupOf(path, 'backup'), to: path },
+          files: [
+            { path: `${path}-wal`, copy: null },
+            { path: `${path}-shm`, copy: null },
+            { path, copy: backupOf(path, 'backup') },
           ],
         },
       ],
