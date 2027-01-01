@@ -195,6 +195,8 @@ export interface ScenarioOptions {
   sabotage?: Sabotage
   realMusic?: boolean
   djAsk?: DjAsk
+  // The files whose date the app remembers, which it takes as there without asking the disk.
+  remembers?: (path: string) => boolean
 }
 
 export interface DjAsk {
@@ -1228,6 +1230,7 @@ function scenarioApi(
           for (const listener of expandedListeners) listener(batch)
         },
         () => notAudio++,
+        options.remembers,
       )
       mediaAccess.allowAll(expanded)
       if (reportNotAudio && notAudio > 0)

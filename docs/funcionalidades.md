@@ -5507,15 +5507,19 @@ escritura atómica.
 
 La oferta de reabrir la sesión está en la lista vacía de Pistas, bajo «para elegir»
 (`components/ReopenSession.tsx`). No caduca ni se descarta: se va al cargar cualquier pista y,
-si no se usa, el siguiente arranque la vuelve a ofrecer (`useSessionPersistence.ts`). Si sus
-archivos ya no están, la pantalla lo dice y la oferta sigue ahí. Desde v1.0 la sesión guarda también el
+si no se usa, el siguiente arranque la vuelve a ofrecer (`useSessionPersistence.ts`). Un
+archivo que Surco ya ha leído se da por presente sin preguntar al disco (`expandPaths`): si se
+borró con la app abierta, su pista vuelve con lo que tenía sin aplicar y a los pocos segundos,
+al comprobarlo, queda marcada como sin archivo.
+Si no queda ninguno de los que Surco no recuerda, o si la sesión anterior que abre ⌘K ya no tiene
+archivos, la pantalla lo dice y la oferta, si la había, sigue ahí. Desde v1.0 la sesión guarda también el
 volumen y la reparación de clics de cada pista (`main/session.ts`, `lib/sessionEdits.ts`).
 Desde v1.27.0 vuelve también la vista: filtros, orden, búsqueda, la pista seleccionada y las
 demás seleccionadas, las pistas escuchadas y la posición de la pista que sonaba
 (`SessionView`, `lib/sessionView.ts:20`).
 
 **«Reabrir la última sesión»** (v1.41.0). Un comando de la paleta y del menú Archivo
-(`reopen-last-session`, `commands.ts:1139`; `appMenu.ts:53`) vuelve a abrir la lista anterior,
+(`reopen-last-session`, `commands.ts`; `appMenu.ts:53`) vuelve a abrir la lista anterior,
 también desde otra pestaña o con la oferta del arranque ya retirada. Antes, empezar una lista nueva pisaba la sesión
 guardada y no había vuelta atrás; ahora, la primera vez que la lista guardada pasa a ser otra
 en cada arranque, Surco aparta la anterior en `session.prev.json` (`keepPreviousSession`,
