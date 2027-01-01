@@ -10,7 +10,7 @@ const NONE: UsbVolume[] = []
 export function useUsbOffers(
   volumes: UsbVolumeList | null,
   busy: boolean,
-): { offers: UsbVolume[]; dismiss: () => void } {
+): { offers: UsbVolume[]; dismiss: (uuid: string) => void } {
   const [offers, setOffers] = useState<UsbVolume[]>(NONE)
   const seen = useRef<UsbVolume[] | null>(null)
   useEffect(() => {
@@ -24,6 +24,9 @@ export function useUsbOffers(
       return next.length === was.length && appeared.length === 0 ? was : next
     })
   }, [volumes, busy])
-  const dismiss = useCallback(() => setOffers(NONE), [])
+  const dismiss = useCallback(
+    (uuid: string) => setOffers((was) => was.filter((offer) => offer.uuid !== uuid)),
+    [],
+  )
   return { offers, dismiss }
 }

@@ -11,15 +11,15 @@ const stick = (uuid: string, by: UsbHolder['by'] = 'surco') =>
 
 function setup(...plugged: UsbVolume[]) {
   const hook = renderHook(
-    ({ volumes, busy }: { volumes: UsbVolume[]; busy: boolean }) =>
-      useUsbOffers({ volumes, lastKey: null }, busy),
-    { initialProps: { volumes: plugged, busy: false } },
+    ({ volumes, choosing }: { volumes: UsbVolume[] | null; choosing: boolean }) =>
+      useUsbOffers(volumes && { volumes, lastKey: null }, choosing),
+    { initialProps: { volumes: plugged as UsbVolume[] | null, choosing: false } },
   )
   return {
     offered: () => hook.result.current.offers.map((v) => v.uuid),
     offers: () => hook.result.current.offers,
-    dismiss: () => act(() => hook.result.current.dismiss()),
-    plug: (volumes: UsbVolume[], busy = false) => hook.rerender({ volumes, busy }),
+    dismiss: (uuid: string) => act(() => hook.result.current.dismiss(uuid)),
+    plug: (volumes: UsbVolume[] | null, choosing = false) => hook.rerender({ volumes, choosing }),
   }
 }
 
@@ -44,14 +44,21 @@ describe('useUsbOffers', () => {
   it('offers nothing once dismissed, until another stick comes', () => {
     const { offered, plug, dismiss } = setup()
     plug([stick('A')])
-    dismiss()
+    dismiss('A')
     plug([stick('A')])
     expect(offered()).toEqual([])
     plug([stick('A'), stick('B')])
     expect(offered()).toEqual(['B'])
   })
 
-  it('offers nothing with the chooser open or an export going on, nor after it', () => {
+  it('puts away one stick and keeps offering the other', () => {
+    const { offered, plug, dismiss } = setup()
+    plug([stick('A'), stick('B')])
+    dismiss('B')
+    expect(offered()).toEqual(['A'])
+  })
+
+  it('offers nothing with the chooser open, nor after it', () => {
     const { offered, plug } = setup()
     plug([stick('A')])
     plug([stick('A'), stick('B')], true)

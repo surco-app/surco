@@ -2177,7 +2177,7 @@ export default function App(): React.JSX.Element {
   const { list: usbVolumes } = useUsbVolumes(
     usbAvailable || usbTold || (usbModal !== null && usbModal.source !== 'rekordbox'),
   )
-  const { offers: usbOffers, dismiss: dismissUsbOffers } = useUsbOffers(
+  const { offers: usbOffers, dismiss: dismissUsbOffer } = useUsbOffers(
     usbVolumes,
     usbModal !== null || usbRunning,
   )
@@ -2211,10 +2211,10 @@ export default function App(): React.JSX.Element {
         offers={usbOffers}
         onOpen={openUsbResult}
         onExport={openUsbExport}
-        onDismissOffers={dismissUsbOffers}
+        onDismissOffer={dismissUsbOffer}
       />
     ),
-    [usbModal, usbOffers, openUsbExport, openUsbResult, dismissUsbOffers],
+    [usbModal, usbOffers, openUsbExport, openUsbResult, dismissUsbOffer],
   )
   // The same query key the source browser uses for rekordbox's tree, so an open tree is
   // reused and a tree read here is there when the user opens rekordbox in the rail.

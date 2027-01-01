@@ -24,7 +24,7 @@ const FAILED: UsbExportEvent = { type: 'finished', outcome: 'error', reason: 'no
 function setup({ offers = [] as UsbVolume[], hidden = false } = {}) {
   const line = createActionLineStore()
   const store = createUsbExportStore()
-  const on = { onOpen: vi.fn(), onExport: vi.fn(), onDismissOffers: vi.fn() }
+  const on = { onOpen: vi.fn(), onExport: vi.fn(), onDismissOffer: vi.fn() }
   const pill = (isHidden: boolean, sticks = offers) => (
     <ActionLineContext value={line}>
       <UsbExportPill hidden={isHidden} offers={sticks} store={store} {...on} />
@@ -49,19 +49,19 @@ describe('UsbExportPill', () => {
   })
 
   it('offers the stick just plugged in, and can be put away', () => {
-    const { onExport, onDismissOffers, heard } = setup({ offers: [STICK] })
+    const { onExport, onDismissOffer, heard } = setup({ offers: [STICK] })
     expect(screen.getByTestId('usb-connected-face')).toHaveAccessibleName('USB Stick B connected')
     expect(heard()).toEqual(['USB Stick B connected'])
     fireEvent.click(screen.getByTestId('usb-connected-export'))
     expect(onExport).toHaveBeenCalledExactlyOnceWith('B')
     fireEvent.click(screen.getByTestId('usb-connected-close'))
-    expect(onDismissOffers).toHaveBeenCalledOnce()
+    expect(onDismissOffer).toHaveBeenCalledExactlyOnceWith('B')
   })
 
   // In the narrow bar, or with another pill at its right, only its icon is left: without this the
   // one way to put it away was to pull the stick out.
   it('exports and is put away from its menu too, each stick on its own', () => {
-    const { onExport, onDismissOffers } = setup({
+    const { onExport, onDismissOffer } = setup({
       offers: [STICK, { uuid: 'C', name: 'Stick C' } as UsbVolume],
     })
     fireEvent.click(screen.getByTestId('usb-connected-face'))
@@ -69,9 +69,8 @@ describe('UsbExportPill', () => {
     expect(screen.getByTestId('usb-connected-menu')).toHaveTextContent('USB Stick B connected')
     for (const button of screen.getAllByTestId('usb-menu-export')) fireEvent.click(button)
     expect(onExport.mock.calls).toEqual([['B'], ['C']])
-    fireEvent.click(screen.getByTestId('usb-menu-dismiss'))
-    expect(onDismissOffers).toHaveBeenCalledOnce()
-    expect(screen.queryByTestId('usb-connected-menu')).toBeNull()
+    for (const button of screen.getAllByTestId('usb-menu-dismiss')) fireEvent.click(button)
+    expect(onDismissOffer.mock.calls).toEqual([['B'], ['C']])
   })
 
   // The stick of before is out or about to be. Kept, its result would hide the one to fill now.

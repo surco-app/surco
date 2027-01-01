@@ -25,7 +25,7 @@ export function UsbExportPill({
   offers,
   onOpen,
   onExport,
-  onDismissOffers,
+  onDismissOffer,
   store = usbExportStore,
 }: {
   hidden: boolean
@@ -33,7 +33,7 @@ export function UsbExportPill({
   // The window of the export in course or just ended.
   onOpen: () => void
   onExport: (uuid: string) => void
-  onDismissOffers: () => void
+  onDismissOffer: (uuid: string) => void
   store?: UsbExportStore
 }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
@@ -85,25 +85,20 @@ export function UsbExportPill({
       </Pill>
     )
   }
-  // Each stick with its own button, and one to put them all away.
-  const offerMenu = (close: () => void): React.ReactNode =>
-    offers.map(({ uuid, name }, i) => (
+  // Each stick with its own buttons: put away together, the one the DJ still wanted went too.
+  const offerMenu = (): React.ReactNode =>
+    offers.map(({ uuid, name }) => (
       <section key={uuid} className="py-2 first:pt-0 last:pb-0">
         <PillSentence text={tr('usbExport.connected', { name })} />
         <div className="mt-2 flex justify-end gap-2">
-          {i === offers.length - 1 && (
-            <button
-              type="button"
-              data-testid="usb-menu-dismiss"
-              onClick={() => {
-                close()
-                onDismissOffers()
-              }}
-              className={PILL_MENU_SECOND}
-            >
-              {tr('newTracks.decline')}
-            </button>
-          )}
+          <button
+            type="button"
+            data-testid="usb-menu-dismiss"
+            onClick={() => onDismissOffer(uuid)}
+            className={PILL_MENU_SECOND}
+          >
+            {tr('newTracks.decline')}
+          </button>
           <button
             type="button"
             data-testid="usb-menu-export"
@@ -124,7 +119,7 @@ export function UsbExportPill({
         said={[said, offered].filter(Boolean).join(' · ')}
         {...(offer
           ? {
-              menu: (close: () => void) => (
+              menu: () => (
                 <>
                   <section className="py-2 first:pt-0">
                     {(reason ? ended : ended.slice(1)).map((text) => (
@@ -141,7 +136,7 @@ export function UsbExportPill({
                       </button>
                     </div>
                   </section>
-                  {offerMenu(close)}
+                  {offerMenu()}
                 </>
               ),
             }
@@ -182,7 +177,7 @@ export function UsbExportPill({
           <PillClose
             testid="usb-connected-close"
             label={tr('common.close')}
-            onClose={onDismissOffers}
+            onClose={() => onDismissOffer(offer.uuid)}
           />
         </>
       }
