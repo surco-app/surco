@@ -41,3 +41,16 @@ it('closes with its button', () => {
   fireEvent.click(screen.getByTestId('recovery-close'))
   expect(onClose).toHaveBeenCalledOnce()
 })
+
+// The text sends the DJ to the last step: hidden under the edge, nobody would know it is there.
+it('says there are more steps below until the last one is in view', () => {
+  open()
+  const body = screen.getByTestId('recovery-body')
+  Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 })
+  Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 600 })
+  fireEvent.scroll(body)
+  expect(screen.getByTestId('recovery-scroll-fade')).toBeVisible()
+  body.scrollTop = 200
+  fireEvent.scroll(body)
+  expect(screen.getByTestId('recovery-scroll-fade')).not.toBeVisible()
+})

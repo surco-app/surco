@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { BrokenStore } from '../../../shared/recovery'
+import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { recoveryOf, recoveryText } from '../lib/recovery'
 import { COPIED_FEEDBACK_MS } from './ActionLine'
 import { DIALOG_PANEL } from './ConfirmDialog'
 import { ModalShell } from './ModalShell'
+import { ScrollFade } from './ScrollFade'
 
 // How to get a library back that a write left neither saved nor undone. It is done with the
 // program closed and its folder in front, so the text can be selected and copied.
@@ -27,6 +29,7 @@ export function RecoveryDialog({
   useEffect(() => () => clearTimeout(timer.current), [])
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => closeRef.current?.focus(), [])
+  const { ref: bodyRef, moreBelow } = useScrollAffordance()
   const { title, intro, steps } = recoveryOf(program, broke)
   const onCopy = (): void => {
     void window.api.copyText(recoveryText(tr, program, broke))
@@ -43,7 +46,11 @@ export function RecoveryDialog({
       className={`${DIALOG_PANEL} flex flex-col`}
     >
       {/* The paths of a broken library can be many, and the buttons never leave with them. */}
-      <div className="min-h-0 flex-1 select-text overflow-y-auto">
+      <div
+        ref={bodyRef}
+        data-testid="recovery-body"
+        className="min-h-0 flex-1 select-text overflow-y-auto"
+      >
         <h2 id="recovery-title" className="text-base font-semibold">
           {tr(title.key, title.values)}
         </h2>
@@ -62,6 +69,7 @@ export function RecoveryDialog({
             ))}
         </ol>
       </div>
+      <ScrollFade testid="recovery-scroll-fade" show={moreBelow} />
       <div className="mt-6 flex shrink-0 justify-end gap-2">
         <button
           type="button"
