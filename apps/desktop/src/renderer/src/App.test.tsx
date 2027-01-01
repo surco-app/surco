@@ -5991,7 +5991,7 @@ describe('App USB export', () => {
     const { event, plugged, toBackground } = await exporting('engine')
     await toBackground()
     event(SAVED)
-    plugged(stick('A', 'engine'), stick('B', 'surco'))
+    plugged(stick('A', 'other'), stick('B', 'surco'))
     expect(screen.queryByTestId('usb-connected')).toBeNull()
     expect(screen.getByTestId('usb-ended')).toBeInTheDocument()
   })

@@ -188,7 +188,7 @@ describe('UsbExportPill and UsbTopProgress', () => {
       <UsbExportPill
         offers={[]}
         onExport={vi.fn()}
-        onDismissOffers={vi.fn()}
+        onDismissOffer={vi.fn()}
         store={store}
         hidden={false}
         onOpen={onOpen}
@@ -208,7 +208,7 @@ describe('UsbExportPill and UsbTopProgress', () => {
       <UsbExportPill
         offers={[]}
         onExport={vi.fn()}
-        onDismissOffers={vi.fn()}
+        onDismissOffer={vi.fn()}
         store={storeWith(STARTED)}
         hidden={false}
         onOpen={() => {}}
@@ -222,7 +222,7 @@ describe('UsbExportPill and UsbTopProgress', () => {
       <UsbExportPill
         offers={[]}
         onExport={vi.fn()}
-        onDismissOffers={vi.fn()}
+        onDismissOffer={vi.fn()}
         store={storeWith(STARTED)}
         hidden
         onOpen={() => {}}
@@ -232,7 +232,7 @@ describe('UsbExportPill and UsbTopProgress', () => {
       <UsbExportPill
         offers={[]}
         onExport={vi.fn()}
-        onDismissOffers={vi.fn()}
+        onDismissOffer={vi.fn()}
         store={storeWith()}
         hidden={false}
         onOpen={() => {}}
