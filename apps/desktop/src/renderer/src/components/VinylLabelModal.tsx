@@ -808,7 +808,7 @@ export function VinylLabelModal({
                       onCount={(beats) => correct({ type: 'set', index: i, beats })}
                       onDone={() => contentRef.current?.focus()}
                     />
-                    <span className="-ml-2 w-40 shrink-0">
+                    <span className="w-38 shrink-0">
                       <Select
                         bare
                         portal
