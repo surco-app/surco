@@ -141,11 +141,13 @@ function StatePill({
   verdict,
   words,
   detail,
+  tone = STATE[verdict].tone,
 }: {
   testid: string
   verdict: LibraryVerdict
   words: string
   detail?: string
+  tone?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const label =
@@ -158,7 +160,7 @@ function StatePill({
       data-state={verdict}
       role="img"
       aria-label={label}
-      className={`relative col-start-1 row-start-1 min-w-0 ${STATE_TEXT} ${STATE[verdict].tone}`}
+      className={`relative col-start-1 row-start-1 min-w-0 ${STATE_TEXT} ${tone}`}
     >
       <StateContent verdict={verdict} words={words} />
       {label !== words && <Tooltip label={label} />}
@@ -608,6 +610,9 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
               verdict={verdict}
               words={headerWords}
               detail={detail}
+              // The colour and weight of the warnings of the other headers. A row's stays
+              // regular, since the width kept for it is measured in that weight.
+              tone={verdict === 'library' ? 'font-medium text-[var(--color-warn)]' : undefined}
             />
           ) : null
         }
