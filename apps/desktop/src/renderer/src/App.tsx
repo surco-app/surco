@@ -332,6 +332,7 @@ import { parseFileName } from './lib/filename'
 import { fillMeasuredPatches } from './lib/fillMeasured'
 import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
+import { FLOW_REFUSED, refusedInWindow } from './lib/flowImport'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import type { GridReviewsHere } from './lib/gridCollection'
 import { gridNote } from './lib/gridNote'
@@ -546,7 +547,7 @@ import {
 import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
-import { dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
+import { dismissToastByExpiry, dismissToastByUser } from './lib/toastQueue'
 import { replacedEntryOf, reviewableByPath, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
 import {
@@ -1020,13 +1021,6 @@ export default function App(): React.JSX.Element {
   const toasts = useAppStore(store, (s) => s.toasts)
   const expireToast = useCallback((id: string) => dismissToastByExpiry(store, id), [store])
   const closeToast = useCallback((id: string) => dismissToastByUser(store, id), [store])
-  // A transient neutral status line (e.g. "skipped N already-added files") that clears itself
-  // on a 4s timer so it never lingers after the user has moved on.
-  const setNotice = useCallback(
-    (message: string) =>
-      pushToast(store, { tone: 'neutral', message, duration: 4000, testid: 'app-notice' }),
-    [store],
-  )
   // How something went, with nothing to undo.
   const sayResult = useCallback(
     (text: string, tone: LineMessage['tone'] = 'plain', testid = 'app-notice') =>
@@ -1181,9 +1175,6 @@ export default function App(): React.JSX.Element {
   )
   useEffect(() => clearActionUndo, [])
   useRefusals(lineStore)
-  const reportError = (message: string): void => {
-    pushToast(store, { key: 'app-error', tone: 'danger', message, testid: 'app-error' })
-  }
   // Memoized: an unstable value here would draw every consumer again.
   const toastReporter = useMemo<ToastReporter>(
     () => ({
@@ -9890,9 +9881,18 @@ export default function App(): React.JSX.Element {
     settings === null || KEEPS_FLOW_WAITING.has(overlays.activeModal?.type ?? '')
   const openCueFlow = useStableCallback((text: string) => {
     const unpacked = unpackCueFlow(text)
-    if (unpacked.ok) setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
-    else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
-    else reportError(tr('settings.cueFlows.notAFlow'))
+    if (unpacked.ok) {
+      lineStore.settle('cue-flow')
+      setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
+      return
+    }
+    if (refusedInWindow(unpacked.reason)) return
+    lineStore.fail({
+      key: 'cue-flow',
+      text: { key: 'settings.cueFlows.notOpened' },
+      why: { key: FLOW_REFUSED[unpacked.reason] },
+      testid: 'app-error',
+    })
   })
   // Listening first, then taking what arrived before: a flow pushed in between is not lost.
   useEffect(() => {

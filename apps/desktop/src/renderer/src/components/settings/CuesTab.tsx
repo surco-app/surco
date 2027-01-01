@@ -22,12 +22,14 @@ import { CUE_JUMP_BARS } from '../../../../shared/cueJump'
 import { CUE_QUANTIZE, type CueQuantize } from '../../../../shared/cueQuantize'
 import { DJ_PROGRAMS, type DjProgram } from '../../../../shared/djProgram'
 import type { TrackCues } from '../../../../shared/types'
+import { useFailureHere } from '../../hooks/useFailureHere'
 import { useProgramsAvailable } from '../../hooks/useProgramsAvailable'
 import { flowFromTrack } from '../../lib/cueExample'
 import { flowName } from '../../lib/cueFlowName'
 import { CUE_PROGRAMS } from '../../lib/cuePrograms'
 import { FLOW_TO } from '../../lib/cueTwins'
 import { MENU_SURFACE } from '../../lib/floatSurface'
+import { FLOW_REFUSED, importFlow } from '../../lib/flowImport'
 import { mainErrorMessage } from '../../lib/ipcError'
 import { ignoreDisabledClick } from '../../lib/menuStep'
 import { offeredHere } from '../../lib/platform'
@@ -36,6 +38,7 @@ import type { SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchSynced } from '../../lib/settingsTabs'
 import { CueFlowTrackPreview } from '../CueFlowPreview'
 import { CueRuleRow } from '../CueRuleRow'
+import { FailureNote } from '../FailureNote'
 import { SegmentedControl } from '../SegmentedControl'
 import { SPLIT_ITEM, useSplitMenu } from '../SplitButton'
 import { Tooltip } from '../Tooltip'
@@ -111,6 +114,7 @@ export function CuesTab({
   } | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const [linkCopied, setLinkCopied] = useState(0)
+  const { failure, say, clear } = useFailureHere()
   const [exportError, setExportError] = useState('')
   const linkCopiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(linkCopiedTimer.current), [])
@@ -207,6 +211,7 @@ export function CuesTab({
 
   const select = (id: string) => {
     setCurrent(id)
+    clear()
     setExportError('')
     endRename()
   }
@@ -262,7 +267,12 @@ export function CuesTab({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2" data-search-id="cueFlows.flows">
-        <h3 className={HEADING}>{tr('settings.cueFlows.flows')}</h3>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className={`${HEADING} shrink-0`}>{tr('settings.cueFlows.flows')}</h3>
+          <div className="flex min-w-0 text-label">
+            {failure && <FailureNote text={failure} testid="cue-flow-import-failed" />}
+          </div>
+        </div>
         <div className="flex items-center gap-2">
           {renaming ? (
             <input
@@ -418,7 +428,11 @@ export function CuesTab({
                   data-testid="cue-flow-import"
                   onClick={() => {
                     add.setOpen(false)
-                    void window.api.importCueFlow()
+                    clear()
+                    void importFlow((reason) => {
+                      const why = tr(FLOW_REFUSED[reason])
+                      say(`${tr('settings.cueFlows.notOpened')} · ${why}`, { short: why })
+                    })
                   }}
                   className={`${SPLIT_ITEM} ${AFTER_LINE}`}
                 >

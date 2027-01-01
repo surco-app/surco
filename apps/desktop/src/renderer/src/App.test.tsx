@@ -37884,9 +37884,10 @@ describe('App shared cue flows', () => {
     await screen.findByTestId('add-files')
     for (const text of ['', 'not a flow']) {
       arrive(text)
-      expect(await screen.findByTestId('app-error')).toHaveTextContent(
-        i18n.t('settings.cueFlows.notAFlow'),
+      await waitFor(() =>
+        expect(saidFailures()).toEqual(['Flow not opened · It is not a Surco flow']),
       )
+      fireEvent.click(screen.getByTestId('action-line-close'))
     }
     expect(screen.queryByTestId('settings-tab-cues')).toBeNull()
   })
@@ -37945,10 +37946,35 @@ describe('App shared cue flows', () => {
     await renderApp()
     await screen.findByTestId('add-files')
     arrive(JSON.stringify({ surcoflow: 99, flow: { rules: [] } }))
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('settings.cueFlows.newerFlow'),
+    await waitFor(() =>
+      expect(saidFailures()).toEqual(['Flow not opened · It needs a newer Surco']),
     )
     expect(screen.queryByTestId('settings-tab-cues')).toBeNull()
+    // It is no longer true once a flow opens.
+    arrive(pack)
+    await waitFor(() => expect(saidFailures()).toEqual([]))
+  })
+
+  // The line is under the window, so the DJ who pressed in it would be told nothing.
+  it('says in Settings that the file picked there is not a flow, and not in the line too', async () => {
+    setApi({
+      ...listening(),
+      importCueFlow: vi.fn(async () => arrive('not a flow')),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('open-settings'))
+    fireEvent.click(await screen.findByTestId('settings-tab-cues'))
+    fireEvent.click(await screen.findByTestId('cue-flow-add'))
+    fireEvent.click(screen.getByTestId('cue-flow-import'))
+    expect(await screen.findByTestId('cue-flow-import-failed')).toHaveTextContent(
+      'It is not a Surco flow',
+    )
+    expect(saidFailures()).toEqual([])
+    // The next try has not failed yet.
+    vi.mocked(window.api.importCueFlow).mockResolvedValue(undefined)
+    fireEvent.click(screen.getByTestId('cue-flow-add'))
+    fireEvent.click(screen.getByTestId('cue-flow-import'))
+    expect(screen.queryByTestId('cue-flow-import-failed')).toBeNull()
   })
 
   it('opens a dropped flow file as a flow and adds only the audio dropped with it to the list', async () => {
