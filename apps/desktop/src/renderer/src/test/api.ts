@@ -373,6 +373,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
         seconds: 0,
         clipped: false,
         recording: null,
+        going: null,
         problem: null,
         notice: null,
         options: RECORDER_DEFAULTS,
@@ -395,6 +396,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       openPrivacy: async () => {},
       onState: unsubscribe,
       onLevels: unsubscribe,
+      onNews: unsubscribe,
     },
     transfer: {
       plan: async () => ({ error: 'unavailable' }),

@@ -68,6 +68,10 @@ export function registerRecorderIpc(opts: {
       send('recorder:state', state)
     },
     sendLevels: (levels) => send('recorder:levels', levels),
+    sendNews: (news) => {
+      if (news.what === 'named') opts.allowMedia(news.to)
+      send('recorder:news', news)
+    },
     warn: (message) => log.warn(message),
   })
   ipcMain.handle('recorder:state', () => recorder.state())

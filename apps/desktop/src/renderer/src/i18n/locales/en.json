@@ -2053,6 +2053,8 @@
     "discardTitle": "Discard the recording?",
     "discardBody": "It goes to the trash",
     "discardFailed": "It could not be moved to the trash",
+    "discardLate": "Still on its way to the trash",
+    "discardRefused": "The recording could not be moved to the trash",
     "stoppedDevice": "Stopped when the input was disconnected",
     "stoppedWrite": "Stopped because the disk cannot be written to",
     "gap": "Sound is missing, {{span}} in all",
@@ -2063,6 +2065,9 @@
     "silent": "Nothing sounded",
     "recovered_one": "Recording recovered",
     "recovered_other": "{{count}} recordings recovered",
+    "notNamed": "The recording could not be named “{{name}}”",
+    "notListed_one": "The recording is saved, but it did not reach the list",
+    "notListed_other": "{{count}} recordings are saved, but they did not reach the list",
     "back": "Back to the recorder"
   },
   "vinylLabel": {

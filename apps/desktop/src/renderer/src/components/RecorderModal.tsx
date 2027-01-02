@@ -65,13 +65,10 @@ export function RecorderModal({
 
   const [asking, setAsking] = useState(false)
   useMenuEscape(asking, () => setAsking(false))
-  // The recording that could not be thrown away.
-  const [stuck, setStuck] = useState<string | null>(null)
   const discard = (path: string): void => {
-    setStuck(null)
     // Windows throws away no file that somebody has open.
     stopAuditionsOf(path)
-    void window.api.recorder.discard().catch(() => setStuck(path))
+    void window.api.recorder.discard()
   }
 
   // Once it is stopped, what went wrong is said of the recording.
@@ -117,7 +114,7 @@ export function RecorderModal({
             key={finished.path}
             recording={finished}
             elsewhere={notice === 'folder'}
-            notDiscarded={stuck === finished.path}
+            going={state.going}
             onName={onName}
             onFinish={onFinish}
             onDiscard={() => setAsking(true)}

@@ -17,6 +17,7 @@ const UNKNOWN: RecorderState = {
   seconds: 0,
   clipped: false,
   recording: null,
+  going: null,
   problem: null,
   notice: null,
   options: RECORDER_DEFAULTS,

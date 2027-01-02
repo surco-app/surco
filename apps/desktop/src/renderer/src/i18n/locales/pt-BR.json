@@ -2053,6 +2053,8 @@
     "discardTitle": "Descartar a gravação?",
     "discardBody": "Ela vai para a Lixeira",
     "discardFailed": "Não foi possível mover para a Lixeira",
+    "discardLate": "Ainda a caminho da Lixeira",
+    "discardRefused": "Não foi possível mover a gravação para a Lixeira",
     "stoppedDevice": "Parou quando a entrada foi desconectada",
     "stoppedWrite": "Parou porque não dá para gravar no disco",
     "gap": "Falta som, {{span}} no total",
@@ -2063,6 +2065,9 @@
     "silent": "Nada tocou",
     "recovered_one": "Gravação recuperada",
     "recovered_other": "{{count}} gravações recuperadas",
+    "notNamed": "Não foi possível chamar a gravação de “{{name}}”",
+    "notListed_one": "A gravação está salva, mas não entrou na lista",
+    "notListed_other": "{{count}} gravações estão salvas, mas não entraram na lista",
     "back": "Voltar ao gravador"
   },
   "vinylLabel": {

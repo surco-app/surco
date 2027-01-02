@@ -2053,6 +2053,8 @@
     "discardTitle": "¿Descartar la grabación?",
     "discardBody": "Va a la papelera",
     "discardFailed": "No se ha podido mover a la papelera",
+    "discardLate": "Aún va camino de la papelera",
+    "discardRefused": "La grabación no se ha podido mover a la papelera",
     "stoppedDevice": "Se ha parado al desconectarse la entrada",
     "stoppedWrite": "Se ha parado porque el disco no deja escribir",
     "gap": "Falta sonido, {{span}} en total",
@@ -2063,6 +2065,9 @@
     "silent": "No ha sonado nada",
     "recovered_one": "Grabación recuperada",
     "recovered_other": "{{count}} grabaciones recuperadas",
+    "notNamed": "La grabación no se ha podido llamar «{{name}}»",
+    "notListed_one": "La grabación está guardada, pero no ha llegado a la lista",
+    "notListed_other": "{{count}} grabaciones están guardadas, pero no han llegado a la lista",
     "back": "Volver a la grabadora"
   },
   "vinylLabel": {

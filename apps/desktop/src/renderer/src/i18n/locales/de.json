@@ -2053,6 +2053,8 @@
     "discardTitle": "Aufnahme verwerfen?",
     "discardBody": "Sie kommt in den Papierkorb",
     "discardFailed": "Sie ließ sich nicht in den Papierkorb legen",
+    "discardLate": "Noch auf dem Weg in den Papierkorb",
+    "discardRefused": "Die Aufnahme ließ sich nicht in den Papierkorb legen",
     "stoppedDevice": "Gestoppt, weil der Eingang getrennt wurde",
     "stoppedWrite": "Gestoppt, weil die Festplatte nicht mehr schreibt",
     "gap": "Es fehlt Ton, insgesamt {{span}}",
@@ -2063,6 +2065,9 @@
     "silent": "Es kam kein Ton",
     "recovered_one": "Aufnahme wiederhergestellt",
     "recovered_other": "{{count}} Aufnahmen wiederhergestellt",
+    "notNamed": "Die Aufnahme ließ sich nicht „{{name}}“ nennen",
+    "notListed_one": "Die Aufnahme ist gespeichert, aber nicht in der Liste",
+    "notListed_other": "{{count}} Aufnahmen sind gespeichert, aber nicht in der Liste",
     "back": "Zurück zum Rekorder"
   },
   "vinylLabel": {

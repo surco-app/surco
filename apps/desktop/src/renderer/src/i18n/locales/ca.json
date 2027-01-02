@@ -2053,6 +2053,8 @@
     "discardTitle": "Vols descartar la gravació?",
     "discardBody": "Va a la paperera",
     "discardFailed": "No s'ha pogut moure a la paperera",
+    "discardLate": "Encara va camí de la paperera",
+    "discardRefused": "La gravació no s'ha pogut moure a la paperera",
     "stoppedDevice": "S'ha aturat en desconnectar-se l'entrada",
     "stoppedWrite": "S'ha aturat perquè el disc no deixa escriure",
     "gap": "Falta so, {{span}} en total",
@@ -2063,6 +2065,9 @@
     "silent": "No ha sonat res",
     "recovered_one": "Gravació recuperada",
     "recovered_other": "{{count}} gravacions recuperades",
+    "notNamed": "La gravació no s'ha pogut anomenar «{{name}}»",
+    "notListed_one": "La gravació està desada, però no ha arribat a la llista",
+    "notListed_other": "{{count}} gravacions estan desades, però no han arribat a la llista",
     "back": "Tornar a la gravadora"
   },
   "vinylLabel": {

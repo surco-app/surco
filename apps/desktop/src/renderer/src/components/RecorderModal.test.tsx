@@ -50,6 +50,7 @@ const finished = (over: Partial<Recording> = {}): Partial<RecorderState> => {
   const recording = { ...RECORDING, ...over }
   return { phase: 'done', seconds: recording.seconds, recording }
 }
+const ANSWERS = ['recorder-discard', 'recorder-add', 'recorder-split']
 const text = (id: string): string | null => screen.getByTestId(id).textContent
 const words = (id: string): string | undefined =>
   screen.getByTestId(id).querySelector('[data-shown="true"]')?.textContent?.trim()
@@ -469,15 +470,52 @@ describe('once it is stopped', () => {
   })
 
   // A network disk can have no trash.
-  it('says that it could not be thrown away, and keeps offering what to do with it', async () => {
+  it('says beside its button that it could not be thrown away, and keeps offering what to do with it', async () => {
     await open(finished())
-    vi.mocked(fake.api.discard).mockRejectedValueOnce(new Error('no trash'))
-    fireEvent.click(screen.getByTestId('recorder-discard'))
-    await act(async () => fireEvent.click(screen.getByTestId('confirm-ok')))
+    set({ going: 'notDiscarded' })
     const said = 'No se ha podido mover a la papelera'
-    expect(screen.getByTestId('recorder-notes')).toHaveTextContent(said)
+    expect(text('recorder-discard-note')).toBe(said)
     expect(line.getState().announcements.at(-1)?.text).toBe(said)
-    expect(screen.getByTestId('recorder-split')).toBeEnabled()
+    for (const id of ANSWERS) expect(screen.getByTestId(id)).toBeEnabled()
+  })
+
+  // Its file may be gone the next moment, and added then it would be a row with nothing behind.
+  it.each(['naming', 'discarding', 'discardingLate'] as const)(
+    'takes no other answer while it is %s',
+    async (going) => {
+      await open(finished())
+      screen.getByTestId('recorder-discard').focus()
+      set({ going })
+      for (const id of ANSWERS) expect(screen.getByTestId(id)).toBeDisabled()
+      fireEvent.keyDown(name(), { key: 'Enter' })
+      expect(onFinish).not.toHaveBeenCalled()
+      // The button that had the keyboard no longer takes it.
+      expect(screen.getByTestId('recorder-modal')).toContainElement(
+        document.activeElement as HTMLElement,
+      )
+    },
+  )
+
+  it('says that it is still on its way when the disk takes long, and not that it failed', async () => {
+    await open(finished())
+    set({ going: 'discarding' })
+    expect(screen.queryByTestId('recorder-discard-note')).toBeNull()
+    set({ going: 'discardingLate' })
+    expect(text('recorder-discard-note')).toBe('Aún va camino de la papelera')
+    expect(line.getState().announcements.at(-1)?.text).toBe('Aún va camino de la papelera')
+  })
+
+  // The room under the name holds two rows of two.
+  it('never has more than four things to say under the name', async () => {
+    await open({
+      ...finished({ why: 'write', lost: 13_230, overloads: 2, bits: 16 }),
+      notice: 'folder',
+      going: 'notDiscarded',
+    })
+    expect(screen.getAllByTestId('recorder-note')).toHaveLength(4)
+    expect(screen.getByTestId('recorder-notes')).not.toContainElement(
+      screen.getByTestId('recorder-discard-note'),
+    )
   })
 
   it('says nothing when all went well', async () => {

@@ -18,6 +18,7 @@ import {
   RECORDER_DEFAULTS,
   type RecorderInput,
   type RecorderLevels,
+  type RecorderNews,
   type RecorderOptions,
   type RecorderState,
   type Recording,
@@ -116,6 +117,7 @@ function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOption
   const warned: string[] = []
   const listening: FakeProcess[] = []
   const states: RecorderState[] = []
+  const news: RecorderNews[] = []
   const levels: RecorderLevels[] = []
   const trashed: string[] = []
   const deps: RecorderDeps = {
@@ -160,6 +162,7 @@ function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOption
     },
     sendState: (s) => states.push(s),
     sendLevels: (l) => levels.push(l),
+    sendNews: (n) => news.push(n),
     warn: (message) => warned.push(message),
     ...over,
   }
@@ -177,6 +180,7 @@ function setup(over: Partial<RecorderDeps> = {}, options: Partial<RecorderOption
     world,
     listening,
     states,
+    news,
     levels,
     trashed,
     warned,
@@ -1428,8 +1432,72 @@ describe('keeping and discarding', () => {
 
   it('still holds a recording the trash did not take', async () => {
     const { recorder, path } = await done({ trash: () => Promise.reject(new Error('busy')) })
-    await expect(recorder.discard()).rejects.toThrow('busy')
-    expect(recorder.state()).toMatchObject({ phase: 'done', recording: { path } })
+    await recorder.discard()
+    expect(recorder.state()).toMatchObject({
+      phase: 'done',
+      recording: { path },
+      going: 'notDiscarded',
+    })
+    expect(await setup().recorder.pending()).toMatchObject([{ path }])
+  })
+
+  it('throws away at the second try one the trash did not take', async () => {
+    const trash = vi.fn(async (path: string) => rmSync(path))
+    trash.mockRejectedValueOnce(new Error('busy'))
+    const { recorder } = await done({ trash })
+    await recorder.discard()
+    await recorder.discard()
+    expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null, going: null })
+  })
+
+  it('tells the name a recording could not get, which is lost otherwise', async () => {
+    const { recorder, path, news } = await done()
+    rmSync(join(dir, 'Surco Recordings'), { recursive: true })
+    await recorder.keep('Warehouse')
+    expect(news).toEqual([{ what: 'notNamed', path, name: 'Warehouse' }])
+  })
+
+  // The window can close on a question already answered.
+  it('never keeps a recording that is on its way to the trash', async () => {
+    let answer = (): void => {}
+    const { recorder, path, states } = await done({
+      trash: (at) =>
+        new Promise((resolve) => {
+          answer = () => {
+            rmSync(at)
+            resolve()
+          }
+        }),
+    })
+    const discarding = recorder.discard()
+    expect(states.at(-1)).toMatchObject({ phase: 'done', going: 'discarding' })
+    expect(await recorder.keep('Warehouse')).toBeNull()
+    expect(existsSync(path)).toBe(true)
+    answer()
+    await discarding
+    expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null })
+    expect(await setup().recorder.pending()).toEqual([])
+  })
+
+  // Thrown away halfway through, it would be looked for under a name it no longer has.
+  it('throws away no recording that is getting its name', async () => {
+    let answer = (): void => {}
+    const rename = vi.fn(async (from: string, name: string) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      return renameRecording(from, name)
+    })
+    const { recorder, trashed, states } = await done({
+      disk: { exists, length: readRecordingLength, rename },
+    })
+    const keeping = recorder.keep('Warehouse')
+    expect(states.at(-1)).toMatchObject({ phase: 'done', going: 'naming' })
+    await expect(recorder.discard()).rejects.toThrow('getting its name')
+    answer()
+    expect(basename((await keeping) ?? '')).toBe('Warehouse.wav')
+    expect(trashed).toEqual([])
+    expect(recorder.state().going).toBeNull()
   })
 
   it('looks for an input again after the device went, with the window still open', async () => {
@@ -1583,17 +1651,98 @@ describe('with a disk that does not answer', () => {
     const trashed = new Promise<void>((resolve) => {
       answer = resolve
     })
-    const { recorder, path } = await done({}, { trash: () => trashed })
+    const trash = vi.fn(() => trashed)
+    const { recorder, path } = await done({}, { trash })
     clock()
-    const discarding = expect(recorder.discard()).rejects.toThrow('does not answer')
-    await vi.advanceTimersByTimeAsync(5000)
-    await discarding
-    expect(recorder.state()).toMatchObject({ phase: 'done', recording: { path } })
+    await waiting(recorder.discard())
+    expect(recorder.state()).toMatchObject({
+      phase: 'done',
+      recording: { path },
+      going: 'discardingLate',
+    })
     vi.useRealTimers()
+    // It may be gone the next moment, so it is neither added nor asked about.
+    expect(await recorder.keep('Warehouse')).toBeNull()
+    await recorder.discard()
+    expect(trash).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toMatchObject([{ path }])
     answer()
     await settle()
     expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null })
     expect(await recorder.pending()).toEqual([])
+  })
+
+  // The trash says no long after the DJ was told that it was still on its way.
+  const refusedLate = async (meanwhile: (s: Awaited<ReturnType<typeof done>>) => unknown) => {
+    let refuse = (): void => {}
+    const s = await done(
+      {},
+      {
+        trash: () =>
+          new Promise((_, reject) => {
+            refuse = () => reject(new Error('no trash'))
+          }),
+      },
+    )
+    clock()
+    await waiting(s.recorder.discard())
+    vi.useRealTimers()
+    await meanwhile(s)
+    refuse()
+    await settle()
+    return s
+  }
+
+  it('offers it again in its window when the trash refuses it in the end', async () => {
+    const { recorder, path, news } = await refusedLate(() => {})
+    expect(recorder.state()).toMatchObject({
+      phase: 'done',
+      recording: { path },
+      going: 'notDiscarded',
+    })
+    expect(news).toEqual([])
+    expect(await recorder.keep('Warehouse')).toBe(join(dir, 'Surco Recordings', 'Warehouse.wav'))
+  })
+
+  // With a disk that never answers the recorder would be of no use until Surco opens again.
+  it('lets go of one on its way to the trash when its window closes, and lists it until it is there', async () => {
+    const { recorder, path, news } = await refusedLate(async ({ recorder, path }) => {
+      await recorder.close()
+      expect(recorder.state()).toMatchObject({ phase: 'off', recording: null, going: null })
+      // The page that asks now would bring it to the list.
+      expect(await recorder.pending()).toEqual([])
+      expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toMatchObject([
+        { path },
+      ])
+      await recorder.open()
+      await settle()
+      expect(recorder.state().phase).toBe('listening')
+    })
+    expect(recorder.state()).toMatchObject({ phase: 'listening', recording: null })
+    expect(news).toEqual([{ what: 'notDiscarded', path }])
+    expect(await recorder.pending()).toMatchObject([{ path }])
+  })
+
+  // Nothing else knows by then where the file is: the page has the old name, and main none.
+  it('remembers and tells the name that lands once the page has the recording', async () => {
+    let answer = (): void => {}
+    const { recorder, path, news } = await done({
+      rename: async (from, name) => {
+        await new Promise<void>((resolve) => {
+          answer = resolve
+        })
+        return renameRecording(from, name)
+      },
+    })
+    clock()
+    expect(await waiting(recorder.keep('Warehouse'))).toBe(path)
+    vi.useRealTimers()
+    recorder.settle(path)
+    expect(await recorder.pending()).toEqual([])
+    answer()
+    const to = join(dir, 'Surco Recordings', 'Warehouse.wav')
+    await vi.waitFor(() => expect(news).toEqual([{ what: 'named', path, to }]))
+    expect(await recorder.pending()).toMatchObject([{ path: to }])
   })
 
   // Each look takes a thread until the system gives up, and there are few.

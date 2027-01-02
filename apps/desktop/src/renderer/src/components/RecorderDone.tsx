@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Recording } from '../../../shared/recorder'
+import type { RecorderGoing, Recording } from '../../../shared/recorder'
 import { useCueAudition } from '../hooks/useCueAudition'
 import { useActionLine } from '../lib/actionLine'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
@@ -23,7 +23,7 @@ const END_MS = 50
 export function RecorderDone({
   recording,
   elsewhere,
-  notDiscarded,
+  going,
   onName,
   onFinish,
   onDiscard,
@@ -31,7 +31,7 @@ export function RecorderDone({
   recording: Recording
   // It is not in the folder that was chosen.
   elsewhere: boolean
-  notDiscarded: boolean
+  going: RecorderGoing | null
   // The name it would have if the window closed now.
   onName: (path: string, name: string) => void
   onFinish: (name: string, then: 'split' | 'add') => void
@@ -48,8 +48,11 @@ export function RecorderDone({
 
   // The button that stopped had it and is gone. Not to another button: a second Return would
   // already choose what to do with the recording.
+  // And the same when its buttons stop taking an answer.
   const content = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => content.current?.focus(), [])
+  const answered = going !== null && going !== 'notDiscarded'
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a button that is turned off drops the focus it had
+  useLayoutEffect(() => content.current?.focus(), [answered])
 
   const at = useRef(0)
   const [, moved] = useState(0)
@@ -58,14 +61,20 @@ export function RecorderDone({
   })
 
   const notes: RecordingNote[] = [
-    ...(notDiscarded ? [{ text: tr('recorder.discardFailed'), stopped: true }] : []),
     ...recordingNotes(recording, tr, i18n.language),
     ...(elsewhere ? [{ text: tr('recorder.notice.folder'), stopped: false }] : []),
   ]
-  const said = notDiscarded ? notes[0].text : notes.map((n) => n.text).join('. ')
+  const said = notes.map((n) => n.text).join('. ')
   useEffect(() => {
     if (said) line.announce(said)
   }, [said, line])
+  const discarded =
+    going === 'notDiscarded'
+      ? tr('recorder.discardFailed')
+      : going === 'discardingLate' && tr('recorder.discardLate')
+  useEffect(() => {
+    if (discarded) line.announce(discarded)
+  }, [discarded, line])
 
   return (
     <>
@@ -122,7 +131,8 @@ export function RecorderDone({
           spellCheck={false}
           onChange={(e) => setWritten(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) onFinish(name, 'split')
+            if (e.key === 'Enter' && !answered && !e.nativeEvent.isComposing)
+              onFinish(name, 'split')
           }}
           className="h-8 w-full shrink-0 rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 text-sm outline-none focus:border-[var(--color-accent)]"
         />
@@ -139,14 +149,25 @@ export function RecorderDone({
         <button
           type="button"
           data-testid="recorder-discard"
+          disabled={answered}
           onClick={onDiscard}
-          className={`${SECONDARY_BUTTON} -ml-3 mr-auto`}
+          className={`${SECONDARY_BUTTON} -ml-3`}
         >
           {tr('recorder.discard')}
         </button>
+        <div className="min-w-0 flex-1 text-xs">
+          {discarded && (
+            <FailureNote
+              testid="recorder-discard-note"
+              mild={going === 'discardingLate'}
+              text={discarded}
+            />
+          )}
+        </div>
         <button
           type="button"
           data-testid="recorder-add"
+          disabled={answered}
           onClick={() => onFinish(name, 'add')}
           className={SECONDARY_BUTTON}
         >
@@ -155,6 +176,7 @@ export function RecorderDone({
         <button
           type="button"
           data-testid="recorder-split"
+          disabled={answered}
           onClick={() => onFinish(name, 'split')}
           className={PRIMARY_BUTTON}
         >

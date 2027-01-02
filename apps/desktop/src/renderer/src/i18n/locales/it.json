@@ -2053,6 +2053,8 @@
     "discardTitle": "Scartare la registrazione?",
     "discardBody": "Va nel cestino",
     "discardFailed": "Non è stato possibile spostarla nel cestino",
+    "discardLate": "Ancora in viaggio verso il cestino",
+    "discardRefused": "Non è stato possibile spostare la registrazione nel cestino",
     "stoppedDevice": "Interrotta quando l'ingresso si è scollegato",
     "stoppedWrite": "Interrotta perché il disco non si lascia scrivere",
     "gap": "Manca del suono, {{span}} in tutto",
@@ -2063,6 +2065,9 @@
     "silent": "Non è arrivato alcun suono",
     "recovered_one": "Registrazione recuperata",
     "recovered_other": "{{count}} registrazioni recuperate",
+    "notNamed": "Non è stato possibile chiamare la registrazione «{{name}}»",
+    "notListed_one": "La registrazione è salvata, ma non è arrivata nella lista",
+    "notListed_other": "{{count}} registrazioni sono salvate, ma non sono arrivate nella lista",
     "back": "Torna al registratore"
   },
   "vinylLabel": {

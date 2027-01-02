@@ -1,12 +1,13 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   RECORDER_DEFAULTS,
   type RecorderLevels,
   type RecorderOptions,
   type RecorderState,
+  type Recording,
 } from '../shared/recorder'
 import { registerRecorderIpc } from './recorderIpc'
 
@@ -45,6 +46,8 @@ vi.mock('electron', () => ({
 
 const releaseMediaFile = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('./mediaStreams', () => ({ releaseMediaFile }))
+const renameWithRetry = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('./renameRetry', () => ({ renameWithRetry }))
 
 // A surco-rec with one input, silent and for ever listening. It records nothing but says it did.
 const FAKE_REC = `
@@ -140,6 +143,37 @@ describe('registerRecorderIpc', () => {
     const { recording } = recorder.state()
     expect(recording?.path).toMatch(/\.wav$/)
     expect(allowMedia).toHaveBeenCalledWith(recording?.path)
+    await recorder.close()
+  })
+
+  // The page goes on with the file under its new name, which nobody had given it.
+  it('tells the page a name that came late, and lets it read the file there', async () => {
+    const { recorder, call, allowMedia } = setup()
+    await call('recorder:open')
+    await listening()
+    await call('recorder:start')
+    await call('recorder:stop')
+    const { path } = recorder.state().recording as Recording
+    let land = (): void => {}
+    renameWithRetry.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          land = resolve
+        }),
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const keeping = call('recorder:keep', 'Late')
+    await vi.waitFor(() => expect(renameWithRetry).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(5000)
+    vi.useRealTimers()
+    expect(await keeping).toBe(path)
+    const to = join(dirname(path), 'Late.wav')
+    expect(allowMedia).not.toHaveBeenCalledWith(to)
+    land()
+    await vi.waitFor(() =>
+      expect(electron.sent).toContainEqual(['recorder:news', { what: 'named', path, to }]),
+    )
+    expect(allowMedia).toHaveBeenCalledWith(to)
     await recorder.close()
   })
 

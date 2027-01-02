@@ -4,6 +4,7 @@ import {
   type RecorderApi,
   type RecorderInput,
   type RecorderLevels,
+  type RecorderNews,
   type RecorderState,
 } from '../../../shared/recorder'
 
@@ -28,6 +29,7 @@ export function createFakeRecorder(initial: Partial<RecorderState> = {}) {
     seconds: 0,
     clipped: false,
     recording: null,
+    going: null,
     problem: null,
     notice: null,
     options: RECORDER_DEFAULTS,
@@ -36,6 +38,7 @@ export function createFakeRecorder(initial: Partial<RecorderState> = {}) {
   }
   const onState = new Set<(state: RecorderState) => void>()
   const onLevels = new Set<(levels: RecorderLevels) => void>()
+  const onNews = new Set<(news: RecorderNews) => void>()
   const subscribe =
     <T>(all: Set<T>) =>
     (cb: T) => {
@@ -63,6 +66,7 @@ export function createFakeRecorder(initial: Partial<RecorderState> = {}) {
     openPrivacy: vi.fn(async () => {}),
     onState: subscribe(onState),
     onLevels: subscribe(onLevels),
+    onNews: subscribe(onNews),
   }
   return {
     api,
@@ -71,6 +75,9 @@ export function createFakeRecorder(initial: Partial<RecorderState> = {}) {
     set: (patch: Partial<RecorderState>) => {
       state = { ...state, ...patch }
       for (const cb of onState) cb(state)
+    },
+    news: (news: RecorderNews) => {
+      for (const cb of onNews) cb(news)
     },
     levels: (peaks: number[], seconds = 0, peak = Math.max(...peaks)) => {
       for (const cb of onLevels) cb({ peaks, peak, seconds })

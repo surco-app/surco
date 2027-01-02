@@ -55,6 +55,18 @@ export interface Recording {
 
 export type RecorderProblem = 'permission' | 'noInputs' | 'device' | 'write' | 'missing'
 
+// What is being done with the finished recording, which takes no other answer meanwhile. Late is
+// when its disk does not answer in the time a person waits for something.
+export type RecorderGoing = 'naming' | 'discarding' | 'discardingLate' | 'notDiscarded'
+
+// What comes of a recording after its answer was given.
+export type RecorderNews =
+  // Its name landed when it had already been handed over under the one before.
+  | { what: 'named'; path: string; to: string }
+  | { what: 'notNamed'; path: string; name: string }
+  // With no window left to say it in. It is still listed for the next start.
+  | { what: 'notDiscarded'; path: string }
+
 export interface RecorderState {
   supported: boolean
   // Waiting is a recording asked for that has not begun, as nothing sounds yet.
@@ -68,6 +80,8 @@ export interface RecorderState {
   seconds: number
   clipped: boolean
   recording: Recording | null
+  // Null while it waits for an answer.
+  going: RecorderGoing | null
   problem: RecorderProblem | null
   // Something the DJ has to know of a recording that goes on all the same: the folder chosen could
   // not be written, and it is in the usual one.
@@ -101,8 +115,10 @@ export interface RecorderApi {
   setOptions: (patch: Partial<RecorderOptions>) => Promise<void>
   // Asks for a folder in the dialog of the system and keeps it.
   pickFolder: () => Promise<void>
-  // The final path, or null when there is no finished recording to keep.
+  // The path it has now, which is the one before when the name fails or is late, or null when
+  // there is no finished recording to keep.
   keep: (name: string) => Promise<string | null>
+  // How it goes is in the state.
   discard: () => Promise<void>
   // The recordings nobody kept nor discarded whose file can be read now. Each one comes back
   // until the page settles it.
@@ -112,6 +128,7 @@ export interface RecorderApi {
   openPrivacy: () => Promise<void>
   onState: (cb: (state: RecorderState) => void) => () => void
   onLevels: (cb: (levels: RecorderLevels) => void) => () => void
+  onNews: (cb: (news: RecorderNews) => void) => () => void
 }
 
 export const pairsOf = (channels: number): string[] =>

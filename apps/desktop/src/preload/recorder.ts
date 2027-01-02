@@ -32,5 +32,6 @@ export function createRecorderApi(ipc: RecorderIpc): RecorderApi {
     openPrivacy: () => ipc.invoke('recorder:openPrivacy'),
     onState: subscribe('recorder:state'),
     onLevels: subscribe('recorder:levels'),
+    onNews: subscribe('recorder:news'),
   }
 }

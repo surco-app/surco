@@ -8,6 +8,7 @@ import {
   preferredInput,
   type RecorderInput,
   type RecorderLevels,
+  type RecorderNews,
   type RecorderOptions,
   type RecorderProblem,
   type RecorderState,
@@ -75,6 +76,7 @@ export interface RecorderDeps {
   keepAwake: Pick<KeepAwake, 'hold'>
   sendState: (state: RecorderState) => void
   sendLevels: (levels: RecorderLevels) => void
+  sendNews: (news: RecorderNews) => void
   warn: (message: string) => void
 }
 
@@ -223,6 +225,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     seconds: 0,
     clipped: false,
     recording: null,
+    going: null,
     problem: null,
     notice: null,
     options: deps.savedOptions(),
@@ -242,6 +245,9 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let opening = 0
   // A recording is getting its name.
   let naming = false
+  // On their way to the trash, until it answers whatever it takes. Whoever were given one of them
+  // would lose its file.
+  const discarding = new Set<string>()
   // What each channel has brought since the last look, until a pair is settled on.
   let heard: { peaks: number[]; ticks: number } | null = null
   // The highest the chosen pair has brought since it is listened to. A recording counts its own.
@@ -328,7 +334,14 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     const ended = take
     take = null
     remember(recording)
-    set({ phase: 'done', recording, seconds: recording.seconds, clipped: false, problem })
+    set({
+      phase: 'done',
+      recording,
+      going: null,
+      seconds: recording.seconds,
+      clipped: false,
+      problem,
+    })
     ended?.end()
     if (!wanted) void hush()
   }
@@ -576,6 +589,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     set({
       phase: listening ? 'listening' : 'off',
       recording: null,
+      going: null,
       seconds: 0,
       problem: null,
     })
@@ -592,7 +606,11 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       wanted = false
       if (take) return
       turn++
-      if (state.phase !== 'done') set({ phase: 'off', problem: null })
+      // One on its way to the trash has its answer, and a disk that never gives its own would keep
+      // the next one from being recorded.
+      const answered = state.recording && discarding.has(state.recording.path)
+      if (state.phase !== 'done' || answered)
+        set({ phase: 'off', recording: null, going: null, problem: null })
       await hush()
     },
     choose: async (id, pair) => {
@@ -697,44 +715,58 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     },
     keep: async (name) => {
       const { recording } = state
-      if (!recording || naming) return null
+      if (!recording || naming || discarding.has(recording.path)) return null
       const { path } = recording
       naming = true
-      const renaming = disk.rename(path, name).then((named) => {
-        // It stays listed until the page has it, and a name that comes late is the one it has.
-        if (named !== path && unsettled.list().some((r) => r.path === path)) {
+      set({ going: 'naming' })
+      let answered = false
+      const renaming = disk.rename(path, name).then(
+        (named) => {
+          if (named === path) return path
+          // Listed until the page has it under this name, even if it had it under the other.
           remember({ ...recording, path: named })
           forget(path)
-        }
-        return named
-      })
-      let kept = path
-      try {
-        const named = await inTime(renaming, DISK_MS)
-        if (named === LATE) deps.warn('recording not renamed: its disk does not answer')
-        else kept = named
-      } catch (err) {
-        deps.warn(`recording not renamed: ${err}`)
-      }
+          if (answered) deps.sendNews({ what: 'named', path, to: named })
+          return named
+        },
+        (err) => {
+          deps.warn(`recording not renamed: ${err}`)
+          deps.sendNews({ what: 'notNamed', path, name })
+          return path
+        },
+      )
+      const named = await inTime(renaming, DISK_MS)
+      answered = true
+      if (named === LATE) deps.warn('recording not renamed: its disk does not answer')
       naming = false
       if (state.recording?.path === path) release()
-      return kept
+      return named === LATE ? path : named
     },
     discard: async () => {
-      if (!state.recording || naming) return
-      const { path } = state.recording
-      const discarding = async (): Promise<void> => {
+      const { recording } = state
+      if (!recording || discarding.has(recording.path)) return
+      if (naming) throw new Error('the recording is getting its name')
+      const { path } = recording
+      const here = (): boolean => state.recording?.path === path
+      discarding.add(path)
+      set({ going: 'discarding' })
+      const trashing = async (): Promise<void> => {
+        let refused = false
         try {
           await deps.trash(path)
         } catch (err) {
-          // Gone already, by hand or by a second press: that is what was asked for.
-          if (await disk.exists(path)) throw err
+          // Gone already, by hand or from another program: that is what was asked for.
+          refused = await disk.exists(path)
+          if (refused) deps.warn(`recording not thrown away: ${err}`)
         }
-        forget(path)
-        if (state.recording?.path === path) release()
+        discarding.delete(path)
+        if (!refused) {
+          forget(path)
+          if (here()) release()
+        } else if (here()) set({ going: 'notDiscarded' })
+        else deps.sendNews({ what: 'notDiscarded', path })
       }
-      if ((await inTime(discarding(), DISK_MS)) === LATE)
-        throw new Error('the disk of the recording does not answer')
+      if ((await inTime(trashing(), DISK_MS)) === LATE && here()) set({ going: 'discardingLate' })
     },
     pending: async () => {
       const there: Recording[] = []
@@ -754,7 +786,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       // Looking takes time, and a recording can have been settled or begun meanwhile.
       const ours = take?.path ?? (wanted ? state.recording?.path : undefined)
       const listed = new Set(unsettled.list().map((r) => r.path))
-      return there.filter((r) => r.path !== ours && listed.has(r.path))
+      return there.filter((r) => r.path !== ours && listed.has(r.path) && !discarding.has(r.path))
     },
     settle: (path) => {
       if (take?.path === path) return

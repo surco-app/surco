@@ -2053,6 +2053,8 @@
     "discardTitle": "録音を破棄しますか？",
     "discardBody": "ゴミ箱へ移動します",
     "discardFailed": "ゴミ箱に移動できませんでした",
+    "discardLate": "まだゴミ箱へ移動中です",
+    "discardRefused": "録音をゴミ箱に移動できませんでした",
     "stoppedDevice": "入力が切断されたため停止しました",
     "stoppedWrite": "ディスクに書き込めないため停止しました",
     "gap": "音が合計 {{span}} 欠けています",
@@ -2063,6 +2065,9 @@
     "silent": "音が入っていません",
     "recovered_one": "録音を復元しました",
     "recovered_other": "{{count}} 件の録音を復元しました",
+    "notNamed": "録音に「{{name}}」という名前を付けられませんでした",
+    "notListed_one": "録音は保存済みですが、リストに入りませんでした",
+    "notListed_other": "{{count}} 件の録音は保存済みですが、リストに入りませんでした",
     "back": "録音画面に戻る"
   },
   "vinylLabel": {

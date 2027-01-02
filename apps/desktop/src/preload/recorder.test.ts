@@ -11,6 +11,7 @@ describe('createRecorderApi', () => {
   it.each([
     ['onState', 'recorder:state'],
     ['onLevels', 'recorder:levels'],
+    ['onNews', 'recorder:news'],
   ] as const)('%s hands over what main sends until it is unsubscribed', (method, channel) => {
     const ipc = fakeIpc()
     const cb = vi.fn()
