@@ -37868,12 +37868,105 @@ describe('recording', () => {
     setApi({ recorder: fake.api })
     await renderApp()
     expect(await screen.findByTestId('track-row')).toHaveTextContent('Left behind')
-    await waitFor(() =>
-      expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
+    // Once it is saved with the session.
+    await waitFor(
+      () => expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
+      { timeout: 3_000 },
     )
     expect(await screen.findByTestId('recording-notice')).toHaveTextContent(
       i18n.t('recorder.recovered', { count: 1 }),
     )
+  })
+
+  const row = (name: string): HTMLElement => {
+    const found = screen.getAllByTestId('track-row').find((r) => r.textContent?.includes(name))
+    if (!found) throw new Error(`no row of ${name}`)
+    return found
+  }
+
+  // A crash the night before left a recording, which is no reason to lose the way back to the
+  // list the DJ had.
+  it('goes on offering the last session beside what it recovered, and reopens it there', async () => {
+    const fake = createFakeRecorder({ phase: 'off' })
+    vi.mocked(fake.api.pending).mockResolvedValue([{ ...TAKE, path: '/rec/Left behind.wav' }])
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    setApi({
+      recorder: fake.api,
+      getLastSession: vi
+        .fn<Api['getLastSession']>()
+        .mockResolvedValue({ paths: ['/music/a.wav', '/music/b.wav'], edits: {} }),
+      saveLastSession,
+    })
+    await renderApp()
+    await waitFor(() => expect(row('Left behind')).toBeInTheDocument())
+    // It came on its own, so it is not opened.
+    expect(row('Left behind')).toHaveAttribute('aria-selected', 'false')
+    const reopen = within(await screen.findByTestId('recording-notice')).getByRole('button', {
+      name: i18n.t('commands.reopenLastSession'),
+    })
+    // The saved session holds nothing of it, so the recorder goes on remembering it.
+    await new Promise((r) => setTimeout(r, 1_200))
+    expect(saveLastSession).not.toHaveBeenCalled()
+    expect(fake.api.settle).not.toHaveBeenCalled()
+
+    fireEvent.click(reopen)
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(screen.queryByTestId('recording-notice')).toBeNull()
+    await waitFor(
+      () => expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
+      { timeout: 3_000 },
+    )
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual([
+      '/rec/Left behind.wav',
+      '/music/a.wav',
+      '/music/b.wav',
+    ])
+  })
+
+  it('adds one that ends with no window open without taking the DJ from where they are', async () => {
+    const fake = createFakeRecorder({ phase: 'off' })
+    vi.mocked(fake.api.keep).mockImplementation(async () => {
+      fake.set({ phase: 'off', recording: null })
+      return '/rec/Warehouse.wav'
+    })
+    setApi({
+      recorder: fake.api,
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click((await addOneTrack())[0])
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
+    act(() => fake.set({ phase: 'done', recording: TAKE }))
+    await waitFor(() =>
+      expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Warehouse.wav'),
+    )
+    expect(screen.getByTestId('source-rail-engine')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+    expect(row('Warehouse')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // Its disk took too long to put the name, and by then the window to split it was open.
+  it('follows the recording to its name when that lands late, also in the window that splits it', async () => {
+    const fake = await finished()
+    vi.mocked(fake.api.keep).mockImplementation(async () => {
+      fake.set({ phase: 'listening', recording: null })
+      return TAKE.path
+    })
+    fireEvent.click(screen.getByTestId('recorder-split'))
+    await screen.findByTestId('split-side-modal')
+    act(() => fake.news({ what: 'named', path: TAKE.path, to: '/rec/Warehouse.wav' }))
+    await waitFor(() => expect(window.api.sideLevels).toHaveBeenCalledWith('/rec/Warehouse.wav'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(fake.api.settle).toHaveBeenLastCalledWith('/rec/Warehouse.wav')
   })
 
   const TAKE: Recording = {

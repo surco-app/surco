@@ -1718,6 +1718,8 @@ export default function App(): React.JSX.Element {
     setTracks,
     tracksRef,
     addPaths,
+    addQuietly,
+    followFile,
     seedRestoredEdits,
     dropRestoredEdits,
     seedRestoredBaked,
@@ -2700,12 +2702,13 @@ export default function App(): React.JSX.Element {
   const listedSides = browser.source === null ? sides : NO_SIDES
   // The recordings that songs stand for in the list: no sweep takes them in.
   const recordingsRef = useRef<ReadonlySet<string>>(new Set())
+  const [recovered, setRecovered] = useState<ReadonlySet<string>>(NONE_RECOVERED)
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only what the empty list offers and the reopen it shares with the command.
   const lastSession = useSessionPersistence({
     tracks,
     tracksRef,
-    recovered: NONE_RECOVERED,
+    recovered,
     addPaths,
     reportNothingReopened: () => reportNothingLoaded('lastSession.missing'),
     seedRestoredEdits,
@@ -9878,13 +9881,34 @@ export default function App(): React.JSX.Element {
     startImport()
     await addToWorkingList(paths)
   })
+  const sessionOffered = lastSession.offered > 0
+  const reopenSession = useStableCallback(lastSession.reopen)
+  const sessionAction = useMemo(
+    () =>
+      sessionOffered
+        ? { label: { key: 'commands.reopenLastSession' }, run: () => void reopenSession() }
+        : null,
+    [sessionOffered, reopenSession],
+  )
   const { finishRecording, nameRecording } = useFinishedRecordings({
     shown: activeModal?.type === 'recorder',
-    addToTracks: async (paths) => {
-      await openFromOs(paths)
+    sessionHeld: lastSession.held,
+    reopen: sessionAction,
+    tracks,
+    rowsOf: (paths) => {
       const asked = new Set(paths.map((path) => path.normalize('NFC')))
       return tracksRef.current.filter((t) => t.inFiles && asked.has(t.inputPath.normalize('NFC')))
     },
+    addToTracks: (paths, quietly) => (quietly ? addQuietly(paths) : openFromOs(paths)),
+    followFile: (from, to) => {
+      followFile(from, to)
+      setSplitSide((open) =>
+        open?.track.inputPath.normalize('NFC') === from.normalize('NFC')
+          ? { ...open, track: movedTrack(open.track, to) }
+          : open,
+      )
+    },
+    onRecovered: (paths) => setRecovered(new Set(paths.map((path) => path.normalize('NFC')))),
     onSplit: openSplitSide,
     line: lineStore,
   })
