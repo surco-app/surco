@@ -4793,7 +4793,9 @@
       "database": "Wenn es die Datenbank war, verschiebe database.xml woandershin und lege an seine Stelle eine Kopie der vom Zeitpunkt des Fehlers, im Ordner virtualdj-backups in den Surco-Daten",
       "lists": "Wenn es die Listen waren, verschiebe den Ordner MyLists woandershin und lege an seine Stelle eine Kopie des Ordners vom Zeitpunkt des Fehlers, im Ordner virtualdj-backups/lists in den Surco-Daten",
       "finish": "Wähle in der Leiste Jetzt anwenden oder Verwerfen",
-      "finishDiscard": "Wähle in der Leiste Verwerfen"
+      "finishDiscard": "Wähle in der Leiste Verwerfen",
+      "newFile": "Wenn du eine Kopie eingesetzt hast, gib diesen Tracks danach in {{program}} ihre neue Datei",
+      "cues": "Prüf danach in {{program}} die Cues dieser Tracks"
     }
   }
 }

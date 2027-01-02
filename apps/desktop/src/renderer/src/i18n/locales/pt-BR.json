@@ -4793,7 +4793,9 @@
       "database": "Se foi o banco de dados, mova database.xml para outro lugar e coloque no lugar uma cópia do de quando falhou, na pasta virtualdj-backups dos dados do Surco",
       "lists": "Se foram as listas, mova a pasta MyLists para outro lugar e coloque no lugar uma cópia da de quando falhou, na pasta virtualdj-backups/lists dos dados do Surco",
       "finish": "Escolha Aplicar agora ou Descartar na barra",
-      "finishDiscard": "Escolha Descartar na barra"
+      "finishDiscard": "Escolha Descartar na barra",
+      "newFile": "Depois, se você colocou uma cópia, dê a estas faixas o novo arquivo no {{program}}",
+      "cues": "Depois confira no {{program}} os cues destas faixas"
     }
   }
 }

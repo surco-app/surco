@@ -84,7 +84,7 @@ import {
   type QueueDeps,
 } from '../../main/rekordboxQueue'
 import { appliedNotice, pressedNotice } from '../../main/rekordboxQueueIpc'
-import type { BatchResult, EditOp, QueueOp, TagsOp } from '../../main/rekordboxQueueOps'
+import type { BatchResult, CommentOp, EditOp, QueueOp, TagsOp } from '../../main/rekordboxQueueOps'
 import { createSessionBackup } from '../../main/rekordboxSessionBackup'
 import { applySeratoBatch } from '../../main/seratoBatch'
 import { repointSerato } from '../../main/seratoRepoint'
@@ -402,6 +402,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
   let writes = write
   let isClosed = true
   let repoints = repoint ?? (async () => [])
+  const leftOut: string[] = []
   const queue = createRekordboxQueue({
     store: fileStore(join(data, 'queue.json')),
     collection: () => library,
@@ -409,6 +410,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
     applyBatch: (_path, ops, ensureClosed, stillQueued) => writes(ops, ensureClosed, stillQueued),
     repoint: (...args) => repoints(...args),
     nodeStamps: async () => ({}),
+    onLeftOut: (paths) => leftOut.push(...paths),
     onChange: (state) => {
       for (const show of shown) show(structuredClone(state))
     },
@@ -459,6 +461,7 @@ function app(program: DjProgram, { library, data, write, repoint }: Bench) {
   )
   return {
     queue,
+    leftOut,
     opened,
     answers,
     told,
@@ -516,7 +519,9 @@ function follow(text: string, library: string, aside: string, back = 0): number 
     .split(/^\d+\. /m)
     .slice(1)
     .map((step) => step.trimEnd().split('\n'))
-  expect(steps.pop()?.join(' ')).toContain('Discard')
+  // What is done in the program comes after the last step.
+  while (!steps.at(-1)?.join(' ').includes('Discard')) expect(steps.pop()).toBeDefined()
+  steps.pop()
   const dated = text.includes(i18n.t('recovery.again'))
   const moveOut = (path: string): void => {
     let place = join(aside, basename(path))
@@ -1296,4 +1301,314 @@ describe('trying again while the library is on hold', () => {
     expect(names).toContain('New')
     expect(names).not.toContain('Second')
   }, 30_000)
+
+  // Its move went in and the rest broke. The copy is from before it, and nobody asks for it again.
+  it.each(KEPT)(
+    'names the track of %s that moved while it was on hold, and hands it over once put back and discarded',
+    async (program) => {
+      const { library, tracks, data, surco, repoint } = await halfWritten(program, CHANGES[program])
+      const to = join(dirname(tracks[0].path), 'One.aiff')
+      writeFileSync(to, 'converted')
+      surco.repointing(repoint as Repoint)
+      surco.queue.enqueue(more(program, tracks), [{ from: tracks[0].path, to }])
+      await surco.pressesApply()
+      expect(surco.queue.queuedRepoints()).toEqual([])
+      const text = surco.fromThePill()
+      expect(text.split('\n').slice(-1)).toEqual(['One.aiff'])
+      follow(text, library, asideOf(data))
+      expect(surco.leftOut).toEqual([])
+      surco.queue.discard()
+      expect(surco.leftOut).toEqual([to])
+      expect(surco.queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+    },
+    30_000,
+  )
+
+  // Its database is in by then and the lists are not: asked again, its cues would be in doubt.
+  it('asks once for the move of a file VirtualDJ has in place, and then to check its cues', async () => {
+    const made = bench('virtualdj')
+    const { library, tracks, write } = made
+    await write([create('List'), addTo('List', tracks[0])], closed, () => true)
+    const fromBytes = statSync(tracks[0].path).size
+    writeFileSync(tracks[0].path, 'rewritten where it was')
+    const surco = app('virtualdj', made)
+    surco.repointing(broken(library, 0, made.repoint as Repoint))
+    surco.queue.enqueue([], [{ from: tracks[0].path, to: tracks[0].path, fromBytes }])
+    await surco.applies()
+    expect(surco.queue.queuedRepoints()).toEqual([])
+    const last = surco.fromThePill().split('\n').slice(-2)
+    expect(last[0]).toContain(i18n.t('recovery.step.cues', { program: 'VirtualDJ' }))
+    expect(last[1]).toBe(basename(tracks[0].path))
+  })
+
+  // The list file broke with the collection, and the count of a comment is only in the collection.
+  it('keeps rekordbox on hold for its list file when only its collection is written', async () => {
+    const { library, tracks, surco, write } = await halfWritten('rekordbox', CHANGES.rekordbox)
+    const held = () =>
+      surco.queue.state().broke?.flatMap((b) => b.files.map((f) => basename(f.path)))
+    expect(held()).toEqual(['master.db', 'masterPlaylists6.xml'])
+    surco.queue.dropMany(surco.queue.queuedOps().map((op) => op.id))
+    surco.using(write)
+    surco.queue.enqueue([recount(tracks[0], '8')])
+    await surco.pressesApply()
+    expect(held()).toEqual(['masterPlaylists6.xml'])
+    expect(existsSync(library)).toBe(true)
+  }, 20_000)
+})
+
+const recount = (track: BatteryTrack, count: string): CommentOp => ({
+  id: `count ${count}`,
+  kind: 'comment',
+  contentId: '60001',
+  path: track.path,
+  label: track.title,
+  count,
+  mode: 'replace',
+})
+
+const OUTCOMES = ['clean', 'undone', 'broken'] as const
+const BEFORE = ['', 'puts it back', 'discards', 'takes out what waits'] as const
+const ASKS = ['the same', 'other files'] as const
+interface Turn {
+  outcome: (typeof OUTCOMES)[number]
+  before: (typeof BEFORE)[number]
+  asks: (typeof ASKS)[number]
+}
+
+const TURNS: Turn[] = BEFORE.flatMap((before) =>
+  ASKS.flatMap((asks) => OUTCOMES.map((outcome) => ({ before, asks, outcome }))),
+)
+const sequences = (length: number): Turn[][] =>
+  length === 0 ? [[]] : sequences(length - 1).flatMap((turns) => TURNS.map((t) => [...turns, t]))
+
+const PARTS = [
+  'rekordbox',
+  'serato',
+  'the lists of virtualdj',
+  'the database of virtualdj',
+] as const
+type Part = (typeof PARTS)[number]
+
+interface Ask {
+  ops: (name: string, track: BatteryTrack) => QueueOp[]
+  breaks: (made: Bench) => Write
+  // What a broken write of it leaves in doubt though its bytes are the same, and what it had
+  // already put in whole.
+  doubt: string[]
+  whole?: string
+}
+
+const collection: Ask = {
+  ops: (name) => [create(name)],
+  breaks: (made) => made.breaks,
+  doubt: ['master.db'],
+}
+const lists: Ask = {
+  ops: (name) => [create(name)],
+  breaks: (made) => made.breaks,
+  doubt: ['MyLists'],
+  whole: 'database.xml',
+}
+const database: Ask = {
+  ops: (name, track) => [retitle(track, name)],
+  breaks: ({ library, write }) => broken(library, 0, write),
+  doubt: ['database.xml'],
+}
+const crates = (name: string): QueueOp[] => [create(name), create(`${name} too`)]
+
+// What is asked, in the files that broke first or only in others.
+const ASKED: Record<Part, Record<(typeof ASKS)[number], Ask>> = {
+  rekordbox: {
+    'the same': collection,
+    'other files': { ...collection, ops: (name, track) => [recount(track, name)] },
+  },
+  serato: {
+    'the same': {
+      ops: (name, track) => [retitle(track, name), ...crates(name)],
+      breaks: (made) => made.breaks,
+      doubt: [],
+    },
+    'other files': {
+      ops: crates,
+      breaks: ({ library, write }) => broken(library, 1, write),
+      doubt: [],
+    },
+  },
+  'the lists of virtualdj': { 'the same': lists, 'other files': database },
+  'the database of virtualdj': { 'the same': database, 'other files': lists },
+}
+
+// Read straight from the files, by none of the code that writes them.
+function has(library: string, op: QueueOp): boolean {
+  const name = op.kind === 'tags' ? (op.fields.tsng as string) : (op as EditOp).label
+  const rekordbox = join(library, 'master.db')
+  if (existsSync(rekordbox)) {
+    const db = openRekordboxDb(rekordbox, { readonly: true })
+    const row =
+      op.kind === 'comment'
+        ? db
+            ?.prepare('SELECT 1 FROM djmdContent WHERE ID = 60001 AND Commnt LIKE ?')
+            .get(`%${op.count}%`)
+        : db?.prepare('SELECT 1 FROM djmdPlaylist WHERE Name = ?').get(name)
+    db?.close()
+    return row !== undefined
+  }
+  const files = Object.entries(everything(library))
+  if (op.kind === 'edit') return files.some(([path]) => basename(path).startsWith(`${name}.`))
+  return files.some(([, b64]) => {
+    const bytes = Buffer.from(b64, 'base64')
+    return (
+      bytes.includes(name as string) ||
+      bytes.includes(Buffer.from(name as string, 'utf16le').swap16())
+    )
+  })
+}
+
+// How a hold ends, whatever the DJ does. What is on hold is worked out from the bytes on the disk.
+describe('every sequence of applies while a library is on hold', () => {
+  const play = async (part: Part, turns: Turn[]): Promise<void> => {
+    const program = part.endsWith('virtualdj') ? 'virtualdj' : (part as Kept)
+    const made = bench(program)
+    const { library, tracks, data } = made
+    if (program === 'rekordbox') {
+      // Without a log each broken try waits five seconds for the reader that keeps it out.
+      const db = openRekordboxDb(join(library, 'master.db'))
+      db?.pragma('journal_mode = WAL')
+      db?.close()
+    }
+    const surco = app(program, made)
+    // The lists go back whole, so they are one.
+    const fileOf = (path: string): string => (path.startsWith('MyLists') ? 'MyLists' : path)
+    const read = (): Map<string, string> => {
+      const files = new Map<string, string>()
+      for (const [path, bytes] of Object.entries(everything(library)))
+        if (bytes !== 'folder' && !/-(wal|shm)$/.test(path))
+          files.set(fileOf(path), `${files.get(fileOf(path)) ?? ''}${path} ${bytes} `)
+      return files
+    }
+    // A file put in again with the same bytes is another one.
+    const placed = (): Map<string, string> => {
+      const files = new Map<string, string>()
+      for (const path of Object.keys(everything(library))) {
+        const { ino, mtimeMs } = statSync(join(library, path))
+        files.set(fileOf(path), `${files.get(fileOf(path)) ?? ''}${path} ${ino} ${mtimeMs} `)
+      }
+      return files
+    }
+    // Each file in doubt as it was before the failure the DJ goes back to. Once he has, that is
+    // the one of the next failure.
+    const held = new Map<string, { sound?: string; back: boolean }>()
+    let waits: QueueOp[] = []
+    let back = 0
+    let asides = 0
+    const writes = async (
+      n: string,
+      asks: Turn['asks'],
+      outcome: Turn['outcome'],
+    ): Promise<void> => {
+      const { ops, breaks, doubt, whole } = ASKED[part][asks]
+      const asked = ops(n, tracks[1])
+      // One count waits for each track, the last.
+      waits = [
+        ...waits.filter((op) => op.kind !== 'comment' || asked.every((x) => x.kind !== op.kind)),
+        ...asked,
+      ]
+      surco.queue.enqueue(asked)
+      surco.using({ clean: made.write, undone: made.undone, broken: breaks(made) }[outcome])
+      const before = read()
+      const was = placed()
+      await (held.size > 0 ? surco.pressesApply() : surco.applies())
+      const after = read()
+      const wrote = [...new Set([...before.keys(), ...after.keys()])].filter(
+        (path) => before.get(path) !== after.get(path),
+      )
+      if (outcome === 'clean') {
+        // A title or a count is the last one asked.
+        const last = new Map(waits.map((op) => [op.kind === 'edit' ? op.id : op.kind, op]))
+        for (const op of last.values()) expect(has(library, op), op.id).toBe(true)
+        waits = []
+        const is = placed()
+        for (const path of held.keys()) if (is.get(path) !== was.get(path)) held.delete(path)
+        if (wrote.length > 0)
+          for (const [path, { sound }] of held)
+            if (sound === undefined && !after.has(path)) held.delete(path)
+      }
+      if (outcome === 'undone') expect(wrote.filter((path) => path !== 'master.db')).toEqual([])
+      if (outcome === 'broken' && whole && wrote.includes(whole)) held.delete(whole)
+      if (outcome === 'broken')
+        for (const path of new Set([...wrote.filter((path) => path !== whole), ...doubt]))
+          if (held.get(path)?.back !== false)
+            held.set(path, { sound: before.get(path), back: false })
+      expect(surco.queue.queuedOps().map((op) => op.id)).toEqual(waits.map((op) => op.id))
+      expect(surco.queue.state().halted ?? false).toBe(held.size > 0)
+      const named = surco.queue.state().broke?.flatMap((b) => b.files) ?? []
+      expect(named.map(({ path }) => relative(library, path)).sort()).toEqual(
+        [...held.keys()].sort(),
+      )
+      if (held.size === 0) return
+      // With nothing waiting only Discard ends it, and the steps have to say so.
+      const last = waits.length > 0 ? 'finish' : 'finishDiscard'
+      expect(
+        surco
+          .fromThePill()
+          .trimEnd()
+          .endsWith(i18n.t(`recovery.step.${last}`)),
+      ).toBe(true)
+    }
+    await writes('First', 'the same', 'broken')
+    for (const [n, { before, asks, outcome }] of turns.entries()) {
+      if (before === 'puts it back' && held.size > 0) {
+        back = follow(surco.fromThePill(), library, asideOf(data, `aside ${asides++}`), back)
+        const now = read()
+        for (const [path, file] of held) {
+          if (!file.back) expect(now.get(path), path).toBe(file.sound)
+          held.set(path, { sound: now.get(path), back: true })
+        }
+      }
+      if (before === 'discards') {
+        surco.queue.discard()
+        held.clear()
+        waits = []
+        expect(surco.queue.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+      }
+      if (before === 'takes out what waits') {
+        surco.queue.dropMany(waits.map((op) => op.id))
+        waits = []
+      }
+      await writes(`Turn ${n}`, asks, outcome)
+    }
+    surco.queue.discard()
+    held.clear()
+    waits = []
+    await writes('Last', 'the same', 'clean')
+    cleanup()
+    rmSync(dirname(data), { recursive: true, force: true })
+  }
+
+  // Two of each in full: SURCO_SEQUENCES=2. Each opening of rekordbox takes a tenth of a second.
+  it.each([
+    ['serato', 2],
+    ['the lists of virtualdj', 1],
+    ['the database of virtualdj', 1],
+    ['rekordbox', 1],
+  ] as const)(
+    'holds of %s just the files no write put in whole, in %i applies',
+    async (part, length) => {
+      // The count of a comment goes in whatever is done to the list file of rekordbox.
+      const all = sequences(Number(process.env.SURCO_SEQUENCES ?? length)).filter(
+        (turns) =>
+          part !== 'rekordbox' ||
+          !turns.some((t) => t.asks === 'other files' && t.outcome === 'broken'),
+      )
+      const wrong: string[] = []
+      for (const turns of all)
+        await play(part, turns).catch((err: Error) => {
+          cleanup()
+          const said = turns.map((t) => `${t.before} asks ${t.asks} ${t.outcome}`).join(' / ')
+          wrong.push(`${said}: ${err.message.split('\n').slice(0, 9).join(' ')}`)
+        })
+      expect(wrong.slice(0, 10)).toEqual([])
+    },
+    3_600_000,
+  )
 })

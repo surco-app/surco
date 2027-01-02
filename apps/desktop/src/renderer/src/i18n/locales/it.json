@@ -4793,7 +4793,9 @@
       "database": "Se era il database, sposta database.xml altrove e metti al suo posto una copia di quello di quando è fallito, che è nella cartella virtualdj-backups dei dati di Surco",
       "lists": "Se erano le liste, sposta la cartella MyLists altrove e metti al suo posto una copia di quella di quando è fallito, che è nella cartella virtualdj-backups/lists dei dati di Surco",
       "finish": "Scegli «Applica ora» o «Scarta» nella barra",
-      "finishDiscard": "Scegli «Scarta» nella barra"
+      "finishDiscard": "Scegli «Scarta» nella barra",
+      "newFile": "Poi, se hai rimesso una copia, dai a queste tracce il loro nuovo file in {{program}}",
+      "cues": "Poi controlla in {{program}} i cue di queste tracce"
     }
   }
 }

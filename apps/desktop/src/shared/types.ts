@@ -10,7 +10,7 @@ import type { EditorSectionPref } from './editorSections'
 import type { ErrorKey } from './errorKeys'
 import type { EditableGrid } from './gridEdit'
 import type { CommentMode } from './phraseCount'
-import type { BrokenStore, Hold } from './recovery'
+import type { BrokenStore, Hold, MovedTrack } from './recovery'
 import type { ReplaceShift } from './replaceShift'
 import type { SessionWizardSettings } from './sessionTypes'
 import type { Chord } from './shortcuts'
@@ -2271,6 +2271,7 @@ export interface RekordboxQueueState {
   halted?: true
   // What the hold is for, there whenever it is.
   broke?: BrokenStore[]
+  moved?: MovedTrack[]
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true

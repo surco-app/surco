@@ -101,6 +101,15 @@ describe('useRecovery', () => {
     expect(kept.mock.calls[0][0].whole).not.toContain('Apply now')
   })
 
+  // They are of the queue, and whoever tells the failure does not know them.
+  it('names in them the tracks that moved since it is on hold', () => {
+    const { hook, open } = mount()
+    const hold = { ...HOLD, moved: [{ path: '/m/b.wav' }] }
+    hook.rerender({ held: { rekordbox: hold } })
+    act(() => announceUnknown('rekordbox', { broke: [COPY] }))
+    expect(open).toHaveBeenCalledExactlyOnceWith('rekordbox', hold)
+  })
+
   it('opens them again when the DJ tries to write it and it fails again', () => {
     const { open, kept } = mount()
     act(() => announceUnknown('rekordbox', QUEUE))

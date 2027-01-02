@@ -4793,7 +4793,9 @@
       "database": "If it was the database, move database.xml somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups folder of Surco's data",
       "lists": "If it was the lists, move the MyLists folder somewhere else and put in its place a copy of the one from when it failed, in the virtualdj-backups/lists folder of Surco's data",
       "finish": "Choose Apply now or Discard in the bar",
-      "finishDiscard": "Choose Discard in the bar"
+      "finishDiscard": "Choose Discard in the bar",
+      "newFile": "Then, if you put a copy back, give these tracks their new file in {{program}}",
+      "cues": "Then check the cues of these tracks in {{program}}"
     }
   }
 }

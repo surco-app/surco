@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
-import { unknownStores } from '../../../shared/recovery'
+import { type MovedTrack, unknownStores } from '../../../shared/recovery'
 import i18n from '../i18n'
 import ca from '../i18n/locales/ca.json'
 import de from '../i18n/locales/de.json'
@@ -186,6 +186,29 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
       )
       expect(recoveryText(tr, program, { broke, waits: true })).toContain(tr('recovery.waiting'))
     }
+  })
+
+  // The copy is from before they moved. Told after the last step, as that is done in the program.
+  it('names last the tracks that moved since, and apart those whose cues may be off', () => {
+    const broke = [
+      { store: 'library' as const, files: [at('/c/database V2', ['/1/database V2', 1])] },
+    ]
+    const moved: MovedTrack[] = [
+      { path: '/m/b.wav' },
+      { path: '/n/b.wav' },
+      { path: '/m/c.wav', inPlace: true },
+    ]
+    const steps = (of?: MovedTrack[]) =>
+      recoveryOf('serato', { broke, waits: true, moved: of }).steps.map((step) =>
+        step.map((line) => sayLine(tr, line)),
+      )
+    expect(steps(moved).slice(-3)).toEqual([
+      [tr('recovery.step.finish')],
+      [tr('recovery.step.newFile', { program: 'Serato' }), 'b.wav'],
+      [tr('recovery.step.cues', { program: 'Serato' }), 'c.wav'],
+    ])
+    expect(steps(moved.slice(0, 1))).toHaveLength(3)
+    expect(steps()).toHaveLength(2)
   })
 
   // Nothing was left to put back, which is not the same as nobody knowing what.

@@ -4793,7 +4793,9 @@
       "database": "Si fue la base de datos, mueve database.xml a otro sitio y pon en su lugar una copia del de cuando falló, que está en la carpeta virtualdj-backups de los datos de Surco",
       "lists": "Si fueron las listas, mueve la carpeta MyLists a otro sitio y pon en su lugar una copia de la de cuando falló, que está en la carpeta virtualdj-backups/lists de los datos de Surco",
       "finish": "Elige Aplicar ahora o Descartar en la barra",
-      "finishDiscard": "Elige Descartar en la barra"
+      "finishDiscard": "Elige Descartar en la barra",
+      "newFile": "Después, si has puesto una copia, dales en {{program}} su archivo nuevo a estas pistas",
+      "cues": "Después revisa en {{program}} los cues de estas pistas"
     }
   }
 }

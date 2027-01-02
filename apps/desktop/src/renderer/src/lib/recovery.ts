@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { DjProgram } from '../../../shared/djProgram'
-import type { BrokenFile, Hold, LibraryStore } from '../../../shared/recovery'
+import type { BrokenFile, Hold, LibraryStore, MovedTrack } from '../../../shared/recovery'
 import { LIBRARY_NAME } from './reviewLibraries'
 
 export interface Said {
@@ -80,10 +80,29 @@ function unsureSteps(program: DjProgram, store: LibraryStore): StepLine[][] {
   return [[...movedOut(program, [file]), { key: 'recovery.step.replace', values: { file } }]]
 }
 
+// By the name the DJ knows each by, once.
+function movedSteps(program: DjProgram, moved: MovedTrack[]): StepLine[][] {
+  const values = { program: LIBRARY_NAME[program] }
+  const named = (key: string, of: MovedTrack[]): StepLine[][] =>
+    of.length === 0
+      ? []
+      : [[{ key, values }, ...pathLines([...new Set(of.map(({ path }) => inFolder(path)[1]))])]]
+  return [
+    ...named(
+      'recovery.step.newFile',
+      moved.filter((t) => !t.inPlace),
+    ),
+    ...named(
+      'recovery.step.cues',
+      moved.filter((t) => t.inPlace),
+    ),
+  ]
+}
+
 // What to do once a write could be neither saved nor undone, of the parts that main says broke.
 export function recoveryOf(
   program: DjProgram,
-  { broke, waits }: Hold,
+  { broke, waits, moved = [] }: Hold,
 ): { title: Said; intro: Said[]; steps: StepLine[][] } {
   const unknown = broke.some((b) => b.unknown)
   const times = broke.flatMap((b) => b.files.flatMap((f) => f.copies.map((c) => c.at)))
@@ -105,6 +124,7 @@ export function recoveryOf(
           : stepsFor(program, files, again),
       ),
       [{ key: `recovery.step.${waits ? 'finish' : 'finishDiscard'}` }],
+      ...movedSteps(program, moved),
     ],
   }
 }

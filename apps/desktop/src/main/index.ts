@@ -1101,6 +1101,7 @@ const programQueues = {
         stack: stackRepoint,
         ordered: true,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
+        onLeftOut: (paths) => leaveOutAndTell('rekordbox', paths),
         onSettled: (ops, outcomes) =>
           answersTakenBack(takeBackUnapplied(ops, outcomes, gridReviewStore)),
       },
@@ -1246,6 +1247,7 @@ const programQueues = {
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'serato', value: state }),
         addsTracks: false,
         onDiscard: (list) => leaveOutAndTell('serato', discardLeftBehind(list)),
+        onLeftOut: (paths) => leaveOutAndTell('serato', paths),
       },
       alwaysWatch: () => autoMarker.waiting('serato'),
       onClosed: () => {
@@ -1298,6 +1300,7 @@ const programQueues = {
         addsTracks: false,
         stack: stackRepoint,
         onDiscard: (list) => leaveOutAndTell('virtualdj', discardLeftBehind(list)),
+        onLeftOut: (paths) => leaveOutAndTell('virtualdj', paths),
       },
       alwaysWatch: () => autoMarker.waiting('virtualdj'),
       onClosed: () => {

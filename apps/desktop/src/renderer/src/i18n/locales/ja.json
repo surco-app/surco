@@ -4793,7 +4793,9 @@
       "database": "データベースの場合は、database.xml を別の場所へ移動し、代わりに Surco のデータ内の virtualdj-backups フォルダーにある、失敗した時点の database.xml のコピーを置きます",
       "lists": "リストの場合は、MyLists フォルダーを別の場所へ移動し、代わりに Surco のデータ内の virtualdj-backups/lists フォルダーにある、失敗した時点の MyLists のコピーを置きます",
       "finish": "バーの「今すぐ適用」か「破棄」を選びます",
-      "finishDiscard": "バーの「破棄」を選びます"
+      "finishDiscard": "バーの「破棄」を選びます",
+      "newFile": "コピーを戻した場合は、そのあと{{program}}で次のトラックを新しいファイルにつなぎ直します",
+      "cues": "そのあと{{program}}で次のトラックのキューを確認します"
     }
   }
 }

@@ -4793,7 +4793,9 @@
       "database": "Si c’était la base de données, déplace database.xml ailleurs et mets à sa place une copie de celui du moment de l’échec, dans le dossier virtualdj-backups des données de Surco",
       "lists": "Si c’étaient les listes, déplace le dossier MyLists ailleurs et mets à sa place une copie de celui du moment de l’échec, dans le dossier virtualdj-backups/lists des données de Surco",
       "finish": "Choisis Appliquer maintenant ou Abandonner dans la barre",
-      "finishDiscard": "Choisis Abandonner dans la barre"
+      "finishDiscard": "Choisis Abandonner dans la barre",
+      "newFile": "Ensuite, si tu as remis une copie, donne à ces morceaux leur nouveau fichier dans {{program}}",
+      "cues": "Ensuite, vérifie dans {{program}} les cues de ces morceaux"
     }
   }
 }

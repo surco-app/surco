@@ -397,7 +397,7 @@ describe('rekordbox queue', () => {
       const dir = mkdtempSync(join(tmpdir(), 'surco-hold-'))
       const at = (name: string) => join(dir, name)
       for (const name of [...names, ...made]) writeFileSync(at(name), 'half')
-      const d = deps({ repoint: vi.fn(async () => [{ written: true as const }]) })
+      const d = deps()
       d.applyBatch.mockResolvedValueOnce({
         ok: false,
         reason: 'write-unknown',
@@ -427,6 +427,79 @@ describe('rekordbox queue', () => {
         q.state().broke?.flatMap((b) => b.files.map((file) => file.path.slice(dir.length + 1)))
       return { at, d, q, writes, held }
     }
+
+    const moveTo = (from: string, to: string) => ({ from, to })
+
+    // A copy the DJ puts back later is from before it, and nobody asks for the move again.
+    it('remembers which tracks moved since it began, also after Surco is opened again', async () => {
+      const { d, q, writes } = await onHold(['database V2', 'A.crate'])
+      q.enqueue([rename], [moveTo('/m/b.mp3', '/m/b.wav'), moveTo('/m/c.wav', '/m/c.wav')])
+      d.repoint.mockResolvedValueOnce([{ written: true }, { written: true }])
+      await writes('A.crate')
+      const moved = [{ path: '/m/b.wav' }, { path: '/m/c.wav', inPlace: true }]
+      expect(q.state().moved).toEqual(moved)
+      expect(createRekordboxQueue(d).state().moved).toMatchObject(moved)
+      q.enqueue([], [moveTo('/m/b.wav', '/m/b.aiff'), moveTo('/m/d.mp3', '/m/d.wav')])
+      d.repoint.mockResolvedValueOnce([{ written: true }, { written: false, reason: 'no-match' }])
+      await q.apply(closed, { manual: true })
+      expect(q.state().moved).toMatchObject([
+        { path: '/m/c.wav', inPlace: true },
+        { path: '/m/b.aiff' },
+      ])
+    })
+
+    // Put back or not, one marked for nothing is only one more to look at.
+    it.each(['discard', 'discardCurrent'] as const)(
+      'hands over the tracks that moved when %s ends it',
+      async (ends) => {
+        const onLeftOut = vi.fn()
+        const { d, q, writes } = await onHold(['database V2', 'A.crate'])
+        Object.assign(d, { onLeftOut })
+        q.enqueue([rename], [moveTo('/m/b.mp3', '/m/b.wav')])
+        await writes('A.crate')
+        expect(onLeftOut).not.toHaveBeenCalled()
+        q[ends]()
+        expect(onLeftOut).toHaveBeenCalledExactlyOnceWith(['/m/b.wav'])
+        expect(q.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+      },
+    )
+
+    // The last one was written over whatever the DJ had put back by then, so it is not lost.
+    it('hands over those of before when an apply ends it, and not its own', async () => {
+      const onLeftOut = vi.fn()
+      const { d, q, writes } = await onHold(['database V2', 'A.crate'])
+      Object.assign(d, { onLeftOut })
+      q.enqueue([rename], [moveTo('/m/b.mp3', '/m/b.wav')])
+      await writes('A.crate')
+      q.enqueue([rename], [moveTo('/m/c.mp3', '/m/c.wav')])
+      await writes('database V2')
+      expect(q.state().halted).toBeUndefined()
+      expect(onLeftOut).toHaveBeenCalledExactlyOnceWith(['/m/b.wav'])
+    })
+
+    it('remembers no move of a library that is not on hold', async () => {
+      const onLeftOut = vi.fn()
+      const d = deps({ onLeftOut })
+      const q = createRekordboxQueue(d)
+      q.enqueue([], [moveTo('/m/b.mp3', '/m/b.wav')])
+      await q.apply(closed)
+      expect(q.state().moved).toBeUndefined()
+      expect(onLeftOut).not.toHaveBeenCalled()
+    })
+
+    // Its cues may have moved already, and asked again they would move twice. One that changes
+    // file is found at the old one or at the new one.
+    it('does not ask again for the move of a file rewritten in place whose write ended unknown', async () => {
+      const { d, q } = await onHold(['database V2'])
+      q.enqueue([], [moveTo('/m/b.mp3', '/m/b.wav'), moveTo('/m/c.wav', '/m/c.wav')])
+      d.repoint.mockResolvedValueOnce([
+        { written: false, reason: 'write-unknown' },
+        { written: false, reason: 'write-unknown' },
+      ])
+      await q.apply(closed, { manual: true })
+      expect(q.queuedRepoints()).toEqual([moveTo('/m/b.mp3', '/m/b.wav')])
+      expect(q.state().moved).toEqual([{ path: '/m/c.wav', inPlace: true }])
+    })
 
     // Serato: `database V2` stayed half written, and what went in was a crate.
     it('keeps its hold for the ones a later apply did not write', async () => {

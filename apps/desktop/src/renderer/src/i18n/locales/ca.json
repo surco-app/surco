@@ -4793,7 +4793,9 @@
       "database": "Si va ser la base de dades, mou database.xml a un altre lloc i posa al seu lloc una còpia del de quan va fallar, a la carpeta virtualdj-backups de les dades de Surco",
       "lists": "Si van ser les llistes, mou la carpeta MyLists a un altre lloc i posa al seu lloc una còpia de la de quan va fallar, a la carpeta virtualdj-backups/lists de les dades de Surco",
       "finish": "Tria Aplicar ara o Descartar a la barra",
-      "finishDiscard": "Tria Descartar a la barra"
+      "finishDiscard": "Tria Descartar a la barra",
+      "newFile": "Després, si has posat una còpia, dona a {{program}} el fitxer nou d'aquestes pistes",
+      "cues": "Després revisa a {{program}} els cues d'aquestes pistes"
     }
   }
 }
