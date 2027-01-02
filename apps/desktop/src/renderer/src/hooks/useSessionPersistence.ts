@@ -22,6 +22,9 @@ interface Params {
   // Read at call time inside the debounced write, so the snapshot reflects the list as it
   // SETTLES rather than as it looked when the burst began.
   tracksRef: { readonly current: TrackItem[] }
+  // The recordings that came to Tracks at launch without the DJ asking, by their path in NFC. With
+  // nothing else there, the last session is still the one to go back to.
+  recovered: ReadonlySet<string>
   // The same pipeline a drop goes through, so a restored session gets identical media
   // access and metadata reads.
   addPaths: (paths: string[], restore?: Record<string, SessionEdit>) => Promise<void>
@@ -64,6 +67,7 @@ interface Params {
 export function useSessionPersistence({
   tracks,
   tracksRef,
+  recovered,
   addPaths,
   reportNothingReopened,
   seedRestoredEdits,
@@ -78,7 +82,15 @@ export function useSessionPersistence({
   resumePlayback,
   sides,
   restoreSides,
-}: Params): { offered: number; canReopen: () => boolean; reopen: () => Promise<void> } {
+}: Params): {
+  offered: number
+  canReopen: () => boolean
+  reopen: () => Promise<void>
+  // Nothing of this run is saved yet, so what is in the list would not come back with the session.
+  held: boolean
+} {
+  const cameAlone = (t: TrackItem): boolean => recovered.has(t.inputPath.normalize('NFC'))
+  const brought = (list: TrackItem[]): boolean => list.some((t) => t.inFiles && !cameAlone(t))
   // The session read at launch, which the empty list of Tracks offers back for as long as it is
   // empty. Loading anything takes the offer away for the rest of the run: restoring the old list
   // on top would mix two sessions, and a list emptied later is not where the user left off.
@@ -89,6 +101,8 @@ export function useSessionPersistence({
   const reopeningRef = useRef(false)
   const sidesComing = useRef(false)
   const [reopening, setReopening] = useState(false)
+  const [read, setRead] = useState(false)
+  const [saved, setSaved] = useState(false)
   // Counted for the save below, which has to run again for what it left out meanwhile.
   const [reopenings, setReopenings] = useState(0)
   const endReopening = (): void => {
@@ -125,12 +139,18 @@ export function useSessionPersistence({
     if (found.length === 0) {
       if (applied) takeViewBack(applied, before)
       // Other files came in while the disk answered, and it would be read as being about them.
-      if (!tracksRef.current.some((t) => t.inFiles)) reportNothingReopened()
+      if (!brought(tracksRef.current)) reportNothingReopened()
       return
     }
     pendingSessionRef.current = null
     setLaunchSession(null)
-    await addPaths(found, edits)
+    const here = new Set(
+      tracksRef.current.filter(cameAlone).map((t) => t.inputPath.normalize('NFC')),
+    )
+    await addPaths(
+      found.filter((path) => !here.has(path.normalize('NFC'))),
+      edits,
+    )
     if (session.sides) restoreSides(session.sides)
     if (view && (view.selectedPath || view.selectedPaths.length > 0))
       selectRestored(view.selectedPath, view.selectedPaths)
@@ -140,6 +160,7 @@ export function useSessionPersistence({
     let cancelled = false
     void window.api.getLastSession().then((session) => {
       if (cancelled) return
+      setRead(true)
       if (session.paths.length === 0) return
       pendingSessionRef.current = session
       if (!loadedRef.current) setLaunchSession(session)
@@ -151,11 +172,18 @@ export function useSessionPersistence({
       cancelled = true
     }
   }, [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: brought reads only what is declared
   useEffect(() => {
-    if (!tracks.some((t) => t.inFiles)) return
+    if (!brought(tracks)) return
     loadedRef.current = true
     setLaunchSession(null)
-  }, [tracks])
+  }, [tracks, recovered])
+  // Saved alone they would take the place of the session that is offered. Until it is read nobody
+  // knows if there is one.
+  const waiting = (): boolean =>
+    !loadedRef.current &&
+    (!read || pendingSessionRef.current !== null) &&
+    tracksRef.current.some((t) => t.inFiles)
 
   // What the next launch offers to reopen: the Files list's source paths plus each
   // track's staged edits, rewritten as they change so a crash or forced quit loses (at
@@ -179,7 +207,7 @@ export function useSessionPersistence({
     ): void => {
       // The rows come before their sides: written now, the session would lose them. One without
       // sides has nothing to wait for, and on a drive that does not answer it would wait for good.
-      if (sidesComing.current) return
+      if (sidesComing.current || waiting()) return
       const settled = tracksRef.current.filter((t) => t.inFiles)
       if (settled.some((t) => t.loadingMeta)) return
       const paths = settled.map((t) => t.inputPath)
@@ -200,6 +228,7 @@ export function useSessionPersistence({
       if (sig === savedSessionSig.current) return
       savedSessionSig.current = sig
       save(paths, edits, view, baked, kept)
+      setSaved(true)
     },
   )
   const selectedPathRef = useRef(selectedPath)
@@ -207,7 +236,7 @@ export function useSessionPersistence({
   const selectedPathsRef = useRef(selectedPaths)
   selectedPathsRef.current = selectedPaths
   const viewSig = `${useAppStore(store, (s) => JSON.stringify(sessionViewOf(s, null, null, [])))}|${selectedPath}|${selectedPaths.join('\n')}`
-  // biome-ignore lint/correctness/useExhaustiveDependencies: viewSig and reopenings are triggers only, the view itself is read when the timer fires. tracksRef is read inside the debounced timer, on purpose — the write must snapshot the list as it SETTLES, not as it looked when the burst began. `tracks` stays the trigger; declaring the ref as a dependency would re-run the effect on every mutation, which is the per-render work this indirection exists to shed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: viewSig, read and reopenings are triggers only, the view itself is read when the timer fires. tracksRef is read inside the debounced timer, on purpose — the write must snapshot the list as it SETTLES, not as it looked when the burst began. `tracks` stays the trigger; declaring the ref as a dependency would re-run the effect on every mutation, which is the per-render work this indirection exists to shed.
   useEffect(() => {
     // Rows whose metadata read is still in flight would snapshot half-loaded state —
     // and during a session restore that would overwrite the very edits being restored
@@ -236,7 +265,7 @@ export function useSessionPersistence({
           })
       })
     }, SESSION_SAVE_DEBOUNCE_MS)
-  }, [tracks, viewSig, sides, reopenings])
+  }, [tracks, viewSig, sides, read, reopenings])
   // A quit or a closed window inside the debounce kills the timer with the page, losing
   // the last second of edits. The page going away writes the pending save at once, and
   // synchronously: an async IPC sent from a dying page is not sure to reach main. It also
@@ -261,7 +290,7 @@ export function useSessionPersistence({
   const canReopen = useStableCallback(
     () =>
       !reopeningRef.current &&
-      !tracksRef.current.some((t) => t.inFiles) &&
+      !brought(tracksRef.current) &&
       (pendingSessionRef.current ?? previousSessionRef.current) !== null,
   )
   const reopen = useStableCallback(async () => {
@@ -270,7 +299,7 @@ export function useSessionPersistence({
     setReopening(true)
     try {
       const session = pendingSessionRef.current ?? (await window.api.loadPreviousSession())
-      if (tracksRef.current.some((t) => t.inFiles)) return
+      if (brought(tracksRef.current)) return
       // Its files were there at launch and are not any more.
       if (!session) reportNothingReopened()
       else await restoreSession(session)
@@ -282,5 +311,6 @@ export function useSessionPersistence({
     offered: reopening ? 0 : (launchSession?.paths.length ?? 0),
     canReopen,
     reopen,
+    held: !saved,
   }
 }

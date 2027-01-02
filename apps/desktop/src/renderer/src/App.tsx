@@ -744,6 +744,7 @@ const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
 const SIMILAR_VIEW_LIMIT = 100
 const NO_SIDES: Side[] = []
+const NONE_RECOVERED: ReadonlySet<string> = new Set()
 const SOUNDS_SETTLE_MS = 150
 
 // The editor (DiscogsPanel, metadata form, every section) is dead weight on first
@@ -2704,6 +2705,7 @@ export default function App(): React.JSX.Element {
   const lastSession = useSessionPersistence({
     tracks,
     tracksRef,
+    recovered: NONE_RECOVERED,
     addPaths,
     reportNothingReopened: () => reportNothingLoaded('lastSession.missing'),
     seedRestoredEdits,
