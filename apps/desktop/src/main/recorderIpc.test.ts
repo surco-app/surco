@@ -216,8 +216,8 @@ describe('registerRecorderIpc', () => {
   it('forgets a recording of an earlier run once the page says it has it', () => {
     const { recorder, call } = setup()
     const settle = vi.spyOn(recorder, 'settle')
-    call('recorder:settle', '/m/take.wav')
-    expect(settle).toHaveBeenCalledWith('/m/take.wav')
+    call('recorder:settle', '/m/take.wav', '/m/take.aiff')
+    expect(settle).toHaveBeenCalledWith('/m/take.wav', '/m/take.aiff')
   })
 
   it('keeps the folder picked in the dialog of the system, and the one of before when it is cancelled', async () => {

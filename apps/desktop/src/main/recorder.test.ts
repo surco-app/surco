@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -1565,6 +1566,35 @@ describe('the recordings of an earlier run', () => {
     expect(await setup().recorder.pending()).toEqual([])
   })
 
+  // Converted in its place before any session had it, the first file is gone.
+  it('lists the file a recording was converted to in its place', async () => {
+    const first = setup()
+    await first.open()
+    const path = await first.record()
+    await first.stopped('asked', path)
+    await first.recorder.keep('')
+    const to = join(dir, 'left.aiff')
+    writeFileSync(to, 'x')
+    first.recorder.settle(path, to)
+    expect(await setup().recorder.pending()).toMatchObject([{ path: to, seconds: 2, bits: 24 }])
+    // One it does not list is somebody else's.
+    first.recorder.settle('/music/other.wav', '/music/other.aiff')
+    expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toHaveLength(1)
+  })
+
+  // A full disk takes the shorter list and not the longer one.
+  it('goes on listing the first file when the one it was converted to cannot be listed', async () => {
+    const blocked = join(dir, 'recordings.json.tmp')
+    const s = setup({ warn: () => rmSync(blocked, { recursive: true, force: true }) })
+    await s.open()
+    const path = await s.record()
+    await s.stopped('asked', path)
+    await s.recorder.keep('')
+    mkdirSync(blocked)
+    s.recorder.settle(path, join(dir, 'left.aiff'))
+    expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toMatchObject([{ path }])
+  })
+
   // The page can reload while the recording goes on in the main process.
   it('leaves out the one being recorded, and still remembers it', async () => {
     const s = setup()
@@ -1635,6 +1665,69 @@ describe('with a disk that does not answer', () => {
     answer()
     const named = join(dir, 'Surco Recordings', 'Warehouse.wav')
     await vi.waitFor(async () => expect(await recorder.pending()).toMatchObject([{ path: named }]))
+  })
+
+  it('does not rename it any more once the page has it under its first name', async () => {
+    let answer = (): void => {}
+    const { recorder, path, news } = await done({
+      rename: async (from, name, holding) => {
+        await new Promise<void>((resolve) => {
+          answer = resolve
+        })
+        return renameRecording(from, name, holding)
+      },
+    })
+    clock()
+    expect(await waiting(recorder.keep('Warehouse'))).toBe(path)
+    vi.useRealTimers()
+    answer()
+    await vi.waitFor(() => expect(news).toEqual([{ what: 'notNamed', path, name: 'Warehouse' }]))
+    expect(existsSync(path)).toBe(true)
+    expect(readdirSync(join(dir, 'Surco Recordings'))).toEqual([basename(path)])
+  })
+
+  describe('when Surco dies while it is getting its name', () => {
+    const to = () => join(dir, 'Surco Recordings', 'Warehouse.wav')
+    const died = async (at: (from: string) => void) => {
+      const s = await done({
+        rename: (from, _name, holding) => {
+          writeFileSync(to(), '')
+          holding?.took?.(to())
+          at(from)
+          return never()
+        },
+      })
+      void s.recorder.keep('Warehouse')
+      return s
+    }
+
+    it('takes away the empty file that held the name, at the next start and not before', async () => {
+      const { recorder, path } = await died(() => {})
+      await recorder.pending()
+      expect(existsSync(to())).toBe(true)
+      expect(await setup().recorder.pending()).toMatchObject([{ path }])
+      expect(existsSync(to())).toBe(false)
+      expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toMatchObject([
+        { path },
+      ])
+    })
+
+    it('finds the recording under its name when it had got it', async () => {
+      await died((from) => renameSync(from, to()))
+      const [found, ...more] = await setup().recorder.pending()
+      expect(more).toEqual([])
+      expect(found).toEqual({
+        path: to(),
+        rate: 44_100,
+        seconds: 2,
+        bits: 24,
+        peak: 0.7,
+        clips: 0,
+        lost: 0,
+        overloads: 0,
+        why: 'asked',
+      })
+    })
   })
 
   it('renames once however many times it is asked', async () => {

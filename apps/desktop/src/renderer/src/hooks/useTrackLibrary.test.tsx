@@ -237,6 +237,44 @@ describe('a row whose file is somewhere else now', () => {
       { inputPath: '/rec/Warehouse.wav', meta: { title: 'Warehouse' }, loadingMeta: false },
     ])
   })
+
+  it('goes for the row an undo brings back too', async () => {
+    const { result } = setup()
+    vi.mocked(window.api.readMeta).mockResolvedValue({
+      tags: emptyMetadata(),
+      duration: 60,
+      cover: null,
+      foreignTags: [],
+    })
+    await act(() => result.current.addPaths(['/rec/take.wav']))
+    const [row] = result.current.tracks
+    act(() => {
+      result.current.holdTracks([row])
+      result.current.removeTracks([row.id])
+    })
+    await act(async () => result.current.followFile('/rec/take.wav', '/rec/Warehouse.wav'))
+    expect(result.current.tracks).toEqual([])
+    await act(async () => result.current.restoreTracks([row], [0]))
+    expect(result.current.tracks).toMatchObject([{ id: row.id, inputPath: '/rec/Warehouse.wav' }])
+  })
+
+  it('takes along what was typed the last time and its row has not taken yet', async () => {
+    const { result } = setup()
+    vi.mocked(window.api.readMeta).mockResolvedValue({
+      tags: emptyMetadata(),
+      duration: 60,
+      cover: null,
+      foreignTags: [],
+    })
+    act(() =>
+      result.current.seedRestoredEdits({
+        '/rec/take.wav': { meta: { ...emptyMetadata(), title: 'Typed' } },
+      }),
+    )
+    act(() => result.current.followFile('/rec/take.wav', '/rec/Warehouse.wav'))
+    await act(() => result.current.addPaths(['/rec/Warehouse.wav']))
+    await waitFor(() => expect(result.current.tracks).toMatchObject([{ meta: { title: 'Typed' } }]))
+  })
 })
 
 describe('useTrackLibrary watched folders', () => {

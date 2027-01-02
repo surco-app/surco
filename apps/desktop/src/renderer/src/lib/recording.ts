@@ -42,21 +42,20 @@ export interface RecordingNote {
 
 const SHORTEST_GAP = 0.1
 
+function spanOf(seconds: number, tr: TFunction, language: string): string {
+  const whole = Math.round(seconds)
+  return whole < 60
+    ? tr('usbExport.span.sec', { sec: formatUpTo(seconds, 1, language) })
+    : tr('usbExport.span.minSec', { min: Math.floor(whole / 60), sec: whole % 60 })
+}
+
 function gapOf({ lost, overloads, rate }: Recording, tr: TFunction, language: string): string {
   if (lost === null) return tr('recorder.gapUnknown')
   if (lost === 0) return overloads ? tr('recorder.gapMaybe') : ''
   const seconds = lost / rate
-  const sec = (value: number, digits: number): string => formatUpTo(value, digits, language)
   if (seconds < SHORTEST_GAP)
-    return tr('recorder.gapUnder', {
-      span: tr('usbExport.span.sec', { sec: sec(SHORTEST_GAP, 1) }),
-    })
-  const whole = Math.round(seconds)
-  const span =
-    whole < 60
-      ? tr('usbExport.span.sec', { sec: sec(seconds, 1) })
-      : tr('usbExport.span.minSec', { min: Math.floor(whole / 60), sec: whole % 60 })
-  return tr('recorder.gap', { span })
+    return tr('recorder.gapUnder', { span: spanOf(SHORTEST_GAP, tr, language) })
+  return tr('recorder.gap', { span: spanOf(seconds, tr, language) })
 }
 
 // What the DJ would not know by looking at the recording, and nothing when all went well.
@@ -76,4 +75,21 @@ export function recordingNotes(
   if (bits === 0) add(tr('recorder.silent'))
   else if (bits !== null && bits < FULL_BITS) add(tr('recorder.bits', { bits }))
   return notes
+}
+
+// The gravest thing there is to tell of the recordings recovered at launch, and nothing when all
+// went well. The bar holds no more beside the way back to the last session.
+export function recoveredNote(recordings: Recording[], tr: TFunction, language: string): string {
+  const seconds = recordings.reduce((sum, { lost, rate }) => sum + (lost ?? 0) / rate, 0)
+  if (seconds > 0)
+    return tr('recorder.recoveredGap', {
+      span: spanOf(Math.max(seconds, SHORTEST_GAP), tr, language),
+    })
+  // One cut short by its input or its disk can lack what came after.
+  const unsure = recordings.some(
+    ({ lost, overloads, why }) =>
+      lost === null || overloads !== 0 || why === 'device' || why === 'write',
+  )
+  if (unsure) return tr('recorder.gapMaybe')
+  return recordings.flatMap((r) => recordingNotes(r, tr, language))[0]?.text ?? ''
 }

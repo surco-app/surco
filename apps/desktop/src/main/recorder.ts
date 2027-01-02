@@ -17,6 +17,7 @@ import {
 import type { KeepAwake } from './keepAwake'
 import {
   createUnsettledLog,
+  deletedEmpty,
   EXT,
   exists,
   isEmptyRecording,
@@ -24,6 +25,7 @@ import {
   readRecordingLength,
   recordingName,
   renameRecording,
+  type UnsettledLog,
 } from './recordingFiles'
 
 // What surco-rec says, one JSON line each (native/surco-rec/src/main.rs).
@@ -99,7 +101,7 @@ export interface Recorder {
   keep: (name: string) => Promise<string | null>
   discard: () => Promise<void>
   pending: () => Promise<Recording[]>
-  settle: (path: string) => void
+  settle: (path: string, movedTo?: string) => void
 }
 
 // A recording from the order to start it until its file is closed.
@@ -245,6 +247,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
   let opening = 0
   // A recording is getting its name.
   let naming = false
+  // The names they are to have, each held by an empty file until the disk has renamed it.
+  const held = new Set<string>()
   // On their way to the trash, until it answers whatever it takes. Whoever were given one of them
   // would lose its file.
   const discarding = new Set<string>()
@@ -274,11 +278,13 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     listening?.child.stdin.write(`${JSON.stringify(order)}\n`)
   }
   // A disk too full to write the list must not stop the recording from being closed and shown.
-  const remember = (recording: Recording): void => {
+  const remember = (recording: Parameters<UnsettledLog['put']>[0]): boolean => {
     try {
       unsettled.put(recording)
+      return true
     } catch (err) {
       deps.warn(`recording not listed: ${err}`)
+      return false
     }
   }
   const forget = (path: string): void => {
@@ -720,7 +726,18 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       naming = true
       set({ going: 'naming' })
       let answered = false
-      const renaming = disk.rename(path, name).then(
+      let holder = ''
+      const holding = {
+        late: () => answered,
+        took: (to: string) => {
+          holder = to
+          held.add(to)
+          remember({ ...recording, path: to, reserved: true })
+        },
+        gave: forget,
+      }
+      const done = disk.rename(path, name, holding).finally(() => held.delete(holder))
+      const renaming = done.then(
         (named) => {
           if (named === path) return path
           // Listed until the page has it under this name, even if it had it under the other.
@@ -773,11 +790,18 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       // Each look at a disk that does not answer takes a thread, and there are few.
       const stuck = new Set<string>()
       for (const r of unsettled.list()) {
-        if (stuck.has(dirname(r.path))) continue
+        if (stuck.has(dirname(r.path)) || held.has(r.path)) continue
         const look = async (): Promise<Recording | null> => {
           if (!(await disk.exists(r.path))) return null
+          const { reserved, ...recording } = r
+          // Surco died before the recording got the name, or just after.
+          if (reserved) {
+            const empty = await deletedEmpty(r.path).catch(() => null)
+            if (empty) forget(r.path)
+            if (empty !== false) return null
+          }
           // It never said how it ended, so its file does.
-          return r.why === 'closed' ? { ...r, ...(await disk.length(r.path)) } : r
+          return r.why === 'closed' ? { ...recording, ...(await disk.length(r.path)) } : recording
         }
         const found = await inTime(look(), DISK_MS)
         if (found === LATE) stuck.add(dirname(r.path))
@@ -788,9 +812,11 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       const listed = new Set(unsettled.list().map((r) => r.path))
       return there.filter((r) => r.path !== ours && listed.has(r.path) && !discarding.has(r.path))
     },
-    settle: (path) => {
+    settle: (path, movedTo) => {
       if (take?.path === path) return
-      forget(path)
+      const listed = movedTo && unsettled.list().find((r) => r.path === path)
+      // Its first file is all there is to find it by while the other is not listed.
+      if (!listed || remember({ ...listed, path: movedTo })) forget(path)
       if (state.recording?.path === path) release()
     },
   }

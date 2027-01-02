@@ -26,6 +26,9 @@ export interface LineMessage {
   action?: LineAction
   // Its action is the only way back: ⌘Z skips it.
   onlyWayBack?: boolean
+  // What it offers is good until it is taken back: whatever is said over it only covers it, and it
+  // waits for the line behind the warnings.
+  returns?: boolean
   // It left for good, by its time, by another message in its place or taken back.
   onGone?: () => void
   testid?: string
@@ -54,7 +57,7 @@ type Identified<T> = T & { id: number }
 interface ActionLineState {
   // heard keeps the counts it arrived with, as a lower number is not read aloud again.
   message: (Identified<LineMessage> & { heard?: LineCount[] }) | null
-  // Warnings that take the line when it is free.
+  // What takes the line when it is free: warnings, and then the one that returns.
   waiting: Identified<LineMessage>[]
   failures: Identified<LineFailure>[]
   announcements: { id: number; text: LineText }[]
@@ -88,6 +91,11 @@ const EMPTY: ActionLineState = { message: null, waiting: [], failures: [], annou
 // more than one, because a batch announces several before the next render.
 const ANNOUNCEMENTS_KEPT = 5
 
+const inOrder = (waiting: Identified<LineMessage>[]): Identified<LineMessage>[] => [
+  ...waiting.filter((message) => !message.returns),
+  ...waiting.filter((message) => message.returns),
+]
+
 // Every failure goes through `onFailure` once each time it happens, which is how Activity keeps it
 // after the line lets it go.
 export function createActionLineStore(
@@ -105,8 +113,8 @@ export function createActionLineStore(
   let waited: number | null = null
   const show = (message: Identified<LineMessage> | null): void => {
     const was = state.message
-    const covered = message !== null && was !== null && was.id === waited
-    const waiting = covered ? [was, ...state.waiting] : state.waiting
+    const covered = message !== null && was !== null && (was.id === waited || was.returns === true)
+    const waiting = covered ? inOrder([was, ...state.waiting]) : state.waiting
     const next = message ?? waiting[0] ?? null
     waited = message ? null : (next?.id ?? null)
     set({ message: next, waiting: message ? waiting : waiting.slice(1) })
@@ -149,14 +157,15 @@ export function createActionLineStore(
     arrive: (message) => {
       const on = state.message
       const standing = on?.tone === 'warn' && !on.action
-      const queued = message.tone === 'warn' && state.waiting.length > 0
-      if (!on?.onlyWayBack && !standing && !queued) return say(message)
-      if (message.tone !== 'warn') {
+      const queued = message.tone === 'warn' && state.waiting.some((held) => !held.returns)
+      const free = message.returns ? !on : !on?.onlyWayBack && !standing && !queued
+      if (free) return say(message)
+      if (message.tone !== 'warn' && !message.returns) {
         announce(message.text)
         return () => {}
       }
       const id = ++lastId
-      set({ waiting: [...state.waiting, { ...message, id }] })
+      set({ waiting: inOrder([...state.waiting, { ...message, id }]) })
       return () => leave(id)
     },
     recount: (testid, count, text) => {

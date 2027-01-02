@@ -2072,6 +2072,8 @@
     "silent": "Nada tocou",
     "recovered_one": "Gravação recuperada",
     "recovered_other": "{{count}} gravações recuperadas",
+    "recoveredGap": "Falta som, {{span}}",
+    "reopenSession": "Reabrir a sessão",
     "notNamed": "Não foi possível chamar a gravação de “{{name}}”",
     "notListed_one": "A gravação está salva, mas não entrou na lista",
     "notListed_other": "{{count}} gravações estão salvas, mas não entraram na lista",

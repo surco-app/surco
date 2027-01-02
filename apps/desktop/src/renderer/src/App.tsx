@@ -9923,19 +9923,22 @@ export default function App(): React.JSX.Element {
   const sessionAction = useMemo(
     () =>
       sessionOffered
-        ? { label: { key: 'commands.reopenLastSession' }, run: () => void reopenSession() }
+        ? { label: { key: 'recorder.reopenSession' }, run: () => void reopenSession() }
         : null,
     [sessionOffered, reopenSession],
   )
   const { finishRecording, nameRecording } = useFinishedRecordings({
     shown: activeModal?.type === 'recorder',
-    sessionHeld: lastSession.held,
+    saved: lastSession.saved,
+    recallEdits: lastSession.seedRecovered,
     reopen: sessionAction,
+    reopening: lastSession.reopening,
     tracks,
     rowsOf: (paths) => {
       const asked = new Set(paths.map((path) => path.normalize('NFC')))
       return tracksRef.current.filter((t) => t.inFiles && asked.has(t.inputPath.normalize('NFC')))
     },
+    rowById: (id) => tracksRef.current.find((t) => t.inFiles && t.id === id),
     addToTracks: (paths, quietly) => (quietly ? addQuietly(paths) : openFromOs(paths)),
     followFile: (from, to) => {
       followFile(from, to)

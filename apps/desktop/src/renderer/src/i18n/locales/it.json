@@ -2072,6 +2072,8 @@
     "silent": "Non è arrivato alcun suono",
     "recovered_one": "Registrazione recuperata",
     "recovered_other": "{{count}} registrazioni recuperate",
+    "recoveredGap": "Manca del suono, {{span}}",
+    "reopenSession": "Riapri la sessione",
     "notNamed": "Non è stato possibile chiamare la registrazione «{{name}}»",
     "notListed_one": "La registrazione è salvata, ma non è arrivata nella lista",
     "notListed_other": "{{count}} registrazioni sono salvate, ma non sono arrivate nella lista",

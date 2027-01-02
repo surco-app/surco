@@ -2072,6 +2072,8 @@
     "silent": "No ha sonat res",
     "recovered_one": "Gravació recuperada",
     "recovered_other": "{{count}} gravacions recuperades",
+    "recoveredGap": "Falta so, {{span}}",
+    "reopenSession": "Reobrir la sessió",
     "notNamed": "La gravació no s'ha pogut anomenar «{{name}}»",
     "notListed_one": "La gravació està desada, però no ha arribat a la llista",
     "notListed_other": "{{count}} gravacions estan desades, però no han arribat a la llista",

@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
-import { join } from 'node:path'
 import { BrowserWindow, ipcMain, shell, systemPreferences } from 'electron'
 import log from 'electron-log/main'
 import type { RecorderOptions } from '../shared/recorder'
 import type { KeepAwake } from './keepAwake'
 import { releaseMediaFile } from './mediaStreams'
 import { createRecorder, type Recorder } from './recorder'
+import { unsettledFile } from './recordingFiles'
 
 const PRIVACY: Partial<Record<NodeJS.Platform, string>> = {
   darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
@@ -56,7 +56,7 @@ export function registerRecorderIpc(opts: {
     savedOptions: opts.savedOptions,
     saveOptions: opts.saveOptions,
     folder: opts.folder,
-    unsettledFile: join(opts.userData, 'recordings.json'),
+    unsettledFile: unsettledFile(opts.userData),
     trash: async (path) => {
       await releaseMediaFile(path)
       await shell.trashItem(path)
@@ -93,7 +93,9 @@ export function registerRecorderIpc(opts: {
   ipcMain.handle('recorder:keep', (_e, name: string) => recorder.keep(name))
   ipcMain.handle('recorder:discard', () => recorder.discard())
   ipcMain.handle('recorder:pending', () => recorder.pending())
-  ipcMain.handle('recorder:settle', (_e, path: string) => recorder.settle(path))
+  ipcMain.handle('recorder:settle', (_e, path: string, movedTo?: string) =>
+    recorder.settle(path, movedTo),
+  )
   ipcMain.handle('recorder:openPrivacy', async () => {
     if (privacy) await shell.openExternal(privacy)
   })
