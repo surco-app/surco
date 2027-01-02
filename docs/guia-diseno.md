@@ -128,6 +128,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Un botón que cambia de palabra al pulsarlo, como Grabar y Parar. Las dos comparten celda y mide siempre lo que la más larga | El botón principal de la ventana | `components/RecorderModal.tsx` |
 | Oír un archivo entero en una ventana, con su onda para moverse por él | `AuditionButton` sin aro y `Waveform` con `tall` | `components/RecorderDone.tsx` |
 | Lo que hay que saber de un resultado, cuando puede ser más de una cosa. Una `FailureNote` por cosa, en dos columnas que guardan su alto también vacías | El pie de la grabación terminada | `components/RecorderDone.tsx` |
+| Que no se ha podido hacer lo que pedía un botón del pie, o que aún no ha terminado. Una `FailureNote` a la derecha de ese botón, en el hueco que ya separa los dos lados del pie, suave mientras sigue en marcha. Los botones del pie se apagan hasta que termina | `RecorderDone` | `components/RecorderDone.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
 ## Dónde se dice cada cosa

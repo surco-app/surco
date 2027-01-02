@@ -86,7 +86,8 @@ describe('RecorderPill', () => {
     expect(time()).toBe('0:12')
   })
 
-  // It holds the room of the longest time from the start, which a length in the page proves.
+  // Nothing is laid out here, so this only proves that the longest time is there to hold the room.
+  // That both share it was measured in a browser.
   it('keeps room for the hours from the first second', async () => {
     await show({ phase: 'recording' })
     const room = screen.getByTestId('recorder-pill-room')
