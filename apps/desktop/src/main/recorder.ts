@@ -278,11 +278,13 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     listening?.child.stdin.write(`${JSON.stringify(order)}\n`)
   }
   // A disk too full to write the list must not stop the recording from being closed and shown.
-  const remember: UnsettledLog['put'] = (recording) => {
+  const remember = (recording: Parameters<UnsettledLog['put']>[0]): boolean => {
     try {
       unsettled.put(recording)
+      return true
     } catch (err) {
       deps.warn(`recording not listed: ${err}`)
+      return false
     }
   }
   const forget = (path: string): void => {
@@ -813,8 +815,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     settle: (path, movedTo) => {
       if (take?.path === path) return
       const listed = movedTo && unsettled.list().find((r) => r.path === path)
-      if (listed) remember({ ...listed, path: movedTo })
-      forget(path)
+      // Its first file is all there is to find it by while the other is not listed.
+      if (!listed || remember({ ...listed, path: movedTo })) forget(path)
       if (state.recording?.path === path) release()
     },
   }

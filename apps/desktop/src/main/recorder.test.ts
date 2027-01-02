@@ -1582,6 +1582,19 @@ describe('the recordings of an earlier run', () => {
     expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toHaveLength(1)
   })
 
+  // A full disk takes the shorter list and not the longer one.
+  it('goes on listing the first file when the one it was converted to cannot be listed', async () => {
+    const blocked = join(dir, 'recordings.json.tmp')
+    const s = setup({ warn: () => rmSync(blocked, { recursive: true, force: true }) })
+    await s.open()
+    const path = await s.record()
+    await s.stopped('asked', path)
+    await s.recorder.keep('')
+    mkdirSync(blocked)
+    s.recorder.settle(path, join(dir, 'left.aiff'))
+    expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toMatchObject([{ path }])
+  })
+
   // The page can reload while the recording goes on in the main process.
   it('leaves out the one being recorded, and still remembers it', async () => {
     const s = setup()
