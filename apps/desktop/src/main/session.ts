@@ -16,6 +16,7 @@ import type {
   SessionData,
   SessionEdit,
 } from '../shared/types'
+import { createUnsettledLog, unsettledFile } from './recordingFiles'
 import { isMissing, sourceStat } from './sourceStat'
 
 // The last-loaded track paths plus each track's staged (not yet converted) edits, so
@@ -281,12 +282,25 @@ function sanitizeRecovered(
   previews: Map<string, ResolvedCover>,
 ): SessionData['recovered'] {
   if (!isPlainObject(raw)) return undefined
+  // One the recorder no longer waits for does not come back, and would be kept for ever.
+  const unsettled = new Set(
+    createUnsettledLog(unsettledFile(app.getPath('userData')))
+      .list()
+      .map((r) => r.path.normalize('NFC')),
+  )
+  const waitedFor = (all: unknown): [string, unknown][] =>
+    Object.entries(isPlainObject(all) ? all : {}).filter(([path]) =>
+      unsettled.has(path.normalize('NFC')),
+    )
   const edits: Record<string, SessionEdit> = {}
-  for (const [path, entry] of Object.entries(isPlainObject(raw.edits) ? raw.edits : {})) {
+  for (const [path, entry] of waitedFor(raw.edits)) {
     const edit = sanitizeEdit(entry, previews)
     if (edit) edits[path] = edit
   }
-  const baked = sanitizeBaked(raw.baked, Object.keys(isPlainObject(raw.baked) ? raw.baked : {}))
+  const baked = sanitizeBaked(
+    raw.baked,
+    waitedFor(raw.baked).map(([path]) => path),
+  )
   if (!baked && Object.keys(edits).length === 0) return undefined
   return { edits, ...(baked && { baked }) }
 }

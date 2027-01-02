@@ -457,12 +457,22 @@ describe('session store', () => {
     const kept = join(app.getPath('userData'), 'kept.wav')
     const left = '/Volumes/Gone/left.wav'
     writeFileSync(kept, 'x')
+    // Nobody is waiting for the last one, so what was typed for it has nowhere to go.
+    const other = '/rec/taken.wav'
+    writeFileSync(
+      join(app.getPath('userData'), 'recordings.json'),
+      JSON.stringify([{ path: left.normalize('NFC') }, { path: '/bad.wav' }]),
+    )
     const baked = { [left]: { dials: { noise: { value: 'medium' as const, at: 1 } }, duration: 9 } }
     const cover = join(app.getPath('userData'), 'cover.png')
     writeFileSync(cover, 'x')
     saveLastSession([kept], { [kept]: edit() }, undefined, undefined, undefined, {
-      edits: { [left]: edit({ coverPath: cover }), '/bad.wav': { meta: null } as never },
-      baked,
+      edits: {
+        [left]: edit({ coverPath: cover }),
+        '/bad.wav': { meta: null } as never,
+        [other]: edit(),
+      },
+      baked: { ...baked, [other]: { dials: {} } },
     })
     const session = await loadLastSession()
     expect(session.paths).toEqual([kept])

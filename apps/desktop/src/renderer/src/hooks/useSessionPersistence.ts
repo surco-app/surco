@@ -110,6 +110,19 @@ export function useSessionPersistence({
   const pendingSessionRef = useRef<SessionData | null>(null)
   const lastSession = useRef<Promise<SessionData | undefined>>(Promise.resolve(undefined))
   const previousSessionRef = useRef<SessionData | null>(null)
+  // What was typed for the recordings that have not been in the list this time, as the drive of
+  // one can be unplugged. Main drops those the recorder no longer waits for.
+  const awayRef = useRef<SessionData['recovered']>(undefined)
+  const letGoOfListed = (list: TrackItem[]): void => {
+    const away = awayRef.current
+    if (!away) return
+    const listed = new Set(list.filter((t) => t.inFiles).map((t) => t.inputPath.normalize('NFC')))
+    const isListed = (path: string): boolean => listed.has(path.normalize('NFC'))
+    const edits = without(away.edits, isListed)
+    const baked = without(away.baked ?? {}, isListed)
+    const none = [edits, baked].every((left) => Object.keys(left).length === 0)
+    awayRef.current = none ? undefined : { edits, baked }
+  }
   const reopeningRef = useRef(false)
   const sidesComing = useRef(false)
   const [reopening, setReopening] = useState(false)
@@ -176,6 +189,7 @@ export function useSessionPersistence({
     void lastSession.current.then((session) => {
       if (cancelled || !session) return
       setRead(true)
+      awayRef.current = session.recovered
       if (session.paths.length === 0) return
       pendingSessionRef.current = session
       if (!loadedRef.current) setLaunchSession(session)
@@ -190,6 +204,7 @@ export function useSessionPersistence({
   // biome-ignore lint/correctness/useExhaustiveDependencies: brought reads only what is declared
   useEffect(() => {
     aloneRows.current = new Set(tracks.filter(cameAlone).map((t) => t.id))
+    letGoOfListed(tracks)
     if (!brought(tracks)) return
     loadedRef.current = true
     setLaunchSession(null)
@@ -224,10 +239,12 @@ export function useSessionPersistence({
       if (sidesComing.current) return
       const settled = tracksRef.current.filter((t) => t.inFiles)
       if (settled.some((t) => t.loadingMeta)) return
-      const edits = sessionEdits(settled)
-      const baked = sessionBaked(settled)
+      letGoOfListed(settled)
+      const away = awayRef.current
       const last = pendingSessionRef.current
       if (waiting()) {
+        const edits = { ...away?.edits, ...sessionEdits(settled) }
+        const baked = { ...away?.baked, ...sessionBaked(settled) }
         const sig = JSON.stringify({ edits, baked })
         if (!last || sig === savedSessionSig.current) return
         const first = savedSessionSig.current === null
@@ -239,6 +256,8 @@ export function useSessionPersistence({
         return
       }
       const paths = settled.map((t) => t.inputPath)
+      const edits = sessionEdits(settled)
+      const baked = sessionBaked(settled)
       const view = {
         ...sessionViewOf(
           store.getState(),
@@ -250,10 +269,11 @@ export function useSessionPersistence({
       }
       const saved = savedSides(sides, settled)
       const kept = saved.length > 0 ? saved : undefined
-      const sig = JSON.stringify({ paths, edits, view, baked, kept })
+      const sig = JSON.stringify({ paths, edits, view, baked, kept, away })
       if (sig === savedSessionSig.current) return
       savedSessionSig.current = sig
-      save(paths, edits, view, baked, kept)
+      if (away) save(paths, edits, view, baked, kept, away)
+      else save(paths, edits, view, baked, kept)
     },
   )
   const selectedPathRef = useRef(selectedPath)
@@ -280,12 +300,11 @@ export function useSessionPersistence({
     if (sessionSaveTimer.current) clearTimeout(sessionSaveTimer.current)
     sessionSaveTimer.current = setTimeout(() => {
       sessionSaveTimer.current = null
-      writeSettled((paths, edits, view, baked, sides, recovered) => {
-        if (recovered) {
-          void window.api.saveLastSession(paths, edits, view, baked, sides, recovered)
-          return
-        }
-        const saving = window.api.saveLastSession(paths, edits, view, baked, sides).then(() => {
+      writeSettled((paths, ...rest) => {
+        const written = window.api.saveLastSession(paths, ...rest)
+        // Those are the files of the session on offer, and not what is in the list.
+        if (waiting()) return
+        const saving = written.then(() => {
           const now = paths.map((path) => path.normalize('NFC'))
           setSaved((was) =>
             was.size === now.length && now.every((path) => was.has(path)) ? was : new Set(now),
@@ -345,7 +364,8 @@ export function useSessionPersistence({
     const session = await lastSession.current
     if (!session) return
     const { baked, recovered: done } = session
-    const isOther = (path: string): boolean => !paths.includes(path)
+    const asked = new Set(paths.map((path) => path.normalize('NFC')))
+    const isOther = (path: string): boolean => !asked.has(path.normalize('NFC'))
     // A run that quit before the recorder forgot them has them in its session.
     seedRestoredEdits(
       without(

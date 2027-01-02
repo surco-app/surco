@@ -1392,6 +1392,64 @@ describe('with only the recordings recovered at launch in Tracks', () => {
     expect(saveLastSession.mock.lastCall?.[5]).toEqual({ edits: {}, baked: {} })
   })
 
+  // The drive of a recording can be unplugged today, and it comes back another day.
+  describe('with what was typed for one that is not in the list', () => {
+    const AWAY = '/Volumes/Crates/away.wav'
+    const away = { edits: { [AWAY]: title('Away') }, baked: { [AWAY]: { dials: {} } } }
+
+    it('keeps it beside what is typed for the others', async () => {
+      const { rerender, pass, saveLastSession } = await launch({ ...SESSION, recovered: away })
+      rerender({ tracks: [edited(LEFT, 'Typed')] })
+      await pass()
+      expect(saveLastSession.mock.lastCall?.[5]).toEqual({
+        edits: { [AWAY]: title('Away'), [LEFT]: title('Typed') },
+        baked: away.baked,
+      })
+    })
+
+    it('keeps it when the list of the DJ takes the place of the session', async () => {
+      const { result, rerender, pass, saveLastSession } = await launch({
+        ...SESSION,
+        recovered: away,
+      })
+      rerender({ tracks: [row('/music/new.wav')] })
+      await pass()
+      expect(saveLastSession.mock.lastCall?.[0]).toEqual(['/music/new.wav'])
+      expect(saveLastSession.mock.lastCall?.[5]).toEqual(away)
+      expect([...result.current.saved]).toEqual(['/music/new.wav'])
+    })
+
+    it('lets go of it once it has been in the list', async () => {
+      const { rerender, pass, saveLastSession } = await launch({
+        ...SESSION,
+        recovered: { edits: { [nfc(LEFT)]: title('Older') } },
+      })
+      rerender({ tracks: [edited(LEFT, 'Typed')] })
+      await pass()
+      expect(saveLastSession.mock.lastCall?.[5]).toEqual({
+        edits: { [LEFT]: title('Typed') },
+        baked: {},
+      })
+      rerender({ tracks: [] })
+      await pass()
+      expect(saveLastSession.mock.lastCall?.[5]).toEqual({ edits: {}, baked: {} })
+      rerender({ tracks: [row('/music/new.wav')] })
+      await pass()
+      expect(saveLastSession.mock.lastCall?.[5]).toBeUndefined()
+    })
+  })
+
+  // A network disk can hand back the accents of a name in its own way.
+  it('knows them by their name however its accents are written', async () => {
+    const { result, seedRestoredEdits } = await launch({
+      paths: [],
+      edits: {},
+      recovered: { edits: { [LEFT]: title('Typed') } },
+    })
+    await act(() => result.current.seedRecovered([nfc(LEFT)]))
+    expect(seedRestoredEdits).toHaveBeenCalledExactlyOnceWith({ [LEFT]: title('Typed') })
+  })
+
   // Text typed a moment before quitting has started no write of its own.
   it('saves it too as Surco quits', async () => {
     const { rerender, pass, saveLastSession, saveLastSessionSync } = await launch()

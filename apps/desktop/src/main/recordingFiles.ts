@@ -178,6 +178,8 @@ export interface UnsettledLog {
   drop: (path: string) => void
 }
 
+export const unsettledFile = (userData: string): string => join(userData, 'recordings.json')
+
 // The recordings nobody has kept nor discarded yet, on disk from the moment each one starts:
 // after a crash or a power cut it is the only trace that leads Surco back to them.
 export function createUnsettledLog(file: string): UnsettledLog {
