@@ -5,6 +5,7 @@ import type { DjApi, DjExportPayload, ExportProgram, MatchingPairEdit } from '..
 import type { CueProgram, DjProgram } from '../../../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../shared/editorSections'
 import { emptyMetadata } from '../../../shared/metadata'
+import { RECORDER_DEFAULTS } from '../../../shared/recorder'
 import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
 import type {
   CollectionTrack,
@@ -360,6 +361,42 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       choose: async () => null,
       repair: async () => ({}),
       remove: async () => [],
+    },
+    recorder: {
+      state: async () => ({
+        supported: false,
+        phase: 'off',
+        inputs: [],
+        input: null,
+        pair: 0,
+        rate: 0,
+        seconds: 0,
+        clipped: false,
+        recording: null,
+        going: null,
+        problem: null,
+        notice: null,
+        options: RECORDER_DEFAULTS,
+        usualFolder: '',
+      }),
+      open: async () => {},
+      close: async () => {},
+      choose: async () => {},
+      start: async () => {},
+      pause: async () => {},
+      resume: async () => {},
+      stop: async () => {},
+      clearClip: async () => {},
+      setOptions: async () => {},
+      pickFolder: async () => {},
+      keep: async () => null,
+      discard: async () => {},
+      pending: async () => [],
+      settle: async () => {},
+      openPrivacy: async () => {},
+      onState: unsubscribe,
+      onLevels: unsubscribe,
+      onNews: unsubscribe,
     },
     transfer: {
       plan: async () => ({ error: 'unavailable' }),

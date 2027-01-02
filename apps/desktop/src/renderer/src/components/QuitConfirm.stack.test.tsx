@@ -80,7 +80,7 @@ function mountAsApp(): void {
       <DjCloseConfirm />
     </QueryClientProvider>,
   )
-  act(() => askQuit({ id: 4, running: 0, exporting: false, playing: false }))
+  act(() => askQuit({ id: 4, running: 0, exporting: false, playing: false, recording: false }))
 }
 
 describe('QuitConfirm under a DJ close question', () => {

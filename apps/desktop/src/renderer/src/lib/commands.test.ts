@@ -132,6 +132,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     canRedoMeta: () => false,
     canReopenLastSession: () => false,
     reopenLastSession: () => {},
+    openRecorder: () => {},
     openVinylLabel: () => {},
     fillMeasured: () => {},
     acceptReview: () => {},
@@ -1306,6 +1307,32 @@ describe('buildCommands trash-selected gate', () => {
     const askTrashSelected = vi.fn()
     commandById(makeDeps({ askTrashSelected, selected: track() }), 'trash-selected').run()
     expect(askTrashSelected).toHaveBeenCalled()
+  })
+})
+
+describe('recorder', () => {
+  // The record goes to the computer before there is anything in the list.
+  it('opens with an empty list', () => {
+    const openRecorder = vi.fn()
+    const command = commandById(
+      makeDeps({ tracks: [], visibleTracks: [], selected: null, openRecorder }),
+      'recorder',
+    )
+    expect(command.enabled).toBe(true)
+    command.run()
+    expect(openRecorder).toHaveBeenCalledTimes(1)
+  })
+
+  it('comes right before the vinyl label', () => {
+    const ids = buildCommands(makeDeps()).map((c) => c.id)
+    expect(ids[ids.indexOf('recorder') + 1]).toBe('vinyl-label')
+  })
+
+  it('is there on Windows and not on Linux, which has no recorder', () => {
+    const on = (platform: string): boolean =>
+      buildCommands(makeDeps({ platform })).some((c) => c.id === 'recorder')
+    expect(on('win32')).toBe(true)
+    expect(on('linux')).toBe(false)
   })
 })
 

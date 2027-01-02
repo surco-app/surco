@@ -266,6 +266,7 @@ const BACKDROPS = new Set([
   'components/VinylCompare.tsx: data-testid="vinyl-compare-backdrop"',
   'components/FilterBar.tsx: data-testid={`*-backdrop`}',
   'components/ModalShell.tsx: data-testid={backdropTestId}',
+  'components/RecorderOptions.tsx: data-testid="recorder-options-backdrop"',
   'components/Select.tsx: data-testid={`*-backdrop`}',
   'components/rail/Rail.tsx: data-testid="source-rail-menu-backdrop"',
   "components/SourceTree.tsx: aria-label={tr('common.close')}",

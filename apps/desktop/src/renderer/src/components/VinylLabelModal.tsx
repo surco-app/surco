@@ -43,6 +43,7 @@ import {
   type VinylPart,
 } from '../../../shared/vinylCount'
 import {
+  changedLabel,
   DEFAULT_OWN_FORMAT,
   plainLabel,
   VINYL_FORMATS,
@@ -290,21 +291,15 @@ function LabelPreview({
   const blank = (): LabelSheets => ({ page: labelPages(printer)[0], labels: [label] })
   const [{ page, labels }, setSheets] = useState<LabelSheets>(blank)
   const [at, setAt] = useState(0)
-  const drawn = useRef<string[]>([])
+  const drawn = useRef<VinylLabelText[]>([])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text stands for the label, made anew on every render
   useLayoutEffect(() => {
     const ctx = ready ? document.createElement('canvas').getContext('2d') : null
     const next = ctx ? labelSheets(ctx, latest.current, printer, font) : blank()
     setSheets(next)
-    // To the label that changes, which while counting is the one being written. One already full
-    // only gets the separator of the part that starts the next.
-    const texts = next.labels.map(plainLabel)
-    const changed = texts.findIndex((one, i) => {
-      const was = drawn.current[i]
-      return i === texts.length - 1 ? one !== was : was === undefined || !one.startsWith(was)
-    })
-    drawn.current = texts
-    setAt((now) => (changed < 0 ? Math.min(now, texts.length - 1) : changed))
+    const changed = changedLabel(drawn.current, next.labels)
+    drawn.current = next.labels
+    setAt((now) => changed ?? Math.min(now, next.labels.length - 1))
   }, [text, ready, printer, font])
   // While it is dragged, in every label of the record at once.
   const [held, setHeld] = useState<LabelSpot | null>(null)

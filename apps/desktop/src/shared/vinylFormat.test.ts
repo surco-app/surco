@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  changedLabel,
   layLabel,
   normalizeVinylFormat,
   normalizeVinylOwnFormat,
@@ -119,5 +120,32 @@ describe('the format kept in the settings', () => {
     expect(normalizeVinylFormat('run')).toBe('run')
     expect(normalizeVinylFormat('own')).toBe('own')
     expect(normalizeVinylFormat('toString')).toBeUndefined()
+  })
+})
+
+describe('changedLabel', () => {
+  const labels = (...entries: string[][]) => entries.map((some) => ({ entries: some, run: true }))
+
+  it('is the one being written, though a full one gets the separator of the new part', () => {
+    expect(changedLabel(labels(['4B-', '4R']), labels(['4B-', '4R-'], ['1B']))).toBe(1)
+  })
+
+  it('is still that one when a new part shares all of them out again', () => {
+    const was = labels(['4B-', '4R-', '4B-'], ['4R-', '1B-', '2R'])
+    expect(changedLabel(was, labels(['4B-', '4R-'], ['4B-', '4R-'], ['1B-', '2R-', '1B']))).toBe(2)
+  })
+
+  it('is the one whose count is put right', () => {
+    expect(changedLabel(labels(['4B-'], ['4R']), labels(['8B-'], ['4R']))).toBe(0)
+    expect(changedLabel(labels(['B4-'], ['R4']), labels(['B4-'], ['R48']))).toBe(1)
+  })
+
+  it('is the one that loses a part, or the last when it goes with it', () => {
+    expect(changedLabel(labels(['4B-', '4R-'], ['9B']), labels(['4B-'], ['9B']))).toBe(0)
+    expect(changedLabel(labels(['4B-', '4R-'], ['9B']), labels(['4B-', '4R']))).toBe(0)
+  })
+
+  it('is none when only the type or the printer changes', () => {
+    expect(changedLabel(labels(['4B-', '4R']), labels(['4B-'], ['4R']))).toBeNull()
   })
 })

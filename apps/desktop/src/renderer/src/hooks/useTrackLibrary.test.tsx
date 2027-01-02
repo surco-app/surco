@@ -2,7 +2,7 @@
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { LegacyOrigin } from '../../../shared/sessionLegacy'
@@ -15,6 +15,7 @@ import { isStale, trackSignature } from '../lib/dirty'
 import { discardPlaylistEdits, playlistsEdit } from '../lib/rekordboxPlaylists'
 import { hasStagedEdits, sessionEdits } from '../lib/sessionEdits'
 import type { TrackItem } from '../types'
+import { resetEditorSections, useMaximizedSection } from './useEditorSections'
 import { useTrackLibrary } from './useTrackLibrary'
 
 // The real queue, kept in reach: what a cancel leaves in it shows nowhere in the hook.
@@ -130,6 +131,111 @@ describe('useTrackLibrary drops with nothing to add', () => {
 
     expect(onDuplicatesSkipped).toHaveBeenCalledWith(1)
     expect(onNoAudioFound).not.toHaveBeenCalled()
+  })
+})
+
+// A recording that ends, or one left from the last time, comes to Tracks while the DJ does
+// something else there.
+describe('tracks that come without being asked for', () => {
+  function withSelection(anchor: string | null, over: Record<string, unknown> = {}) {
+    const api = setApi({ expandPaths: vi.fn(async (paths: string[]) => paths), ...over })
+    let selection = { ids: anchor ? [anchor] : [], anchor }
+    const onDuplicatesSkipped = vi.fn()
+    const { result } = renderHook(() =>
+      useTrackLibrary({
+        setSelection: (next) => {
+          selection = typeof next === 'function' ? next(selection) : next
+        },
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped,
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      }),
+    )
+    return { ...api, result, selected: () => selection.anchor, onDuplicatesSkipped }
+  }
+
+  it('leave the selection and the section at full window as they were', async () => {
+    const { result, selected, fireBatch } = withSelection(null)
+    const { result: section } = renderHook(useMaximizedSection)
+    act(() => section.current.setMaximized('cues'))
+    onTestFinished(resetEditorSections)
+    const adding = act(() => result.current.addQuietly(['/rec/a.wav']))
+    // The disk hands them over as it finds them too, before it answers.
+    act(() => fireBatch(['/rec/a.wav']))
+    await adding
+    expect(result.current.tracks).toMatchObject([{ inputPath: '/rec/a.wav', inFiles: true }])
+    expect(selected()).toBeNull()
+    expect(section.current.maximized).toBe('cues')
+  })
+
+  it('do not keep the next one the DJ adds from being selected', async () => {
+    const { result, selected } = withSelection(null)
+    await act(() => result.current.addQuietly(['/rec/a.wav']))
+    await act(() => result.current.addPaths(['/music/b.wav']))
+    expect(selected()).toBe(result.current.tracks[1].id)
+  })
+
+  it('say nothing of one that was in the list', async () => {
+    const { result, onDuplicatesSkipped } = withSelection(null)
+    await act(() => result.current.addPaths(['/rec/a.wav']))
+    await act(() => result.current.addQuietly(['/rec/a.wav']))
+    expect(result.current.tracks).toHaveLength(1)
+    expect(onDuplicatesSkipped).not.toHaveBeenCalled()
+  })
+})
+
+// A recording gets its name once it is in the list when its disk takes long.
+describe('a row whose file is somewhere else now', () => {
+  it('goes on with the new file, its name included, and with what was typed', async () => {
+    const { result } = setup()
+    vi.mocked(window.api.readMeta).mockResolvedValue({
+      tags: emptyMetadata(),
+      duration: 60,
+      cover: null,
+      foreignTags: [],
+    })
+    await act(() => result.current.addPaths(['/rec/2027-01-01 21.00.05.wav', '/rec/b.wav']))
+    const [{ id }] = result.current.tracks
+    act(() => result.current.updateTracksMeta([id], { genre: 'Techno' }))
+    await act(async () =>
+      result.current.followFile('/rec/2027-01-01 21.00.05.wav', '/rec/Warehouse.wav'),
+    )
+    expect(window.api.readMeta).toHaveBeenLastCalledWith('/rec/Warehouse.wav')
+    await waitFor(() => expect(result.current.tracks[0].listLabel).toBe('Warehouse'))
+    expect(result.current.tracks).toMatchObject([
+      {
+        id,
+        inputPath: '/rec/Warehouse.wav',
+        fileName: 'Warehouse',
+        listLabel: 'Warehouse',
+        movedFrom: ['/rec/2027-01-01 21.00.05.wav'],
+        meta: { title: 'Warehouse', genre: 'Techno' },
+      },
+      { inputPath: '/rec/b.wav' },
+    ])
+  })
+
+  it('takes the new name also while its tags are still to be read', async () => {
+    const readMeta = vi.fn(
+      (path: string): Promise<unknown> =>
+        path.includes('Warehouse')
+          ? Promise.resolve({ tags: emptyMetadata(), duration: 60, cover: null, foreignTags: [] })
+          : new Promise(() => {}),
+    )
+    const { result } = setup()
+    Object.assign(window.api, { readMeta })
+    await act(async () => void result.current.addPaths(['/rec/2027-01-01 21.00.05.wav']))
+    expect(result.current.tracks[0].loadingMeta).toBe(true)
+    await act(async () =>
+      result.current.followFile('/rec/2027-01-01 21.00.05.wav', '/rec/Warehouse.wav'),
+    )
+    expect(result.current.tracks).toMatchObject([
+      { inputPath: '/rec/Warehouse.wav', meta: { title: 'Warehouse' }, loadingMeta: false },
+    ])
   })
 })
 

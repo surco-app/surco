@@ -158,6 +158,7 @@ export function appMenuTemplate({
     {
       label: t('tools'),
       submenu: [
+        ...(mac || windows ? [{ label: t('recorder'), click: () => run('recorder') }] : []),
         { label: t('vinylLabel'), click: () => run('vinyl-label') },
         toolItem(t('splitSide'), 'split-side'),
         { type: 'separator' },

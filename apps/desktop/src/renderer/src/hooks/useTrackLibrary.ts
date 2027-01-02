@@ -24,6 +24,7 @@ import { otherLength, replacedAudioPatch } from '../lib/export'
 import { parseFileName } from '../lib/filename'
 import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
 import { diskMeta } from '../lib/listReviewEntries'
+import { movedTrack } from '../lib/movedTrack'
 import { newTrackPaths } from '../lib/newTracks'
 import { trackIdOfKey } from '../lib/playlistView'
 import {
@@ -220,6 +221,11 @@ interface TrackLibrary {
     streamed?: boolean,
     toFiles?: boolean,
   ) => Promise<void>
+  // For files that come to Files without the DJ asking: neither the selection nor the section at
+  // full window changes for them.
+  addQuietly: (paths: string[]) => Promise<void>
+  // The file of a row is at another path now.
+  followFile: (from: string, to: string) => void
   // Stages a reopen's saved edits before its paths are expanded. Measured in the app: the
   // walk streams the paths first, so by the time addPaths' own restore argument arrives
   // every row already exists and none is "fresh" — a reopened session restored one of four
@@ -415,6 +421,8 @@ export function useTrackLibrary({
   // that late call reached no row at all — measured in the app, imported tracks arrived
   // with no Apple Music identity and no format protection.
   const pendingSeed = useRef(new Map<string, Partial<TrackItem>>())
+  // The ones addQuietly is adding, as the batches of the walk bring them too.
+  const quiet = useRef(new Set<string>())
   // Rows out of the list that an undo can bring back, with the writes they get meanwhile.
   const heldRows = useRef(new Map<string, TrackItem>())
   const metaPatchBuffer = useRef(new Map<string, (t: TrackItem) => TrackItem>())
@@ -532,6 +540,7 @@ export function useTrackLibrary({
     const { paths: existing, inFiles: alreadyInFiles } = crateByPath()
     const audio = paths.filter((p) => AUDIO_EXT.test(p))
     const fresh = audio.filter((p) => !existing.has(p))
+    const asked = (path: string): boolean => !quiet.current.has(path.normalize('NFC'))
     // A user-initiated drop that yielded no audio at all: say so rather than doing nothing
     // visible. Only for real imports — the walk's own progress batches land one per
     // directory, and an artwork-only subfolder inside a crate is normal. The all-duplicates
@@ -578,7 +587,7 @@ export function useTrackLibrary({
           return patch ? { ...t, ...patch } : t
         })
       const skipped = audio.filter((p) => alreadyInFiles.has(p)).length - selfStreamed.length
-      if (skipped > 0) onDuplicatesSkippedRef.current(skipped)
+      if (skipped > 0 && audio.some(asked)) onDuplicatesSkippedRef.current(skipped)
     }
     if (fresh.length === 0) return
     onPathsAddedRef.current?.(fresh)
@@ -587,7 +596,7 @@ export function useTrackLibrary({
     // doesn't render full-screen behind the editor while it analyzes. A playlist read again
     // under the editor (a cue save re-reads it) is no import: an entry whose file is gone
     // comes back as new on every read, and it closed the full editor after each save.
-    if (toFiles) clearMaximizedSection()
+    if (toFiles && fresh.some(asked)) clearMaximizedSection()
     // Show the rows the instant they're dropped, parsed from the file name, then fill in
     // tags, duration and cover as each file's read resolves. Reading metadata up front used
     // to block the whole drop behind the slowest file — on a cloud/network folder that's
@@ -618,7 +627,8 @@ export function useTrackLibrary({
     // Every import route (drop, picker, Open With, watched folder) funnels through
     // here after dedup, so this is the one bump for the lifetime "loaded" tally.
     window.api.recordStat('imported', bases.length)
-    setSelection((s) => (s.anchor ? s : { ids: [bases[0].id], anchor: bases[0].id }))
+    const first = bases.find((b) => asked(b.inputPath))
+    if (first) setSelection((s) => (s.anchor ? s : { ids: [first.id], anchor: first.id }))
     // The rows wait in the read queue from the start, so the ones on screen are asked about
     // and read first even though which files need a read is not known yet.
     readSlot.current.reserve(bases.map((b) => b.id))
@@ -637,6 +647,16 @@ export function useTrackLibrary({
     })
     for (const disk of touched) askCache(disk)
     await answered
+  }
+
+  async function addQuietly(paths: string[]): Promise<void> {
+    const keys = paths.map((path) => path.normalize('NFC'))
+    for (const key of keys) quiet.current.add(key)
+    try {
+      await addPaths(await window.api.expandPaths(paths))
+    } finally {
+      for (const key of keys) quiet.current.delete(key)
+    }
   }
 
   function diskFor(path: string): DiskImport {
@@ -1159,6 +1179,28 @@ export function useTrackLibrary({
     const ok = await readChangedTrack(id)
     flushMetaPatches()
     return ok
+  })
+
+  const followFile = useStableCallback((from: string, to: string): void => {
+    const row = tracksRef.current.find(
+      (t) => t.inputPath.normalize('NFC') === from.normalize('NFC'),
+    )
+    if (!row) return
+    mapTracks((t) => {
+      if (t.id !== row.id) return t
+      const moved = movedTrack(t, to)
+      if (diskMeta(t)) return moved
+      // Its tags are still to be read, and what it has by now comes from the name of the file.
+      const { meta, query, listLabel } = newTrack(to)
+      const was = newTrack(t.inputPath)
+      return {
+        ...moved,
+        listLabel,
+        query: t.query === was.query ? query : t.query,
+        meta: mergeReadMeta(was.meta, t.meta, meta),
+      }
+    })
+    void refreshChangedTrack(row.id)
   })
 
   // One in the background is written like an import's reads. The rest are written in short
@@ -1926,6 +1968,8 @@ export function useTrackLibrary({
     setTracks,
     tracksRef,
     addPaths,
+    addQuietly,
+    followFile,
     seedRestoredEdits,
     dropRestoredEdits,
     seedRestoredBaked,

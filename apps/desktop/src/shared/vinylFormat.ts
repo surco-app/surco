@@ -119,6 +119,34 @@ export function splitLabel(
     .map((some) => ({ entries: some, run }))
 }
 
+// The label holding the first part that differs between two countings, which while counting is the
+// one being written, or null when they say the same. It goes by the parts and not by the labels,
+// since one part more can share all of them out again.
+export function changedLabel(
+  was: readonly VinylLabelText[],
+  now: readonly VinylLabelText[],
+): number | null {
+  const before = was.flatMap((label) => label.entries)
+  const after = now.flatMap((label) => label.entries)
+  const last = Math.min(before.length, after.length) - 1
+  // The last part of a run has no separator, and gets or loses it with the one behind.
+  const same = (i: number): boolean =>
+    before[i] === after[i] ||
+    (before.length !== after.length &&
+      i === last &&
+      (before[i].startsWith(after[i]) || after[i].startsWith(before[i])))
+  const length = Math.max(before.length, after.length)
+  const at = Array.from({ length }, (_, i) => i).find((i) => !same(i))
+  if (at === undefined) return null
+  // A part taken out is looked for where it was.
+  let seen = 0
+  const holding = (after.length < before.length ? was : now).findIndex((label) => {
+    seen += label.entries.length
+    return at < seen
+  })
+  return Math.min(holding, now.length - 1)
+}
+
 export function normalizeVinylFormat(value: unknown): VinylFormatId | undefined {
   return VINYL_FORMAT_IDS.find((id) => id === value)
 }

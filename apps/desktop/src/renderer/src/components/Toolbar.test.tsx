@@ -208,6 +208,8 @@ describe('Toolbar', () => {
     renderBar({
       line: <span data-testid="line-slot" />,
       importing: { done: 1, total: 9 },
+      recorderPill: <span data-testid="recorder-slot" />,
+      newTracksPill: <span data-testid="new-slot" />,
       queuePill: <span data-testid="queue-slot" />,
     })
     const order = [...document.querySelectorAll('[data-testid]')].map((e) =>
@@ -216,7 +218,9 @@ describe('Toolbar', () => {
     const at = (id: string): number => order.indexOf(id)
     expect(at('toolbar-review')).toBeLessThan(at('line-slot'))
     expect(at('line-slot')).toBeLessThan(at('sweeps-pill'))
-    expect(at('sweeps-pill')).toBeLessThan(at('queue-slot'))
+    expect(at('sweeps-pill')).toBeLessThan(at('recorder-slot'))
+    expect(at('recorder-slot')).toBeLessThan(at('new-slot'))
+    expect(at('new-slot')).toBeLessThan(at('queue-slot'))
   })
 
   // Another view (the Music review) can own the screen's main action; the convert button

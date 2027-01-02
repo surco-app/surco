@@ -8,6 +8,7 @@ export interface QuitAsk {
   running: number
   exporting: boolean
   playing: boolean
+  recording: boolean
 }
 
 export interface QuitApi {

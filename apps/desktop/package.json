@@ -13,6 +13,7 @@
     "start": "electron-vite preview",
     "dist": "electron-vite build && electron-builder",
     "build-baken": "node ../../scripts/build-baken.mjs",
+    "build-rec": "node ../../scripts/build-rec.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "biome lint src scripts",

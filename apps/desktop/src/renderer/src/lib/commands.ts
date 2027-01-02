@@ -386,6 +386,7 @@ export interface CommandDeps {
   canRedoMeta: () => boolean
   canReopenLastSession: () => boolean
   reopenLastSession: () => void
+  openRecorder: () => void
   openVinylLabel: () => void
   // Applies the selected track's pending 'review' suggestion — the match the sweep flagged
   // but didn't write — without opening the editor. A no-op when there's nothing to accept.
@@ -570,6 +571,7 @@ function listCommands(deps: CommandDeps): Command[] {
     canRedoMeta,
     canReopenLastSession,
     reopenLastSession,
+    openRecorder,
     openVinylLabel,
     acceptReview,
     fireConfetti,
@@ -1345,6 +1347,18 @@ function listCommands(deps: CommandDeps): Command[] {
       enabled: canReopenLastSession(),
       run: reopenLastSession,
     },
+    ...(platform === 'darwin' || platform === 'win32'
+      ? [
+          {
+            id: 'recorder',
+            group: 'library' as const,
+            title: tr('commands.recorder'),
+            keywords: tr('commands.recorderKeywords'),
+            enabled: true,
+            run: openRecorder,
+          },
+        ]
+      : []),
     {
       id: 'vinyl-label',
       group: 'library',

@@ -12,6 +12,9 @@ export const MODAL_EXIT_MS = 120
 
 const ModalLeaving = createContext(false)
 
+// Whether the dialog is on its way out, for one whose content changes at that very moment.
+export const useModalLeaving = (): boolean => useContext(ModalLeaving)
+
 // Keeps a dialog on screen for its exit after the condition that rendered it goes false, the
 // way useExitPresence does for the toasts and the player, so a dialog leaves along the path it
 // came in on instead of vanishing in one frame. Wrap the conditional itself:
@@ -78,7 +81,7 @@ export function ModalShell({
   const dialogRef = useRef<HTMLDivElement>(null)
   const [keyed] = useState(lastInputWasKeyboard)
   const bare = instant || keyed
-  const leaving = useContext(ModalLeaving)
+  const leaving = useModalLeaving()
   // The trap lets go as the exit starts, not when it ends: the app behind is live and focus is
   // back on the trigger from the first frame, so the exit never costs a click or a keystroke.
   useFocusTrap(dialogRef, !leaving)

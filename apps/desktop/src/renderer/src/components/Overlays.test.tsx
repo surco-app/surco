@@ -9,6 +9,8 @@ import type { Settings } from '../../../shared/types'
 import { spectrumVerdictKey } from '../hooks/useSpectrogram'
 import type { Command } from '../lib/commands'
 import { createQueryClient } from '../lib/queryClient'
+import { installApi } from '../test/api'
+import { createFakeRecorder } from '../test/fakeRecorder'
 import type { TrackItem } from '../types'
 import { Overlays } from './Overlays'
 
@@ -31,6 +33,8 @@ function overlays(over: Partial<React.ComponentProps<typeof Overlays>>): React.J
         editorFormatRef={{ current: null }}
         close={vi.fn()}
         closeIfPalette={vi.fn()}
+        onFinishRecording={vi.fn()}
+        onNameRecording={vi.fn()}
         closeSettings={vi.fn()}
         saveSettings={vi.fn()}
         setSettings={vi.fn()}
@@ -113,5 +117,14 @@ describe('Overlays rename', () => {
       }),
     )
     expect(await screen.findByTestId('rename-preview')).toHaveTextContent('.flac')
+  })
+})
+
+describe('Overlays recorder', () => {
+  it('shows the recorder before the settings are there, which it does not need', async () => {
+    const recorder = createFakeRecorder()
+    installApi({ recorder: recorder.api })
+    render(overlays({ activeModal: { type: 'recorder' } }))
+    expect(await screen.findByTestId('recorder-modal')).toBeInTheDocument()
   })
 })
