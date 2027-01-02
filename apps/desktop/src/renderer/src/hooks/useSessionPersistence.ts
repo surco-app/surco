@@ -181,9 +181,7 @@ export function useSessionPersistence({
   // Saved alone they would take the place of the session that is offered. Until it is read nobody
   // knows if there is one.
   const waiting = (): boolean =>
-    !loadedRef.current &&
-    (!read || pendingSessionRef.current !== null) &&
-    tracksRef.current.some((t) => t.inFiles)
+    !loadedRef.current && (!read || pendingSessionRef.current !== null)
 
   // What the next launch offers to reopen: the Files list's source paths plus each
   // track's staged edits, rewritten as they change so a crash or forced quit loses (at

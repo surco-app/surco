@@ -1233,6 +1233,27 @@ describe('with only the recordings recovered at launch in Tracks', () => {
     expect(saveLastSessionSync).not.toHaveBeenCalled()
   })
 
+  // Looking at the row is what begins the write, and the list is empty by the time it is done.
+  it('leaves the saved session as it is when they are taken out of the list', async () => {
+    const { result, rerender, pass, saveLastSession } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await pass(500)
+    rerender({ tracks: [] })
+    await pass()
+    expect(saveLastSession).not.toHaveBeenCalled()
+    expect(result.current.offered).toBe(2)
+  })
+
+  it('leaves it as it is too when Surco quits just after', async () => {
+    const { rerender, pass, saveLastSession, saveLastSessionSync } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await pass(500)
+    rerender({ tracks: [] })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saveLastSessionSync).not.toHaveBeenCalled()
+    expect(saveLastSession).not.toHaveBeenCalled()
+  })
+
   // Read from a share, the saved list can come after the recordings.
   it('waits for the last session to be read before it takes its place', async () => {
     let answer = (_: SessionData): void => {}
