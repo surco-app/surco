@@ -1,4 +1,4 @@
-import { Fullscreen, LineHeight } from 'lucide-react'
+import { ALargeSmall, Fullscreen, LineHeight } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,9 +9,10 @@ import { CountStepper } from './CountStepper'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 
-// As tall as the strip of a number beside it, and lit while it is on.
+const OF = 'flex h-8 w-8 shrink-0 items-center justify-center text-fg-faint'
+// Half the bar each, as tall as the strip of a number, and lit while it is on.
 const TOGGLE =
-  'press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-strip)] text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg'
+  'press relative flex h-8 flex-1 items-center justify-center rounded-lg bg-[var(--color-strip)] text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg'
 
 // How the label is written, changed while looking at it, as when a count takes a second one.
 export function LabelLook({
@@ -45,8 +46,9 @@ export function LabelLook({
   const size = fitted ?? font.size
   const change = (patch: Partial<LabelFont>): void => onSave({ labelFont: { ...font, ...patch } })
   return (
-    // As the bar of a text editor: the font, and under it what is done to it, with no names.
+    // As the bar of a text editor, with no names.
     <div data-testid="vinyl-look" className="flex flex-col gap-2">
+      {/* The font whole, so its name is read, and under it the two things done to it at a press. */}
       <Select
         fullWidth
         label={tr('vinylLabel.font')}
@@ -70,19 +72,6 @@ export function LabelLook({
           B
           <Tooltip label={tr('vinylLabel.bold')} />
         </button>
-        <CountStepper
-          bar={{ name: tr('vinylLabel.fontSize') }}
-          value={size}
-          shown={String(size)}
-          {...LABEL_FONT_SIZE}
-          onChange={(size) => onSave({ labelFont: { ...font, size }, vinylFit: false })}
-          labels={{ fewer: tr('vinylLabel.fontSmaller'), more: tr('vinylLabel.fontBigger') }}
-          testids={{
-            fewer: 'vinyl-font-smaller',
-            value: 'vinyl-font-size',
-            more: 'vinyl-font-bigger',
-          }}
-        />
         <button
           type="button"
           data-testid="vinyl-fit"
@@ -96,9 +85,27 @@ export function LabelLook({
           <Tooltip label={tr('vinylLabel.fit')} />
         </button>
       </div>
-      {/* In the columns of the row over it, so the two numbers and their buttons fall in line. */}
+      {/* The two numbers, each after what it is of and in the same columns. */}
       <div className="flex gap-2">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center text-fg-faint">
+        <span className={OF}>
+          <ALargeSmall className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <CountStepper
+          bar={{ name: tr('vinylLabel.fontSize') }}
+          value={size}
+          shown={String(size)}
+          {...LABEL_FONT_SIZE}
+          onChange={(size) => onSave({ labelFont: { ...font, size }, vinylFit: false })}
+          labels={{ fewer: tr('vinylLabel.fontSmaller'), more: tr('vinylLabel.fontBigger') }}
+          testids={{
+            fewer: 'vinyl-font-smaller',
+            value: 'vinyl-font-size',
+            more: 'vinyl-font-bigger',
+          }}
+        />
+      </div>
+      <div className="flex gap-2">
+        <span className={OF}>
           <LineHeight className="h-4 w-4" aria-hidden="true" />
         </span>
         <CountStepper
@@ -118,7 +125,6 @@ export function LabelLook({
             more: 'vinyl-spacing-more',
           }}
         />
-        <span className="w-8 shrink-0" />
       </div>
     </div>
   )
