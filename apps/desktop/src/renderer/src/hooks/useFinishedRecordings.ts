@@ -91,7 +91,9 @@ export function useFinishedRecordings({
   useEffect(() => {
     const left = new Map(unsaved)
     for (const [path, id] of unsaved) {
-      const at = rowById(id)?.inputPath
+      // Dropping its changes gives it a new row in the same place.
+      const row = rowById(id) ?? rowsOf([path])[0]
+      const at = row?.inputPath
       if (at && at.normalize('NFC') !== path.normalize('NFC')) {
         // It was converted in its place. One that got its name late is listed under it already.
         left.delete(path)
@@ -104,6 +106,9 @@ export function useFinishedRecordings({
         void window.api.recorder.settle(path)
         // Brought back by an undo, it is the DJ who wants it there.
         if (!at && recovered.current.delete(path)) onRecovered([...recovered.current])
+      } else if (row && row.id !== id) {
+        left.set(path, row.id)
+        rowIds.current.set(path, row.id)
       } else continue
       setUnsaved(left)
     }

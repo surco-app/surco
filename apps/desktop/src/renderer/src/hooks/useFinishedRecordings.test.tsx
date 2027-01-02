@@ -415,6 +415,20 @@ describe('a recording of this run in the list', () => {
     expect(log.slice(2)).toEqual(['settle /rec/Warehouse.wav'])
   })
 
+  // Dropping its changes puts a new row in the place of the one it had.
+  it('stays with the recorder when its row is made anew', async () => {
+    const { change } = await finish()
+    for (const id of ['second', 'third']) {
+      ids.set('/rec/Warehouse.wav', id)
+      change({})
+      await settled()
+    }
+    expect(log).toHaveLength(2)
+    change({ saved: new Set(['/rec/Warehouse.wav']) })
+    await settled()
+    expect(log.slice(2)).toEqual(['settle /rec/Warehouse.wav'])
+  })
+
   it('is forgotten once it is taken out of the list', async () => {
     const { change } = await finish()
     rows = []
@@ -588,6 +602,22 @@ describe('the recordings nobody took charge of', () => {
     expect(log.slice(2)).toEqual(['settle /rec/left.wav'])
     // An undo would bring it back as something the DJ wants in the list.
     expect(onRecovered).toHaveBeenLastCalledWith([OTHER.path])
+  })
+
+  it('go on being recovered when their row is made anew, and converted after that', async () => {
+    listed = [LEFT]
+    const { change, onRecovered } = setup({ saved: NOTHING })
+    await settled()
+    ids.set(LEFT.path, 'second')
+    change({})
+    await settled()
+    expect(log.slice(2)).toEqual([])
+    expect(onRecovered).toHaveBeenCalledTimes(1)
+    rows = ['/rec/left.aiff']
+    ids.set('/rec/left.aiff', 'second')
+    change({})
+    await settled()
+    expect(log.slice(2)).toEqual(['moved /rec/left.wav /rec/left.aiff'])
   })
 
   // Converted in its place it is another file, and it is that one what a crash would leave behind.
