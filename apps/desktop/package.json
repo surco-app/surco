@@ -47,7 +47,7 @@
     "@types/sql.js": "^1.4.11",
     "@types/web-bluetooth": "0.0.21",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "^45.0.0",
+    "electron": "^45.8.2",
     "electron-builder": "26.18.0",
     "electron-vite": "^6.0.0",
     "i18next": "^26.5.11",
