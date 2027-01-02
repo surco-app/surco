@@ -264,7 +264,13 @@ describe('the number of a line', () => {
     const offered = () => screen.getAllByTestId('vinyl-compare-track').map((b) => b.textContent)
     expect(offered()).toEqual(['Tim - Listed', 'Tim - Deep'])
     expect(screen.getByTestId('vinyl-compare-reading')).toBeInTheDocument()
-    await act(async () => late([{ path: '/m/music.m4a', name: 'Tim - In Music' }]))
+    // One it shares with the program is still one track.
+    await act(async () =>
+      late([
+        { path: '/m/Deep.aiff', name: 'Tim - Deep' },
+        { path: '/m/music.m4a', name: 'Tim - In Music' },
+      ]),
+    )
     expect(offered()).toEqual(['Tim - Listed', 'Tim - Deep', 'Tim - In Music'])
     expect(screen.queryByTestId('vinyl-compare-reading')).toBeNull()
   })

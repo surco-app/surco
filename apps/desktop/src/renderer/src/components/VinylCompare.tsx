@@ -49,11 +49,14 @@ export function CompareButton({
   const opened = useRef(0)
   // The names as they are searched, once and not on every letter typed.
   const known = useMemo(() => {
-    const listed = new Set(tracks.map((t) => pathKey(t.path)))
-    return [...tracks, ...inLibrary.filter((t) => !listed.has(pathKey(t.path)))].map((track) => ({
-      track,
-      name: plain(track.name),
-    }))
+    // Each once: a track is in the list and in more than one library.
+    const seen = new Set<string>()
+    return [...tracks, ...inLibrary].flatMap((track) => {
+      const key = pathKey(track.path)
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [{ track, name: plain(track.name) }]
+    })
   }, [tracks, inLibrary])
   const words = plain(query).split(/\s+/).filter(Boolean)
   const offered: ComparedTrack[] = []

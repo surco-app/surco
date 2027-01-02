@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { Suspense, useMemo } from 'react'
-import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { effectiveMeta } from '../../../shared/customFields'
 import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { formatExtension, resolveJobFormat } from '../../../shared/format'
@@ -309,9 +308,11 @@ export function Overlays({
                   ? [
                       queryClient
                         .fetchQuery({
-                          queryKey: ['source-playlist', 'appleMusic', ALL_TRACKS_ID],
+                          // A key of its own: under the one of the list, last session's snapshot
+                          // would answer while Music is still being read.
+                          queryKey: ['vinyl-library', 'appleMusic'],
                           queryFn: readAllTracksOf('appleMusic'),
-                          staleTime: Number.POSITIVE_INFINITY,
+                          staleTime: 60_000,
                         })
                         .then((entries) =>
                           entries.flatMap((e) =>
