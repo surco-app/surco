@@ -1,6 +1,6 @@
 import { AudioLines, Check, Loader2, TriangleAlert, X } from 'lucide-react'
 import type React from 'react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TrackProfile, VinylVerdict } from '../../../shared/vinylCompare'
@@ -8,6 +8,7 @@ import { blockLabel, type VinylBlock } from '../../../shared/vinylCount'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { menuItems, menuStep } from '../lib/menuStep'
+import { pathKey } from '../lib/pathKey'
 import { type MenuPlacement, placeMenu } from './menuPlacement'
 import { BAR_BUTTON, ICON_BUTTON, VINYL_FIELD } from './vinylLabelStyles'
 
@@ -26,11 +27,14 @@ const ITEM =
 // Picks the track the record is in digital: one of the list, found by its name, or a file.
 export function CompareButton({
   tracks,
+  library,
   disabled,
   onPick,
 }: {
   // The selected one first.
   tracks: ComparedTrack[]
+  // The tracks of the DJ's programs, read when the menu opens: they are many.
+  library?: () => Promise<ComparedTrack[]>
   disabled: boolean
   onPick: (track: ComparedTrack) => void
 }): React.JSX.Element {
@@ -39,11 +43,19 @@ export function CompareButton({
   const menu = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<MenuPlacement | null>(null)
   const [query, setQuery] = useState('')
+  const [inLibrary, setInLibrary] = useState<ComparedTrack[]>([])
+  // The names as they are searched, once and not on every letter typed.
+  const known = useMemo(() => {
+    const listed = new Set(tracks.map((t) => pathKey(t.path)))
+    return [...tracks, ...inLibrary.filter((t) => !listed.has(pathKey(t.path)))].map((track) => ({
+      track,
+      name: plain(track.name),
+    }))
+  }, [tracks, inLibrary])
   const words = plain(query).split(/\s+/).filter(Boolean)
   const offered: ComparedTrack[] = []
-  for (const track of tracks) {
+  for (const { track, name } of known) {
     if (offered.length === OFFERED) break
-    const name = plain(track.name)
     if (words.every((word) => name.includes(word))) offered.push(track)
   }
 
@@ -52,6 +64,7 @@ export function CompareButton({
     if (!r) return
     setQuery('')
     setAt(placeMenu(r))
+    library?.().then(setInLibrary, (error) => console.error('[vinylLabel] library not read', error))
   }
   const close = (): void => {
     setAt(null)

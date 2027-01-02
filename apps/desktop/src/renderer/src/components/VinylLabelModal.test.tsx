@@ -32,15 +32,18 @@ let saved: Partial<Settings>
 function Harness({
   initial,
   tracks,
+  library,
 }: {
   initial: Partial<Settings>
   tracks?: { path: string; name: string }[]
+  library?: () => Promise<{ path: string; name: string }[]>
 }): React.JSX.Element {
   const [settings, setSettings] = useState(initial)
   return (
     <VinylLabelModal
       settings={settings as Settings}
       tracks={tracks}
+      library={library}
       onSave={(patch) => {
         saved = { ...saved, ...patch }
         setSettings((s) => ({ ...s, ...patch }))
@@ -233,6 +236,29 @@ describe('the number of a line', () => {
     const under = screen.getByTestId('vinyl-fit').closest('div')
     expect(paper.nextElementSibling).toBe(under)
     expect(paper.parentElement).toHaveStyle({ height: '355px' })
+  })
+
+  // The list on screen is a playlist or a search. The record on the deck is anywhere in the library.
+  it('looks for the track to compare in the library too, after the ones in the list', async () => {
+    const listed = { path: '/m/tim.aiff', name: 'Tim - Listed' }
+    const library = async () => [
+      // As another program writes the one in the list.
+      { ...listed, path: '/M/TIM.aiff' },
+      { path: '/m/deep.aiff', name: 'Tim - Deep in the library' },
+    ]
+    render(
+      <Harness
+        initial={{ vinylParts: PARTS, vinylLastCount: rows }}
+        tracks={[listed]}
+        library={library}
+      />,
+    )
+    await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare')))
+    fireEvent.change(screen.getByTestId('vinyl-compare-search'), { target: { value: 'tim' } })
+    expect(screen.getAllByTestId('vinyl-compare-track').map((b) => b.textContent)).toEqual([
+      'Tim - Listed',
+      'Tim - Deep in the library',
+    ])
   })
 
   // The other five say what they do on the pointer, and a bare cross beside them did not.

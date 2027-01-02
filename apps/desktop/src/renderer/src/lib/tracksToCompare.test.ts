@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { TrackItem } from '../types'
-import { tracksToCompare } from './tracksToCompare'
+import { libraryToCompare, tracksToCompare } from './tracksToCompare'
 
 const track = (id: string, title = ''): TrackItem =>
   ({
@@ -22,4 +22,30 @@ it('offers the selected track first, and once', () => {
     { path: '/m/a.aiff', name: 'DJ - One' },
     { path: '/m/c.aiff', name: 'c.aiff' },
   ])
+})
+
+// Vicent typed the name of a track of his and was offered nothing: only the list on screen was looked in.
+it('offers the tracks of the programs, by artist and title, and not the ones with no file', () => {
+  const offered = libraryToCompare([
+    [
+      { contentId: '1', path: '/m/so.aiff', title: 'So Right', artist: '2 Black 4 U' },
+      { contentId: '2', path: null, title: 'Streamed', artist: 'X' },
+      { contentId: '3', path: '/m/raw.wav', title: '', artist: '' },
+    ],
+    [{ contentId: '/m/so.aiff', path: '/m/so.aiff', title: 'So Right', artist: '2 Black 4 U' }],
+  ])
+  expect(offered).toEqual([
+    { path: '/m/so.aiff', name: '2 Black 4 U - So Right' },
+    { path: '/m/raw.wav', name: 'raw.wav' },
+  ])
+})
+
+// Two programs write the same accented name each its own way, and the few places of the menu went to one track.
+it('takes a file written in two ways by two programs for one', () => {
+  const nfc = '/m/Canci\u00f3n.aiff'
+  const offered = libraryToCompare([
+    [{ contentId: '1', path: nfc, title: 'Canción', artist: 'DJ' }],
+    [{ contentId: '2', path: nfc.normalize('NFD').toUpperCase(), title: 'Canción', artist: 'DJ' }],
+  ])
+  expect(offered).toEqual([{ path: nfc, name: 'DJ - Canción' }])
 })
