@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,8 +18,13 @@ import {
   readRecordingLength,
   renameRecording,
 } from './recordingFiles'
+import { renameWithRetry } from './renameRetry'
 
 vi.mock('./mediaStreams', () => ({ releaseMediaFile: vi.fn(async () => {}) }))
+vi.mock('./renameRetry', async (original) => {
+  const real = await original<typeof import('./renameRetry')>()
+  return { ...real, renameWithRetry: vi.fn(real.renameWithRetry) }
+})
 
 let dir = ''
 beforeEach(() => {
@@ -112,9 +125,34 @@ describe('renameRecording', () => {
   })
 
   it('leaves nothing behind when it cannot be renamed, and names the next one', async () => {
-    await expect(renameRecording(join(dir, 'gone.wav'), 'Live')).rejects.toThrow()
-    expect(readdirSync(dir)).toEqual([])
-    expect(basename(await renameRecording(recorded(), 'Live'))).toBe('Live.wav')
+    const path = recorded()
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(new Error('EACCES'))
+    await expect(renameRecording(path, 'Live')).rejects.toThrow('EACCES')
+    expect(readdirSync(dir)).toEqual(['take.wav'])
+    expect(basename(await renameRecording(path, 'Live'))).toBe('Live.wav')
+  })
+
+  // A server can move the file and its answer get lost. What is there is then the recording.
+  it('takes as named one that moved though the disk said it did not', async () => {
+    const path = recorded()
+    vi.mocked(renameWithRetry).mockImplementationOnce(async (from, to) => {
+      renameSync(from, to)
+      throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })
+    })
+    const named = await renameRecording(path, 'Live')
+    expect(named).toBe(join(dir, 'Live.wav'))
+    expect(readFileSync(named, 'utf8')).toBe('audio')
+  })
+
+  // A network disk can go on giving the empty file it remembers.
+  it('deletes nothing when the recording is no longer where it was', async () => {
+    const path = recorded()
+    vi.mocked(renameWithRetry).mockImplementationOnce(async (from) => {
+      rmSync(from)
+      throw new Error('timed out')
+    })
+    await expect(renameRecording(path, 'Live')).rejects.toThrow('timed out')
+    expect(readdirSync(dir)).toEqual(['Live.wav'])
   })
 
   it('leaves the file as it is when the name is the same or empty', async () => {

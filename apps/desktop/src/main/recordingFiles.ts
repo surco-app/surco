@@ -44,6 +44,35 @@ async function takeName(dir: string, name: string): Promise<string> {
   }
 }
 
+// How much a file has, null without one. Opened to ask it, as what a network disk remembers of a
+// file can be from before the last thing done to it.
+async function sizeOf(path: string): Promise<number | null> {
+  try {
+    const file = await open(path, 'r')
+    try {
+      return (await file.stat()).size
+    } finally {
+      await file.close()
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
+// A network disk can rename a file and its answer get lost. The empty file that held the name goes
+// only with the recording seen where it was: otherwise what is there can be the recording.
+async function tookItAnyway(path: string, to: string): Promise<boolean> {
+  try {
+    const [was, is] = await Promise.all([sizeOf(path), sizeOf(to)])
+    if (was === null) return is !== null && is > 0
+    if (is === 0) await unlink(to)
+  } catch {
+    // Whatever cannot be read stays as it is.
+  }
+  return false
+}
+
 // The last one of each folder. They go one after another, and a disk that does not answer holds
 // back only its own.
 const naming = new Map<string, Promise<unknown>>()
@@ -60,7 +89,7 @@ export async function renameRecording(path: string, name: string): Promise<strin
       await releaseMediaFile(path)
       await renameWithRetry(path, to)
     } catch (err) {
-      await unlink(to).catch(() => {})
+      if (await tookItAnyway(path, to)) return to
       throw err
     }
     return to
