@@ -64,7 +64,7 @@ export function LabelLook({
           aria-label={tr('vinylLabel.bold')}
           aria-pressed={font.bold}
           onClick={() => change({ bold: !font.bold })}
-          className={`${TOGGLE} text-sm font-semibold`}
+          className={TOGGLE}
         >
           B
         </button>
@@ -111,7 +111,7 @@ export function LabelLook({
           aria-pressed={fit === true}
           aria-disabled={fit === null || undefined}
           onClick={() => fit !== null && onSave({ vinylFit: !fit })}
-          className={`${TOGGLE} text-xs aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-strip)]`}
+          className={`${TOGGLE} aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-strip)]`}
         >
           {tr('vinylLabel.auto')}
           <Tooltip label={tr('vinylLabel.fit')} />
@@ -126,7 +126,8 @@ function Row({ name, children }: { name: string; children: React.ReactNode }): R
   return (
     <div className="flex h-8 items-center justify-between gap-2">
       <span className="min-w-0 truncate text-xs text-fg-muted">{name}</span>
-      <span className="flex w-24 shrink-0">{children}</span>
+      {/* One size and weight for what the controls say, a letter, a number or a word. */}
+      <span className="flex w-24 shrink-0 text-sm font-semibold">{children}</span>
     </div>
   )
 }
