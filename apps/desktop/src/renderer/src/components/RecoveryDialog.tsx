@@ -7,8 +7,10 @@ import type { Hold } from '../../../shared/recovery'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { recoveryOf, recoveryText, type StepLine, sayLine } from '../lib/recovery'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { COPIED_FEEDBACK_MS } from './ActionLine'
 import { DIALOG_PANEL } from './ConfirmDialog'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { ScrollFade } from './ScrollFade'
 
@@ -57,17 +59,17 @@ export function RecoveryDialog({
       labelledBy="recovery-title"
       className={`${DIALOG_PANEL} flex flex-col`}
     >
+      <ModalHeader id="recovery-title" title={tr(title.key, title.values)} flush>
+        <ModalCloseButton testid="recovery-dismiss" onClose={onClose} />
+      </ModalHeader>
       {/* The paths of a broken library can be many, and the buttons never leave with them. */}
       <div
         ref={bodyRef}
         data-testid="recovery-body"
-        className="min-h-0 flex-1 select-text overflow-y-auto"
+        className={`${WINDOW_SCROLL} flex-1 select-text pt-4`}
       >
-        <h2 id="recovery-title" className="text-base font-semibold">
-          {tr(title.key, title.values)}
-        </h2>
         {intro.map(({ key }) => (
-          <p key={key} className="mt-2 text-sm text-fg-dim">
+          <p key={key} className="mt-2 text-sm text-fg-dim first:mt-0">
             {tr(key)}
           </p>
         ))}

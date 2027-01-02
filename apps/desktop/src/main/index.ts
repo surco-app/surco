@@ -56,6 +56,8 @@ import { isDonationUrl } from '../shared/donate'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
+import { isMenuTool, MENU_TOOLS, type MenuTool } from '../shared/menuTools'
+import { RECORDER_DEFAULTS } from '../shared/recorder'
 import { holdOf, storesOf } from '../shared/recovery'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
@@ -203,6 +205,7 @@ import { createHandGridReview } from './handGridReview'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from './inplace'
 import { createKeepAwake } from './keepAwake'
+import { pickLabelPrinter } from './labelPrinter'
 import { createReplacements } from './landedPath'
 import { setLibraryBackupRoot } from './libraryBackups'
 import {
@@ -290,6 +293,9 @@ import { readThroughQueue } from './queueRead'
 import { createQuitConfirm } from './quitConfirm'
 import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
+import type { Recorder } from './recorder'
+import { registerRecorderIpc } from './recorderIpc'
+import { recorderPath } from './recorderPath'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
 import {
@@ -1657,8 +1663,15 @@ const ensureClosed = createEnsureClosed({
 
 const quitConfirm = createQuitConfirm({
   ipc: ipcMain,
-  native: async (win, running, exporting, unsavedCues, playing) => {
-    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues, playing)
+  native: async (win, running, exporting, unsavedCues, playing, recording) => {
+    const options = quitDialog(
+      createMenuT(menuLocale()),
+      running,
+      exporting,
+      unsavedCues,
+      playing,
+      recording,
+    )
     const { response } = await (win
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options))
@@ -1682,6 +1695,11 @@ let requestUpdateCheck: (() => void) | null = null
 // stops it before the app goes.
 let usbExport: { busy: () => boolean; stop: () => Promise<void> } | null = null
 
+// Set by registerIpc. It outlives the window: a recording goes on with the page reloaded or gone.
+let recorder: Recorder | null = null
+// A page that goes sends no close, and the microphone light would stay on for nobody.
+const letRecorderGo = (): void => void recorder?.close()
+
 const currentUpdateMode = (): ReturnType<typeof updateMode> =>
   updateMode({ packaged: app.isPackaged, windowsStore: process.windowsStore === true })
 
@@ -1696,6 +1714,8 @@ function checkForUpdates(win: BrowserWindow): void {
   manualUpdateCheck = true
   requestUpdateCheck?.()
 }
+
+let toolsReady: ReadonlySet<MenuTool> = new Set()
 
 function buildAppMenu(win: BrowserWindow): void {
   const t = createMenuT(menuLocale())
@@ -1727,6 +1747,7 @@ function buildAppMenu(win: BrowserWindow): void {
     checkForUpdates: () => checkForUpdates(win),
     mac: process.platform === 'darwin',
     windows: process.platform === 'win32',
+    toolsReady,
     view: {
       listWaves: getSettings().showListWaves,
       stackedWaves: getSettings().showStackedWaves ?? true,
@@ -1827,7 +1848,7 @@ function createWindow(): BrowserWindow {
     count: activeConversions.count,
     batchOpen: rekordboxBatchOpen,
     exporting: () => usbExport?.busy() ?? false,
-    settle: () => usbExport?.stop() ?? Promise.resolve(),
+    settle: () => Promise.all([usbExport?.stop(), recorder?.finish()]).then(() => undefined),
     writing: () =>
       rekordboxQueue.busy() ||
       engineCueQueue.busy() ||
@@ -1844,12 +1865,14 @@ function createWindow(): BrowserWindow {
       ]).then(() => undefined),
     unsavedCues: () => unsavedCueTracks.size,
     playing: () => sounding,
+    recording: () => recorder?.recording() ?? false,
+    waiting: () => recorder?.waiting() ?? false,
     onConfirm: () => {
       cueSavesClosed = true
     },
     // Staying turns down an update's quit too: the next plain quit must not install it.
-    confirm: (running, exporting, unsavedCues, playing) =>
-      quitConfirm(win, running, exporting, unsavedCues, playing).then((quit) => {
+    confirm: (running, exporting, unsavedCues, playing, recording) =>
+      quitConfirm(win, running, exporting, unsavedCues, playing, recording).then((quit) => {
         if (!quit) updateQuitting = false
         return quit
       }),
@@ -1880,7 +1903,11 @@ function createWindow(): BrowserWindow {
   })
   win.on('closed', dropBatchHolds)
   win.webContents.on('render-process-gone', dropBatchHolds)
+  win.on('closed', letRecorderGo)
+  win.webContents.on('render-process-gone', letRecorderGo)
+  win.webContents.on('did-start-loading', letRecorderGo)
   buildAppMenu(win)
+  pickLabelPrinter(win.webContents)
 
   // Popups are always denied; a web link is handed to the browser, anything else
   // (file://, a custom scheme, javascript:) is dropped so it can't be launched
@@ -1957,6 +1984,14 @@ function registerIpc(): void {
 
   ipcMain.on('playback:sounding', (_e, on: unknown) => {
     sounding = on === true
+  })
+  // The items are switched in place: building the menu again would close it under the pointer.
+  ipcMain.on('menu:tools', (_e, ids: unknown) => {
+    toolsReady = new Set(Array.isArray(ids) ? ids.filter(isMenuTool) : [])
+    for (const id of MENU_TOOLS) {
+      const item = Menu.getApplicationMenu()?.getMenuItemById(id)
+      if (item) item.enabled = toolsReady.has(id)
+    }
   })
   ipcMain.on('playback:held', (_e, paths: unknown) => {
     heldPaths = new Set(
@@ -2434,6 +2469,32 @@ function registerIpc(): void {
     virtualdj: exportsUsbOn('virtualdj', process.platform)
       ? { roots: virtualdjRoots, separatorFile: surcoSeparatorFile }
       : undefined,
+  })
+
+  recorder = registerRecorderIpc({
+    platform: process.platform,
+    command: () => {
+      const file = recorderPath({
+        platform: process.platform,
+        packaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(),
+        exists: existsSync,
+      })
+      return file ? { file, prefixArgs: [] } : null
+    },
+    // On this computer's own disk, and never the output folder, which can be a NAS.
+    folder: () => join(app.getPath('music'), 'Surco Recordings'),
+    userData: app.getPath('userData'),
+    savedInput: () => getSettings().recorderInput,
+    saveInput: (recorderInput) => saveSettings({ recorderInput }),
+    savedOptions: () => getSettings().recorderOptions ?? RECORDER_DEFAULTS,
+    saveOptions: (recorderOptions) => saveSettings({ recorderOptions }),
+    pickFolder: pickLibraryPath('dialogRecordingsDir', {
+      properties: ['openDirectory', 'createDirectory'],
+    }),
+    allowMedia: (path) => mediaAccess.allow(path),
+    keepAwake,
   })
 
   // Reaches an encode already in flight: cancelBatch's own flag only stops jobs

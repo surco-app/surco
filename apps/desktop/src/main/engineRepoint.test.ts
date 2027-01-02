@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import log from 'electron-log/main'
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
@@ -1000,6 +1001,23 @@ describe.each(['2.18', '3.0.2'] as const)(
       )
       expect(result).toEqual({ written: false, reason: 'no-match' })
       expect(await readFile(lib.dbPath)).toEqual(bytes)
+    })
+
+    // The save's check warns the DJ about this row, and a report that did not say what kept it
+    // back left no way to tell a cut still owed from a length measured wrong.
+    it('says in the log what kept a row on an old size', async () => {
+      const lib = await analysedLibrary(schema)
+      const { lengthSec } = await positionsOf(lib)
+      await writeFile(lib.oldFile, Buffer.alloc(150))
+      const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+      await repointEngineTracks(lib.dir, [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 140 }], {
+        audioOf: async () => ({ sampleRate: 48000, seconds: lengthSec - 0.02 }),
+      })
+      const said = warn.mock.calls.map(([line]) => String(line)).join('\n')
+      warn.mockRestore()
+      expect(said).toContain(basename(lib.oldFile))
+      expect(said).toContain(`${lengthSec.toFixed(3)} s at ${RATE} Hz`)
+      expect(said).toContain(`${(lengthSec - 0.02).toFixed(3)} s at 48000 Hz`)
     })
 
     it('never moves the cues of a row on an old size, whatever the file plays', async () => {

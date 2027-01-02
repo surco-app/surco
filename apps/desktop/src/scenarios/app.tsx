@@ -108,6 +108,7 @@ function shellApi(
     detectTraktorNmlPath: async () => null,
     rekordboxCollection: async () => '',
     setDockPlaying: () => {},
+    setMenuTools: () => {},
     setPlaybackSounding: () => {},
     setHeldPaths: () => {},
     setDockFrames: () => {},

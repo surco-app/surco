@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { Suspense, useMemo } from 'react'
 import { effectiveMeta } from '../../../shared/customFields'
-import type { DjProgram } from '../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { formatExtension, resolveJobFormat } from '../../../shared/format'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
@@ -15,11 +15,15 @@ import type {
   TrackMetadata,
 } from '../../../shared/types'
 import type { ActiveModal } from '../hooks/useOverlays'
+import { readAllTracksOf } from '../hooks/useSourceBrowser'
 import { cachedSpectrumOf } from '../hooks/useSpectrogram'
 import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
+import { isMacOS } from '../lib/platform'
 import { withCachedQualityTag } from '../lib/qualityTag'
+import { sourceCollectionOptions } from '../lib/sourcePrograms'
+import { libraryToCompare, tracksToCompare } from '../lib/tracksToCompare'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -61,6 +65,12 @@ const InfoModal = lazyChunk(() => import('./InfoModal').then((m) => ({ default: 
 const ExportModal = lazyChunk(() =>
   import('./ExportModal').then((m) => ({ default: m.ExportModal })),
 )
+const RecorderModal = lazyChunk(() =>
+  import('./RecorderModal').then((m) => ({ default: m.RecorderModal })),
+)
+const VinylLabelModal = lazyChunk(() =>
+  import('./VinylLabelModal').then((m) => ({ default: m.VinylLabelModal })),
+)
 const CommandPalette = lazyChunk(() =>
   import('./CommandPalette').then((m) => ({ default: m.CommandPalette })),
 )
@@ -90,6 +100,8 @@ interface Props {
   // Dismisses the palette only if it is STILL the active modal: a command's run() may have
   // opened another overlay, and closing blindly would clobber it.
   closeIfPalette: () => void
+  onFinishRecording: (name: string, then: 'split' | 'add') => void
+  onNameRecording: (path: string, name: string) => void
   // Settings closes through its own handler: it must also drop any live theme preview, or
   // a previewed-but-unsaved theme would stick after the modal is gone.
   closeSettings: () => void
@@ -126,6 +138,8 @@ export function Overlays({
   editorFormatRef,
   close,
   closeIfPalette,
+  onFinishRecording,
+  onNameRecording,
   closeSettings,
   saveSettings,
   setSettings,
@@ -275,6 +289,59 @@ export function Overlays({
       <ModalExit>
         {activeModal?.type === 'recovery' && (
           <RecoveryDialog program={activeModal.program} hold={activeModal.hold} onClose={close} />
+        )}
+      </ModalExit>
+      <ModalExit>
+        {activeModal?.type === 'recorder' && (
+          <RecorderModal onClose={close} onFinish={onFinishRecording} onName={onNameRecording} />
+        )}
+      </ModalExit>
+      <ModalExit>
+        {activeModal?.type === 'vinylLabel' && settings && (
+          <VinylLabelModal
+            settings={settings}
+            tracks={tracksToCompare(selected, visibleTracks)}
+            // Of what is in the rail, each read on its own: one that is not there or cannot be
+            // read leaves the rest, and Music, which is slow, holds nobody back.
+            library={() => {
+              const shown = (source: PlaylistSource): boolean =>
+                !settings.hiddenSources?.includes(source)
+              const programs = DJ_PROGRAMS.filter(shown).map((p) =>
+                queryClient.fetchQuery(sourceCollectionOptions(p)),
+              )
+              const music =
+                isMacOS() && shown('appleMusic')
+                  ? [
+                      queryClient
+                        .fetchQuery({
+                          // A key of its own: under the one of the list, last session's snapshot
+                          // would answer while Music is still being read.
+                          queryKey: ['vinyl-library', 'appleMusic'],
+                          queryFn: readAllTracksOf('appleMusic'),
+                          staleTime: 60_000,
+                        })
+                        .then((entries) =>
+                          entries.flatMap((e) =>
+                            e.path && !e.separator
+                              ? [
+                                  {
+                                    path: e.path,
+                                    title: e.preview?.title ?? '',
+                                    artist: e.preview?.artist ?? '',
+                                  },
+                                ]
+                              : [],
+                          ),
+                        ),
+                    ]
+                  : []
+              return [...programs, ...music].map((read) =>
+                read.then((one) => libraryToCompare([one])),
+              )
+            }}
+            onSave={saveSettings}
+            onClose={close}
+          />
         )}
       </ModalExit>
       <ModalExit>

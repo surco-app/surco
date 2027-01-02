@@ -37,6 +37,8 @@ export type ActiveModal =
   | { type: 'rename' }
   | { type: 'info'; track: TrackItem }
   | { type: 'export' }
+  | { type: 'recorder' }
+  | { type: 'vinylLabel' }
   | { type: 'palette' }
   // The rows to move, by row key: a playlist can hold a track twice.
   | { type: 'moveTo'; rows: string[] }
@@ -65,6 +67,8 @@ export interface Overlays {
   openRename: () => void
   openInfo: (track: TrackItem) => void
   openExport: () => void
+  openRecorder: () => void
+  openVinylLabel: () => void
   openMoveTo: (rows: string[]) => void
   openAddAt: (request: AddAtRequest) => void
   openPalette: () => void
@@ -106,6 +110,8 @@ export function useOverlays(): Overlays {
   const openRename = useCallback(() => setActiveModal({ type: 'rename' }), [])
   const openInfo = useCallback((track: TrackItem) => setActiveModal({ type: 'info', track }), [])
   const openExport = useCallback(() => setActiveModal({ type: 'export' }), [])
+  const openRecorder = useCallback(() => setActiveModal({ type: 'recorder' }), [])
+  const openVinylLabel = useCallback(() => setActiveModal({ type: 'vinylLabel' }), [])
   const openMoveTo = useCallback((rows: string[]) => setActiveModal({ type: 'moveTo', rows }), [])
   const openAddAt = useCallback(
     (request: AddAtRequest) => setActiveModal({ type: 'addAt', request }),
@@ -149,6 +155,8 @@ export function useOverlays(): Overlays {
     openRename,
     openInfo,
     openExport,
+    openRecorder,
+    openVinylLabel,
     openMoveTo,
     openAddAt,
     openPalette,

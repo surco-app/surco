@@ -386,6 +386,8 @@ export interface CommandDeps {
   canRedoMeta: () => boolean
   canReopenLastSession: () => boolean
   reopenLastSession: () => void
+  openRecorder: () => void
+  openVinylLabel: () => void
   // Applies the selected track's pending 'review' suggestion — the match the sweep flagged
   // but didn't write — without opening the editor. A no-op when there's nothing to accept.
   acceptReview: () => void
@@ -456,6 +458,9 @@ const NEEDS_LIST_IN_SIGHT = new Set([
   'trash-suspects',
   'select-all',
 ])
+
+export const canSplitSide = (selected: TrackItem | null | undefined, count: number): boolean =>
+  !!selected && count <= 1 && isLosslessFile(selected.inputPath)
 
 export function buildCommands(deps: CommandDeps): Command[] {
   const commands = listCommands(deps)
@@ -566,6 +571,8 @@ function listCommands(deps: CommandDeps): Command[] {
     canRedoMeta,
     canReopenLastSession,
     reopenLastSession,
+    openRecorder,
+    openVinylLabel,
     acceptReview,
     fireConfetti,
     sources,
@@ -1280,11 +1287,7 @@ function listCommands(deps: CommandDeps): Command[] {
       title: tr('trackList.context.splitSide'),
       keywords: tr('commands.splitSideKeywords'),
       hint: hintFor('split-side'),
-      enabled:
-        !!openSplitSide &&
-        !!selected &&
-        selectedTracksCount <= 1 &&
-        isLosslessFile(selected.inputPath),
+      enabled: !!openSplitSide && canSplitSide(selected, selectedTracksCount),
       off: !openSplitSide
         ? undefined
         : (needsTrack ??
@@ -1343,6 +1346,26 @@ function listCommands(deps: CommandDeps): Command[] {
       title: tr('commands.reopenLastSession'),
       enabled: canReopenLastSession(),
       run: reopenLastSession,
+    },
+    ...(platform === 'darwin' || platform === 'win32'
+      ? [
+          {
+            id: 'recorder',
+            group: 'library' as const,
+            title: tr('commands.recorder'),
+            keywords: tr('commands.recorderKeywords'),
+            enabled: true,
+            run: openRecorder,
+          },
+        ]
+      : []),
+    {
+      id: 'vinyl-label',
+      group: 'library',
+      title: tr('commands.vinylLabel'),
+      keywords: tr('commands.vinylLabelKeywords'),
+      enabled: true,
+      run: openVinylLabel,
     },
     {
       id: 'settings',

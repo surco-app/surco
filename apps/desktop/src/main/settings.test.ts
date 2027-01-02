@@ -54,6 +54,7 @@ import {
   MY_FLOW,
   ONE_AT_32,
 } from '../shared/cueFlows'
+import { DEFAULT_PRINTER } from '../shared/labelPrinters'
 import type { Settings } from '../shared/types'
 import {
   configDirHasSettings,
@@ -169,6 +170,82 @@ describe('Serato defaults', () => {
       syncSerato: false,
       seratoPlaylistsFieldOffered: false,
     })
+  })
+})
+
+describe('the way a DJ counts a record', () => {
+  // The other computer has its own printer on the desk, or no Bluetooth at all.
+  it('does not take the printers of one computer to another', () => {
+    expect(LOCAL_KEYS).toContain('labelPrinters')
+    expect(LOCAL_KEYS).toContain('labelPrinter')
+    const desk = { labelPrinters: [DEFAULT_PRINTER], labelPrinter: DEFAULT_PRINTER.id }
+    saveSettings(desk)
+    replaceSettings({
+      labelPrinters: [{ ...DEFAULT_PRINTER, id: 'B21-G1' }],
+      labelPrinter: 'B21-G1',
+    })
+    expect(getSettings()).toMatchObject(desk)
+  })
+
+  // The mixer is on one desk, and its id means nothing on another computer.
+  it('does not take the input it records from to another computer', () => {
+    expect(LOCAL_KEYS).toContain('recorderInput')
+    saveSettings({ recorderInput: 'coreaudio:mixer' })
+    saveSettings({ theme: 'dark' })
+    replaceSettings({ recorderInput: 'wasapi:other' })
+    expect(getSettings().recorderInput).toBe('coreaudio:mixer')
+  })
+
+  // A rate of the mixer on this desk, and a folder of this disk.
+  it('does not take the options of the recorder to another computer', () => {
+    expect(LOCAL_KEYS).toContain('recorderOptions')
+    const recorderOptions = { onSound: true, rate: 96_000, folder: '/Volumes/Crates' }
+    saveSettings({ recorderOptions })
+    saveSettings({ theme: 'dark' })
+    replaceSettings({ recorderOptions: { onSound: false, rate: 48_000, folder: 'D:\\Takes' } })
+    expect(getSettings().recorderOptions).toEqual(recorderOptions)
+  })
+
+  it('takes each option of the recorder only as what it is', () => {
+    saveSettings({
+      recorderOptions: { onSound: 'yes', rate: '96', folder: 3 },
+    } as unknown as Partial<Settings>)
+    expect(getSettings().recorderOptions).toEqual({ onSound: false, rate: null, folder: null })
+    saveSettings({ recorderOptions: 'none' } as unknown as Partial<Settings>)
+    expect(getSettings().recorderOptions).toBeUndefined()
+  })
+
+  // A settings.json edited by hand, or written by a version that kept something else there.
+  it('takes no input that is not an id', () => {
+    saveSettings({ recorderInput: 3 } as unknown as Partial<Settings>)
+    expect(getSettings().recorderInput).toBeUndefined()
+  })
+
+  it('is still there the next time Surco opens', () => {
+    const parts = [
+      { key: 'I', name: 'Intro' },
+      { key: '↓', name: 'Break' },
+    ]
+    const rows = [{ part: 'Intro', beats: 64 }]
+    const own = { first: 'part', by: 'key', between: ':', lines: false, separator: ' / ' } as const
+    const kept = {
+      vinylParts: parts,
+      vinylBlock: 32,
+      vinylLastCount: rows,
+      vinylFormat: 'own',
+      vinylOwnFormat: own,
+      labelPrinters: [{ ...DEFAULT_PRINTER, size: { across: 40, along: 30 } }],
+      labelPrinter: 'B1-',
+      labelCopies: 2,
+      vinylFit: true,
+      labelFont: { family: 'Futura', size: 14, bold: true, spacing: 0 },
+    } satisfies Partial<Settings>
+    saveSettings(kept)
+    saveSettings({ theme: 'dark' })
+    expect(
+      JSON.parse(readFileSync(join(app.getPath('userData'), 'settings.json'), 'utf8')),
+    ).toMatchObject(kept)
+    expect(getSettings()).toMatchObject(kept)
   })
 })
 

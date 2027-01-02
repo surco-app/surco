@@ -56,6 +56,21 @@ it('closes with its button', () => {
   expect(onClose).toHaveBeenCalledOnce()
 })
 
+it('closes with the ✕ of its header like any other window, and opens on the button that says so', () => {
+  const { onClose } = open()
+  expect(screen.getByTestId('recovery-close')).toHaveFocus()
+  fireEvent.click(screen.getByTestId('recovery-dismiss'))
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+// Scrolled down to the last step, the window still says which program must stay closed.
+it('keeps its title out of what scrolls', () => {
+  open()
+  expect(screen.getByTestId('recovery-body')).not.toContainElement(
+    screen.getByRole('heading', { name: 'Before you open rekordbox' }),
+  )
+})
+
 // The text sends the DJ to the last step: hidden under the edge, nobody would know it is there.
 it('says there are more steps below until the last one is in view', () => {
   open()

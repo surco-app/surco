@@ -75,6 +75,7 @@ interface Props {
   line?: React.ReactNode
   // The USB export's pill (UsbExportPill), which subscribes to the export itself; the
   // toolbar only places it, so a byte tick never re-renders the toolbar.
+  recorderPill?: React.ReactNode
   usbPill?: React.ReactNode
   updatePill?: React.ReactNode
   newTracksPill?: React.ReactNode
@@ -128,6 +129,7 @@ export const Toolbar = memo(function Toolbar({
   onHelp,
   primary,
   line,
+  recorderPill,
   usbPill,
   updatePill,
   newTracksPill,
@@ -291,6 +293,7 @@ export const Toolbar = memo(function Toolbar({
               similar: onCancelSimilar,
             }}
           />
+          {recorderPill}
           {newTracksPill}
           {updatePill}
           {usbPill}

@@ -23,8 +23,15 @@ interface MenuStrings {
   remove: string
   removeAll: string
   reopenLastSession: string
+  recorder: string
+  vinylLabel: string
+  splitSide: string
+  newSession: string
+  exportUsb: string
+  musicDuplicates: string
   processCurrent: string
   processAll: string
+  tools: string
   view: string
   palette: string
   activity: string
@@ -100,6 +107,9 @@ interface MenuStrings {
   quitUsbMessage: string
   quitUsbDetail: string
   quitUsbCancel: string
+  quitRecordingMessage: string
+  quitRecordingDetail: string
+  quitRecordingCancel: string
   quitCuesMessage: string
   quitCuesDetail: string
   quitCuesCancel: string
@@ -109,6 +119,7 @@ interface MenuStrings {
   dialogConfigDir: string
   dialogPickTracks: string
   dialogOutputDir: string
+  dialogRecordingsDir: string
   dialogLostFiles: string
   dialogEngineLibrary: string
   dialogVirtualdjLibrary: string
@@ -147,8 +158,15 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Quitar de Surco',
     removeAll: 'Vaciar la lista',
     reopenLastSession: 'Reabrir la última sesión',
+    recorder: 'Grabar…',
+    vinylLabel: 'Etiqueta de vinilo…',
+    splitSide: 'Separar en pistas…',
+    newSession: 'Sesión automática…',
+    exportUsb: 'Exportar a USB…',
+    musicDuplicates: 'Duplicados en Apple Music…',
     processCurrent: 'Convertir pista',
     processAll: 'Convertir todo',
+    tools: 'Herramientas',
     view: 'Ver',
     palette: 'Paleta de comandos',
     activity: 'Actividad',
@@ -176,7 +194,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Asistente de configuración…',
     website: 'Sitio web de Surco',
     aboutCredits:
-      'Hecha con cariño por Vicent Gozalbes\nvigosan@gmail.com\n\nGracias a @djotas y a quienes\naportan ideas y feedback.\n\ngetsurco.app',
+      'Hecha con cariño por Vicent Gozalbes\nvigosan@gmail.com\n\nGracias a @djotas y a quienes\naportan ideas y feedback.\n\nEtiquetas de vinilo con HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Buscar actualizaciones…',
     upToDate: 'Ya tienes la última versión de Surco.',
     updatesDevOnly: 'Las actualizaciones solo están disponibles en la app instalada.',
@@ -240,6 +258,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'Si sales ahora, Surco parará al acabar la canción que está copiando, o esperará a que termine de escribir la base de datos, y después se cerrará.',
     quitUsbCancel: 'Seguir exportando',
+    quitRecordingMessage: 'Hay una grabación en curso',
+    quitRecordingDetail: 'Si sales ahora, la grabación se para y se guarda lo grabado hasta aquí.',
+    quitRecordingCancel: 'Seguir grabando',
     quitCuesMessage: 'Hay cues sin guardar',
     quitCuesDetail: 'Si sales ahora se perderán los cambios de cues que no has guardado.',
     quitCuesCancel: 'Volver a los cues',
@@ -249,6 +270,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Carpeta de configuración',
     dialogPickTracks: 'Selecciona pistas',
     dialogOutputDir: 'Carpeta de salida',
+    dialogRecordingsDir: 'Carpeta de las grabaciones',
     dialogLostFiles: 'Carpeta donde buscar los archivos',
     dialogEngineLibrary: 'Biblioteca de Engine DJ',
     dialogVirtualdjLibrary: 'Carpeta de VirtualDJ',
@@ -282,8 +304,15 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Remove from Surco',
     removeAll: 'Remove all',
     reopenLastSession: 'Reopen last session',
+    recorder: 'Record…',
+    vinylLabel: 'Vinyl label…',
+    splitSide: 'Split into tracks…',
+    newSession: 'Automatic session…',
+    exportUsb: 'Export to USB…',
+    musicDuplicates: 'Duplicates in Apple Music…',
     processCurrent: 'Convert track',
     processAll: 'Convert all',
+    tools: 'Tools',
     view: 'View',
     palette: 'Command palette',
     activity: 'Activity',
@@ -311,7 +340,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Setup assistant…',
     website: 'Surco website',
     aboutCredits:
-      'Made with care by Vicent Gozalbes\nvigosan@gmail.com\n\nThanks to @djotas and everyone\nwho shares ideas and feedback.\n\ngetsurco.app',
+      'Made with care by Vicent Gozalbes\nvigosan@gmail.com\n\nThanks to @djotas and everyone\nwho shares ideas and feedback.\n\nVinyl labels use HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Check for Updates…',
     upToDate: "You're on the latest version of Surco.",
     updatesDevOnly: 'Updates are only available in the installed app.',
@@ -375,6 +404,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'If you quit now, Surco stops after the track it is copying, or waits until it has finished writing the database, and then closes.',
     quitUsbCancel: 'Keep exporting',
+    quitRecordingMessage: 'A recording is still running',
+    quitRecordingDetail: 'If you quit now, the recording stops and what it has so far is saved.',
+    quitRecordingCancel: 'Keep recording',
     quitCuesMessage: 'Some cues are not saved',
     quitCuesDetail: 'If you quit now, the cue changes you have not saved will be lost.',
     quitCuesCancel: 'Back to the cues',
@@ -384,6 +416,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Settings folder',
     dialogPickTracks: 'Choose tracks',
     dialogOutputDir: 'Output folder',
+    dialogRecordingsDir: 'Recordings folder',
     dialogLostFiles: 'Folder to look for the files in',
     dialogEngineLibrary: 'Engine DJ library',
     dialogVirtualdjLibrary: 'VirtualDJ folder',
@@ -417,8 +450,15 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Aus Surco entfernen',
     removeAll: 'Liste leeren',
     reopenLastSession: 'Letzte Sitzung wieder öffnen',
+    recorder: 'Aufnehmen…',
+    vinylLabel: 'Vinyl-Etikett…',
+    splitSide: 'In Tracks aufteilen…',
+    newSession: 'Automatische Session…',
+    exportUsb: 'Auf USB exportieren…',
+    musicDuplicates: 'Duplikate in Apple Music…',
     processCurrent: 'Track konvertieren',
     processAll: 'Alle konvertieren',
+    tools: 'Werkzeuge',
     view: 'Ansicht',
     palette: 'Befehlspalette',
     activity: 'Aktivität',
@@ -446,7 +486,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Einrichtungsassistent…',
     website: 'Surco-Website',
     aboutCredits:
-      'Mit Sorgfalt gemacht von Vicent Gozalbes\nvigosan@gmail.com\n\nDanke an @djotas und alle, die Ideen\nund Feedback beisteuern.\n\ngetsurco.app',
+      'Mit Sorgfalt gemacht von Vicent Gozalbes\nvigosan@gmail.com\n\nDanke an @djotas und alle, die Ideen\nund Feedback beisteuern.\n\nVinyl-Etiketten mit HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Nach Updates suchen…',
     upToDate: 'Du hast bereits die neueste Version von Surco.',
     updatesDevOnly: 'Updates sind nur in der installierten App verfügbar.',
@@ -511,6 +551,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'Wenn du jetzt beendest, stoppt Surco nach dem Titel, der gerade kopiert wird, oder wartet, bis die Datenbank geschrieben ist, und schließt sich dann.',
     quitUsbCancel: 'Weiter exportieren',
+    quitRecordingMessage: 'Es läuft noch eine Aufnahme',
+    quitRecordingDetail:
+      'Wenn du jetzt beendest, stoppt die Aufnahme und das bisher Aufgenommene wird gespeichert.',
+    quitRecordingCancel: 'Weiter aufnehmen',
     quitCuesMessage: 'Es gibt nicht gespeicherte Cues',
     quitCuesDetail:
       'Wenn du jetzt beendest, gehen die nicht gespeicherten Cue-Änderungen verloren.',
@@ -521,6 +565,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Einstellungsordner',
     dialogPickTracks: 'Tracks auswählen',
     dialogOutputDir: 'Ausgabeordner',
+    dialogRecordingsDir: 'Ordner für Aufnahmen',
     dialogLostFiles: 'Ordner, in dem die Dateien gesucht werden',
     dialogEngineLibrary: 'Engine-DJ-Bibliothek',
     dialogVirtualdjLibrary: 'VirtualDJ-Ordner',
@@ -554,8 +599,15 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Retirer de Surco',
     removeAll: 'Vider la liste',
     reopenLastSession: 'Rouvrir la dernière session',
+    recorder: 'Enregistrer du son…',
+    vinylLabel: 'Étiquette de vinyle…',
+    splitSide: 'Séparer en morceaux…',
+    newSession: 'Session automatique…',
+    exportUsb: 'Exporter vers USB…',
+    musicDuplicates: 'Doublons dans Apple Music…',
     processCurrent: 'Convertir le morceau',
     processAll: 'Tout convertir',
+    tools: 'Outils',
     view: 'Présentation',
     palette: 'Palette de commandes',
     activity: 'Activité',
@@ -583,7 +635,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Assistant de configuration…',
     website: 'Site web de Surco',
     aboutCredits:
-      'Fait avec soin par Vicent Gozalbes\nvigosan@gmail.com\n\nMerci à @djotas et à toutes les personnes\nqui partagent idées et retours.\n\ngetsurco.app',
+      'Fait avec soin par Vicent Gozalbes\nvigosan@gmail.com\n\nMerci à @djotas et à toutes les personnes\nqui partagent idées et retours.\n\nÉtiquettes de vinyle en HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Rechercher les mises à jour…',
     upToDate: 'Tu as déjà la dernière version de Surco.',
     updatesDevOnly: "Les mises à jour ne sont disponibles que dans l'app installée.",
@@ -649,6 +701,10 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       "Si tu quittes maintenant, Surco s'arrête après le morceau en cours de copie, ou attend la fin de l'écriture de la base de données, puis se ferme.",
     quitUsbCancel: "Continuer l'export",
+    quitRecordingMessage: 'Un enregistrement est en cours',
+    quitRecordingDetail:
+      "Si tu quittes maintenant, l'enregistrement s'arrête et ce qui est déjà enregistré est conservé.",
+    quitRecordingCancel: "Continuer l'enregistrement",
     quitCuesMessage: 'Des cues ne sont pas enregistrés',
     quitCuesDetail:
       'Si tu quittes maintenant, les modifications de cues non enregistrées seront perdues.',
@@ -659,6 +715,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Dossier de configuration',
     dialogPickTracks: 'Choisis des morceaux',
     dialogOutputDir: 'Dossier de sortie',
+    dialogRecordingsDir: 'Dossier des enregistrements',
     dialogLostFiles: 'Dossier où chercher les fichiers',
     dialogEngineLibrary: 'Bibliothèque Engine DJ',
     dialogVirtualdjLibrary: 'Dossier VirtualDJ',
@@ -692,8 +749,15 @@ const strings: Record<MenuLang, MenuStrings> = {
     remove: 'Remover do Surco',
     removeAll: 'Limpar a lista',
     reopenLastSession: 'Reabrir a última sessão',
+    recorder: 'Gravar…',
+    vinylLabel: 'Etiqueta de vinil…',
+    splitSide: 'Separar em faixas…',
+    newSession: 'Sessão automática…',
+    exportUsb: 'Exportar para USB…',
+    musicDuplicates: 'Duplicatas no Apple Music…',
     processCurrent: 'Converter faixa',
     processAll: 'Converter tudo',
+    tools: 'Ferramentas',
     view: 'Visualizar',
     palette: 'Paleta de comandos',
     activity: 'Atividade',
@@ -721,7 +785,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     setupAssistant: 'Assistente de configuração…',
     website: 'Site do Surco',
     aboutCredits:
-      'Feito com carinho por Vicent Gozalbes\nvigosan@gmail.com\n\nObrigado a @djotas e a todos que\ncompartilham ideias e feedback.\n\ngetsurco.app',
+      'Feito com carinho por Vicent Gozalbes\nvigosan@gmail.com\n\nObrigado a @djotas e a todos que\ncompartilham ideias e feedback.\n\nEtiquetas de vinil com HarmonyOS Sans Fonts\n\ngetsurco.app',
     checkUpdates: 'Buscar atualizações…',
     upToDate: 'Você já tem a versão mais recente do Surco.',
     updatesDevOnly: 'As atualizações só estão disponíveis no app instalado.',
@@ -785,6 +849,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitUsbDetail:
       'Se você sair agora, o Surco para depois da faixa que está copiando, ou espera terminar de gravar o banco de dados, e então fecha.',
     quitUsbCancel: 'Continuar exportando',
+    quitRecordingMessage: 'Ainda há uma gravação em andamento',
+    quitRecordingDetail: 'Se você sair agora, a gravação para e o que já foi gravado é salvo.',
+    quitRecordingCancel: 'Continuar gravando',
     quitCuesMessage: 'Há cues não salvos',
     quitCuesDetail: 'Se você sair agora, as alterações de cues não salvas serão perdidas.',
     quitCuesCancel: 'Voltar aos cues',
@@ -794,6 +861,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Pasta de configuração',
     dialogPickTracks: 'Escolha faixas',
     dialogOutputDir: 'Pasta de saída',
+    dialogRecordingsDir: 'Pasta das gravações',
     dialogLostFiles: 'Pasta onde procurar os arquivos',
     dialogEngineLibrary: 'Biblioteca do Engine DJ',
     dialogVirtualdjLibrary: 'Pasta do VirtualDJ',

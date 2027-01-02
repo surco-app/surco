@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { Side } from '../../../shared/sides'
@@ -40,6 +40,7 @@ async function offer(session: SessionData) {
       selectedPath: null,
       selectedPaths: [],
       selectRestored: vi.fn(),
+      recovered: NONE,
       tracksListView: () => null,
       showTracks,
       playbackPosition: () => null,
@@ -60,6 +61,8 @@ async function offer(session: SessionData) {
     seedRestoredBaked,
   }
 }
+
+const NONE: ReadonlySet<string> = new Set()
 
 const withEdits: SessionData = {
   paths: ['/music/a.wav'],
@@ -123,6 +126,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -258,6 +262,7 @@ describe('useSessionPersistence', () => {
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
+          recovered: NONE,
           tracksListView: () => null,
           showTracks: vi.fn(),
           playbackPosition: () => null,
@@ -296,6 +301,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -345,6 +351,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -398,6 +405,7 @@ describe('useSessionPersistence', () => {
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
+          recovered: NONE,
           tracksListView: () => null,
           showTracks: vi.fn(),
           playbackPosition: () => null,
@@ -479,6 +487,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -531,6 +540,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -590,6 +600,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => kept,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -631,6 +642,7 @@ describe('useSessionPersistence', () => {
           selectedPath,
           selectedPaths,
           selectRestored: vi.fn(),
+          recovered: NONE,
           tracksListView: () => null,
           showTracks: vi.fn(),
           playbackPosition: () => null,
@@ -685,6 +697,7 @@ describe('useSessionPersistence', () => {
           selectedPath,
           selectedPaths,
           selectRestored: vi.fn(),
+          recovered: NONE,
           tracksListView: () => null,
           showTracks: vi.fn(),
           playbackPosition: () => null,
@@ -740,6 +753,7 @@ describe('useSessionPersistence', () => {
         selectedPath: '/music/a.wav',
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => ({ path: '/music/a.wav', time }),
@@ -781,6 +795,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -817,6 +832,7 @@ describe('useSessionPersistence', () => {
         selectedPath: null,
         selectedPaths: [],
         selectRestored: vi.fn(),
+        recovered: NONE,
         tracksListView: () => null,
         showTracks: vi.fn(),
         playbackPosition: () => null,
@@ -879,6 +895,7 @@ describe('useSessionPersistence', () => {
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
+          recovered: NONE,
           tracksListView: () => null,
           showTracks: vi.fn(),
           playbackPosition: () => null,
@@ -942,6 +959,7 @@ describe('useSessionPersistence', () => {
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
+          recovered: NONE,
           tracksListView: () => null,
           showTracks: vi.fn(),
           playbackPosition: () => null,
@@ -998,6 +1016,7 @@ describe('useSessionPersistence', () => {
           selectedPath: null,
           selectedPaths: [],
           selectRestored: vi.fn(),
+          recovered: NONE,
           tracksListView: () => null,
           showTracks: vi.fn(),
           playbackPosition: () => null,
@@ -1112,6 +1131,7 @@ describe('useSessionPersistence', () => {
             selectedPath: null,
             selectedPaths: [],
             selectRestored: vi.fn(),
+            recovered: NONE,
             tracksListView: () => null,
             showTracks: vi.fn(),
             playbackPosition: () => null,
@@ -1141,5 +1161,168 @@ describe('useSessionPersistence', () => {
       await act(async () => result.current.reopen())
       expect(addPaths).toHaveBeenCalledWith(cleared.paths, cleared.edits)
     })
+  })
+})
+
+// A recording left behind by a crash comes to the list on its own at launch. The DJ has not begun
+// anything with it, and the session of last night is still the one to go back to.
+describe('with only the recordings recovered at launch in Tracks', () => {
+  const row = (path: string): TrackItem =>
+    ({ id: path, inputPath: path, inFiles: true, meta: emptyMetadata() }) as TrackItem
+  const LEFT = '/rec/Sesión.wav'.normalize('NFD')
+  const recovered: ReadonlySet<string> = new Set([LEFT.normalize('NFC')])
+  const SESSION: SessionData = { paths: ['/music/a.wav', '/music/b.wav'], edits: {} }
+
+  async function launch(last: SessionData | Promise<SessionData> = SESSION) {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => void vi.useRealTimers())
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    const saveLastSessionSync = vi.fn<Api['saveLastSessionSync']>()
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      getLastSession: vi.fn(async () => last),
+      saveLastSession,
+      saveLastSessionSync,
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+      expandPaths: vi.fn(async (paths: string[]) => paths),
+    }
+    const tracksRef: { current: TrackItem[] } = { current: [] }
+    const addPaths = vi.fn().mockResolvedValue(undefined)
+    const reportNothingReopened = vi.fn()
+    const view = renderHook(
+      ({ tracks, sides = [] }: { tracks: TrackItem[]; sides?: Side[] }) => {
+        tracksRef.current = tracks
+        return useSessionPersistence({
+          tracks,
+          tracksRef,
+          recovered,
+          addPaths,
+          reportNothingReopened,
+          seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
+          store: createAppStore(),
+          selectedPath: null,
+          selectedPaths: [],
+          selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
+          playbackPosition: () => null,
+          resumePlayback: vi.fn(),
+          sides,
+          restoreSides: vi.fn(),
+        })
+      },
+      { initialProps: { tracks: [] as TrackItem[] } },
+    )
+    const pass = (ms = 5_000): Promise<void> =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+    await pass(0)
+    return { ...view, pass, saveLastSession, saveLastSessionSync, addPaths, reportNothingReopened }
+  }
+
+  it('goes on offering the last session, and leaves the saved one as it is', async () => {
+    const { result, rerender, pass, saveLastSession, saveLastSessionSync } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await pass()
+    expect(result.current.offered).toBe(2)
+    expect(result.current.canReopen()).toBe(true)
+    expect(result.current.held).toBe(true)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saveLastSession).not.toHaveBeenCalled()
+    expect(saveLastSessionSync).not.toHaveBeenCalled()
+  })
+
+  // Looking at the row is what begins the write, and the list is empty by the time it is done.
+  it('leaves the saved session as it is when they are taken out of the list', async () => {
+    const { result, rerender, pass, saveLastSession } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await pass(500)
+    rerender({ tracks: [] })
+    await pass()
+    expect(saveLastSession).not.toHaveBeenCalled()
+    expect(result.current.offered).toBe(2)
+  })
+
+  it('leaves it as it is too when Surco quits just after', async () => {
+    const { rerender, pass, saveLastSession, saveLastSessionSync } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await pass(500)
+    rerender({ tracks: [] })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saveLastSessionSync).not.toHaveBeenCalled()
+    expect(saveLastSession).not.toHaveBeenCalled()
+  })
+
+  // Read from a share, the saved list can come after the recordings.
+  it('waits for the last session to be read before it takes its place', async () => {
+    let answer = (_: SessionData): void => {}
+    const { result, rerender, pass, saveLastSession } = await launch(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    rerender({ tracks: [row(LEFT)] })
+    await pass()
+    expect(saveLastSession).not.toHaveBeenCalled()
+    await act(async () => answer(SESSION))
+    await pass()
+    expect(result.current.offered).toBe(2)
+    expect(saveLastSession).not.toHaveBeenCalled()
+  })
+
+  it('brings the session back beside them', async () => {
+    const { result, rerender, pass, addPaths, reportNothingReopened } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await act(async () => void result.current.reopen())
+    await pass(0)
+    expect(addPaths).toHaveBeenCalledExactlyOnceWith(SESSION.paths, {})
+    expect(reportNothingReopened).not.toHaveBeenCalled()
+  })
+
+  it('does not add one again that the session had too', async () => {
+    const { result, rerender, pass, addPaths } = await launch({
+      paths: [LEFT, '/music/a.wav'],
+      edits: {},
+    })
+    rerender({ tracks: [row(LEFT)] })
+    await act(async () => void result.current.reopen())
+    await pass(0)
+    expect(addPaths).toHaveBeenCalledExactlyOnceWith(['/music/a.wav'], {})
+  })
+
+  it('says so when none of the files of the session are there', async () => {
+    const { result, rerender, pass, reportNothingReopened } = await launch()
+    window.api.expandPaths = vi.fn<Api['expandPaths']>().mockResolvedValue([])
+    rerender({ tracks: [row(LEFT)] })
+    await act(async () => void result.current.reopen())
+    await pass(0)
+    expect(reportNothingReopened).toHaveBeenCalledTimes(1)
+    expect(result.current.offered).toBe(2)
+  })
+
+  it('takes the offer away and saves as ever once the DJ adds something', async () => {
+    const { result, rerender, pass, saveLastSession } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await pass()
+    rerender({ tracks: [row(LEFT), row('/music/new.wav')] })
+    await pass()
+    expect(result.current.offered).toBe(0)
+    expect(result.current.canReopen()).toBe(false)
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual([LEFT, '/music/new.wav'])
+    expect(result.current.held).toBe(false)
+    // From then on they are tracks like any other.
+    rerender({ tracks: [row(LEFT)] })
+    await pass()
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual([LEFT])
+  })
+
+  it('saves them when there is no session to go back to', async () => {
+    const { result, rerender, pass, saveLastSession } = await launch({ paths: [], edits: {} })
+    expect(result.current.held).toBe(true)
+    rerender({ tracks: [row(LEFT)] })
+    await pass()
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual([LEFT])
+    expect(result.current.held).toBe(false)
   })
 })

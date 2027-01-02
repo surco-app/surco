@@ -45,6 +45,7 @@ import { withPhraseCount } from '../../shared/phraseCount'
 import { movedEntries, reorderedEntries } from '../../shared/playlistOrder'
 import { PREPARE_ID } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
+import type { Recording } from '../../shared/recorder'
 import { DEFAULT_SESSION_WIZARD } from '../../shared/sessionSettings'
 import { trackRanges } from '../../shared/sideCuts'
 import type { SimilarStatus } from '../../shared/similar'
@@ -120,6 +121,7 @@ import {
   type TrashOne,
 } from './test/api'
 import { fakeDataTransfer, installDragEvent } from './test/drag'
+import { createFakeRecorder } from './test/fakeRecorder'
 import { fakePrepare } from './test/prepare'
 import { savedRead } from './test/savedRead'
 import { hoverTooltip } from './test/tooltip'
@@ -728,9 +730,11 @@ function setApi(over: Record<string, unknown> = {}): void {
     cancelJob: vi.fn(),
     reportUnsavedCues: vi.fn<Api['reportUnsavedCues']>(),
     setPlaybackSounding: vi.fn<Api['setPlaybackSounding']>(),
+    setMenuTools: vi.fn<Api['setMenuTools']>(),
     setHeldPaths: vi.fn<Api['setHeldPaths']>(),
     reportBaked: vi.fn<Api['reportBaked']>(),
     quit: stubApi().quit,
+    recorder: stubApi().recorder,
     ...over,
     cues: { ...stubApi().cues, ...(over.cues as object | undefined) },
     dj: djReads(
@@ -4881,6 +4885,21 @@ describe('App auto-match in a DJ library tab', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-automatched')).toHaveLength(1))
     expect(JSON.stringify(search.mock.calls)).toContain('Alpha')
     expect(JSON.stringify(search.mock.calls)).not.toContain('Bravo')
+  })
+})
+
+describe('App Tools menu', () => {
+  // The menu bar cannot see the list: without being told, it would offer to split nothing.
+  it('says which tools can be used as the selection changes', async () => {
+    const setMenuTools = vi.fn<Api['setMenuTools']>()
+    setApi({ setMenuTools })
+    await renderApp()
+    expect(setMenuTools.mock.lastCall?.[0]).not.toContain('split-side')
+    const [first, second] = await addTwoTracks()
+    fireEvent.click(first)
+    await waitFor(() => expect(setMenuTools.mock.lastCall?.[0]).toContain('split-side'))
+    fireEvent.click(second, { metaKey: true })
+    await waitFor(() => expect(setMenuTools.mock.lastCall?.[0]).not.toContain('split-side'))
   })
 })
 
@@ -38110,6 +38129,221 @@ describe('App shared cue flows', () => {
     expect(window.api.openCueFlowFile).toHaveBeenCalledWith('/m/Ana.SurcoFlow')
     expect(window.api.openCueFlowFile).toHaveBeenCalledTimes(1)
     expect(window.api.expandPaths).toHaveBeenCalledWith(['/m/a.wav'], true)
+  })
+})
+
+describe('recording', () => {
+  it('opens with the recordings of the last time in the list', async () => {
+    const fake = createFakeRecorder({ phase: 'off' })
+    vi.mocked(fake.api.pending).mockResolvedValue([{ ...TAKE, path: '/rec/Left behind.wav' }])
+    setApi({ recorder: fake.api })
+    await renderApp()
+    expect(await screen.findByTestId('track-row')).toHaveTextContent('Left behind')
+    // Once it is saved with the session.
+    await waitFor(
+      () => expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
+      { timeout: 3_000 },
+    )
+    expect(await screen.findByTestId('recording-notice')).toHaveTextContent(
+      i18n.t('recorder.recovered', { count: 1 }),
+    )
+  })
+
+  const row = (name: string): HTMLElement => {
+    const found = screen.getAllByTestId('track-row').find((r) => r.textContent?.includes(name))
+    if (!found) throw new Error(`no row of ${name}`)
+    return found
+  }
+
+  // A crash the night before left a recording, which is no reason to lose the way back to the
+  // list the DJ had.
+  it('goes on offering the last session beside what it recovered, and reopens it there', async () => {
+    const fake = createFakeRecorder({ phase: 'off' })
+    vi.mocked(fake.api.pending).mockResolvedValue([{ ...TAKE, path: '/rec/Left behind.wav' }])
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    setApi({
+      recorder: fake.api,
+      getLastSession: vi
+        .fn<Api['getLastSession']>()
+        .mockResolvedValue({ paths: ['/music/a.wav', '/music/b.wav'], edits: {} }),
+      saveLastSession,
+    })
+    await renderApp()
+    await waitFor(() => expect(row('Left behind')).toBeInTheDocument())
+    // It came on its own, so it is not opened.
+    expect(row('Left behind')).toHaveAttribute('aria-selected', 'false')
+    const reopen = within(await screen.findByTestId('recording-notice')).getByRole('button', {
+      name: i18n.t('commands.reopenLastSession'),
+    })
+    // The saved session holds nothing of it, so the recorder goes on remembering it.
+    await new Promise((r) => setTimeout(r, 1_200))
+    expect(saveLastSession).not.toHaveBeenCalled()
+    expect(fake.api.settle).not.toHaveBeenCalled()
+
+    fireEvent.click(reopen)
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(screen.queryByTestId('recording-notice')).toBeNull()
+    await waitFor(
+      () => expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
+      { timeout: 3_000 },
+    )
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual([
+      '/rec/Left behind.wav',
+      '/music/a.wav',
+      '/music/b.wav',
+    ])
+  })
+
+  it('adds one that ends with no window open without taking the DJ from where they are', async () => {
+    const fake = createFakeRecorder({ phase: 'off' })
+    vi.mocked(fake.api.keep).mockImplementation(async () => {
+      fake.set({ phase: 'off', recording: null })
+      return '/rec/Warehouse.wav'
+    })
+    setApi({
+      recorder: fake.api,
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click((await addOneTrack())[0])
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
+    act(() => fake.set({ phase: 'done', recording: TAKE }))
+    await waitFor(() =>
+      expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Warehouse.wav'),
+    )
+    expect(screen.getByTestId('source-rail-engine')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+    expect(row('Warehouse')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // Its disk took too long to put the name, and by then the window to split it was open.
+  it('follows the recording to its name when that lands late, also in the window that splits it', async () => {
+    const fake = await finished()
+    vi.mocked(fake.api.keep).mockImplementation(async () => {
+      fake.set({ phase: 'listening', recording: null })
+      return TAKE.path
+    })
+    fireEvent.click(screen.getByTestId('recorder-split'))
+    await screen.findByTestId('split-side-modal')
+    act(() => fake.news({ what: 'named', path: TAKE.path, to: '/rec/Warehouse.wav' }))
+    await waitFor(() => expect(window.api.sideLevels).toHaveBeenCalledWith('/rec/Warehouse.wav'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(fake.api.settle).toHaveBeenLastCalledWith('/rec/Warehouse.wav')
+  })
+
+  const TAKE: Recording = {
+    path: '/rec/take.wav',
+    rate: 44_100,
+    seconds: 612,
+    bits: 24,
+    peak: 0.5,
+    clips: 0,
+    lost: 0,
+    overloads: 0,
+    why: 'asked',
+  }
+  it('shows a recording in the bar while no window shows it, and goes back to it from there', async () => {
+    const fake = createFakeRecorder({ phase: 'recording', seconds: 65 })
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        load = async () => this
+      },
+    )
+    Object.defineProperty(document, 'fonts', { value: { add: () => {} }, configurable: true })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      Reflect.deleteProperty(document, 'fonts')
+    })
+    setApi({ recorder: fake.api })
+    await renderApp()
+    expect(await screen.findByTestId('recorder-pill-time')).toHaveTextContent('1:05')
+    act(() => menuListener?.('vinyl-label'))
+    await waitFor(() => expect(screen.queryByTestId('recorder-pill-face')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.click(await screen.findByTestId('recorder-pill-face'))
+    await screen.findByTestId('recorder-modal')
+    expect(screen.queryByTestId('recorder-pill-face')).toBeNull()
+  })
+
+  // A recording just finished in its window, which main keeps under the name it is given.
+  async function finished(): Promise<ReturnType<typeof createFakeRecorder>> {
+    const fake = createFakeRecorder({ phase: 'recording' })
+    vi.mocked(fake.api.keep).mockImplementation(async (name) => {
+      if (!fake.state().recording) return null
+      fake.set({ phase: 'listening', recording: null })
+      return `/rec/${name}.wav`
+    })
+    vi.mocked(fake.api.discard).mockImplementation(async () => {
+      fake.set({ phase: 'listening', recording: null })
+    })
+    setApi({ recorder: fake.api, sideLevels: vi.fn().mockResolvedValue([]) })
+    await renderApp()
+    await screen.findByTestId('add-files')
+    act(() => menuListener?.('recorder'))
+    await screen.findByTestId('recorder-toggle')
+    act(() => fake.set({ phase: 'done', recording: TAKE, seconds: TAKE.seconds }))
+    fireEvent.change(await screen.findByTestId('recorder-name'), {
+      target: { value: 'Warehouse' },
+    })
+    return fake
+  }
+  const added = async (): Promise<void> => {
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.getByTestId('track-row')).toHaveTextContent('Warehouse')
+    await waitFor(() => expect(screen.queryByTestId('recorder-modal')).toBeNull())
+  }
+
+  it('adds the recording and goes on to split it', async () => {
+    const fake = await finished()
+    fireEvent.click(screen.getByTestId('recorder-split'))
+    await added()
+    expect(await screen.findByTestId('split-side-modal')).toBeInTheDocument()
+    expect(window.api.sideLevels).toHaveBeenCalledWith('/rec/Warehouse.wav')
+    expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Warehouse.wav')
+  })
+
+  it('only adds it when it is wanted whole', async () => {
+    await finished()
+    fireEvent.click(screen.getByTestId('recorder-add'))
+    await added()
+    expect(screen.queryByTestId('split-side-modal')).toBeNull()
+  })
+
+  it.each([
+    ['its cross', () => fireEvent.click(screen.getByTestId('recorder-close'))],
+    ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+  ])('adds it whole, with the name written, when %s closes the window', async (_, close) => {
+    const fake = await finished()
+    close()
+    await added()
+    expect(fake.api.keep).toHaveBeenNthCalledWith(1, 'Warehouse')
+    expect(screen.queryByTestId('split-side-modal')).toBeNull()
+  })
+
+  it('does not add the one that was thrown away, and Escape on the question keeps the window', async () => {
+    const fake = await finished()
+    fireEvent.click(screen.getByTestId('recorder-discard'))
+    fireEvent.keyDown(await screen.findByTestId('confirm-cancel'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('confirm-cancel')).toBeNull())
+    expect(screen.getByTestId('recorder-name')).toHaveValue('Warehouse')
+    fireEvent.click(screen.getByTestId('recorder-discard'))
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await screen.findByTestId('recorder-toggle')
+    expect(fake.api.discard).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('recorder-close'))
+    await waitFor(() => expect(screen.queryByTestId('recorder-modal')).toBeNull())
+    expect(screen.queryByTestId('track-row')).toBeNull()
+    expect(fake.api.keep).not.toHaveBeenCalled()
   })
 })
 

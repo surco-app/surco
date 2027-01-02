@@ -2,6 +2,7 @@ import { measureOtherAudio, type OtherAudioShift } from '../shared/analysisShift
 import { autoCue, type TasteTrack, type TunedTaste } from '../shared/autoCue'
 import type { ReplaceShift } from '../shared/replaceShift'
 import type { BpmResult, KeyResult, TrackCues, TrackMetadata } from '../shared/types'
+import type { TrackProfile } from '../shared/vinylCompare'
 import { auditGrid, type BeatGridFit, fitBeatGrid, type GridAuditRun } from './beatGrid'
 import { type FullScan, killScansFor, runChannelScan } from './channelScan'
 import { detectClicks } from './clickDetect'
@@ -58,6 +59,7 @@ import {
 import { detectBpm } from './tempo'
 import { planTraktorBatch, type TraktorBatchPlan } from './traktorBatchPlan'
 import { runTraktorRead, type TraktorReadName } from './traktorReads'
+import { trackProfile } from './vinylProfile'
 import type { VirtualdjRoot } from './virtualdjLibrary'
 import { runVirtualdjRead, type VirtualdjReadName } from './virtualdjReads'
 import { computePeaks } from './waveform'
@@ -86,6 +88,7 @@ export type WorkerJob =
   // Loads onnxruntime-web lazily (see embedPcm) so only a worker that embeds ever pays for it.
   | { type: 'embedding'; assetsDir: string; pcm: Float32Array }
   | { type: 'beatGrid'; pcm: Float32Array; sampleRate: number }
+  | { type: 'vinylProfile'; pcm: Float32Array; sampleRate: number }
   | {
       type: 'gridAudit'
       pcm: Float32Array
@@ -226,6 +229,7 @@ export type WorkerJobResult =
   | Map<string, number>
   | BpmResult
   | BeatGridFit
+  | TrackProfile
   | GridAuditRun
   | KeyResult
   | number[]
@@ -303,6 +307,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       return import('./embeddingEngine').then((engine) => engine.embedPcm(job.assetsDir, job.pcm))
     case 'beatGrid':
       return fitBeatGrid(job.pcm, job.sampleRate)
+    case 'vinylProfile':
+      return trackProfile(job.pcm, job.sampleRate)
     case 'gridAudit':
       return {
         ...auditGrid(job.pcm, job.sampleRate, job.beats, job.leadMs),

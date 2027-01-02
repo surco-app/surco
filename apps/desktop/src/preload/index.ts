@@ -5,6 +5,8 @@ import type { WindowSnapshot } from '../shared/diagnostics'
 import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { LabelSize } from '../shared/labelPrinters'
+import type { MenuTool } from '../shared/menuTools'
 import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { SimilarStatus } from '../shared/similar'
@@ -57,11 +59,13 @@ import type {
   WaveformScan,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
+import type { TrackProfile } from '../shared/vinylCompare'
 import type { Api, SmartListDraft } from './api'
 import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
 import { createLostFilesApi } from './lostFiles'
 import { createQuitApi } from './quit'
+import { createRecorderApi } from './recorder'
 import { createTransferApi } from './transfer'
 
 // The renderer half of shared/audioIpcContract.ts: every analysis invoke goes
@@ -146,6 +150,8 @@ const api: Api = {
   clearCache: (): Promise<void> => ipcRenderer.invoke('cache:clear'),
   pickConfigDir: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickConfigDir'),
   pickFiles: () => ipcRenderer.invoke('dialog:pickFiles'),
+  vinylProfile: (path: string): Promise<TrackProfile | null> =>
+    ipcRenderer.invoke('vinyl:profile', path),
   pickOutputDir: () => ipcRenderer.invoke('dialog:pickOutputDir'),
   detectTraktorNmlPath: () => ipcRenderer.invoke('traktor:detectNmlPath'),
   traktorCollectionInUse: (path: string): Promise<string | null> =>
@@ -258,6 +264,7 @@ const api: Api = {
   cues: createCuesApi(ipcRenderer),
   transfer: createTransferApi(ipcRenderer),
   lostFiles: createLostFilesApi(ipcRenderer),
+  recorder: createRecorderApi(ipcRenderer),
   similar: {
     status: () => ipcRenderer.invoke('similar:status'),
     onStatus: (cb: (status: SimilarStatus) => void): (() => void) => {
@@ -440,6 +447,8 @@ const api: Api = {
   trashEmpty: (): Promise<void> => ipcRenderer.invoke('trash:empty'),
   trashReveal: (): Promise<void> => ipcRenderer.invoke('trash:reveal'),
   copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
+  printLabelPages: (images: string[], size: LabelSize): Promise<boolean> =>
+    ipcRenderer.invoke('label:printPages', images, size),
   logInfo: (message: string): void => ipcRenderer.send('log:info', message),
   reportSnapshot: (counts: Omit<WindowSnapshot, 'heapUsedMb' | 'heapLimitMb'>): void => {
     const heap = process.getHeapStatistics()
@@ -586,6 +595,7 @@ const api: Api = {
   setDockFrames: (frames: DockIconFrames): void => ipcRenderer.send('dock:frames', frames),
   setDockPlaying: (playing: boolean): void => ipcRenderer.send('dock:playing', playing),
   setPlaybackSounding: (sounding: boolean): void => ipcRenderer.send('playback:sounding', sounding),
+  setMenuTools: (ids: MenuTool[]): void => ipcRenderer.send('menu:tools', ids),
   setHeldPaths: (paths: string[]): void => ipcRenderer.send('playback:held', paths),
 }
 

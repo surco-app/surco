@@ -158,6 +158,7 @@ import { LIBRARY_NAME } from '../renderer/src/lib/reviewLibraries'
 import { musicSource, type ReviewSource } from '../renderer/src/lib/reviewSource'
 import { SettingsProvider } from '../renderer/src/lib/settingsContext'
 import { detectTrim } from '../renderer/src/lib/trim'
+import { createFakeRecorder } from '../renderer/src/test/fakeRecorder'
 import { fakePrepare } from '../renderer/src/test/prepare'
 import type { TrackItem } from '../renderer/src/types'
 import { trashLimits } from '../shared/backupPolicy'
@@ -1156,6 +1157,8 @@ function scenarioApi(
       rank: async () => [],
       fit: async () => ({ seedVocal: null, rows: [] }),
     },
+    // No scenario records: App only asks on mount whether something was left unfinished.
+    recorder: createFakeRecorder({ supported: false, phase: 'off' }).api,
     // App listens for transfer events on mount; no scenario takes tracks to another program.
     transfer: {
       plan: () => notWiredTransfer('plan'),

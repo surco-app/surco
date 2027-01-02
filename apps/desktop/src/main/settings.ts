@@ -27,8 +27,11 @@ import {
 import type { DjProgram } from '../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../shared/editorSections'
 import { normalizeHiddenSources } from '../shared/hiddenSources'
+import { normalizeLabelFont } from '../shared/labelFont'
+import { normalizeLabelCopies, normalizeLabelPrinters } from '../shared/labelPrinters'
 import { normalizeMatchingDismissed } from '../shared/matchingSuggestions'
 import { FORMAT_SETTINGS } from '../shared/outputFormats'
+import { normalizeRecorderOptions } from '../shared/recorder'
 import {
   DEFAULT_SESSION_WIZARD,
   normalizeSessionsMade,
@@ -43,6 +46,8 @@ import type {
   NormalizeConfig,
   Settings,
 } from '../shared/types'
+import { normalizeVinylBlock, normalizeVinylParts, normalizeVinylRows } from '../shared/vinylCount'
+import { normalizeVinylFormat, normalizeVinylOwnFormat } from '../shared/vinylFormat'
 import { migratedSyncToggles } from './syncToggleMigration'
 import { virtualdjHomeDir } from './virtualdjLibrary'
 
@@ -262,6 +267,11 @@ export const LOCAL_KEYS = [
   // Same for the rekordbox collection override.
   'rekordboxDbPath',
   'virtualdjLibraryDir',
+  // The printers of one desk, like its sound outputs.
+  'labelPrinters',
+  'labelPrinter',
+  'recorderInput',
+  'recorderOptions',
   'completeCuesOnClose',
   'hasSeenOnboarding',
   'conversionCount',
@@ -472,6 +482,19 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     cueGridTolerance: normalizeCueGridTolerance(patch.cueGridTolerance ?? base.cueGridTolerance),
     cueLettersByTime: (patch.cueLettersByTime ?? base.cueLettersByTime) !== false,
     cueGridMagnet: (patch.cueGridMagnet ?? base.cueGridMagnet) !== false,
+    vinylParts: normalizeVinylParts(patch.vinylParts ?? base.vinylParts),
+    vinylBlock: normalizeVinylBlock(patch.vinylBlock ?? base.vinylBlock),
+    vinylFormat: normalizeVinylFormat(patch.vinylFormat ?? base.vinylFormat),
+    vinylOwnFormat: normalizeVinylOwnFormat(patch.vinylOwnFormat ?? base.vinylOwnFormat),
+    labelPrinters: normalizeLabelPrinters(patch.labelPrinters ?? base.labelPrinters),
+    labelFont: normalizeLabelFont(patch.labelFont ?? base.labelFont),
+    vinylFit: (patch.vinylFit ?? base.vinylFit) === true || undefined,
+    labelCopies: normalizeLabelCopies(patch.labelCopies ?? base.labelCopies),
+    labelPrinter: typeof patch.labelPrinter === 'string' ? patch.labelPrinter : base.labelPrinter,
+    recorderInput:
+      typeof patch.recorderInput === 'string' ? patch.recorderInput : base.recorderInput,
+    recorderOptions: normalizeRecorderOptions(patch.recorderOptions ?? base.recorderOptions),
+    vinylLastCount: normalizeVinylRows(patch.vinylLastCount ?? base.vinylLastCount),
     cuePhrasesShown: (patch.cuePhrasesShown ?? base.cuePhrasesShown) !== false,
     cuePhrasesAuto: (patch.cuePhrasesAuto ?? base.cuePhrasesAuto) === true,
     cueAutoMarkOnOpen: (patch.cueAutoMarkOnOpen ?? base.cueAutoMarkOnOpen) !== false,
@@ -700,6 +723,10 @@ const MACHINE_STATE_KEYS = [
   'similarSound',
   'audioOutput',
   'headphones',
+  'labelPrinters',
+  'labelPrinter',
+  'recorderInput',
+  'recorderOptions',
   'donateNudgeMilestone',
 ] as const satisfies readonly (keyof Settings)[]
 

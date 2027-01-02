@@ -30,6 +30,14 @@ describe('useOverlays palette over another modal', () => {
   })
 })
 
+describe('useOverlays recorder', () => {
+  it('opens the recorder', () => {
+    const { result } = renderHook(() => useOverlays())
+    act(() => result.current.openRecorder())
+    expect(result.current.activeModal).toEqual({ type: 'recorder' })
+  })
+})
+
 describe('useOverlays feedback', () => {
   it('opens the feedback dialog carrying the error it reports', () => {
     const { result } = renderHook(() => useOverlays())

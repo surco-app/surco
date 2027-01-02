@@ -14,10 +14,13 @@ import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { LabelSize } from '../shared/labelPrinters'
 import type { LostFilesApi } from '../shared/lostFiles'
+import type { MenuTool } from '../shared/menuTools'
 import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
+import type { RecorderApi } from '../shared/recorder'
 import type { SidePiece } from '../shared/sides'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
@@ -106,6 +109,7 @@ import type {
   WaveformScan,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
+import type { TrackProfile } from '../shared/vinylCompare'
 
 export interface CuesApi {
   trackCues: (contentId: string) => Promise<TrackCues | null>
@@ -269,6 +273,8 @@ export interface Api {
   clearCache: () => Promise<void>
   pickConfigDir: () => Promise<string | null>
   pickFiles: () => Promise<string[]>
+  // How loud each beat of a track is, or null where there is no beat to hear.
+  vinylProfile: (path: string) => Promise<TrackProfile | null>
   pickOutputDir: () => Promise<string | null>
   // Proposes a collection.nml to offer in Settings; the caller must have the user
   // confirm it before saving — see traktorNmlPath.ts.
@@ -405,6 +411,7 @@ export interface Api {
   cues: CuesApi
   transfer: TransferApi
   lostFiles: LostFilesApi
+  recorder: RecorderApi
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>
@@ -555,6 +562,8 @@ export interface Api {
   trashEmpty: () => Promise<void>
   trashReveal: () => Promise<void>
   copyText: (text: string) => Promise<void>
+  // False when the print window of the system is closed without printing.
+  printLabelPages: (images: string[], size: LabelSize) => Promise<boolean>
   // Fire-and-forget: renderer crashes land in main's log file, the only forensic
   // artifact in an app with no telemetry.
   logError: (message: string, stack?: string) => void
@@ -675,6 +684,8 @@ export interface Api {
   // The file's embedded art at its original resolution, for the cover lightbox.
   readCoverFull: (path: string) => Promise<string | null>
   onMenuCommand: (cb: (id: string) => void) => () => void
+  // Which of the Tools menu can be used right now.
+  setMenuTools: (ids: MenuTool[]) => void
   onProcessProgress: (cb: (progress: ProcessProgress) => void) => () => void
   // Background-work feed for the activity panel: each Discogs/Bandcamp search,
   // cover download and conversion reports start/done/error as it happens.

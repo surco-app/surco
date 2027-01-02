@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { MENU_TOOLS, type MenuTool } from '../shared/menuTools'
 import { appMenuTemplate } from './appMenu'
 import { createMenuT } from './i18n'
 
 type Item = Electron.MenuItemConstructorOptions
 
-function build(locale = 'en', mac = true, windows = false) {
+function build(
+  locale = 'en',
+  mac = true,
+  windows = false,
+  toolsReady: ReadonlySet<MenuTool> = new Set(),
+) {
   const run = vi.fn()
   const template = appMenuTemplate({
     appName: 'Surco',
@@ -14,6 +20,7 @@ function build(locale = 'en', mac = true, windows = false) {
     checkForUpdates: vi.fn(),
     mac,
     windows,
+    toolsReady,
     view: {
       listWaves: true,
       stackedWaves: true,
@@ -148,6 +155,59 @@ describe('appMenuTemplate', () => {
     }
     expect(createMenuT('es')('reopenLastSession')).toBe('Reabrir la última sesión')
     expect(createMenuT('en')('reopenLastSession')).toBe('Reopen last session')
+  })
+
+  // The record is on the turntable: under File or Tracks it read as something done to a file.
+  it('opens the vinyl label from a Tools menu, and only there, in every shipped language', () => {
+    for (const locale of ['es', 'en', 'de', 'fr', 'pt-BR', 'ja', 'ca', 'it']) {
+      const { template, run } = build(locale)
+      const t = createMenuT(locale)
+      click(itemFor(menu(template, t('tools')), t('vinylLabel')))
+      expect(run).toHaveBeenCalledWith('vinyl-label')
+      expect(menu(template, t('file')).some((i) => i.label === t('vinylLabel'))).toBe(false)
+    }
+    expect(createMenuT('es')('tools')).toBe('Herramientas')
+    expect(createMenuT('en')('tools')).toBe('Tools')
+  })
+
+  it('opens the recorder first of all the tools, in every shipped language', () => {
+    for (const locale of ['es', 'en', 'de', 'fr', 'pt-BR', 'ja', 'ca', 'it']) {
+      const { template, run } = build(locale)
+      const t = createMenuT(locale)
+      const [first] = menu(template, t('tools'))
+      expect(first.label).toBe(t('recorder'))
+      click(first)
+      expect(run).toHaveBeenCalledWith('recorder')
+    }
+  })
+
+  it('offers the recorder on Windows and not on Linux, which has none', () => {
+    const labels = (windows: boolean): unknown[] =>
+      menu(build('en', false, windows).template, 'Tools').map((i) => i.label)
+    expect(labels(true)[0]).toBe('Record…')
+    expect(labels(false)).not.toContain('Record…')
+    expect(labels(false)[0]).toBe('Vinyl label…')
+  })
+
+  // Greyed out rather than gone, so a DJ learns the tool exists before having what it needs.
+  it('keeps every tool in the Tools menu and greys out the ones that cannot be used', () => {
+    const { template, run } = build('en', true, false, new Set(['split-side', 'export-usb']))
+    const tools = menu(template, 'Tools').filter((i) => i.type !== 'separator')
+    expect(tools.map((i) => [i.label, i.enabled !== false])).toEqual([
+      ['Record…', true],
+      ['Vinyl label…', true],
+      ['Split into tracks…', true],
+      ['Automatic session…', false],
+      ['Export to USB…', true],
+      ['Duplicates in Apple Music…', false],
+    ])
+    for (const item of tools) click(item)
+    expect(run.mock.calls.map((c) => c[0])).toEqual(['recorder', 'vinyl-label', ...MENU_TOOLS])
+  })
+
+  it('leaves the Apple Music duplicates out where there is no Apple Music', () => {
+    const { template } = build('en', false)
+    expect(menu(template, 'Tools').some((i) => i.id === 'music-duplicates')).toBe(false)
   })
 
   it('fills the measured BPM and key from the Tracks menu in every shipped language', () => {

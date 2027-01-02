@@ -44,12 +44,13 @@ afterEach(() => {
 describe('createQuitConfirm', () => {
   it('asks the page what is running, so its dialog can name it', async () => {
     const { ask, win, rawWin, sent, reply } = setup()
-    const answer = ask(win, 2, true, 1, true)
+    const answer = ask(win, 2, true, 1, true, true)
     expect(rawWin.webContents.send).toHaveBeenCalledWith(QUIT_ASK, {
       id: expect.any(Number),
       running: 2,
       exporting: true,
       playing: true,
+      recording: true,
     })
     reply(sent().id, true)
     expect(await answer).toBe(true)
@@ -57,7 +58,7 @@ describe('createQuitConfirm', () => {
 
   it('reads a cancel as not quitting, so the work keeps going', async () => {
     const { ask, win, sent, reply } = setup()
-    const answer = ask(win, 1, false, 0, false)
+    const answer = ask(win, 1, false, 0, false, false)
     reply(sent().id, false)
     expect(await answer).toBe(false)
   })
@@ -68,7 +69,7 @@ describe('createQuitConfirm', () => {
     const { ask, win, rawWin } = setup()
     rawWin.isVisible.mockReturnValue(false)
     rawWin.isMinimized.mockReturnValue(true)
-    void ask(win, 1, false, 0, false)
+    void ask(win, 1, false, 0, false, false)
     expect(rawWin.show).not.toHaveBeenCalled()
     expect(rawWin.restore).not.toHaveBeenCalled()
   })
@@ -76,7 +77,7 @@ describe('createQuitConfirm', () => {
   it('shows a hidden window once the page says its dialog is up, so it is not asked in the dark', () => {
     const { ask, win, rawWin, sent, seen } = setup()
     rawWin.isVisible.mockReturnValue(false)
-    void ask(win, 1, false, 0, false)
+    void ask(win, 1, false, 0, false, false)
     seen(sent().id)
     expect(rawWin.show).toHaveBeenCalled()
   })
@@ -84,7 +85,7 @@ describe('createQuitConfirm', () => {
   it('restores a minimized window once the page says its dialog is up', () => {
     const { ask, win, rawWin, sent, seen } = setup()
     rawWin.isMinimized.mockReturnValue(true)
-    void ask(win, 1, false, 0, false)
+    void ask(win, 1, false, 0, false, false)
     seen(sent().id)
     expect(rawWin.restore).toHaveBeenCalled()
   })
@@ -93,7 +94,7 @@ describe('createQuitConfirm', () => {
     vi.useFakeTimers()
     const { ask, native, win, rawWin } = setup()
     rawWin.isVisible.mockReturnValue(false)
-    void ask(win, 1, false, 0, false)
+    void ask(win, 1, false, 0, false, false)
     await vi.advanceTimersByTimeAsync(1500)
     expect(rawWin.show).toHaveBeenCalled()
     expect(rawWin.show.mock.invocationCallOrder[0]).toBeLessThan(native.mock.invocationCallOrder[0])
@@ -101,7 +102,7 @@ describe('createQuitConfirm', () => {
 
   it('leaves a visible window alone', () => {
     const { ask, win, rawWin, sent, seen } = setup()
-    void ask(win, 1, false, 0, false)
+    void ask(win, 1, false, 0, false, false)
     seen(sent().id)
     expect(rawWin.show).not.toHaveBeenCalled()
     expect(rawWin.restore).not.toHaveBeenCalled()
@@ -110,7 +111,7 @@ describe('createQuitConfirm', () => {
   it('ignores an answer to another question', async () => {
     const { ask, win, sent, reply } = setup()
     let settled = false
-    const answer = ask(win, 1, false, 0, false).then((r) => {
+    const answer = ask(win, 1, false, 0, false, false).then((r) => {
       settled = true
       return r
     })
@@ -124,7 +125,7 @@ describe('createQuitConfirm', () => {
   it('ignores an answer from another window, so only the page that showed the question can quit the app', async () => {
     const { ask, win, sent, reply } = setup()
     let settled = false
-    const answer = ask(win, 1, false, 0, false).then((r) => {
+    const answer = ask(win, 1, false, 0, false, false).then((r) => {
       settled = true
       return r
     })
@@ -137,21 +138,21 @@ describe('createQuitConfirm', () => {
 
   it('falls back to the native dialog when there is no window to ask in', async () => {
     const { ask, native } = setup()
-    expect(await ask(null, 1, true, 2, true)).toBe(true)
-    expect(native).toHaveBeenCalledWith(null, 1, true, 2, true)
+    expect(await ask(null, 1, true, 2, true, false)).toBe(true)
+    expect(native).toHaveBeenCalledWith(null, 1, true, 2, true, false)
   })
 
   it('falls back to the native dialog when the window is already gone', async () => {
     const { ask, native, rawWin } = setup()
     rawWin.isDestroyed = () => true
-    expect(await ask(rawWin as unknown as BrowserWindow, 1, false, 0, false)).toBe(true)
-    expect(native).toHaveBeenCalledWith(null, 1, false, 0, false)
+    expect(await ask(rawWin as unknown as BrowserWindow, 1, false, 0, false, false)).toBe(true)
+    expect(native).toHaveBeenCalledWith(null, 1, false, 0, false, false)
     expect(rawWin.webContents.send).not.toHaveBeenCalled()
   })
 
   it('does not quit when the window closes with the question up', async () => {
     const { ask, native, win, rawWin } = setup()
-    const answer = ask(win, 1, false, 0, false)
+    const answer = ask(win, 1, false, 0, false, false)
     rawWin.emit('closed')
     expect(await answer).toBe(false)
     expect(native).not.toHaveBeenCalled()
@@ -159,14 +160,14 @@ describe('createQuitConfirm', () => {
 
   it('does not quit when the page reloads with the question up, as the new page never saw it', async () => {
     const { ask, rawWin } = setup()
-    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false)
+    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false, false)
     rawWin.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
     expect(await answer).toBe(false)
   })
 
   it('keeps waiting through an in-page navigation, which leaves the dialog up', async () => {
     const { ask, rawWin, reply, sent } = setup()
-    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false)
+    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false, false)
     rawWin.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
     reply(sent().id, true)
     expect(await answer).toBe(true)
@@ -174,7 +175,7 @@ describe('createQuitConfirm', () => {
 
   it('does not quit when the page crashes with the question up', async () => {
     const { ask, rawWin } = setup()
-    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false)
+    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false, false)
     rawWin.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
     expect(await answer).toBe(false)
   })
@@ -183,9 +184,9 @@ describe('createQuitConfirm', () => {
     vi.useFakeTimers()
     const { ask, native, win, sent, reply } = setup()
     native.mockResolvedValue(false)
-    const answer = ask(win, 1, true, 3, false)
+    const answer = ask(win, 1, true, 3, false, false)
     await vi.advanceTimersByTimeAsync(1500)
-    expect(native).toHaveBeenCalledWith(win, 1, true, 3, false)
+    expect(native).toHaveBeenCalledWith(win, 1, true, 3, false, false)
     expect(await answer).toBe(false)
     reply(sent().id, true)
     expect(native).toHaveBeenCalledTimes(1)
@@ -194,7 +195,7 @@ describe('createQuitConfirm', () => {
   it('takes the question back from the page when it falls back to the native dialog', async () => {
     vi.useFakeTimers()
     const { ask, win, rawWin, sent } = setup()
-    void ask(win, 1, false, 0, false)
+    void ask(win, 1, false, 0, false, false)
     await vi.advanceTimersByTimeAsync(1500)
     expect(rawWin.webContents.send).toHaveBeenLastCalledWith(QUIT_WITHDRAWN, sent().id)
   })
@@ -203,7 +204,7 @@ describe('createQuitConfirm', () => {
     vi.useFakeTimers()
     const { ask, native, rawWin } = setup()
     const contents = rawWin.webContents
-    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false)
+    const answer = ask(rawWin as unknown as BrowserWindow, 1, false, 0, false, false)
     contents.isDestroyed = () => true
     contents.send.mockImplementation(() => {
       throw new TypeError('Object has been destroyed')
@@ -216,7 +217,7 @@ describe('createQuitConfirm', () => {
   it('keeps the question in its own dialog once the page says it got it', async () => {
     vi.useFakeTimers()
     const { ask, native, win, sent, reply, seen } = setup()
-    const answer = ask(win, 1, false, 0, false)
+    const answer = ask(win, 1, false, 0, false, false)
     seen(sent().id)
     await vi.advanceTimersByTimeAsync(5000)
     expect(native).not.toHaveBeenCalled()
@@ -227,10 +228,10 @@ describe('createQuitConfirm', () => {
   it('does not take another window saying it got the question as this page having it', async () => {
     vi.useFakeTimers()
     const { ask, native, win, sent, seen } = setup()
-    void ask(win, 1, false, 0, false)
+    void ask(win, 1, false, 0, false, false)
     seen(sent().id, fakeWindow().webContents)
     await vi.advanceTimersByTimeAsync(1500)
-    expect(native).toHaveBeenCalledWith(win, 1, false, 0, false)
+    expect(native).toHaveBeenCalledWith(win, 1, false, 0, false, false)
   })
 })
 
@@ -240,10 +241,16 @@ describe('quit wiring in index.ts', () => {
   it("asks through Surco's own dialog, keeping the native box as the fallback", () => {
     expect(source).toMatch(/createQuitConfirm\(\{\s*ipc: ipcMain,/)
     expect(source).toMatch(
-      /confirm: \(running, exporting, unsavedCues, playing\) =>\s*quitConfirm\(win,/,
+      /confirm: \(running, exporting, unsavedCues, playing, recording\) =>\s*quitConfirm\(win,/,
     )
-    expect(source).toContain(
-      'quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues, playing)',
+    expect(source).toMatch(
+      /quitDialog\(\s*createMenuT\(menuLocale\(\)\),\s*running,\s*exporting,\s*unsavedCues,\s*playing,\s*recording,?\s*\)/,
     )
+  })
+
+  // The app must not go before surco-rec has closed the file.
+  it('asks about a recording, and waits for its file before quitting', () => {
+    expect(source).toContain('recording: () => recorder?.recording() ?? false,')
+    expect(source).toMatch(/settle: [^}]*recorder\?\.finish\(\)/)
   })
 })

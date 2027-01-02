@@ -178,6 +178,7 @@ mac:
   notarize: true
   extendInfo:
     CFBundleDisplayName: Surco
+    NSBluetoothAlwaysUsageDescription: Surco uses Bluetooth to print vinyl labels.
   # zip alongside dmg: Squirrel.Mac (electron-updater) updates from the zip, not
   # the dmg, so omitting it would ship installs that can't auto-update.
   target:
