@@ -19,15 +19,15 @@ describe('readMembership', () => {
     const read = readMembership(
       db,
       [
-        '/Volumes/Public/Music/Play This Song.wav',
-        '/Volumes/Public/Music/Gowan.wav',
+        '/Volumes/NoSuchNAS/Music/Play This Song.wav',
+        '/Volumes/NoSuchNAS/Music/Gowan.wav',
         '/Users/dj/Music/Music/Ekkah.wav',
         '/nowhere/x.wav',
       ],
       TWIN_PATHS,
     )
-    expect(read['/Volumes/Public/Music/Play This Song.wav'].sort()).toEqual(['2000', '3000'])
-    expect(read['/Volumes/Public/Music/Gowan.wav']).toEqual([])
+    expect(read['/Volumes/NoSuchNAS/Music/Play This Song.wav'].sort()).toEqual(['2000', '3000'])
+    expect(read['/Volumes/NoSuchNAS/Music/Gowan.wav']).toEqual([])
     expect('/Users/dj/Music/Music/Ekkah.wav' in read).toBe(false)
     expect('/nowhere/x.wav' in read).toBe(false)
     db.close()
@@ -47,16 +47,16 @@ describe('readMembership', () => {
     const read = readMembership(
       db,
       [
-        '/Volumes/Public/Music/Play This Song.wav',
-        '/Volumes/Public/Music/Gowan.wav',
-        '/Volumes/Public/Music/PLAY THIS SONG.wav',
+        '/Volumes/NoSuchNAS/Music/Play This Song.wav',
+        '/Volumes/NoSuchNAS/Music/Gowan.wav',
+        '/Volumes/NoSuchNAS/Music/PLAY THIS SONG.wav',
         '/nowhere/x.wav',
       ],
       TWIN_PATHS,
     )
     expect(contentReads).toBe(1)
-    expect(read['/Volumes/Public/Music/Play This Song.wav'].sort()).toEqual(['2000', '3000'])
-    expect(read['/Volumes/Public/Music/PLAY THIS SONG.wav'].sort()).toEqual(['2000', '3000'])
+    expect(read['/Volumes/NoSuchNAS/Music/Play This Song.wav'].sort()).toEqual(['2000', '3000'])
+    expect(read['/Volumes/NoSuchNAS/Music/PLAY THIS SONG.wav'].sort()).toEqual(['2000', '3000'])
     db.close()
   })
 

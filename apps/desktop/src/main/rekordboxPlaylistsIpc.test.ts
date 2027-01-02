@@ -1031,7 +1031,7 @@ describe('rekordboxEdit', () => {
     expect(await read.trackCount()).toBeGreaterThan(0)
     expect(rows.map((r) => r.title)).toContain('Night Train')
     expect(rows.find((r) => r.title === 'Night Train')?.path).toBe(
-      '/Volumes/Public/Music/Night Train.aiff',
+      '/Volumes/NoSuchNAS/Music/Night Train.aiff',
     )
   })
 
@@ -1046,7 +1046,7 @@ describe('rekordboxEdit', () => {
     )
     await read.collection?.()
     expect(allowMedia).toHaveBeenCalledWith(
-      expect.arrayContaining(['/Volumes/Public/Music/Night Train.aiff']),
+      expect.arrayContaining(['/Volumes/NoSuchNAS/Music/Night Train.aiff']),
     )
   })
 
@@ -1058,8 +1058,8 @@ describe('rekordboxEdit', () => {
       () => path,
       {},
     )
-    expect(await read.membership(['/Volumes/Public/Music/Night Train.aiff'])).toEqual({
-      '/Volumes/Public/Music/Night Train.aiff': ['2000'],
+    expect(await read.membership(['/Volumes/NoSuchNAS/Music/Night Train.aiff'])).toEqual({
+      '/Volumes/NoSuchNAS/Music/Night Train.aiff': ['2000'],
     })
   })
 
@@ -1084,7 +1084,7 @@ describe('rekordboxEdit', () => {
       () => path,
       {},
     )
-    const file = '/Volumes/Public/Music/Night Train.aiff'
+    const file = '/Volumes/NoSuchNAS/Music/Night Train.aiff'
     expect(await read.membership([file])).toEqual({ [file]: ['2000'] })
     const db = openRekordboxDb(path)
     if (!db) throw new Error('did not open')
@@ -1187,7 +1187,7 @@ describe('rekordboxEdit with an apply already running', () => {
 })
 
 describe('rekordboxQueueReads', () => {
-  const NIGHT = '/Volumes/Public/Music/Night Train.aiff'
+  const NIGHT = '/Volumes/NoSuchNAS/Music/Night Train.aiff'
   const queued: EditOp = {
     id: 'a1',
     kind: 'edit',
@@ -1199,7 +1199,7 @@ describe('rekordboxQueueReads', () => {
   it('asks the playlists of a converted file by the file the library still lists while its repoint waits', async () => {
     const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
     writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
-    const converted = '/Volumes/Public/Music/Night Train.wav'
+    const converted = '/Volumes/NoSuchNAS/Music/Night Train.wav'
     const { view } = rekordboxQueueReads(
       () => path,
       () => new Map([[NIGHT, converted]]),

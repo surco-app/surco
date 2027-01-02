@@ -32,12 +32,12 @@ import type { EditMade, EditOp, OpOutcome, QueueOp, TrackOp } from './rekordboxQ
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
 const NOW = new Date('2026-10-15T18:00:00.000Z')
-const NIGHT: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Night Train.aiff'] }
-const PLAY: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Play This Song.wav'] }
-const GOWAN: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Gowan.wav'] }
-const VACATION: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Vacation.wav'] }
-const EKKAH: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Ekkah.wav'] }
-const MISSING: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Nowhere.wav'] }
+const NIGHT: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Night Train.aiff'] }
+const PLAY: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Play This Song.wav'] }
+const GOWAN: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] }
+const VACATION: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Vacation.wav'] }
+const EKKAH: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Ekkah.wav'] }
+const MISSING: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Nowhere.wav'] }
 const SEP: PlaylistTrackRef = { paths: [], separator: true }
 const STALE = 1
 const SMART_LIST = `<NODE Id="4000" LogicalOperator="1" AutomaticUpdate="0"><CONDITION PropertyName="genre" Operator="1" ValueUnit="" ValueLeft="Makina" ValueRight=""/></NODE>`
@@ -328,7 +328,7 @@ const SURCO_SEPARATOR_TITLED: PlaylistFixture = {
   ],
 }
 
-const BLIP: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/blip.mp3'] }
+const BLIP: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/blip.mp3'] }
 const BLANK_UNLINKED: PlaylistFixture = {
   ...ORGANISE_FIXTURE,
   content: [

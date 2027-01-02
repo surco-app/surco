@@ -243,7 +243,7 @@ describe('registerCuesIpc', () => {
     const read = (await handler('cues:trackCues')({}, '101')) as TrackCues
     expect(read.fileMs).toBe(411_340)
     expect(read.analysisMs).toBeCloseTo((2 * 1000) / 150, 6)
-    expect(fileMs).toHaveBeenCalledWith('/Volumes/Public/Music/Night Train.aiff')
+    expect(fileMs).toHaveBeenCalledWith('/Volumes/NoSuchNAS/Music/Night Train.aiff')
 
     fileMs.mockClear()
     const bare = await detailCollection(false)
@@ -445,7 +445,7 @@ describe('registerCuesIpc', () => {
     expect(result).toEqual({ skipped: ['101'] })
     expect(vi.mocked(openRekordboxDb)).toHaveBeenCalledTimes(1)
     expect(fileMs).toHaveBeenCalledTimes(1)
-    expect(fileMs).toHaveBeenCalledWith('/Volumes/Public/Music/Night Train.aiff')
+    expect(fileMs).toHaveBeenCalledWith('/Volumes/NoSuchNAS/Music/Night Train.aiff')
   })
 
   it('reads nothing outside the share folder and survives an unreadable EXT', async () => {

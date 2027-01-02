@@ -567,13 +567,13 @@ describe('playlists chosen in the editor for a track', () => {
   it('adds a track on a NAS share under the share’s mount name, as an external drive', () => {
     const { nml } = applyTraktorEdits(
       DOC,
-      [track({ path: '/Volumes/Public/Music/z.flac', meta: loveYa, add: true })],
+      [track({ path: '/Volumes/NoSuchNAS/Music/z.flac', meta: loveYa, add: true })],
       'HD',
       now,
-      { Public: 'Public' },
+      { NoSuchNAS: 'NoSuchNAS' },
     )
     expect(nml).toContain(
-      '<LOCATION DIR="/:Music/:" FILE="z.flac" VOLUME="Public" VOLUMEID="Public"></LOCATION>',
+      '<LOCATION DIR="/:Music/:" FILE="z.flac" VOLUME="NoSuchNAS" VOLUMEID="NoSuchNAS"></LOCATION>',
     )
   })
 

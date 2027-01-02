@@ -359,28 +359,28 @@ export const ORGANISE_FIXTURE: PlaylistFixture = {
   content: [
     {
       ID: '101',
-      FolderPath: '/Volumes/Public/Music/Night Train.aiff',
+      FolderPath: '/Volumes/NoSuchNAS/Music/Night Train.aiff',
       FileType: 12,
       Title: 'Night Train',
       Length: 256,
     },
     {
       ID: '102',
-      FolderPath: '/Volumes/Public/Music/Play This Song.wav',
+      FolderPath: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
       FileType: 11,
       Title: 'Play This Song',
       Length: 338,
     },
     {
       ID: '103',
-      FolderPath: '/Volumes/Public/Music/Gowan.wav',
+      FolderPath: '/Volumes/NoSuchNAS/Music/Gowan.wav',
       FileType: 11,
       Title: 'Gowan',
       Length: 300,
     },
     {
       ID: '104',
-      FolderPath: '/Volumes/Public/Music/Vacation.wav',
+      FolderPath: '/Volumes/NoSuchNAS/Music/Vacation.wav',
       FileType: 11,
       Title: 'Vacation',
       Length: 280,
@@ -408,7 +408,7 @@ export const ORGANISE_FIXTURE: PlaylistFixture = {
     },
     {
       ID: '202',
-      FolderPath: '/Volumes/Public/Music/Ekkah.wav',
+      FolderPath: '/Volumes/NoSuchNAS/Music/Ekkah.wav',
       FileType: 11,
       Title: 'Ekkah',
       Length: 310,
@@ -444,6 +444,6 @@ export const ORGANISE_FIXTURE: PlaylistFixture = {
 // The user's ~/Music/Music is a symlink to the volume, so one file has two spellings. The
 // path rule findTrackByPath applies, described without touching the disk.
 export const TWIN_PATHS = {
-  realPath: (p: string): string => p.replace('/Users/dj/Music/Music', '/Volumes/Public/Music'),
+  realPath: (p: string): string => p.replace('/Users/dj/Music/Music', '/Volumes/NoSuchNAS/Music'),
   homeMusicDir: '/Users/dj/Music/Music',
 }

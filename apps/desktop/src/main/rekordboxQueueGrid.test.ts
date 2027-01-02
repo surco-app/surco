@@ -53,7 +53,7 @@ const op = (over: Partial<CuesOp> = {}): CuesOp => ({
   id: 'g',
   kind: 'cues',
   contentId: '103',
-  path: '/Volumes/Public/Music/Gowan.wav',
+  path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
   label: 'Gowan',
   wanted: [],
   fingerprint: '',

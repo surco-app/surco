@@ -18,9 +18,9 @@ import type { EditMade, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
 const NOW = new Date('2026-10-15T18:00:00.000Z')
-const NIGHT = { paths: ['/Volumes/Public/Music/Night Train.aiff'] }
-const GOWAN = { paths: ['/Volumes/Public/Music/Gowan.wav'] }
-const MISSING = { paths: ['/Volumes/Public/Music/Nowhere.wav'] }
+const NIGHT = { paths: ['/Volumes/NoSuchNAS/Music/Night Train.aiff'] }
+const GOWAN = { paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] }
+const MISSING = { paths: ['/Volumes/NoSuchNAS/Music/Nowhere.wav'] }
 
 beforeEach(() => {
   vi.mocked(isRekordboxRunning).mockResolvedValue(false)
@@ -43,7 +43,7 @@ const edit = (id: string, e: RekordboxPlaylistEdit, made?: EditMade): EditOp => 
 const trackOp = (over: Partial<TrackOp>): TrackOp => ({
   id: 't',
   kind: 'track',
-  path: '/Volumes/Public/Music/Gowan.wav',
+  path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
   label: 'Bam Bam',
   facts: null,
   wanted: [],
@@ -256,7 +256,7 @@ describe('queued operations written under the ids they recorded', () => {
         { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
         { playlistId: '3000' },
       ),
-      trackOp({ path: '/Volumes/Public/Music/Play This Song.wav', wanted: [], known: ['3000'] }),
+      trackOp({ path: '/Volumes/NoSuchNAS/Music/Play This Song.wav', wanted: [], known: ['3000'] }),
     ])
     expect(outcomes[1].applied).toBe(true)
     expect(contentsOf(path, '3000')).toEqual(['102', '110'])
@@ -271,7 +271,7 @@ describe('queued operations written under the ids they recorded', () => {
         { playlistId: '3000' },
       ),
       trackOp({
-        path: '/Volumes/Public/Music/Play This Song.wav',
+        path: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
         wanted: [{ id: '3000', name: 'Bolo' }],
       }),
     ])

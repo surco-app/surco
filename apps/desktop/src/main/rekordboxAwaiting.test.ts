@@ -14,8 +14,8 @@ vi.mock('./rekordboxDb', async (load) => {
   return { ...real, trackFinder: vi.fn(real.trackFinder) }
 })
 
-const GOWAN = '/Volumes/Public/Music/Gowan.wav'
-const VACATION = '/Volumes/Public/Music/Vacation.wav'
+const GOWAN = '/Volumes/NoSuchNAS/Music/Gowan.wav'
+const VACATION = '/Volumes/NoSuchNAS/Music/Vacation.wav'
 const gowan = { path: GOWAN, contentId: '103' }
 const vacation = { path: VACATION, contentId: '104' }
 

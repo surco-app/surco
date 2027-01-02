@@ -26,8 +26,8 @@ import {
 } from './rekordboxPlaylistsFixture'
 import type { EditMade, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 
-const NIGHT: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Night Train.aiff'] }
-const GOWAN: PlaylistTrackRef = { paths: ['/Volumes/Public/Music/Gowan.wav'] }
+const NIGHT: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Night Train.aiff'] }
+const GOWAN: PlaylistTrackRef = { paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] }
 const STAMP = 1767225600000
 const MAKINA = `<NODE Id="5000" LogicalOperator="1" AutomaticUpdate="0"><CONDITION PropertyName="genre" Operator="1" ValueUnit="" ValueLeft="Makina" ValueRight=""/></NODE>`
 

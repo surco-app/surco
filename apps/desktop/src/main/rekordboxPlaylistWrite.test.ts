@@ -160,9 +160,9 @@ describe('editRekordboxPlaylist', () => {
         playlistId: '3000',
         tracks: [
           { paths: ['/Users/dj/Music/Music/Gowan.wav'] },
-          { paths: ['/Volumes/Public/Music/Ekkah.wav'] },
-          { paths: ['/Volumes/Public/Music/new.wav'] },
-          { paths: ['/Volumes/Public/Music/Play This Song.wav'] },
+          { paths: ['/Volumes/NoSuchNAS/Music/Ekkah.wav'] },
+          { paths: ['/Volumes/NoSuchNAS/Music/new.wav'] },
+          { paths: ['/Volumes/NoSuchNAS/Music/Play This Song.wav'] },
         ],
       },
       deps(),
@@ -183,9 +183,9 @@ describe('editRekordboxPlaylist', () => {
         ...CREATE,
         tracks: [
           { paths: ['/Users/dj/Music/Music/Gowan.wav'] },
-          { paths: ['/Volumes/Public/Music/Ekkah.wav'] },
-          { paths: ['/Volumes/Public/Music/new.wav'] },
-          { paths: ['/Volumes/Public/Music/Play This Song.wav'] },
+          { paths: ['/Volumes/NoSuchNAS/Music/Ekkah.wav'] },
+          { paths: ['/Volumes/NoSuchNAS/Music/new.wav'] },
+          { paths: ['/Volumes/NoSuchNAS/Music/Play This Song.wav'] },
         ],
       },
       d,
@@ -203,7 +203,11 @@ describe('editRekordboxPlaylist', () => {
     const d = deps()
     const result = await editRekordboxPlaylist(
       path,
-      { kind: 'add', playlistId: '3000', tracks: [{ paths: ['/Volumes/Public/Music/new.wav'] }] },
+      {
+        kind: 'add',
+        playlistId: '3000',
+        tracks: [{ paths: ['/Volumes/NoSuchNAS/Music/new.wav'] }],
+      },
       d,
     )
     expect(result).toEqual({
@@ -225,7 +229,7 @@ describe('editRekordboxPlaylist', () => {
       {
         kind: 'add',
         playlistId: '3000',
-        tracks: [{ paths: ['/Volumes/Public/Music/Play This Song.wav'] }],
+        tracks: [{ paths: ['/Volumes/NoSuchNAS/Music/Play This Song.wav'] }],
         repeats: true,
       },
       deps(),
@@ -302,7 +306,7 @@ describe('editRekordboxPlaylist', () => {
       {
         kind: 'add',
         playlistId: '3000',
-        tracks: [{ paths: ['/Volumes/Public/Music/new.wav'] }],
+        tracks: [{ paths: ['/Volumes/NoSuchNAS/Music/new.wav'] }],
         repeats: true,
       },
       d,
@@ -1029,7 +1033,7 @@ const commentOp = (
   id,
   kind: 'comment',
   contentId,
-  path: '/Volumes/Public/Music/Gowan.wav',
+  path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
   label: 'Gowan',
   count,
   mode,
@@ -1173,7 +1177,7 @@ describe('applyRekordboxBatch with comments', () => {
     expect(contentRow(path, '103').Commnt).toBeNull()
     expect(queue.state().items).toEqual([
       {
-        key: 'track:/Volumes/Public/Music/Gowan.wav',
+        key: 'track:/Volumes/NoSuchNAS/Music/Gowan.wav',
         label: 'Gowan',
         parts: [{ kind: 'comment' }],
       },
@@ -1292,7 +1296,7 @@ describe('applyRekordboxBatch', () => {
       {
         kind: 'add',
         playlistId: '3000',
-        tracks: [{ paths: ['/Volumes/Public/Music/Play This Song.wav'] }],
+        tracks: [{ paths: ['/Volumes/NoSuchNAS/Music/Play This Song.wav'] }],
         repeats: true,
       },
       { '3000': 1767225600000 },
@@ -1402,7 +1406,7 @@ describe('applyRekordboxBatch', () => {
         edit('add', {
           kind: 'add',
           playlistId: '3000',
-          tracks: [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }],
+          tracks: [{ paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] }],
         }),
       ],
       deps(),
@@ -1776,7 +1780,7 @@ describe('separators between Matching blocks in a new playlist', () => {
       SEP,
       { contentId: '101', paths: [] },
       SEP,
-      { paths: ['/Volumes/Public/Music/new.wav'] },
+      { paths: ['/Volumes/NoSuchNAS/Music/new.wav'] },
       SEP,
       { contentId: '101', paths: [] },
       SEP,
