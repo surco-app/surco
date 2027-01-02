@@ -10,9 +10,9 @@ import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 
 const OF = 'flex h-8 w-8 shrink-0 items-center justify-center text-fg-faint'
-// As tall as the strip of a number beside it, and lit while it is on.
+// Half the bar each, as tall as the strip of a number, and lit while it is on.
 const TOGGLE =
-  'press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-strip)] text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg'
+  'press relative flex h-8 flex-1 items-center justify-center rounded-lg bg-[var(--color-strip)] text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg'
 
 // How the label is written, changed while looking at it, as when a count takes a second one.
 export function LabelLook({
@@ -48,21 +48,19 @@ export function LabelLook({
   return (
     // As the bar of a text editor, with no names.
     <div data-testid="vinyl-look" className="flex flex-col gap-2">
-      {/* The font and the two things done to it at a press. */}
+      {/* The font whole, so its name is read, and under it the two things done to it at a press. */}
+      <Select
+        fullWidth
+        label={tr('vinylLabel.font')}
+        testid="vinyl-font-family"
+        value={font.family}
+        options={[
+          { value: '', label: 'HarmonyOS Sans' },
+          ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
+        ]}
+        onChange={(family) => change({ family })}
+      />
       <div className="flex gap-2">
-        <div className="min-w-0 flex-1">
-          <Select
-            fullWidth
-            label={tr('vinylLabel.font')}
-            testid="vinyl-font-family"
-            value={font.family}
-            options={[
-              { value: '', label: 'HarmonyOS Sans' },
-              ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
-            ]}
-            onChange={(family) => change({ family })}
-          />
-        </div>
         <button
           type="button"
           data-testid="vinyl-font-bold"
