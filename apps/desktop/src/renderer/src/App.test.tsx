@@ -37862,17 +37862,41 @@ describe('App shared cue flows', () => {
 })
 
 describe('recording', () => {
+  // Once the recording is saved with the session.
+  const settledOnce = (fake: ReturnType<typeof createFakeRecorder>, path: string): Promise<void> =>
+    waitFor(() => expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith(path), {
+      timeout: 3_000,
+    })
+
+  it('gives a recovered recording what was typed for it the last time', async () => {
+    const fake = createFakeRecorder({ phase: 'off' })
+    vi.mocked(fake.api.pending).mockResolvedValue([{ ...TAKE, path: '/rec/Left behind.wav' }])
+    setApi({
+      recorder: fake.api,
+      readTags: vi.fn().mockResolvedValue(emptyMetadata()),
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
+        paths: ['/music/a.wav'],
+        edits: {},
+        recovered: {
+          edits: { '/rec/Left behind.wav': { meta: { ...emptyMetadata(), title: 'Typed' } } },
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('track-row'))
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Typed'))
+    expect(await screen.findByTestId('recording-notice')).toHaveTextContent(
+      i18n.t('recorder.reopenSession'),
+    )
+  })
+
   it('opens with the recordings of the last time in the list', async () => {
     const fake = createFakeRecorder({ phase: 'off' })
     vi.mocked(fake.api.pending).mockResolvedValue([{ ...TAKE, path: '/rec/Left behind.wav' }])
     setApi({ recorder: fake.api })
     await renderApp()
     expect(await screen.findByTestId('track-row')).toHaveTextContent('Left behind')
-    // Once it is saved with the session.
-    await waitFor(
-      () => expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
-      { timeout: 3_000 },
-    )
+    await settledOnce(fake, '/rec/Left behind.wav')
     expect(await screen.findByTestId('recording-notice')).toHaveTextContent(
       i18n.t('recorder.recovered', { count: 1 }),
     )
@@ -37902,7 +37926,7 @@ describe('recording', () => {
     // It came on its own, so it is not opened.
     expect(row('Left behind')).toHaveAttribute('aria-selected', 'false')
     const reopen = within(await screen.findByTestId('recording-notice')).getByRole('button', {
-      name: i18n.t('commands.reopenLastSession'),
+      name: i18n.t('recorder.reopenSession'),
     })
     // The saved session holds nothing of it, so the recorder goes on remembering it.
     await new Promise((r) => setTimeout(r, 1_200))
@@ -37912,10 +37936,7 @@ describe('recording', () => {
     fireEvent.click(reopen)
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     expect(screen.queryByTestId('recording-notice')).toBeNull()
-    await waitFor(
-      () => expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Left behind.wav'),
-      { timeout: 3_000 },
-    )
+    await settledOnce(fake, '/rec/Left behind.wav')
     expect(saveLastSession.mock.lastCall?.[0]).toEqual([
       '/rec/Left behind.wav',
       '/music/a.wav',
@@ -37944,9 +37965,7 @@ describe('recording', () => {
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
     await waitFor(() => expect(screen.queryByTestId('track-row')).toBeNull())
     act(() => fake.set({ phase: 'done', recording: TAKE }))
-    await waitFor(() =>
-      expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Warehouse.wav'),
-    )
+    await settledOnce(fake, '/rec/Warehouse.wav')
     expect(screen.getByTestId('source-rail-engine')).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
@@ -37966,7 +37985,9 @@ describe('recording', () => {
     act(() => fake.news({ what: 'named', path: TAKE.path, to: '/rec/Warehouse.wav' }))
     await waitFor(() => expect(window.api.sideLevels).toHaveBeenCalledWith('/rec/Warehouse.wav'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    expect(fake.api.settle).toHaveBeenLastCalledWith('/rec/Warehouse.wav')
+    await waitFor(() => expect(fake.api.settle).toHaveBeenLastCalledWith('/rec/Warehouse.wav'), {
+      timeout: 3_000,
+    })
   })
 
   const TAKE: Recording = {
@@ -38038,7 +38059,8 @@ describe('recording', () => {
     await added()
     expect(await screen.findByTestId('split-side-modal')).toBeInTheDocument()
     expect(window.api.sideLevels).toHaveBeenCalledWith('/rec/Warehouse.wav')
-    expect(fake.api.settle).toHaveBeenCalledExactlyOnceWith('/rec/Warehouse.wav')
+    expect(fake.api.settle).not.toHaveBeenCalled()
+    await settledOnce(fake, '/rec/Warehouse.wav')
   })
 
   it('only adds it when it is wanted whole', async () => {

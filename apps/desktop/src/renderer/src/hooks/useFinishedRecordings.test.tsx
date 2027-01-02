@@ -31,12 +31,19 @@ let listed: Recording[]
 // What the list shows.
 let rows: string[]
 const same = (path: string): string => path.normalize('NFC')
+// A row goes on being the same one under another name.
+let ids: Map<string, string>
+const idOf = (path: string): string => ids.get(path) ?? path
+// What the saved session has.
+const ALL = { has: () => true } as unknown as ReadonlySet<string>
+const NOTHING: ReadonlySet<string> = new Set()
 
 function setup({
   initial = {} as Parameters<typeof createFakeRecorder>[0],
   shown = false,
-  held = false,
+  saved = ALL,
   reopen = null as LineAction | null,
+  recalled = Promise.resolve(),
   add = (paths: string[]): string[] | Promise<string[]> => paths,
 } = {}) {
   fake = createFakeRecorder({ phase: 'off', ...initial })
@@ -49,8 +56,8 @@ function setup({
     fake.set({ phase: 'off', recording: null })
     return path
   })
-  vi.mocked(fake.api.settle).mockImplementation(async (path) => {
-    log.push(`settle ${path}`)
+  vi.mocked(fake.api.settle).mockImplementation(async (path, movedTo) => {
+    log.push(movedTo ? `moved ${path} ${movedTo}` : `settle ${path}`)
     listed = listed.filter((r) => r.path !== path)
   })
   vi.mocked(fake.api.pending).mockImplementation(async () => listed)
@@ -65,21 +72,29 @@ function setup({
   const rowsOf = (paths: string[]): TrackItem[] =>
     rows
       .filter((row) => paths.some((path) => same(path) === same(row)))
-      .map((inputPath) => ({ inputPath }) as TrackItem)
+      .map((inputPath) => ({ id: idOf(inputPath), inputPath }) as TrackItem)
   const followFile = vi.fn((from: string, to: string) => {
     log.push(`follow ${from} ${to}`)
+    ids.set(to, idOf(from))
     rows = rows.map((row) => (row === from ? to : row))
   })
   const onRecovered = vi.fn()
-  let props = { shown, held, reopen }
+  const recallEdits = vi.fn((paths: string[]) => {
+    log.push(`recall ${paths.join()}`)
+    return recalled
+  })
+  let props = { shown, saved, reopen, reopening: false }
   const view = renderHook(
     (now: typeof props) =>
       useFinishedRecordings({
         shown: now.shown,
-        sessionHeld: now.held,
+        saved: now.saved,
+        recallEdits,
         reopen: now.reopen,
+        reopening: now.reopening,
         tracks: rowsOf(rows),
         rowsOf,
+        rowById: (id) => rowsOf(rows).find((row) => row.id === id),
         addToTracks,
         followFile,
         onRecovered,
@@ -112,6 +127,7 @@ const settled = (): Promise<void> =>
 beforeEach(async () => {
   log = []
   rows = []
+  ids = new Map()
   listed = []
   vi.useFakeTimers({ now: new Date(2027, 0, 1, 21, 0), toFake: ['Date'] })
   await i18n.changeLanguage('es')
@@ -129,7 +145,9 @@ describe('a recording finished in the window', () => {
     expect(log).toEqual([])
     await act(() => result.current.finishRecording('Warehouse', 'split'))
     expect(log).toEqual(['keep Warehouse', 'add /rec/Warehouse.wav', 'settle /rec/Warehouse.wav'])
-    expect(onSplit).toHaveBeenCalledExactlyOnceWith({ inputPath: '/rec/Warehouse.wav' })
+    expect(onSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ inputPath: '/rec/Warehouse.wav' }),
+    )
   })
 
   it('is only added when it is wanted whole', async () => {
@@ -297,7 +315,9 @@ describe('a name that lands once the recording was handed over', () => {
     await settled()
     expect(rows).toEqual(['/rec/Warehouse.wav'])
     expect(log.at(-1)).toBe('settle /rec/Warehouse.wav')
-    expect(onSplit).toHaveBeenCalledExactlyOnceWith({ inputPath: '/rec/Warehouse.wav' })
+    expect(onSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ inputPath: '/rec/Warehouse.wav' }),
+    )
   })
 
   it('takes the row to the file when the name lands just after it was found', async () => {
@@ -345,7 +365,21 @@ describe('a name that lands once the recording was handed over', () => {
     act(() => fake.news(named))
     await settled()
     expect(rows).toEqual([])
+    // An undo can still bring it back.
+    expect(log).toContain('follow /rec/take.wav /rec/Warehouse.wav')
     expect(log.at(-1)).toBe('settle /rec/Warehouse.wav')
+  })
+
+  // Its row is now what the conversion wrote, and what it was made from would be in no list.
+  it('brings the recording when its row was converted to another file meanwhile', async () => {
+    const { result } = setup({ initial: DONE, shown: true })
+    late()
+    await act(() => result.current.finishRecording('Warehouse', 'add'))
+    rows = ['/rec/take.aiff']
+    ids.set('/rec/take.aiff', '/rec/take.wav')
+    act(() => fake.news(named))
+    await settled()
+    expect(rows).toEqual(['/rec/take.aiff', '/rec/Warehouse.wav'])
   })
 
   // The name was typed by hand, and only the recorder had it.
@@ -357,6 +391,47 @@ describe('a name that lands once the recording was handed over', () => {
       tone: 'warn',
       text: 'La grabación no se ha podido llamar «Warehouse»',
     })
+  })
+})
+
+describe('a recording of this run in the list', () => {
+  const finish = async () => {
+    const s = setup({ initial: DONE, shown: true, saved: NOTHING })
+    await act(() => s.result.current.finishRecording('Warehouse', 'add'))
+    await settled()
+    return s
+  }
+
+  // The session waits for every row to have its tags, and a crash meanwhile would leave the
+  // recording in neither place.
+  it('stays with the recorder until the saved session has it', async () => {
+    const { change } = await finish()
+    expect(log).toEqual(['keep Warehouse', 'add /rec/Warehouse.wav'])
+    change({ saved: new Set(['/music/another.wav']) })
+    await settled()
+    expect(log).toHaveLength(2)
+    change({ saved: new Set(['/rec/Warehouse.wav']) })
+    await settled()
+    expect(log.slice(2)).toEqual(['settle /rec/Warehouse.wav'])
+  })
+
+  it('is forgotten once it is taken out of the list', async () => {
+    const { change } = await finish()
+    rows = []
+    change({})
+    await settled()
+    expect(log.slice(2)).toEqual(['settle /rec/Warehouse.wav'])
+  })
+
+  it('is listed under the name that lands late until the session has that one', async () => {
+    const { change } = await finish()
+    act(() => fake.news({ what: 'named', path: '/rec/Warehouse.wav', to: '/rec/Later.wav' }))
+    change({ saved: new Set(['/rec/Warehouse.wav']) })
+    await settled()
+    expect(log.filter((l) => l.startsWith('settle'))).toEqual([])
+    change({ saved: new Set(['/rec/Later.wav']) })
+    await settled()
+    expect(log.at(-1)).toBe('settle /rec/Later.wav')
   })
 })
 
@@ -429,7 +504,9 @@ describe('the recordings nobody took charge of', () => {
     expect(onRecovered.mock.invocationCallOrder[0]).toBeLessThan(
       addToTracks.mock.invocationCallOrder[0],
     )
+    // What was typed for them the last time is there before their rows are.
     expect(log).toEqual([
+      'recall /rec/left.wav,/rec/other.wav',
       'add /rec/left.wav,/rec/other.wav',
       'settle /rec/left.wav',
       'settle /rec/other.wav',
@@ -444,7 +521,7 @@ describe('the recordings nobody took charge of', () => {
     await settled()
     expect(told()).toMatchObject({
       tone: 'warn',
-      text: 'Grabación recuperada. No se sabe si falta sonido',
+      text: 'Grabación recuperada. Puede que falte sonido',
     })
   })
 
@@ -455,7 +532,7 @@ describe('the recordings nobody took charge of', () => {
     await settled()
     expect(told()).toMatchObject({
       tone: 'warn',
-      text: '3 grabaciones recuperadas. No se sabe si falta sonido',
+      text: '3 grabaciones recuperadas. Puede que falte sonido',
     })
   })
 
@@ -463,36 +540,70 @@ describe('the recordings nobody took charge of', () => {
     listed = [LEFT, OTHER]
     const { told } = setup({ add: (paths) => paths.slice(0, 1) })
     await settled()
-    expect(log).toEqual(['add /rec/left.wav,/rec/other.wav', 'settle /rec/left.wav'])
+    expect(log.slice(1)).toEqual(['add /rec/left.wav,/rec/other.wav', 'settle /rec/left.wav'])
     expect(told()).toMatchObject({
       tone: 'warn',
-      text: 'Grabación recuperada. La grabación está guardada, pero no ha llegado a la lista',
+      text: 'La grabación está guardada, pero no ha llegado a la lista',
     })
   })
 
   // The session that is offered back does not hold them, and nothing else would remember them.
   it('stay with the recorder until the saved session has them', async () => {
     listed = [LEFT]
-    const { change } = setup({ held: true })
+    const { change } = setup({ saved: NOTHING })
     await settled()
     expect(rows).toEqual([LEFT.path])
-    expect(log).toEqual(['add /rec/left.wav'])
-    change({ held: false })
+    expect(log.slice(1)).toEqual(['add /rec/left.wav'])
+    change({ saved: new Set([LEFT.path]) })
     await settled()
     expect(log.at(-1)).toBe('settle /rec/left.wav')
   })
 
+  // The last session can be on a share that takes long, and its edits are waited for.
+  it('are followed to a name that lands while the last session is read', async () => {
+    listed = [LEFT]
+    let read = (): void => {}
+    setup({
+      recalled: new Promise((resolve) => {
+        read = resolve
+      }),
+      add: (paths) => paths.filter((path) => path !== LEFT.path),
+    })
+    await settled()
+    act(() => fake.news({ what: 'named', path: LEFT.path, to: '/rec/Warehouse.wav' }))
+    read()
+    await settled()
+    expect(rows).toEqual(['/rec/Warehouse.wav'])
+    expect(log.at(-1)).toBe('settle /rec/Warehouse.wav')
+  })
+
   it('are forgotten when the DJ takes them out of the list', async () => {
     listed = [LEFT, OTHER]
-    const { change, onRecovered } = setup({ held: true })
+    const { change, onRecovered } = setup({ saved: NOTHING })
     await settled()
     change({})
     rows = [OTHER.path]
     change({})
     await settled()
-    expect(log.slice(1)).toEqual(['settle /rec/left.wav'])
+    expect(log.slice(2)).toEqual(['settle /rec/left.wav'])
     // An undo would bring it back as something the DJ wants in the list.
     expect(onRecovered).toHaveBeenLastCalledWith([OTHER.path])
+  })
+
+  // Converted in its place it is another file, and it is that one what a crash would leave behind.
+  it('are remembered by the recorder under the file they are converted to', async () => {
+    listed = [LEFT]
+    const { change, onRecovered } = setup({ saved: NOTHING })
+    await settled()
+    rows = ['/rec/left.aiff']
+    ids.set('/rec/left.aiff', LEFT.path)
+    change({})
+    await settled()
+    expect(log.slice(2)).toEqual(['moved /rec/left.wav /rec/left.aiff'])
+    expect(onRecovered).toHaveBeenLastCalledWith(['/rec/left.aiff'])
+    change({ saved: new Set(['/rec/left.aiff']) })
+    await settled()
+    expect(log.slice(3)).toEqual(['settle /rec/left.aiff'])
   })
 
   describe('with a session to reopen', () => {
@@ -500,7 +611,7 @@ describe('the recordings nobody took charge of', () => {
 
     it('are told with the way back to it, which stays there', async () => {
       listed = [LEFT]
-      const { told, line } = setup({ held: true, reopen })
+      const { told, line } = setup({ saved: NOTHING, reopen })
       await settled()
       expect(told()).toMatchObject({ text: 'Grabación recuperada', action: reopen })
       // Something that comes with nothing done in Surco does not take it away.
@@ -508,10 +619,50 @@ describe('the recordings nobody took charge of', () => {
       expect(told()).toMatchObject({ action: reopen })
     })
 
+    it('offer it again once another message has left the line, or the one that was there', async () => {
+      listed = [LEFT]
+      const { told, line } = setup({ saved: NOTHING, reopen })
+      line.arrive({ text: 'two were left out', tone: 'warn' })
+      await settled()
+      expect(told()?.action).toBeUndefined()
+      act(() => line.leave(told()?.id ?? 0))
+      expect(told()).toMatchObject({ action: reopen })
+      act(() => void line.say({ text: 'removed 1', tone: 'done' }))
+      act(() => line.leave(told()?.id ?? 0))
+      expect(told()).toMatchObject({ text: 'Grabación recuperada', action: reopen })
+    })
+
+    // Its drive was not connected, and the DJ can connect it and try again.
+    it('offer it again when it could not be reopened', async () => {
+      listed = [LEFT]
+      const { told, change, line } = setup({ saved: NOTHING, reopen })
+      await settled()
+      act(() => line.leave(told()?.id ?? 0))
+      change({ reopen: null, reopening: true })
+      expect(told()).toBeNull()
+      act(() => void line.say({ text: 'nothing to open', tone: 'plain' }))
+      change({ reopen, reopening: false })
+      expect(told()?.text).toBe('nothing to open')
+      act(() => line.leave(told()?.id ?? 0))
+      expect(told()).toMatchObject({ action: reopen })
+    })
+
+    it('stop offering it once it is reopened', async () => {
+      listed = [LEFT]
+      const { told, change, line } = setup({ saved: NOTHING, reopen })
+      await settled()
+      act(() => line.leave(told()?.id ?? 0))
+      change({ reopen: null, reopening: true })
+      change({ reopening: false })
+      expect(told()).toBeNull()
+      change({ reopen })
+      expect(told()).toBeNull()
+    })
+
     // The saved list can take longer to read than the recordings.
     it('offer it when the session is known later', async () => {
       listed = [LEFT]
-      const { told, change } = setup({ held: true })
+      const { told, change } = setup({ saved: NOTHING })
       await settled()
       expect(told()?.action).toBeUndefined()
       change({ reopen })
@@ -520,7 +671,7 @@ describe('the recordings nobody took charge of', () => {
 
     it('stop offering it once it is not there to reopen', async () => {
       listed = [LEFT]
-      const { told, change } = setup({ held: true, reopen })
+      const { told, change } = setup({ saved: NOTHING, reopen })
       await settled()
       change({ reopen: null })
       expect(told()).toBeNull()
@@ -528,7 +679,7 @@ describe('the recordings nobody took charge of', () => {
 
     it('go on telling what is wrong with them without it', async () => {
       listed = [{ ...LEFT, bits: null, lost: null, overloads: null }]
-      const { told, change, line } = setup({ held: true, reopen })
+      const { told, change, line } = setup({ saved: NOTHING, reopen })
       await settled()
       change({ reopen: null })
       expect(told()?.tone).toBe('warn')

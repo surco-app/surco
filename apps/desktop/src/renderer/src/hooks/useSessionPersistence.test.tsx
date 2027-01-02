@@ -1170,7 +1170,12 @@ describe('with only the recordings recovered at launch in Tracks', () => {
   const row = (path: string): TrackItem =>
     ({ id: path, inputPath: path, inFiles: true, meta: emptyMetadata() }) as TrackItem
   const LEFT = '/rec/Sesión.wav'.normalize('NFD')
-  const recovered: ReadonlySet<string> = new Set([LEFT.normalize('NFC')])
+  const nfc = (path: string): string => path.normalize('NFC')
+  const recovered: ReadonlySet<string> = new Set([nfc(LEFT)])
+  const title = (text: string) => ({ meta: { ...emptyMetadata(), title: text } })
+  // What auto-match stages on its own is an edit like any other.
+  const edited = (path: string, text: string): TrackItem =>
+    ({ ...row(path), ...title(text), diskSignature: 'of the file' }) as TrackItem
   const SESSION: SessionData = { paths: ['/music/a.wav', '/music/b.wav'], edits: {} }
 
   async function launch(last: SessionData | Promise<SessionData> = SESSION) {
@@ -1188,6 +1193,8 @@ describe('with only the recordings recovered at launch in Tracks', () => {
     const tracksRef: { current: TrackItem[] } = { current: [] }
     const addPaths = vi.fn().mockResolvedValue(undefined)
     const reportNothingReopened = vi.fn()
+    const seedRestoredEdits = vi.fn()
+    const seedRestoredBaked = vi.fn()
     const view = renderHook(
       ({ tracks, sides = [] }: { tracks: TrackItem[]; sides?: Side[] }) => {
         tracksRef.current = tracks
@@ -1197,8 +1204,8 @@ describe('with only the recordings recovered at launch in Tracks', () => {
           recovered,
           addPaths,
           reportNothingReopened,
-          seedRestoredEdits: vi.fn(),
-          seedRestoredBaked: vi.fn(),
+          seedRestoredEdits,
+          seedRestoredBaked,
           store: createAppStore(),
           selectedPath: null,
           selectedPaths: [],
@@ -1218,7 +1225,16 @@ describe('with only the recordings recovered at launch in Tracks', () => {
         await vi.advanceTimersByTimeAsync(ms)
       })
     await pass(0)
-    return { ...view, pass, saveLastSession, saveLastSessionSync, addPaths, reportNothingReopened }
+    return {
+      ...view,
+      pass,
+      saveLastSession,
+      saveLastSessionSync,
+      addPaths,
+      reportNothingReopened,
+      seedRestoredEdits,
+      seedRestoredBaked,
+    }
   }
 
   it('goes on offering the last session, and leaves the saved one as it is', async () => {
@@ -1227,7 +1243,7 @@ describe('with only the recordings recovered at launch in Tracks', () => {
     await pass()
     expect(result.current.offered).toBe(2)
     expect(result.current.canReopen()).toBe(true)
-    expect(result.current.held).toBe(true)
+    expect([...result.current.saved]).toEqual([])
     window.dispatchEvent(new Event('pagehide'))
     expect(saveLastSession).not.toHaveBeenCalled()
     expect(saveLastSessionSync).not.toHaveBeenCalled()
@@ -1310,7 +1326,7 @@ describe('with only the recordings recovered at launch in Tracks', () => {
     expect(result.current.offered).toBe(0)
     expect(result.current.canReopen()).toBe(false)
     expect(saveLastSession.mock.lastCall?.[0]).toEqual([LEFT, '/music/new.wav'])
-    expect(result.current.held).toBe(false)
+    expect([...result.current.saved]).toEqual([LEFT, '/music/new.wav'].map(nfc))
     // From then on they are tracks like any other.
     rerender({ tracks: [row(LEFT)] })
     await pass()
@@ -1319,10 +1335,136 @@ describe('with only the recordings recovered at launch in Tracks', () => {
 
   it('saves them when there is no session to go back to', async () => {
     const { result, rerender, pass, saveLastSession } = await launch({ paths: [], edits: {} })
-    expect(result.current.held).toBe(true)
+    expect([...result.current.saved]).toEqual([])
     rerender({ tracks: [row(LEFT)] })
     await pass()
     expect(saveLastSession.mock.lastCall?.[0]).toEqual([LEFT])
-    expect(result.current.held).toBe(false)
+    expect([...result.current.saved]).toEqual([nfc(LEFT)])
+  })
+
+  // The session holds a list once it is on disk, which is when the recorder can forget what is in
+  // it. Before that a crash would leave them in neither.
+  it('says what the saved session has only once it is saved', async () => {
+    const { result, rerender, pass, saveLastSession } = await launch({ paths: [], edits: {} })
+    let written = (): void => {}
+    saveLastSession.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          written = resolve
+        }),
+    )
+    rerender({ tracks: [row('/a.wav'), { ...row('/b.wav'), loadingMeta: true }] })
+    await pass()
+    expect(saveLastSession).not.toHaveBeenCalled()
+    rerender({ tracks: [row('/a.wav'), row('/b.wav')] })
+    await pass()
+    expect(saveLastSession).toHaveBeenCalledTimes(1)
+    expect([...result.current.saved]).toEqual([])
+    await act(async () => written())
+    expect([...result.current.saved]).toEqual(['/a.wav', '/b.wav'])
+  })
+
+  it('saves what was typed for them beside the session, which stays as it was', async () => {
+    const session: SessionData = {
+      paths: ['/music/a.wav'],
+      edits: { '/music/a.wav': title('Staged') },
+      view: { search: 'x' },
+      baked: { '/music/a.wav': { dials: {} } },
+      sides: [],
+    }
+    const { result, rerender, pass, saveLastSession } = await launch(session)
+    rerender({ tracks: [edited(LEFT, 'Typed')] })
+    await pass()
+    expect(saveLastSession).toHaveBeenCalledExactlyOnceWith(
+      session.paths,
+      session.edits,
+      session.view,
+      session.baked,
+      session.sides,
+      { edits: { [LEFT]: title('Typed') }, baked: {} },
+    )
+    expect(result.current.offered).toBe(1)
+    expect(result.current.canReopen()).toBe(true)
+    expect([...result.current.saved]).toEqual([])
+    rerender({ tracks: [] })
+    await pass()
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual(session.paths)
+    expect(saveLastSession.mock.lastCall?.[5]).toEqual({ edits: {}, baked: {} })
+  })
+
+  // Text typed a moment before quitting has started no write of its own.
+  it('saves it too as Surco quits', async () => {
+    const { rerender, pass, saveLastSession, saveLastSessionSync } = await launch()
+    const view = { tracks: [row(LEFT)] }
+    rerender(view)
+    await pass()
+    expect(saveLastSession).not.toHaveBeenCalled()
+    view.tracks.splice(0, 1, edited(LEFT, 'Typed'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saveLastSessionSync).toHaveBeenCalledExactlyOnceWith(
+      SESSION.paths,
+      {},
+      undefined,
+      undefined,
+      undefined,
+      { edits: { [LEFT]: title('Typed') }, baked: {} },
+    )
+  })
+
+  // Saved beside the session, or in it by a run that quit before the recorder forgot them.
+  it('gives them back what was typed for them the last time, and nothing of the others', async () => {
+    const { result, seedRestoredEdits, seedRestoredBaked } = await launch({
+      paths: ['/rec/in.wav', '/music/a.wav'],
+      edits: {
+        '/rec/in.wav': title('In the session'),
+        '/music/a.wav': title('Staged'),
+        '/rec/both.wav': title('Older'),
+      },
+      baked: { '/rec/in.wav': { dials: {} }, '/music/a.wav': { dials: {} } },
+      recovered: {
+        edits: {
+          '/rec/beside.wav': { ...title('Beside'), coverPath: '/art.png' },
+          '/rec/both.wav': title('Newer'),
+          '/rec/gone.wav': title('Gone'),
+        },
+      },
+      coverPreviews: { '/art.png': 'data:x' },
+    })
+    await act(() =>
+      result.current.seedRecovered(['/rec/in.wav', '/rec/beside.wav', '/rec/both.wav']),
+    )
+    expect(seedRestoredEdits).toHaveBeenCalledExactlyOnceWith({
+      '/rec/in.wav': title('In the session'),
+      '/rec/beside.wav': { ...title('Beside'), coverPath: '/art.png', coverUrl: 'data:x' },
+      '/rec/both.wav': title('Newer'),
+    })
+    expect(seedRestoredBaked).toHaveBeenCalledExactlyOnceWith({ '/rec/in.wav': { dials: {} } })
+  })
+
+  it('reopens the session without touching the rows that are there', async () => {
+    const { result, rerender, pass, seedRestoredEdits, seedRestoredBaked } = await launch({
+      paths: [LEFT, '/music/a.wav'],
+      edits: { [LEFT]: title('Older'), '/music/a.wav': title('Staged') },
+      baked: { [LEFT]: { dials: {} }, '/music/a.wav': { dials: {} } },
+    })
+    rerender({ tracks: [row(LEFT)] })
+    await act(async () => void result.current.reopen())
+    await pass(0)
+    expect(seedRestoredEdits).toHaveBeenCalledExactlyOnceWith({
+      '/music/a.wav': title('Staged'),
+    })
+    expect(seedRestoredBaked).toHaveBeenCalledExactlyOnceWith({ '/music/a.wav': { dials: {} } })
+  })
+
+  // Converting it in its place writes another file, and it is still not something the DJ brought.
+  it('goes on offering the session when one of them is a file of another name', async () => {
+    const { result, rerender, pass, saveLastSession } = await launch()
+    rerender({ tracks: [row(LEFT)] })
+    await pass()
+    rerender({ tracks: [{ ...row(LEFT), inputPath: '/rec/Sesión.aiff' }] })
+    await pass()
+    expect(result.current.offered).toBe(2)
+    expect(result.current.canReopen()).toBe(true)
+    expect(saveLastSession).not.toHaveBeenCalled()
   })
 })

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecorderNews, RecorderState, Recording } from '../../../shared/recorder'
 import type { ActionLineStore, LineAction, LineMessage } from '../lib/actionLine'
-import { recordingName, recordingNotes } from '../lib/recording'
+import { recordingName, recordingNotes, recoveredNote } from '../lib/recording'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
 
@@ -11,14 +11,19 @@ const NOTICE = 'recording-notice'
 // What a disk can take to say what it has before the DJ is told that the recording is not there.
 const LIST_MS = 10_000
 
+const NONE_UNSAVED: ReadonlyMap<string, string> = new Map()
+
 // Takes every recording to Tracks, where no file is forgotten. Main remembers each one until it
 // is told that the list has it.
 export function useFinishedRecordings({
   shown,
-  sessionHeld,
+  saved,
+  recallEdits,
   reopen,
+  reopening,
   tracks,
   rowsOf,
+  rowById,
   addToTracks,
   followFile,
   onRecovered,
@@ -27,13 +32,18 @@ export function useFinishedRecordings({
 }: {
   // Whether the window that asks what to do with a recording is open.
   shown: boolean
-  // Nothing of this run is saved as the session yet, so it would not bring back what is in the list.
-  sessionHeld: boolean
+  // What the saved session would bring back, by their path in NFC.
+  saved: ReadonlySet<string>
+  // Gives the rows these are about to have what was done to them the last time.
+  recallEdits: (paths: string[]) => Promise<void>
   // The way back to the last session, for as long as it is offered.
   reopen: LineAction | null
+  // It is being taken, and there is no telling yet whether it led anywhere.
+  reopening: boolean
   tracks: TrackItem[]
   // Those of them that are in Tracks now, before they are even drawn.
   rowsOf: (paths: string[]) => TrackItem[]
+  rowById: (id: string) => TrackItem | undefined
   // Quietly is without taking the DJ from what is on screen nor from what is selected.
   addToTracks: (paths: string[], quietly: boolean) => Promise<void>
   // The file of a row is somewhere else now.
@@ -57,18 +67,57 @@ export function useFinishedRecordings({
   const taken = useRef(new Set<string>())
   // The names that landed while their recording was on its way, by the path it set out with.
   const coming = useRef(new Map<string, string | null>())
-  const settled = useRef(new Set<string>())
-  const settle = (path: string): void => {
-    settled.current.add(path)
-    void window.api.recorder.settle(path)
-  }
 
-  // Gives the path each one has in the end, with its row if it got to the list.
-  const bring = async (paths: string[], quietly: boolean): Promise<Map<string, string>> => {
+  // Those in the list that main goes on listing for as long as the saved session does not have
+  // them, with their rows. A crash before that would leave them in neither.
+  const [unsaved, setUnsaved] = useState<ReadonlyMap<string, string>>(NONE_UNSAVED)
+  // The rows they all have had, by the path each one had then.
+  const rowIds = useRef(new Map<string, string>())
+  const settleOnceSaved = (path: string): void => {
+    const [row] = rowsOf([path])
+    if (!row) return
+    rowIds.current.set(path, row.id)
+    setUnsaved((was) => new Map([...was].filter(([, id]) => id !== row.id)).set(path, row.id))
+  }
+  // All the ones in the list because they were recovered.
+  const recovered = useRef(new Set<string>())
+  const goesBy = (path: string, to: string): void => {
+    taken.current.add(to)
+    if (!recovered.current.delete(path)) return
+    recovered.current.add(to)
+    onRecovered([...recovered.current])
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a list that changes is what can take one of them out or to another file
+  useEffect(() => {
+    const left = new Map(unsaved)
+    for (const [path, id] of unsaved) {
+      const at = rowById(id)?.inputPath
+      if (at && at.normalize('NFC') !== path.normalize('NFC')) {
+        // It was converted in its place. One that got its name late is listed under it already.
+        left.delete(path)
+        left.set(at, id)
+        rowIds.current.set(at, id)
+        void window.api.recorder.settle(path, at)
+        goesBy(path, at)
+      } else if (!at || saved.has(path.normalize('NFC'))) {
+        left.delete(path)
+        void window.api.recorder.settle(path)
+        // Brought back by an undo, it is the DJ who wants it there.
+        if (!at && recovered.current.delete(path)) onRecovered([...recovered.current])
+      } else continue
+      setUnsaved(left)
+    }
+  }, [unsaved, tracks, saved])
+
+  const setOut = (paths: string[]): void => {
     for (const path of paths) {
       taken.current.add(path)
-      coming.current.set(path, null)
+      if (!coming.current.has(path)) coming.current.set(path, null)
     }
+  }
+  // Gives the path each one has in the end, with its row if it got to the list.
+  const bring = async (paths: string[], quietly: boolean): Promise<Map<string, string>> => {
+    setOut(paths)
     const add = (some: string[]): Promise<void> =>
       addToTracks(some, quietly).catch((err) => console.error('recording not added', err))
     await add(paths)
@@ -76,8 +125,8 @@ export function useFinishedRecordings({
     for (const path of paths) {
       const to = coming.current.get(path)
       coming.current.delete(path)
-      if (to && rowsOf([path]).length > 0) followFile(path, to)
-      else if (to) await add([to])
+      if (to) followFile(path, to)
+      if (to && rowsOf([to]).length === 0) await add([to])
       const at = to ?? path
       if (rowsOf([at]).length > 0) there.set(path, at)
     }
@@ -85,9 +134,6 @@ export function useFinishedRecordings({
   }
   const say = (texts: string[], tone: LineMessage['tone']): (() => void) =>
     line.arrive({ text: texts.join('. '), tone, testid: NOTICE })
-  const notesOf = (recordings: Recording[]): string[] => [
-    ...new Set(recordings.flatMap((r) => recordingNotes(r, tr, i18n.language).map((n) => n.text))),
-  ]
 
   const takeBackUnlisted = useRef((): void => {})
   const tellUnlisted = (): void => {
@@ -106,7 +152,7 @@ export function useFinishedRecordings({
       return undefined
     }
     takeBackUnlisted.current()
-    settle(at)
+    settleOnceSaved(at)
     return rowsOf([at])[0]
   }
 
@@ -141,50 +187,39 @@ export function useFinishedRecordings({
       const seen = named.current?.path === recording.path ? named.current.name : null
       // Only who closes the window on it has asked for it.
       void take(seen ?? recordingName(recording, tr, i18n.language), seen === null)
-      const notes = seen === null ? notesOf([recording]) : []
-      if (notes.length > 0) say(notes, 'warn')
+      const notes = recordingNotes(recording, tr, i18n.language).map((n) => n.text)
+      if (seen === null && notes.length > 0) say(notes, 'warn')
     },
   )
 
-  // Read after waiting for things in between.
-  const sessionHeldNow = useStableCallback(() => sessionHeld)
-  // Main goes on listing the recovered ones for as long as the saved session does not have them.
-  const kept = useRef(new Set<string>())
-  const recovered = useRef(new Set<string>())
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a list that changes is what can leave one of them out
-  useEffect(() => {
-    for (const path of kept.current) {
-      const listed = rowsOf([path]).length > 0
-      if (listed && sessionHeld) continue
-      kept.current.delete(path)
-      settle(path)
-      // Brought back by an undo, it is the DJ who wants it there.
-      if (!listed && recovered.current.delete(path)) onRecovered([...recovered.current])
-    }
-  }, [tracks, sessionHeld])
-
-  // What is told of them, until it leaves the line.
+  // What is told of them, until it leaves the line. With a session to reopen it does not leave.
   const [told, setTold] = useState<{ texts: string[]; warns: boolean } | null>(null)
   const redrawing = useRef(false)
+  const offered = useRef(false)
   useEffect(() => {
-    if (!told) return
+    if (!told || reopening) return
+    // The session was reopened or the DJ has brought something else, and that they were recovered
+    // is old news.
+    if (!reopen && offered.current && !told.warns) {
+      setTold(null)
+      return
+    }
+    offered.current ||= reopen !== null
     const takeBack = line.arrive({
       text: told.texts.join('. '),
       tone: told.warns ? 'warn' : 'done',
       testid: NOTICE,
-      ...(reopen && { action: reopen, onlyWayBack: true }),
+      ...(reopen && { action: reopen, onlyWayBack: true, returns: true }),
       onGone: () => {
-        if (!redrawing.current) setTold(null)
+        if (!reopen && !redrawing.current) setTold(null)
       },
     })
     return () => {
       redrawing.current = true
       takeBack()
       redrawing.current = false
-      // The session was reopened or is no longer offered, and that they were recovered is old news.
-      if (reopen && !told.warns) setTold(null)
     }
-  }, [told, reopen, line])
+  }, [told, reopen, reopening, line])
 
   const recover = useStableCallback(async (): Promise<void> => {
     const pending = await window.api.recorder.pending()
@@ -194,24 +229,20 @@ export function useFinishedRecordings({
     if (left.length === 0) return
     for (const { path } of left) recovered.current.add(path)
     onRecovered([...recovered.current])
-    const there = await bring(
-      left.map((r) => r.path),
-      true,
-    )
-    for (const path of there.keys()) {
-      if (sessionHeldNow()) kept.current.add(path)
-      else settle(path)
-    }
+    const paths = left.map((r) => r.path)
+    // Before the wait, which can be long and see one of them get its name.
+    setOut(paths)
+    await recallEdits(paths)
+    const there = await bring(paths, true)
+    for (const at of there.values()) settleOnceSaved(at)
     const listed = left.filter((r) => there.has(r.path))
     const missing = left.length - listed.length
-    const notes = notesOf(listed)
+    if (missing > 0) say([tr('recorder.notListed', { count: missing })], 'warn')
+    if (listed.length === 0) return
+    const note = recoveredNote(listed, tr, i18n.language)
     setTold({
-      texts: [
-        ...(listed.length > 0 ? [tr('recorder.recovered', { count: listed.length })] : []),
-        ...notes,
-        ...(missing > 0 ? [tr('recorder.notListed', { count: missing })] : []),
-      ],
-      warns: notes.length > 0 || missing > 0,
+      texts: [tr('recorder.recovered', { count: listed.length }), ...(note ? [note] : [])],
+      warns: note !== '',
     })
   })
 
@@ -220,13 +251,17 @@ export function useFinishedRecordings({
     else if (news.what === 'notNamed') say([tr('recorder.notNamed', { name: news.name })], 'warn')
     else if (taken.current.has(news.path)) {
       const { path, to } = news
-      taken.current.add(to)
-      if (coming.current.has(path)) coming.current.set(path, to)
-      else if (rowsOf([path]).length > 0) {
-        followFile(path, to)
-        settle(to)
-        // Taken out of the list meanwhile, or it never got there.
-      } else if (settled.current.has(path)) settle(to)
+      goesBy(path, to)
+      if (coming.current.has(path)) {
+        coming.current.set(path, to)
+        return
+      }
+      followFile(path, to)
+      const id = rowIds.current.get(path)
+      if (rowsOf([to]).length > 0) settleOnceSaved(to)
+      // Taken out of the list by hand.
+      else if (id && !rowById(id)) void window.api.recorder.settle(to)
+      // It never got there, or its row is now what it was converted to.
       else void bringOne(to, true)
     }
   })
