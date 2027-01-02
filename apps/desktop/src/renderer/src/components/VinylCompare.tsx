@@ -9,7 +9,9 @@ import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { pathKey } from '../lib/pathKey'
+import { isCut } from './ActionLine'
 import { type MenuPlacement, placeMenu } from './menuPlacement'
+import { Tooltip } from './Tooltip'
 import { BAR_BUTTON, ICON_BUTTON, VINYL_FIELD } from './vinylLabelStyles'
 
 export interface ComparedTrack {
@@ -288,6 +290,7 @@ export function CompareStrip({
   }
   const [text, tone] = words()
 
+  const name = useRef<HTMLSpanElement>(null)
   return (
     <div
       data-testid="vinyl-compared"
@@ -295,8 +298,11 @@ export function CompareStrip({
       onPointerLeave={() => onLit(null)}
     >
       <div className="flex h-7 items-center gap-3 text-xs">
-        <span title={track.name} className="min-w-0 flex-1 truncate text-fg-muted">
-          {track.name}
+        <span className="relative flex min-w-0 flex-1 text-fg-muted">
+          <span ref={name} className="truncate">
+            {track.name}
+          </span>
+          <Tooltip label={track.name} showIf={() => isCut(name.current)} />
         </span>
         <span
           role="status"
