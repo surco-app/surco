@@ -573,6 +573,43 @@ describe('the recordings nobody took charge of', () => {
     expect(log.at(-1)).toBe('settle /rec/left.wav')
   })
 
+  // The list can be on a share that is gone, and the DJ would not know that they are safe.
+  it.each(['the last session', 'the disk'] as const)(
+    'are told as safe while %s does not answer, and as recovered once they are in the list',
+    async (what) => {
+      listed = [LEFT, OTHER]
+      let answer = (): void => {}
+      const wait = new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { told } = setup(
+        what === 'the disk' ? { add: (paths) => wait.then(() => paths) } : { recalled: wait },
+      )
+      await settled()
+      act(() => vi.advanceTimersByTime(9_000))
+      expect(told()).toBeNull()
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(told()).toMatchObject({
+        tone: 'warn',
+        text: '2 grabaciones están guardadas, pero no han llegado a la lista',
+      })
+      answer()
+      await settled()
+      expect(told()).toMatchObject({ text: '2 grabaciones recuperadas' })
+    },
+  )
+
+  it('come without what was typed for them when the last session cannot be read', async () => {
+    listed = [LEFT]
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const recalled = Promise.reject(new Error('no session'))
+    recalled.catch(() => {})
+    setup({ recalled })
+    await settled()
+    expect(rows).toEqual([LEFT.path])
+  })
+
   // The last session can be on a share that takes long, and its edits are waited for.
   it('are followed to a name that lands while the last session is read', async () => {
     listed = [LEFT]

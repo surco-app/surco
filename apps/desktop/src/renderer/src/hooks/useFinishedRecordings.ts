@@ -140,10 +140,12 @@ export function useFinishedRecordings({
   const say = (texts: string[], tone: LineMessage['tone']): (() => void) =>
     line.arrive({ text: texts.join('. '), tone, testid: NOTICE })
 
+  const sayUnlisted = (count: number): (() => void) =>
+    say([tr('recorder.notListed', { count })], 'warn')
   const takeBackUnlisted = useRef((): void => {})
   const tellUnlisted = (): void => {
     takeBackUnlisted.current()
-    takeBackUnlisted.current = say([tr('recorder.notListed', { count: 1 })], 'warn')
+    takeBackUnlisted.current = sayUnlisted(1)
   }
   // Gives its row, and says that it is safe if it gets none.
   const bringOne = async (path: string, quietly: boolean): Promise<TrackItem | undefined> => {
@@ -237,12 +239,19 @@ export function useFinishedRecordings({
     const paths = left.map((r) => r.path)
     // Before the wait, which can be long and see one of them get its name.
     setOut(paths)
-    await recallEdits(paths)
+    let takeBackLate = (): void => {}
+    const late = setTimeout(() => {
+      const away = paths.filter((path) => rowsOf([coming.current.get(path) ?? path]).length === 0)
+      if (away.length > 0) takeBackLate = sayUnlisted(away.length)
+    }, LIST_MS)
+    await recallEdits(paths).catch((err) => console.error('last session not read', err))
     const there = await bring(paths, true)
+    clearTimeout(late)
+    takeBackLate()
     for (const at of there.values()) settleOnceSaved(at)
     const listed = left.filter((r) => there.has(r.path))
     const missing = left.length - listed.length
-    if (missing > 0) say([tr('recorder.notListed', { count: missing })], 'warn')
+    if (missing > 0) sayUnlisted(missing)
     if (listed.length === 0) return
     const note = recoveredNote(listed, tr, i18n.language)
     setTold({
