@@ -519,9 +519,7 @@ function follow(text: string, library: string, aside: string, back = 0): number 
     .split(/^\d+\. /m)
     .slice(1)
     .map((step) => step.trimEnd().split('\n'))
-  // What is done in the program comes after the last step.
-  while (!steps.at(-1)?.join(' ').includes('Discard')) expect(steps.pop()).toBeDefined()
-  steps.pop()
+  expect(steps.pop()?.join(' ')).toContain('Discard')
   const dated = text.includes(i18n.t('recovery.again'))
   const moveOut = (path: string): void => {
     let place = join(aside, basename(path))

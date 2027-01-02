@@ -207,8 +207,9 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
     }
   })
 
-  // The copy is from before they moved. Told after the last step, as that is done in the program.
-  it('names last the tracks that moved since, and apart those whose cues may be off', () => {
+  // The copy is from before they moved. It is done in the program once the steps are over, and
+  // "the last step" the text sends to has to be the one that ends the hold.
+  it('names after the steps the tracks that moved since, and apart those whose cues may be off', () => {
     const broke = [
       { store: 'library' as const, files: [at('/c/database V2', ['/1/database V2', 1])] },
     ]
@@ -217,17 +218,19 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
       { path: '/n/b.wav' },
       { path: '/m/c.wav', inPlace: true },
     ]
-    const steps = (of?: MovedTrack[]) =>
-      recoveryOf('serato', { broke, waits: true, moved: of }).steps.map((step) =>
-        step.map((line) => sayLine(tr, line)),
-      )
-    expect(steps(moved).slice(-3)).toEqual([
-      [tr('recovery.step.finish')],
+    const told = (of?: MovedTrack[]) => recoveryOf('serato', { broke, waits: true, moved: of })
+    const since = (of?: MovedTrack[]) =>
+      told(of).after.map((lines) => lines.map((line) => sayLine(tr, line)))
+    expect(told(moved).steps).toEqual(told().steps)
+    expect(since(moved)).toEqual([
       [tr('recovery.step.newFile', { program: 'Serato' }), 'b.wav'],
       [tr('recovery.step.cues', { program: 'Serato' }), 'c.wav'],
     ])
-    expect(steps(moved.slice(0, 1))).toHaveLength(3)
-    expect(steps()).toHaveLength(2)
+    expect(since(moved.slice(0, 1))).toHaveLength(1)
+    expect(since()).toEqual([])
+    expect(recoveryText(tr, 'serato', { broke, waits: true, moved }).split('\n').slice(-1)).toEqual(
+      ['c.wav'],
+    )
   })
 
   // Nothing was left to put back, which is not the same as nobody knowing what.

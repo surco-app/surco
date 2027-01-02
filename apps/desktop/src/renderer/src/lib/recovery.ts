@@ -80,8 +80,9 @@ function unsureSteps(program: DjProgram, store: LibraryStore): StepLine[][] {
   return [[...movedOut(program, [file]), { key: 'recovery.step.replace', values: { file } }]]
 }
 
-// By the name the DJ knows each by, once.
-function movedSteps(program: DjProgram, moved: MovedTrack[]): StepLine[][] {
+// Done in the program once the steps are over, so it is not one of them: the text sends to the last.
+// Each by the name the DJ knows it by, once.
+function movedSince(program: DjProgram, moved: MovedTrack[]): StepLine[][] {
   const values = { program: LIBRARY_NAME[program] }
   const named = (key: string, of: MovedTrack[]): StepLine[][] =>
     of.length === 0
@@ -103,7 +104,7 @@ function movedSteps(program: DjProgram, moved: MovedTrack[]): StepLine[][] {
 export function recoveryOf(
   program: DjProgram,
   { broke, waits, moved = [] }: Hold,
-): { title: Said; intro: Said[]; steps: StepLine[][] } {
+): { title: Said; intro: Said[]; steps: StepLine[][]; after: StepLine[][] } {
   const unknown = broke.some((b) => b.unknown)
   const times = broke.flatMap((b) => b.files.flatMap((f) => f.copies.map((c) => c.at)))
   const again = new Set(times).size > 1
@@ -124,8 +125,8 @@ export function recoveryOf(
           : stepsFor(program, files, again),
       ),
       [{ key: `recovery.step.${waits ? 'finish' : 'finishDiscard'}` }],
-      ...movedSteps(program, moved),
     ],
+    after: movedSince(program, moved),
   }
 }
 
@@ -134,11 +135,12 @@ export const sayLine = (tr: TFunction, line: StepLine): string =>
 
 // The whole of it, for who copies it or looks for it later in Activity.
 export function recoveryText(tr: TFunction, program: DjProgram, hold: Hold): string {
-  const { title, intro, steps } = recoveryOf(program, hold)
+  const { title, intro, steps, after } = recoveryOf(program, hold)
   const say = (line: StepLine): string => sayLine(tr, line)
   return [
     say(title),
     intro.map(say).join(' '),
     ...steps.map((step, i) => `${i + 1}. ${step.map(say).join('\n')}`),
+    ...after.map((lines) => lines.map(say).join('\n')),
   ].join('\n')
 }

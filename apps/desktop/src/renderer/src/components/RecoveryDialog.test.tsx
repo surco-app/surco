@@ -30,6 +30,18 @@ it('says the steps one under another, in the order they have to be done', () => 
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Before you open rekordbox')
 })
 
+it('names the tracks that moved since under the steps, and not as one more', () => {
+  render(
+    <RecoveryDialog
+      program="rekordbox"
+      hold={{ ...HOLD, moved: [{ path: '/m/Side A.aiff' }] }}
+      onClose={vi.fn()}
+    />,
+  )
+  expect(within(screen.getByTestId('recovery-steps')).getAllByRole('listitem')).toHaveLength(2)
+  expect(screen.getByTestId('recovery-after')).toHaveTextContent('Side A.aiff')
+})
+
 // The DJ does it with the program closed and the finder in front, or asks somebody for help.
 it('copies the whole of it and says so on its button', async () => {
   const { copyText } = open()

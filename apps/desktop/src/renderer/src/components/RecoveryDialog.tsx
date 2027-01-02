@@ -6,7 +6,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { Hold } from '../../../shared/recovery'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
-import { recoveryOf, recoveryText, sayLine } from '../lib/recovery'
+import { recoveryOf, recoveryText, type StepLine, sayLine } from '../lib/recovery'
 import { COPIED_FEEDBACK_MS } from './ActionLine'
 import { DIALOG_PANEL } from './ConfirmDialog'
 import { ModalShell } from './ModalShell'
@@ -30,7 +30,19 @@ export function RecoveryDialog({
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => closeRef.current?.focus(), [])
   const { ref: bodyRef, moreBelow } = useScrollAffordance()
-  const { title, intro, steps } = recoveryOf(program, hold)
+  const { title, intro, steps, after } = recoveryOf(program, hold)
+  const said = (line: StepLine): React.JSX.Element => {
+    const text = sayLine(tr, line)
+    return (
+      <span
+        key={text}
+        data-testid={'path' in line ? 'recovery-path' : 'recovery-line'}
+        className={`block ${'path' in line ? 'text-fg-dim' : ''}`}
+      >
+        {text}
+      </span>
+    )
+  }
   const onCopy = (): void => {
     void window.api.copyText(recoveryText(tr, program, hold))
     setCopied(true)
@@ -65,21 +77,19 @@ export function RecoveryDialog({
               key={step.map((line) => sayLine(tr, line)).join('\n')}
               className="break-words pl-1 marker:text-fg-dim"
             >
-              {step.map((line) => {
-                const said = sayLine(tr, line)
-                return (
-                  <span
-                    key={said}
-                    data-testid={'path' in line ? 'recovery-path' : 'recovery-line'}
-                    className={`block ${'path' in line ? 'text-fg-dim' : ''}`}
-                  >
-                    {said}
-                  </span>
-                )
-              })}
+              {step.map(said)}
             </li>
           ))}
         </ol>
+        {after.map((lines) => (
+          <p
+            key={lines.map((line) => sayLine(tr, line)).join('\n')}
+            data-testid="recovery-after"
+            className="mt-4 break-words text-sm"
+          >
+            {lines.map(said)}
+          </p>
+        ))}
       </div>
       <ScrollFade testid="recovery-scroll-fade" show={moreBelow} />
       <div className="mt-6 flex shrink-0 justify-end gap-2">
