@@ -52,24 +52,30 @@ const TALLIES = new Set([
   'milestone',
 ])
 
-const countFormatter = {
+const formatter = {
   type: 'formatter' as const,
   init: () => {},
   add: () => {},
   addCached: () => {},
   format: (
     value: unknown,
-    _format: string | undefined,
+    format: string | undefined,
     lng: string | undefined,
     options?: { interpolationkey?: string },
-  ): unknown =>
-    TALLIES.has(options?.interpolationkey ?? '') && typeof value === 'number'
+  ): unknown => {
+    // To the second, since two failures can come within a minute of each other.
+    if (format === 'moment')
+      return new Intl.DateTimeFormat(lng, { dateStyle: 'medium', timeStyle: 'medium' }).format(
+        value as number,
+      )
+    return TALLIES.has(options?.interpolationkey ?? '') && typeof value === 'number'
       ? formatCount(value, lng ?? 'en')
-      : value,
+      : value
+  },
 }
 
 void i18n
-  .use(countFormatter)
+  .use(formatter)
   .use(initReactI18next)
   .init({
     resources: {

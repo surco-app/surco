@@ -17,7 +17,8 @@ export function registerSessionIpc(): void {
       view?: unknown,
       baked?: SessionData['baked'],
       sides?: SessionData['sides'],
-    ) => saveLastSession(paths, edits, view, baked, sides),
+      recovered?: SessionData['recovered'],
+    ) => saveLastSession(paths, edits, view, baked, sides, recovered),
   )
   // The renderer's last write as its page goes away. The reply is set even when the write
   // throws, or the blocked renderer would never be let go.
@@ -30,9 +31,10 @@ export function registerSessionIpc(): void {
       view?: unknown,
       baked?: SessionData['baked'],
       sides?: SessionData['sides'],
+      recovered?: SessionData['recovered'],
     ) => {
       try {
-        saveLastSession(paths, edits, view, baked, sides)
+        saveLastSession(paths, edits, view, baked, sides, recovered)
       } finally {
         e.returnValue = null
       }

@@ -155,6 +155,19 @@ describe('renameRecording', () => {
     expect(readdirSync(dir)).toEqual(['Live.wav'])
   })
 
+  // Whoever asked has gone on with the first name: a file that moved then would move from under
+  // the list, and from under whatever is being done with it.
+  it('renames nothing once it is late, and holds no name', async () => {
+    const path = recorded()
+    let late = false
+    vi.mocked(releaseMediaFile).mockImplementationOnce(async () => {
+      late = true
+    })
+    await expect(renameRecording(path, 'Live', { late: () => late })).rejects.toThrow('late')
+    await expect(renameRecording(path, 'Live', { late: () => late })).rejects.toThrow('late')
+    expect(readdirSync(dir)).toEqual(['take.wav'])
+  })
+
   it('leaves the file as it is when the name is the same or empty', async () => {
     expect(await renameRecording(recorded(), 'take')).toBe(join(dir, 'take.wav'))
     expect(await renameRecording(join(dir, 'take.wav'), '  ')).toBe(join(dir, 'take.wav'))

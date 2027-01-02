@@ -139,8 +139,8 @@ describe('engineDropInput', () => {
     const { dir, file } = await engineLibrary()
     const input = await engineDropInput('engine:4', {
       libraryDir: dir,
-      collection: await collection([{ folderPath: '/Volumes/Public/Music/e.aiff' }]),
-      realPath: (p) => (p === '/Volumes/Public/Music/e.aiff' ? file : p),
+      collection: await collection([{ folderPath: '/Volumes/NoSuchNAS/Music/e.aiff' }]),
+      realPath: (p) => (p === '/Volumes/NoSuchNAS/Music/e.aiff' ? file : p),
       words: async () => SURCO_WORDS,
     })
     expect(input?.grid.map((b) => b.ms)).toEqual(RB_BEATS)

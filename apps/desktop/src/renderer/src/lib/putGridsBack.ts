@@ -93,7 +93,7 @@ export async function putGridsBack(
   const answers = new Map(
     items
       .filter(({ contentId }) => made.has(contentId))
-      .map(({ contentId, path }) => [contentId, hearQueueAnswer(contentId, path)]),
+      .map((item) => [item.contentId, hearQueueAnswer(item)]),
   )
   // Not the DJ's answer to the suggested cues: they decided nothing about them here.
   // It writes back what the program held, so main lets it through even on another audio.

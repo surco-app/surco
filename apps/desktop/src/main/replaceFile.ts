@@ -1,10 +1,12 @@
 import { chmod, rename, rm, stat, writeFile } from 'node:fs/promises'
 
+export const replaceTempOf = (path: string): string => `${path}.surco-tmp`
+
 // Written beside and renamed over, so rekordbox never finds a half-written file. The temp
 // file is born with the default mode; given the original's before the rename, so the
 // replacement does not quietly change permissions set on the user's file.
 export async function replaceFile(path: string, data: string | Buffer): Promise<void> {
-  const temp = `${path}.surco-tmp`
+  const temp = replaceTempOf(path)
   try {
     const { mode } = await stat(path)
     await writeFile(temp, data)

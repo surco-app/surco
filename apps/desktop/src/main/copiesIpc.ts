@@ -1,7 +1,9 @@
 import { BrowserWindow, type IpcMainInvokeEvent, ipcMain } from 'electron'
 import log from 'electron-log/main'
+import { DJ_SYNC_ISSUE } from '../shared/djApi'
 import { LIBRARY_PROGRAMS, type LibraryProgram } from '../shared/djProgram'
-import type { LibraryCopy, ProgramCopies, RestoreResult } from '../shared/types'
+import type { BrokenStore, Hold } from '../shared/recovery'
+import type { LibraryCopy, ProgramCopies, RekordboxSyncIssue, RestoreResult } from '../shared/types'
 import { listCopies, recoverRestoreSlot, restoreSlot } from './libraryHistory'
 import { type RestoreDeps, restoreCopy } from './libraryRestore'
 import { serialLibraryFlush } from './libraryTagSync'
@@ -12,7 +14,7 @@ export interface CopiesProgram {
   untouched: () => boolean
   session: SessionBackup
   queue: {
-    state: () => { tracks: number; changes: number; halted?: true }
+    state: () => { tracks: number; changes: number; halted?: true; broke?: BrokenStore[] }
     discardCurrent: () => void
   }
   ensureClosed: (win: BrowserWindow | null) => Promise<boolean>
@@ -89,59 +91,76 @@ export function registerCopiesIpc(
   ipcMain.handle(
     'copies:restore',
     (e: IpcMainInvokeEvent, program: LibraryProgram, copyId: string): Promise<RestoreResult> =>
-      restoreProgramCopy(
-        programs[program],
-        copyId,
-        BrowserWindow.fromWebContents(e.sender),
-        converting,
-        broadcast,
+      serialLibraryFlush(() =>
+        restoreProgramCopy(
+          programs[program],
+          copyId,
+          BrowserWindow.fromWebContents(e.sender),
+          converting,
+          broadcast,
+        ),
       ),
   )
 }
 
-// Copias and the transfer's Deshacer put a copy back the same way.
-export function restoreProgramCopy(
-  deps: CopiesProgram | undefined,
+// The transfer's Deshacer puts a copy back as Copias does, but never over a library on hold, whose
+// steps name others. Asked once it is its turn: the write it waited for may be the one that broke.
+export function transferRestore(
+  programs: Record<LibraryProgram, CopiesProgram>,
+  converting: () => boolean,
+  broadcast: (channel: string, payload: unknown) => void,
+) {
+  return (program: LibraryProgram, copyId: string, win: BrowserWindow | null) =>
+    serialLibraryFlush(async () => {
+      const { broke, tracks, changes } = programs[program].queue.state()
+      if (!broke) return restoreProgramCopy(programs[program], copyId, win, converting, broadcast)
+      const hold: Hold = { broke, waits: tracks + changes > 0 }
+      const value: RekordboxSyncIssue = { blocked: 'write-unknown', ambiguous: [], hold }
+      broadcast(DJ_SYNC_ISSUE, { program, value })
+      return { ok: false, reason: 'write-unknown' } as const
+    })
+}
+
+async function restoreProgramCopy(
+  deps: CopiesProgram,
   copyId: string,
   win: BrowserWindow | null,
   converting: () => boolean,
   broadcast: (channel: string, payload: unknown) => void,
 ): Promise<RestoreResult> {
-  return serialLibraryFlush(async () => {
-    const collectionPath = deps?.collectionPath()
-    if (!deps || !collectionPath) return { ok: false, reason: 'not-found' }
-    if (converting()) return { ok: false, reason: 'busy' }
-    const discardQueue = () => {
-      deps.queue.discardCurrent()
-      deps.onDiscarded?.()
-    }
-    const history = deps.history
-    try {
-      const result = history
-        ? await deps.exclusive(collectionPath, () =>
-            history.restore(copyId, {
-              ensureClosed: () => deps.ensureClosed(win),
-              isRunning: deps.isRunning,
-              discardQueue,
-              busy: converting,
-            }),
-          )
-        : await restoreCopy(
-            { collectionPath, copyId },
-            {
-              ensureClosed: () => deps.ensureClosed(win),
-              isRunning: deps.isRunning,
-              pendingLog: deps.pendingLog,
-              foldLog: deps.foldLog,
-              discardQueue,
-              busy: converting,
-              exclusive: (task) => (deps.replacing ?? deps.exclusive)(collectionPath, task),
-            },
-          )
-      if (result.ok) deps.onRestored?.()
-      return result
-    } finally {
-      broadcast('copies:changed', null)
-    }
-  })
+  const collectionPath = deps.collectionPath()
+  if (!collectionPath) return { ok: false, reason: 'not-found' }
+  if (converting()) return { ok: false, reason: 'busy' }
+  const discardQueue = () => {
+    deps.queue.discardCurrent()
+    deps.onDiscarded?.()
+  }
+  const history = deps.history
+  try {
+    const result = history
+      ? await deps.exclusive(collectionPath, () =>
+          history.restore(copyId, {
+            ensureClosed: () => deps.ensureClosed(win),
+            isRunning: deps.isRunning,
+            discardQueue,
+            busy: converting,
+          }),
+        )
+      : await restoreCopy(
+          { collectionPath, copyId },
+          {
+            ensureClosed: () => deps.ensureClosed(win),
+            isRunning: deps.isRunning,
+            pendingLog: deps.pendingLog,
+            foldLog: deps.foldLog,
+            discardQueue,
+            busy: converting,
+            exclusive: (task) => (deps.replacing ?? deps.exclusive)(collectionPath, task),
+          },
+        )
+    if (result.ok) deps.onRestored?.()
+    return result
+  } finally {
+    broadcast('copies:changed', null)
+  }
 }

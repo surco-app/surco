@@ -411,11 +411,12 @@
     "addTracks": "Tracks hinzufügen"
   },
   "errors": {
-    "unexpected": "Etwas ist schiefgelaufen: {{detail}}",
-    "settingsLoad": "Deine Einstellungen konnten nicht geladen werden. Für diese Sitzung gelten die Standardwerte.",
-    "settingsSave": "Deine Einstellungen konnten nicht gespeichert werden.",
-    "trash": "{{detail}} konnte nicht in den Papierkorb gelegt werden.",
-    "trashMissing": "{{detail}} liegt nicht mehr an seinem Ort und konnte nicht in den Papierkorb gelegt werden.",
+    "unexpected": "Etwas ist schiefgelaufen",
+    "settingsLoad": "Einstellungen nicht geladen",
+    "settingsLoadWhy": "Surco nutzt vorerst die Standardwerte",
+    "settingsSave": "Einstellungen nicht gespeichert",
+    "settingsSaveWhy": "Sie sind unverändert",
+    "trash": "Nicht im Papierkorb · {{name}}",
     "qualityReport": "Der Qualitätsbericht konnte nicht gespeichert werden",
     "statsImage": "Das Statistikbild konnte nicht gespeichert werden",
     "draggedCover": "Dieses Bild konnte nicht als Cover verwendet werden",
@@ -495,8 +496,9 @@
     "restored": "Wiederhergestellt · {{name}}",
     "restoreFailed": "„{{name}}“ konnte nicht wiederhergestellt werden. {{reason}}",
     "notRestored": "Nicht wiederhergestellt. {{reason}}",
-    "restoreFailedMany_one": "„{{name}}“ und {{count}} weitere konnten nicht wiederhergestellt werden. {{reason}}",
-    "restoreFailedMany_other": "„{{name}}“ und {{count}} weitere konnten nicht wiederhergestellt werden. {{reason}}",
+    "notPutBackMany_other": "Nicht wiederhergestellt · {{name}} und {{count}} weitere",
+    "notPutBackMany_one": "Nicht wiederhergestellt · {{name}} und {{count}} weitere",
+    "notPutBack": "Nicht wiederhergestellt · {{name}}",
     "removeFailed": "„{{name}}“ konnte nicht gelöscht werden. {{reason}}",
     "notDeleted": "Nicht gelöscht. {{reason}}",
     "emptyFailed": "Einige Kopien konnten nicht gelöscht werden. {{reason}}",
@@ -537,6 +539,10 @@
     "copiedTracklistWithout_one": "Kopiert ohne {{count}} Track, der nicht auf der Festplatte liegt",
     "copiedTracklistWithout_other": "Kopiert ohne {{count}} Tracks, die nicht auf der Festplatte liegen",
     "tracklistNotOnDisk": "Kein Track dieser Playlist liegt auf der Festplatte",
+    "tracklistNotCopied": "Tracklist nicht kopiert · {{name}}",
+    "programUnread": "Surco kann {{program}} gerade nicht lesen",
+    "cutsNotAdded": "Songs nicht zur Liste hinzugefügt",
+    "cutsNotUndone": "Schnitte nicht zurückgenommen · {{name}}",
     "regeneratedNames_zero": "Die Namen folgen schon dem Muster",
     "regeneratedNames_one": "{{count}} Dateiname neu erzeugt",
     "regeneratedNames_other": "{{count}} Dateinamen neu erzeugt",
@@ -568,6 +574,7 @@
     "orderBack": "„{{name}}“ hat wieder die vorherige Reihenfolge",
     "orderRedone": "„{{name}}“ hat wieder die neue Reihenfolge",
     "orderNotMade": "In „{{name}}“ wurde nichts verschoben",
+    "orderNotBack": "Wieder in „{{name}}“, nicht an seinem Platz",
     "metaReadFailed_one": "Die Tags von {{count}} Datei konnten nicht gelesen werden, daher wird nur ihr Dateiname angezeigt.",
     "metaReadFailed_other": "Die Tags von {{count}} Dateien konnten nicht gelesen werden, daher werden nur ihre Dateinamen angezeigt.",
     "appliesLater": "Wird übernommen, wenn {{program}} geschlossen wird",
@@ -579,13 +586,13 @@
     "unprepared": "Nicht mehr in Vorbereitung · {{title}}",
     "unpreparedMany_one": "{{count}} nicht mehr in Vorbereitung",
     "unpreparedMany_other": "{{count}} nicht mehr in Vorbereitung",
-    "prepareFailed": "Vorbereitung konnte nicht gespeichert werden",
+    "prepareFailed": "Vorbereitung nicht gespeichert",
     "prepareEmptied": "Vorbereitung geleert",
     "prepareSaved": "In „{{name}}“ gespeichert",
     "undone": "Zurückgenommen · {{what}}",
     "notUndone": "Nicht rückgängig gemacht · {{what}}",
     "notBackInReview": "Nicht wieder in Zu prüfen · {{name}}",
-    "undoUnanswered": "Nicht zurückgenommen · das Programm antwortet nicht",
+    "undoUnanswered": "Nicht zurück · Programm antwortet nicht",
     "fileKept": {
       "listed": "Datei behalten, ein DJ-Programm nutzt sie · {{name}}",
       "music": "Datei behalten, Apple Music nutzt sie · {{name}}",
@@ -2059,12 +2066,14 @@
     "stoppedWrite": "Gestoppt, weil die Festplatte nicht mehr schreibt",
     "gap": "Es fehlt Ton, insgesamt {{span}}",
     "gapUnder": "Es fehlt Ton, insgesamt weniger als {{span}}",
-    "gapMaybe": "Vielleicht fehlt etwas Ton",
-    "gapUnknown": "Nicht bekannt, ob Ton fehlt",
-    "bits": "Nur {{bits}} Bit sind angekommen",
+    "gapMaybe": "Vielleicht fehlt Ton",
+    "gapUnknown": "Unklar, ob Ton fehlt",
+    "bits": "Nur {{bits}} Bit erhalten",
     "silent": "Es kam kein Ton",
     "recovered_one": "Aufnahme wiederhergestellt",
     "recovered_other": "{{count}} Aufnahmen wiederhergestellt",
+    "recoveredGap": "Ton fehlt, {{span}}",
+    "reopenSession": "Sitzung wieder öffnen",
     "notNamed": "Die Aufnahme ließ sich nicht „{{name}}“ nennen",
     "notListed_one": "Die Aufnahme ist gespeichert, aber nicht in der Liste",
     "notListed_other": "{{count}} Aufnahmen sind gespeichert, aber nicht in der Liste",
@@ -2775,11 +2784,12 @@
       "delete": "Ablauf löschen",
       "copyLink": "Link kopieren",
       "exportFile": "Datei exportieren…",
-      "exportFailed": "Die Ablaufdatei konnte nicht gespeichert werden. {{reason}}",
+      "notExported": "Ablauf nicht gesichert",
       "importFile": "Datei importieren…",
       "linkCopied": "Link kopiert",
-      "notAFlow": "Das ist kein Surco-Ablauf.",
-      "newerFlow": "Dieser Ablauf stammt aus einer neueren Version von Surco. Aktualisiere Surco, um ihn zu öffnen.",
+      "notAFlow": "Das ist kein Surco-Ablauf",
+      "notOpened": "Ablauf nicht geöffnet",
+      "newerFlow": "Dafür brauchst du ein neueres Surco",
       "restore": "Zurücksetzen",
       "rules": "Regeln",
       "addRule": "Regel hinzufügen",
@@ -3591,16 +3601,7 @@
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
       "refused": {
-        "cancelled": "rekordbox ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "rekordbox wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der rekordbox-Sammlung gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Sammlung konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Sammlung ist unverändert",
-        "readOnly": "Die rekordbox-Sammlung ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Playlist hat sich in rekordbox geändert. Prüfe sie und versuche es erneut",
-        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Sammlung kann sich also geändert haben. Verschiebe vor dem Öffnen von rekordbox master.db-wal und master.db-shm aus dem Ordner und ersetze dann master.db durch die Kopie master.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-        "badName": "Dieser Name ist für eine Playlist nicht zulässig. Er darf nicht leer sein und nicht doppelt vorkommen"
+        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren"
       }
     },
     "editTraktor": {
@@ -3612,19 +3613,7 @@
       "notInCollection_one": "{{count}} ist nicht in der Traktor-Sammlung",
       "notInCollection_other": "{{count}} sind nicht in der Traktor-Sammlung",
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
-      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
-      "refused": {
-        "cancelled": "Traktor ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "Traktor wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der Traktor-Sammlung gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Sammlung konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Sammlung ist unverändert",
-        "readOnly": "Die Traktor-Sammlung ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Playlist hat sich in Traktor geändert. Prüfe sie und versuche es erneut",
-        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren",
-        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Traktor collection.nml durch die Kopie collection.nml.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-        "badName": "Dieser Name ist für eine Playlist nicht zulässig. Er darf nicht leer sein und nicht doppelt vorkommen"
-      }
+      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten"
     },
     "editEngine": {
       "added_one": "{{count}} neu in „{{name}}“",
@@ -3635,19 +3624,7 @@
       "notInCollection_one": "{{count}} ist nicht in der Engine DJ-Sammlung",
       "notInCollection_other": "{{count}} sind nicht in der Engine DJ-Sammlung",
       "ambiguous_one": "{{count}} ist doppelt in der Sammlung und Surco weiß nicht, welcher gilt",
-      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten",
-      "refused": {
-        "cancelled": "Engine DJ ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "Engine DJ wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der Engine DJ-Sammlung gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Sammlung konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Sammlung ist unverändert",
-        "readOnly": "Die Engine DJ-Sammlung ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Playlist hat sich in Engine DJ geändert. Prüfe sie und versuche es erneut",
-        "noSeparator": "Deine Sammlung hat keinen Trenner zum Kopieren",
-        "writeUnknown": "Die Änderung konnte weder gespeichert noch rückgängig gemacht werden, die Sammlung könnte sich also geändert haben. Ersetze vor dem Öffnen von Engine DJ m.db durch die Kopie m.db.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
-        "badName": "Dieser Name passt nicht für eine Engine-DJ-Playlist. Er darf nicht leer sein und sich im selben Ordner nicht wiederholen"
-      }
+      "ambiguous_other": "{{count}} sind doppelt in der Sammlung und Surco weiß nicht, welche gelten"
     },
     "tree": {
       "newPlaylist": "Neue Playlist",
@@ -3713,15 +3690,7 @@
       "ambiguous_one": "{{count}} ist doppelt in der Bibliothek und Surco weiß nicht, welcher gilt",
       "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten",
       "refused": {
-        "cancelled": "VirtualDJ ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "VirtualDJ wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die VirtualDJ-Listen gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Listen konnten vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Listen sind unverändert",
-        "readOnly": "Die VirtualDJ-Listen sind schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Die Liste hat sich in VirtualDJ geändert. Prüfe sie und versuche es erneut",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Listen können sich also geändert haben. Stelle vor dem Öffnen von VirtualDJ den Ordner MyLists aus der neuesten Kopie im Ordner virtualdj-backups/lists in den Surco-Daten wieder her",
-        "badName": "Dieser Name ist für eine Liste nicht zulässig. Er darf nicht leer sein, nicht doppelt vorkommen und weder / noch : enthalten"
+        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Listen sind unverändert"
       }
     },
     "editSerato": {
@@ -3733,18 +3702,7 @@
       "notInCollection_one": "{{count}} liegt auf einem anderen Laufwerk oder existiert nicht mehr",
       "notInCollection_other": "{{count}} liegen auf einem anderen Laufwerk oder existieren nicht mehr",
       "ambiguous_one": "{{count}} ist doppelt in der Bibliothek und Surco weiß nicht, welcher gilt",
-      "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten",
-      "refused": {
-        "cancelled": "Serato ist noch geöffnet. Die Änderung wird beim Schließen angewendet",
-        "running": "Serato wurde vor dem Speichern geöffnet. Die Änderung wird beim Schließen angewendet",
-        "unreadable": "Surco kann die Dateien der Serato-Bibliothek gerade nicht ändern, daher wurde nichts geändert",
-        "backupFailed": "Die Bibliothek konnte vorher nicht gesichert werden, daher wurde nichts geändert",
-        "writeFailed": "Die Änderung konnte nicht gespeichert werden. Die Bibliothek ist unverändert",
-        "readOnly": "Die Serato-Bibliothek ist schreibgeschützt, daher wurde nichts geändert",
-        "stale": "Das Crate hat sich in Serato geändert. Prüfe es und versuche es erneut",
-        "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von Serato die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her",
-        "badName": "Dieser Name ist für ein Crate nicht zulässig. Er darf nicht leer sein, nicht doppelt vorkommen und weder / noch %% enthalten"
-      }
+      "ambiguous_other": "{{count}} sind doppelt in der Bibliothek und Surco weiß nicht, welche gelten"
     },
     "smart": {
       "title": "Intelligente Liste",
@@ -3869,8 +3827,8 @@
       "libraryTagsKept_one": "{{library}} hatte bei {{count}} Track einen anderen Text und hat ihn so gelassen.",
       "libraryTagsKept_other": "{{library}} hatte bei {{count}} Tracks einen anderen Text und hat sie so gelassen.",
       "applyError": "In Apple Music konnte nichts angewendet werden.",
-      "undoFailed_one": "{{count}} Änderung konnte nicht rückgängig gemacht werden",
-      "undoFailed_other": "{{count}} Änderungen konnten nicht rückgängig gemacht werden",
+      "undoFailed_one": "{{count}} Änderung nicht zurückgenommen",
+      "undoFailed_other": "{{count}} Änderungen nicht zurückgenommen",
       "undo": "Rückgängig",
       "continue": "Weiter prüfen",
       "libraryMissing": "Die konfigurierte {{library}}-Sammlung wurde nicht gefunden. Prüfe sie in den Einstellungen.",
@@ -4286,7 +4244,6 @@
     "discardYes": "Verwerfen",
     "discardNo": "Abbrechen",
     "pillHalted": "rekordbox-Änderungen angehalten",
-    "halted": "Die letzte Änderung konnte weder gespeichert noch rückgängig gemacht werden. Surco rührt die Sammlung nicht an, bis du Jetzt anwenden oder Verwerfen wählst. Jetzt anwenden ersetzt die Sicherungskopie master.db.surco-backup. Wenn etwas nicht stimmt, stelle die Sammlung zuerst daraus wieder her. Du findest sie unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
     "pillElsewhere_one": "{{count}} wartet auf eine andere rekordbox-Sammlung",
     "pillElsewhere_other": "{{count}} wartet auf eine andere rekordbox-Sammlung",
     "elsewhere_one": "{{count}} Änderung wartet auf eine andere rekordbox-Sammlung. Sie wird angewendet, wenn du zu ihr zurückkehrst",
@@ -4307,7 +4264,6 @@
     "appliedChanges_other": "Fertig in Engine DJ · {{count}} Änderungen",
     "discardConfirm": "Wartendes verwerfen? Deine Engine-DJ-Playlists und Cues bleiben, wie Engine DJ sie hat",
     "pillHalted": "Engine-DJ-Änderungen angehalten",
-    "halted": "Die letzte Änderung konnte weder gespeichert noch rückgängig gemacht werden. Surco rührt die Bibliothek nicht an, bis du Jetzt anwenden oder Verwerfen wählst. Jetzt anwenden ersetzt die Sicherungskopie m.db.surco-backup. Wenn etwas nicht stimmt, stelle die Bibliothek zuerst daraus wieder her. Du findest sie unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
     "pillElsewhere_one": "{{count}} wartet auf eine andere Engine-DJ-Bibliothek",
     "pillElsewhere_other": "{{count}} wartet auf eine andere Engine-DJ-Bibliothek",
     "elsewhere_one": "{{count}} Änderung wartet auf eine andere Engine-DJ-Bibliothek. Sie wird angewendet, wenn du zu ihr zurückkehrst",
@@ -4328,7 +4284,6 @@
     "appliedChanges_other": "Fertig in Traktor · {{count}} Änderungen",
     "discardConfirm": "Wartendes verwerfen? Deine Traktor-Playlists und Cues bleiben, wie Traktor sie hat",
     "pillHalted": "Traktor-Änderungen angehalten",
-    "halted": "Die letzte Änderung konnte weder gespeichert noch rückgängig gemacht werden. Surco rührt die Sammlung nicht an, bis du Jetzt anwenden oder Verwerfen wählst. Jetzt anwenden ersetzt die Sicherungskopie collection.nml.surco-backup. Wenn etwas nicht stimmt, stelle die Sammlung zuerst daraus wieder her. Du findest sie unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
     "pillElsewhere_one": "{{count}} wartet auf eine andere Traktor-Sammlung",
     "pillElsewhere_other": "{{count}} wartet auf eine andere Traktor-Sammlung",
     "elsewhere_one": "{{count}} Änderung wartet auf eine andere Traktor-Sammlung. Sie wird angewendet, wenn du zu ihr zurückkehrst",
@@ -4344,7 +4299,6 @@
     "applied_other": "Fertig in Serato · {{count}} Tracks",
     "appliedChanges_one": "Fertig in Serato · {{count}} Änderung",
     "appliedChanges_other": "Fertig in Serato · {{count}} Änderungen",
-    "writeUnknown": "Die Änderungen ließen sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von Serato die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her",
     "discardConfirm": "Wartendes verwerfen? Serato bleibt, wie es ist",
     "part": {
       "collection": "in die Bibliothek",
@@ -4361,7 +4315,6 @@
     "applied_other": "Fertig in VirtualDJ · {{count}} Tracks",
     "appliedChanges_one": "Fertig in VirtualDJ · {{count}} Änderung",
     "appliedChanges_other": "Fertig in VirtualDJ · {{count}} Änderungen",
-    "writeUnknown": "Die Änderungen ließen sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von VirtualDJ database.xml aus der neuesten Kopie im Ordner virtualdj-backups in den Surco-Daten wieder her",
     "discardConfirm": "Wartendes verwerfen? VirtualDJ bleibt, wie es ist",
     "part": {
       "collection": "in die Bibliothek",
@@ -4782,9 +4735,17 @@
       "noBackup": "Surco konnte es vorher nicht sichern",
       "readOnly": "Die Bibliothek ist schreibgeschützt",
       "cannotRead": "Die Bibliothek ist gerade nicht lesbar",
-      "asItWas": "Die Bibliothek ist unverändert"
+      "cannotChange": "Die Bibliothek ist gerade nicht änderbar",
+      "asItWas": "Die Bibliothek ist unverändert",
+      "staleList": "Liste dort geändert. Versuch es noch mal",
+      "noSeparator": "Kein Trenner zum Kopieren",
+      "badName": "Name leer oder doppelt",
+      "badNameEngine": "Name leer oder im Ordner doppelt",
+      "badNameSerato": "Name leer, doppelt oder mit / oder %%",
+      "badNameVirtualdj": "Name leer, doppelt oder mit / oder :"
     },
     "notSaved": "In {{program}} nicht gespeichert",
+    "listNotSaved": "{{list}} nicht in {{program}} gespeichert",
     "notUpdated": "{{program}} wurde nicht aktualisiert",
     "restNotSaved": "Nicht alles in {{program}} gespeichert"
   },
@@ -4974,6 +4935,33 @@
     "trashKeptUnverified": {
       "what": "Die Datei wurde nicht entfernt",
       "why": "Ob ein DJ-Programm „{{name}}“ verwendet, ließ sich nicht prüfen"
+    }
+  },
+  "recovery": {
+    "title": "Bevor du {{program}} öffnest",
+    "intro": "Die letzte Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben.",
+    "waiting": "Was in Surco wartet, bleibt bis zum letzten Schritt dort.",
+    "opened": "Wenn du es schon geöffnet hast und alles stimmt, geh zum letzten Schritt.",
+    "again": "Nimm von den Kopien in jedem Schritt die älteste, die entstand, nachdem du die Bibliothek zuletzt zurückgeholt oder geöffnet hast und alles stimmte. Gibt es seitdem keine, überspring den Schritt. Hast du keins von beidem je getan, nimm die älteste.",
+    "unsure": "Surco weiß nicht, ob die Datenbank oder die Listen betroffen sind. Es ist die mit einer Kopie vom Zeitpunkt des Fehlers, und die spätere, wenn beide eine haben.",
+    "outdated": "Spiel die Kopie nicht zurück, wenn du seitdem Tracks entfernt oder ersetzt hast.",
+    "see": "Schritte ansehen",
+    "mayHaveChanged": "Seine Bibliothek kann sich geändert haben",
+    "step": {
+      "out": "Verschiebe aus dem Ordner, falls noch vorhanden",
+      "put": "und lege danach in denselben Ordner eine Kopie von",
+      "was": "und lege danach in denselben Ordner eine Kopie vom Stand",
+      "before": "vor dem Fehler vom {{at, moment}}",
+      "nothing": "vor dem Fehler vom {{at, moment}} gab es nichts, lege nichts hinein",
+      "as": "und nenne sie {{file}}",
+      "replace": "und lege danach an die Stelle, mit dem Namen {{file}}, eine Kopie von {{file}}.surco-backup unter Einstellungen → Erweitert → Sicherungen der Sammlungen",
+      "serato": "Öffne im Ordner serato-backups in den Surco-Daten den vom Zeitpunkt des Fehlers. Verschiebe für jede Datei darin deine mit diesem Namen woandershin und lege eine Kopie an die Stelle. database V2 gehört in _Serato_, die Crates in dessen Subcrates",
+      "database": "Wenn es die Datenbank war, verschiebe database.xml woandershin und lege an seine Stelle eine Kopie der vom Zeitpunkt des Fehlers, im Ordner virtualdj-backups in den Surco-Daten",
+      "lists": "Wenn es die Listen waren, verschiebe den Ordner MyLists woandershin und lege an seine Stelle eine Kopie des Ordners vom Zeitpunkt des Fehlers, im Ordner virtualdj-backups/lists in den Surco-Daten",
+      "finish": "Wähle in der Leiste Jetzt anwenden oder Verwerfen",
+      "finishDiscard": "Wähle in der Leiste Verwerfen",
+      "newFile": "Wenn du eine Kopie eingesetzt hast, gib diesen Tracks danach in {{program}} ihre neue Datei",
+      "cues": "Prüf danach in {{program}} die Cues dieser Tracks"
     }
   }
 }

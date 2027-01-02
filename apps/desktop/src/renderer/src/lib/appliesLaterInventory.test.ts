@@ -14,9 +14,9 @@ const INVENTORY: Record<string, string> = {
   'hooks/useCopyPlaylistEdits.ts': 'a playlist ticked in the editor',
   'hooks/useMatchingEdit.ts': 'a pair',
   'hooks/useMusicReview.ts': 'reviewed tags',
-  'hooks/useRekordboxEdits.ts': 'a playlist edit',
   'hooks/useSessionWrite.ts': 'a session',
   'hooks/useTrackProcessing.ts': 'a conversion',
+  'lib/editRefused.ts': 'a playlist edit',
   'lib/listReviewSource.ts': 'a repair',
   'lib/saveCueDrafts.ts': 'cues',
 }

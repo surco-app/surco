@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { type BrokenStore, unknownStores } from '../../../shared/recovery'
 import type {
   RekordboxQueueApplied,
   RekordboxQueueState,
@@ -14,6 +15,7 @@ import { createActionLineStore } from '../lib/actionLine'
 import { onAppliesLater } from '../lib/appliesLater'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import { keepQueueRefused, resetCueSession, useQueueRefused } from '../lib/cueSession'
+import { onUnknown } from '../lib/editRefused'
 import { djReads, installApi, type ProgramReads } from '../test/api'
 import {
   ENGINE_CUE_QUEUE,
@@ -31,6 +33,7 @@ const lineStub = () => ({
   say: vi.fn<QueueLine['say']>(() => () => {}),
   arrive: vi.fn<QueueLine['arrive']>(() => () => {}),
   announce: vi.fn<QueueLine['announce']>(),
+  record: vi.fn<QueueLine['record']>(),
 })
 
 const done = (text: string) => expect.objectContaining({ text, tone: 'done' })
@@ -46,6 +49,7 @@ const EMPTY: RekordboxQueueState = { tracks: 0, changes: 0, items: [] }
 function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
   let changed: (s: RekordboxQueueState) => void = () => {}
   let applied: (a: RekordboxQueueApplied) => void = () => {}
+  let issue: (i: RekordboxSyncIssue) => void = () => {}
   const api = installApi({
     dj: djReads({
       rekordbox: {
@@ -57,6 +61,10 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
         },
         onCueQueueApplied: (cb) => {
           applied = cb
+          return () => {}
+        },
+        onSyncIssue: (cb) => {
+          issue = cb
           return () => {}
         },
         ...over,
@@ -89,6 +97,7 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
     invalidate,
     changed: (s: RekordboxQueueState) => changed(s),
     applied: (a: RekordboxQueueApplied) => applied(a),
+    issue: (i: RekordboxSyncIssue) => issue(i),
   }
 }
 
@@ -546,13 +555,68 @@ describe('useRekordboxQueue', () => {
     expect(hook.result.current.notices).toEqual([second])
   })
 
-  it('keeps what went in before rekordbox was left on hold, read aloud with the hold at once', () => {
+  // Told here too, one refusal would be heard twice and have two rows in Activity.
+  it('leaves to one failure what went in before rekordbox was left on hold, and keeps it in the pill', () => {
     const { hook, line, applied } = setup()
+    const unknown = vi.fn()
+    const stop = onUnknown(unknown)
     act(() => applied({ ...LANDED, tracks: 300, rest: 'write-unknown' }))
     expect(hook.result.current.notices).toMatchObject([{ why: 'Done in rekordbox · 300 tracks' }])
-    expect(line.announce).toHaveBeenCalledExactlyOnceWith(
-      'rekordbox changes on hold · Not all saved to rekordbox · Done in rekordbox · 300 tracks',
-    )
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', {
+      broke: unknownStores('rekordbox'),
+      queue: true,
+      text: 'Not all saved to rekordbox',
+      why: 'Done in rekordbox · 300 tracks',
+    })
+    act(() => applied({ refused: 'write-unknown' }))
+    stop()
+    expect(unknown).toHaveBeenLastCalledWith('rekordbox', {
+      broke: unknownStores('rekordbox'),
+      queue: true,
+    })
+    expect(line.announce).not.toHaveBeenCalled()
+    expect(line.record).not.toHaveBeenCalled()
+  })
+
+  // A conversion, a removal or a tag sync that reached a library on hold: the same failure as an
+  // edit it turns down, with the steps it was left with, and no second one beside it.
+  it('tells a write turned down by the hold as the failure of the library, with its own steps', async () => {
+    const files = [{ path: '/rb/master.db', copies: [{ path: '/copies/master.db', at: 1 }] }]
+    const broke: BrokenStore[] = [{ store: 'library', files }]
+    const { hook, line, issue } = setup()
+    const unknown = vi.fn()
+    const stop = onUnknown(unknown)
+    // Before the state of its queue, which is another message.
+    act(() => issue({ blocked: 'write-unknown', ambiguous: [], hold: { broke, waits: false } }))
+    stop()
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', { broke, waits: false })
+    expect(hook.result.current.notices).toEqual([])
+    expect(line.announce).not.toHaveBeenCalled()
+  })
+
+  it('says that the DJ asked when writing what is on hold fails again', async () => {
+    const { hook } = setup({ applyCueQueue: async () => ({ refused: 'write-unknown' }) })
+    const unknown = vi.fn()
+    const stop = onUnknown(unknown)
+    await act(() => hook.result.current.applyNow())
+    stop()
+    expect(unknown).toHaveBeenCalledExactlyOnceWith('rekordbox', {
+      broke: unknownStores('rekordbox'),
+      queue: true,
+      asked: true,
+    })
+  })
+
+  // The pill lets it go once closed, and then nothing would say what was not saved that night.
+  it('leaves each refusal in Activity with what it was about, and nothing that only waits', () => {
+    const { line, applied } = setup()
+    act(() => applied({ refused: 'cancelled' }))
+    expect(line.record).not.toHaveBeenCalled()
+    act(() => applied({ refused: 'write-failed' }))
+    expect(line.record).toHaveBeenCalledExactlyOnceWith({
+      text: 'Changes not saved to rekordbox',
+      why: 'Its library is as it was',
+    })
   })
 
   it('tells a refusal once however many times the queue is refused', () => {

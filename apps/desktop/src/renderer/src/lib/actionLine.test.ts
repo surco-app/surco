@@ -56,6 +56,38 @@ describe('actionLine', () => {
     ])
   })
 
+  // In the line a repeat takes the place of the one before. Activity is where both times are.
+  it('tells each time something failed, so Activity keeps them all', () => {
+    const told = vi.fn()
+    const store = createActionLineStore(told)
+    store.fail({ key: 'save', text: 'not saved', why: 'disk full', detail: 'ENOSPC' })
+    store.fail({ key: 'save', text: 'not saved', why: 'disk full', detail: 'ENOSPC' })
+    expect(store.getState().failures).toHaveLength(1)
+    expect(told.mock.calls.map(([said]) => said)).toEqual([
+      { text: 'not saved', why: 'disk full', detail: 'ENOSPC' },
+      { text: 'not saved', why: 'disk full', detail: 'ENOSPC' },
+    ])
+  })
+
+  // One with fewer files left to put back is the same failure.
+  it('does not tell again a failure that is only brought up to date', () => {
+    const told = vi.fn()
+    const store = createActionLineStore(told)
+    store.fail({ key: 'undo', text: '2 not back' })
+    store.fail({ key: 'undo', text: '1 not back', told: true })
+    expect(store.getState().failures.map((f) => f.text)).toEqual(['1 not back'])
+    expect(told).toHaveBeenCalledOnce()
+  })
+
+  // What failed in a section is drawn there and not in the line.
+  it('tells what failed in another place without taking the line', () => {
+    const told = vi.fn()
+    const store = createActionLineStore(told)
+    store.record({ text: 'the report was not saved' })
+    expect(told).toHaveBeenCalledWith({ text: 'the report was not saved' })
+    expect(store.getState().failures).toEqual([])
+  })
+
   it('keeps a failure when an action goes well, so it is not lost before it is seen', () => {
     const store = createActionLineStore()
     store.fail({ key: 'save', text: 'could not save' })
@@ -89,6 +121,65 @@ describe('actionLine', () => {
     store.fail({ key: 'k', text: 'it broke' })
     store.settle('k')
     expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  // What it offers can still be taken for as long as nothing better is done, whatever is said
+  // meanwhile.
+  describe('a message that returns', () => {
+    const offer = {
+      text: '3 recovered',
+      tone: 'done',
+      action: { label: 'Reopen', run: () => {} },
+      onlyWayBack: true,
+      returns: true,
+    } as const
+    const shown = (store: ActionLineStore) => store.getState().message?.text
+    const leave = (store: ActionLineStore) => store.leave(store.getState().message?.id ?? 0)
+
+    it('takes the line again after what is said over it', () => {
+      const store = createActionLineStore()
+      const onGone = vi.fn()
+      const takeBack = store.arrive({ ...offer, onGone })
+      for (const text of ['removed 1', 'removed 2']) {
+        store.say({ text, tone: 'done' })
+        expect(shown(store)).toBe(text)
+      }
+      leave(store)
+      expect(shown(store)).toBe('3 recovered')
+      expect(onGone).not.toHaveBeenCalled()
+      takeBack()
+      expect(store.getState().message).toBeNull()
+      expect(onGone).toHaveBeenCalledOnce()
+    })
+
+    it.each(['warn', 'done'] as const)('waits for the %s message that is there', (tone) => {
+      const store = createActionLineStore()
+      store.say({ text: 'nothing to open', tone })
+      store.arrive(offer)
+      expect(shown(store)).toBe('nothing to open')
+      leave(store)
+      expect(shown(store)).toBe('3 recovered')
+    })
+
+    it('lets the warnings go first', () => {
+      const store = createActionLineStore()
+      store.say({ text: 'standing', tone: 'warn' })
+      store.arrive(offer)
+      store.arrive({ text: 'two were left out', tone: 'warn' })
+      leave(store)
+      expect(shown(store)).toBe('two were left out')
+      leave(store)
+      expect(shown(store)).toBe('3 recovered')
+    })
+
+    it('does not come back once it is taken back while it waited', () => {
+      const store = createActionLineStore()
+      const takeBack = store.arrive(offer)
+      store.say({ text: 'removed 1', tone: 'done' })
+      takeBack()
+      leave(store)
+      expect(store.getState().message).toBeNull()
+    })
   })
 
   // ⌘Z skips the clear a batch made, so a passing result would leave its rows with no way back.

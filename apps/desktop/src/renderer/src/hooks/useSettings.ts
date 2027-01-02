@@ -12,8 +12,9 @@ interface Params {
   // Fired once with the first loaded settings, so App can pick the launch modal
   // (the onboarding wizard) — a decision that belongs to App, not here.
   onFirstLoad: (s: Settings) => void
-  onLoadError: () => void
-  onSaveError: () => void
+  onLoadError: (error: unknown) => void
+  onSaveError: (error: unknown) => void
+  onSaved: () => void
 }
 
 interface SettingsState {
@@ -68,6 +69,7 @@ export function useSettings({
   onFirstLoad,
   onLoadError,
   onSaveError,
+  onSaved,
 }: Params): SettingsState {
   // Lazy initializer runs once, synchronously, before the first paint — seeding from
   // the snapshot (if any) so first paint already has real values instead of null.
@@ -76,7 +78,7 @@ export function useSettings({
   const themePainted = useRef(false)
   // The load effect runs once; reading the callbacks through a ref keeps it that way
   // without freezing App's closures from the first render.
-  const latest = useLatest({ onFirstLoad, onLoadError, onSaveError })
+  const latest = useLatest({ onFirstLoad, onLoadError, onSaveError, onSaved })
 
   // Mirrors every settings value this hook exposes into the snapshot, seed included:
   // the seed's own effect run just re-stores what was already there, and every real
@@ -94,7 +96,7 @@ export function useSettings({
       })
       // A failed read leaves the whole session on defaults (and suppresses
       // onboarding); it must say so rather than look like a fresh install.
-      .catch(() => latest.current.onLoadError())
+      .catch((error) => latest.current.onLoadError(error))
   }, [latest])
 
   // Conversions and the lifetime tallies bump their persisted counts from the main
@@ -190,8 +192,9 @@ export function useSettings({
           for (const key of newer) (merged as Record<keyof Settings, unknown>)[key] = s[key]
           return merged
         })
+        latest.current.onSaved()
       })
-      .catch(() => {
+      .catch((error) => {
         // The optimistic value never hit disk, so leaving it on screen would show a
         // choice the next launch quietly reverts. Roll back just the patched fields —
         // a concurrent save of other fields keeps its own optimistic state.
@@ -207,7 +210,7 @@ export function useSettings({
           })
         }
         settle()
-        latest.current.onSaveError()
+        latest.current.onSaveError(error)
       })
   }
 

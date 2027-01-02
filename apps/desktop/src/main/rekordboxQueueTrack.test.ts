@@ -72,7 +72,7 @@ function op(over: Partial<TrackOp>): TrackOp {
   return {
     id: 't',
     kind: 'track',
-    path: '/Volumes/Public/Music/Gowan.wav',
+    path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
     label: 'Bam Bam',
     facts: null,
     wanted: [],
@@ -185,7 +185,7 @@ describe('track operations', () => {
     const path = await collection()
     const result = await applyRekordboxBatch(
       path,
-      [op({ path: '/Volumes/Public/Music/Vacation.wav', add: true })],
+      [op({ path: '/Volumes/NoSuchNAS/Music/Vacation.wav', add: true })],
       deps(),
     )
     expect(result.ok && result.outcomes[0].added).toBeUndefined()
@@ -195,7 +195,7 @@ describe('track operations', () => {
     const path = await collection()
     const result = await applyRekordboxBatch(
       path,
-      [op({ path: '/Volumes/Public/Music/Vacation.wav', add: true })],
+      [op({ path: '/Volumes/NoSuchNAS/Music/Vacation.wav', add: true })],
       deps(),
     )
     expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true, notices: [] })
@@ -216,7 +216,7 @@ describe('track operations', () => {
       path,
       [
         op({
-          path: '/Volumes/Public/Music/Play This Song.wav',
+          path: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
           wanted: [{ id: '3000', name: 'House' }],
           known: ['2000', '3000'],
         }),
@@ -246,7 +246,7 @@ describe('track operations', () => {
       path,
       [
         op({
-          path: '/Volumes/Public/Music/Play This Song.wav',
+          path: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
           wanted: [{ id: '3000', name: 'House' }],
           known: ['3000'],
         }),
@@ -740,7 +740,7 @@ describe('a batch bigger than one write', () => {
       op({ id: 't0', wanted: [{ id: '3000', name: 'House' }] }),
       op({
         id: 't1',
-        path: '/Volumes/Public/Music/Night Train.aiff',
+        path: '/Volumes/NoSuchNAS/Music/Night Train.aiff',
         wanted: [{ id: '3000', name: 'House' }],
       }),
     ])
@@ -776,7 +776,7 @@ describe('a batch bigger than one write', () => {
         op({ id: 't0', wanted: [{ id: '2000', name: 'Factory' }] }),
         op({
           id: 't1',
-          path: '/Volumes/Public/Music/Night Train.aiff',
+          path: '/Volumes/NoSuchNAS/Music/Night Train.aiff',
           wanted: [{ id: '3000', name: 'House' }],
         }),
         reorder,
@@ -809,7 +809,7 @@ describe('a batch bigger than one write', () => {
         op({ id: 't0', wanted: [{ id: '3000', name: 'House' }] }),
         op({
           id: 't1',
-          path: '/Volumes/Public/Music/Night Train.aiff',
+          path: '/Volumes/NoSuchNAS/Music/Night Train.aiff',
           wanted: [{ id: '3000', name: 'House' }],
         }),
       ],

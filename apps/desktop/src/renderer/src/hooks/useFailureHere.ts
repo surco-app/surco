@@ -43,6 +43,7 @@ export function useFailureHere(of?: string | null): {
       text: string,
       { id = HERE, short }: { id?: string; short: string } = { short: text },
     ): void => {
+      line.record({ text })
       if (!here.current || of !== ofNow.current) {
         line.arrive({ text, tone: 'warn', testid: 'app-notice' })
         return

@@ -34,6 +34,8 @@ export interface FlushTraktorSyncDeps {
   // this end was nested inside a still-open outer batch (see nmlBatch.ts), in which
   // case there is nothing to sync yet and the outer batch's own end will flush later.
   endNmlBatch: () => NmlPatch[]
+  // The collection is on hold (see FlushLibraryDeps.held), and only its queue writes it.
+  held?: () => boolean
   // Resolves true once Traktor is confirmed not running (possibly after the user
   // accepted quitting it); false if it's running and the user declined, or if it's
   // running and the caller does not ask.
@@ -74,6 +76,10 @@ export async function flushTraktorSync(deps: FlushTraktorSyncDeps): Promise<Libr
     })
     if (kept) await deps.queue?.hold(patches, deps.traktorNmlPath)
     return { outcome: 'missing' }
+  }
+  if (deps.held?.()) {
+    await deps.queue?.hold(patches, deps.traktorNmlPath)
+    return { outcome: 'nothing' }
   }
   if (!(await deps.ensureTraktorClosed())) {
     deps.showBlockedDialog()

@@ -132,7 +132,7 @@ describe('noteSettled with a real waiting list', () => {
       key: async () => undefined,
       onChange: vi.fn(),
     })
-    real.add([{ path: '/Volumes/Public/Music/Gowan.wav', contentId: '103' }])
+    real.add([{ path: '/Volumes/NoSuchNAS/Music/Gowan.wav', contentId: '103' }])
     let settling: Promise<void> = Promise.resolve()
     const awaiting: Parameters<typeof noteSettled>[2] = {
       add: real.add,
@@ -141,14 +141,14 @@ describe('noteSettled with a real waiting list', () => {
     }
     noteSettled(
       'rekordbox',
-      applied([{ path: '/Volumes/Public/Music/Vacation.wav', contentId: '104' }]),
+      applied([{ path: '/Volumes/NoSuchNAS/Music/Vacation.wav', contentId: '104' }]),
       awaiting,
       { poke: vi.fn() },
     )
     await settling
     expect(real.state().paths).toEqual([
-      '/Volumes/Public/Music/Gowan.wav',
-      '/Volumes/Public/Music/Vacation.wav',
+      '/Volumes/NoSuchNAS/Music/Gowan.wav',
+      '/Volumes/NoSuchNAS/Music/Vacation.wav',
     ])
   })
 })
@@ -168,12 +168,12 @@ describe('noteSettled after Surco wrote its own analysis', () => {
       key: async () => undefined,
       onChange: vi.fn(),
     })
-    real.add([{ path: '/Volumes/Public/Music/Gowan.wav', contentId: '103' }])
+    real.add([{ path: '/Volumes/NoSuchNAS/Music/Gowan.wav', contentId: '103' }])
     const analysis: AnalysisOp = {
       id: 'a',
       kind: 'analysis',
       contentId: '103',
-      path: '/Volumes/Public/Music/Gowan.wav',
+      path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
       label: 'Gowan',
       size: 1,
       mtimeMs: 1,
@@ -234,8 +234,8 @@ describe('a settle that could not read the collection', () => {
       onChange: vi.fn(),
     })
     awaiting.add([
-      { path: '/Volumes/Public/Music/Gowan.wav', contentId: '103' },
-      { path: '/Volumes/Public/Music/Vacation.wav', contentId: '104' },
+      { path: '/Volumes/NoSuchNAS/Music/Gowan.wav', contentId: '103' },
+      { path: '/Volumes/NoSuchNAS/Music/Vacation.wav', contentId: '104' },
     ])
     const watch = watchRekordboxQueue({
       queue: { isEmpty: () => true, apply: vi.fn() },

@@ -411,11 +411,12 @@
     "addTracks": "トラックを追加"
   },
   "errors": {
-    "unexpected": "何か問題が発生しました：{{detail}}",
-    "settingsLoad": "設定をロードできませんでした。このセッションではデフォルトが使用されています。",
-    "settingsSave": "設定を保存できませんでした。",
-    "trash": "{{detail}} をゴミ箱に移動できませんでした。",
-    "trashMissing": "{{detail}} は元の場所にないため、ゴミ箱に移動できませんでした。",
+    "unexpected": "何か問題が発生しました",
+    "settingsLoad": "設定を読み込めませんでした",
+    "settingsLoadWhy": "今は初期設定を使っています",
+    "settingsSave": "設定を保存できませんでした",
+    "settingsSaveWhy": "設定は元のままです",
+    "trash": "ゴミ箱に移動できません · {{name}}",
     "qualityReport": "品質レポートを保存できませんでした",
     "statsImage": "統計画像の保存に失敗しました",
     "draggedCover": "その画像はアートワークとして使用できません",
@@ -495,8 +496,9 @@
     "restored": "復元しました · {{name}}",
     "restoreFailed": "「{{name}}」の復元に失敗しました。{{reason}}",
     "notRestored": "復元できませんでした。{{reason}}",
-    "restoreFailedMany_one": "「{{name}}」ほか {{count}} 件の復元に失敗しました。{{reason}}",
-    "restoreFailedMany_other": "「{{name}}」ほか {{count}} 件の復元に失敗しました。{{reason}}",
+    "notPutBackMany_other": "復元できません · {{name}} ほか {{count}} 件",
+    "notPutBackMany_one": "復元できません · {{name}} ほか {{count}} 件",
+    "notPutBack": "復元できません · {{name}}",
     "removeFailed": "「{{name}}」を削除できませんでした。{{reason}}",
     "notDeleted": "削除できませんでした。{{reason}}",
     "emptyFailed": "一部のコピーを削除できませんでした。{{reason}}",
@@ -537,6 +539,10 @@
     "copiedTracklistWithout_one": "ディスクにない {{count}} 件を除いてコピーしました",
     "copiedTracklistWithout_other": "ディスクにない {{count}} 件を除いてコピーしました",
     "tracklistNotOnDisk": "このプレイリストのトラックはどれもディスクにありません",
+    "tracklistNotCopied": "トラックリストをコピーできません · {{name}}",
+    "programUnread": "現在 {{program}} を読み取れません",
+    "cutsNotAdded": "曲をリストに追加できませんでした",
+    "cutsNotUndone": "カットを元に戻せませんでした · {{name}}",
     "regeneratedNames_zero": "ファイル名はパターンに一致しています",
     "regeneratedNames_one": "{{count}} 件のファイル名を再生成しました",
     "regeneratedNames_other": "{{count}} 件のファイル名を再生成しました",
@@ -568,6 +574,7 @@
     "orderBack": "「{{name}}」を前の順序に戻しました",
     "orderRedone": "「{{name}}」を新しい順序に戻しました",
     "orderNotMade": "「{{name}}」では何も移動していません",
+    "orderNotBack": "「{{name}}」に戻りましたが、元の位置ではありません",
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",
@@ -2059,12 +2066,14 @@
     "stoppedWrite": "ディスクに書き込めないため停止しました",
     "gap": "音が合計 {{span}} 欠けています",
     "gapUnder": "音が合計 {{span}} 未満欠けています",
-    "gapMaybe": "音が欠けている可能性があります",
+    "gapMaybe": "音が欠けた可能性があります",
     "gapUnknown": "音の欠けがあるかは不明です",
     "bits": "{{bits}} ビットしか届いていません",
     "silent": "音が入っていません",
     "recovered_one": "録音を復元しました",
     "recovered_other": "{{count}} 件の録音を復元しました",
+    "recoveredGap": "音が {{span}} 欠けています",
+    "reopenSession": "セッションを再開",
     "notNamed": "録音に「{{name}}」という名前を付けられませんでした",
     "notListed_one": "録音は保存済みですが、リストに入りませんでした",
     "notListed_other": "{{count}} 件の録音は保存済みですが、リストに入りませんでした",
@@ -2775,11 +2784,12 @@
       "delete": "フローを削除",
       "copyLink": "リンクをコピー",
       "exportFile": "ファイルをエクスポート…",
-      "exportFailed": "フローのファイルを保存できませんでした。{{reason}}",
+      "notExported": "フローのファイルを保存できませんでした",
       "importFile": "ファイルをインポート…",
       "linkCopied": "リンクをコピーしました",
-      "notAFlow": "これは Surco のフローではありません。",
-      "newerFlow": "このフローは新しいバージョンの Surco で作られています。Surco をアップデートすると開けます。",
+      "notAFlow": "Surco のフローではありません",
+      "notOpened": "フローを開けませんでした",
+      "newerFlow": "新しいバージョンの Surco が必要です",
       "restore": "復元",
       "rules": "ルール",
       "addRule": "ルールを追加",
@@ -3591,16 +3601,7 @@
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "cancelled": "rekordbox がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に rekordbox が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は rekordbox のコレクションファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にコレクションをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。コレクションは元のままです",
-        "readOnly": "rekordbox コレクションは読み取り専用のため、何も変更されていません",
-        "stale": "rekordbox でプレイリストが変更されました。確認してもう一度お試しください",
-        "noSeparator": "コレクションにコピーできる区切り線がありません",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。rekordbox を開く前に、master.db-wal と master.db-shm をそのフォルダーの外へ移動し、設定 → 詳細 → コレクションのバックアップ にあるコピー master.db.surco-backup で master.db を置き換えてください",
-        "badName": "この名前はプレイリストには使えません。空にすることも、重複させることもできません"
+        "noSeparator": "コレクションにコピーできる区切り線がありません"
       }
     },
     "editTraktor": {
@@ -3612,19 +3613,7 @@
       "notInCollection_one": "{{count}} 件は Traktor コレクションにありません",
       "notInCollection_other": "{{count}} 件は Traktor コレクションにありません",
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "refused": {
-        "cancelled": "Traktor がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に Traktor が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は Traktor のコレクションファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にコレクションをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。コレクションは元のままです",
-        "readOnly": "Traktor コレクションは読み取り専用のため、何も変更されていません",
-        "stale": "Traktor でプレイリストが変更されました。確認してもう一度お試しください",
-        "noSeparator": "コレクションにコピーできる区切り線がありません",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Traktor を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー collection.nml.surco-backup で collection.nml を置き換えてください",
-        "badName": "この名前はプレイリストには使えません。空にすることも、重複させることもできません"
-      }
+      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません"
     },
     "editEngine": {
       "added_one": "{{count}} 件を追加 · {{name}}",
@@ -3635,19 +3624,7 @@
       "notInCollection_one": "{{count}} 件は Engine DJ コレクションにありません",
       "notInCollection_other": "{{count}} 件は Engine DJ コレクションにありません",
       "ambiguous_one": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません",
-      "refused": {
-        "cancelled": "Engine DJ がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に Engine DJ が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は Engine DJ のコレクションファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にコレクションをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。コレクションは元のままです",
-        "readOnly": "Engine DJ コレクションは読み取り専用のため、何も変更されていません",
-        "stale": "Engine DJ でプレイリストが変更されました。確認してもう一度お試しください",
-        "noSeparator": "コレクションにコピーできる区切り線がありません",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、コレクションが変更されている可能性があります。Engine DJ を開く前に、設定 → 詳細 → コレクションのバックアップ にあるコピー m.db.surco-backup で m.db を置き換えてください",
-        "badName": "この名前は Engine DJ のプレイリストには使えません。空にしたり、同じフォルダ内の名前と重ねたりはできません"
-      }
+      "ambiguous_other": "{{count}} 件はコレクションに重複して存在し、Surco はどちらを使うか判断できません"
     },
     "tree": {
       "newPlaylist": "新規プレイリスト",
@@ -3713,15 +3690,7 @@
       "ambiguous_one": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
       "refused": {
-        "cancelled": "VirtualDJ がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に VirtualDJ が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は VirtualDJ のリストを変更できないため、何も変更されていません",
-        "backupFailed": "先にリストをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。リストは元のままです",
-        "readOnly": "VirtualDJ のリストは読み取り専用のため、何も変更されていません",
-        "stale": "VirtualDJ でリストが変更されました。確認してもう一度お試しください",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、リストが変更されている可能性があります。VirtualDJ を開く前に、Surco のデータ内の virtualdj-backups/lists フォルダーにある最新のコピーから MyLists フォルダーを復元してください",
-        "badName": "この名前はリストには使えません。空にすることも、重複させることも、/ や : を含めることもできません"
+        "writeFailed": "変更を保存できませんでした。リストは元のままです"
       }
     },
     "editSerato": {
@@ -3733,18 +3702,7 @@
       "notInCollection_one": "{{count}} 件は別のディスクにあるか、すでに存在しません",
       "notInCollection_other": "{{count}} 件は別のディスクにあるか、すでに存在しません",
       "ambiguous_one": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
-      "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません",
-      "refused": {
-        "cancelled": "Serato がまだ開いています。閉じたときに変更が適用されます",
-        "running": "保存前に Serato が開かれました。閉じたときに変更が適用されます",
-        "unreadable": "現在 Surco は Serato のライブラリファイルを変更できないため、何も変更されていません",
-        "backupFailed": "先にライブラリをバックアップできなかったため、何も変更されていません",
-        "writeFailed": "変更を保存できませんでした。ライブラリは元のままです",
-        "readOnly": "Serato のライブラリは読み取り専用のため、何も変更されていません",
-        "stale": "Serato でクレートが変更されました。確認してもう一度お試しください",
-        "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください",
-        "badName": "この名前はクレートには使えません。空にすることも、重複させることも、/ や %% を含めることもできません"
-      }
+      "ambiguous_other": "{{count}} 件はライブラリに重複して存在し、Surco はどちらを使うか判断できません"
     },
     "smart": {
       "title": "スマートリスト",
@@ -4286,7 +4244,6 @@
     "discardYes": "破棄",
     "discardNo": "キャンセル",
     "pillHalted": "rekordbox の変更を保留中",
-    "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はコレクションに触れません。「今すぐ適用」はバックアップコピー master.db.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
     "pillElsewhere_one": "{{count}} 件が別の rekordbox コレクションを待っています",
     "pillElsewhere_other": "{{count}} 件が別の rekordbox コレクションを待っています",
     "elsewhere_one": "{{count}} 件の変更が別の rekordbox コレクションを待っています。そちらに戻ると適用されます",
@@ -4307,7 +4264,6 @@
     "appliedChanges_other": "Engine DJ に反映しました · {{count}} 件の変更",
     "discardConfirm": "待機中の内容を破棄しますか？Engine DJ のプレイリストとキューは Engine DJ の状態のままです",
     "pillHalted": "Engine DJ の変更を保留中",
-    "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はライブラリに触れません。「今すぐ適用」はバックアップコピー m.db.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
     "pillElsewhere_one": "{{count}} 件が別の Engine DJ ライブラリを待っています",
     "pillElsewhere_other": "{{count}} 件が別の Engine DJ ライブラリを待っています",
     "elsewhere_one": "{{count}} 件の変更が別の Engine DJ ライブラリを待っています。そちらに戻ると適用されます",
@@ -4328,7 +4284,6 @@
     "appliedChanges_other": "Traktor に反映しました · {{count}} 件の変更",
     "discardConfirm": "待機中の内容を破棄しますか？Traktor のプレイリストとキューは Traktor の状態のままです",
     "pillHalted": "Traktor の変更を保留中",
-    "halted": "最後の変更を保存も取り消しもできませんでした。「今すぐ適用」か「破棄」を選ぶまで、Surco はコレクションに触れません。「今すぐ適用」はバックアップコピー collection.nml.surco-backup を置き換えるため、何かおかしい場合は先にそこから復元してください。設定 → 詳細 → コレクションのバックアップにあります",
     "pillElsewhere_one": "{{count}} 件が別の Traktor コレクションを待っています",
     "pillElsewhere_other": "{{count}} 件が別の Traktor コレクションを待っています",
     "elsewhere_one": "{{count}} 件の変更が別の Traktor コレクションを待っています。そちらに戻ると適用されます",
@@ -4344,7 +4299,6 @@
     "applied_other": "Serato に反映しました · {{count}} トラック",
     "appliedChanges_one": "Serato に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "Serato に反映しました · {{count}} 件の変更",
-    "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください",
     "discardConfirm": "待機中の内容を破棄しますか？Serato は今の状態のままです",
     "part": {
       "collection": "ライブラリに追加",
@@ -4361,7 +4315,6 @@
     "applied_other": "VirtualDJ に反映しました · {{count}} トラック",
     "appliedChanges_one": "VirtualDJ に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "VirtualDJ に反映しました · {{count}} 件の変更",
-    "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。VirtualDJ を開く前に、Surco のデータ内の virtualdj-backups フォルダーにある最新のコピーから database.xml を復元してください",
     "discardConfirm": "待機中の内容を破棄しますか？VirtualDJ は今の状態のままです",
     "part": {
       "collection": "ライブラリに追加",
@@ -4782,9 +4735,17 @@
       "noBackup": "事前のバックアップができませんでした",
       "readOnly": "ライブラリは読み取り専用です",
       "cannotRead": "現在ライブラリを読み取れません",
-      "asItWas": "ライブラリは元のままです"
+      "cannotChange": "現在ライブラリを変更できません",
+      "asItWas": "ライブラリは元のままです",
+      "staleList": "リストが変わりました。もう一度お試しを",
+      "noSeparator": "コピーできる区切り線がありません",
+      "badName": "名前が空か重複しています",
+      "badNameEngine": "名前が空か、フォルダ内で重複しています",
+      "badNameSerato": "名前が空か重複、または / や %% を含みます",
+      "badNameVirtualdj": "名前が空か重複、または / や : を含みます"
     },
     "notSaved": "{{program}} に未保存の変更があります",
+    "listNotSaved": "{{list}} は {{program}} に未保存です",
     "notUpdated": "{{program}} は更新されませんでした",
     "restNotSaved": "一部が {{program}} に未保存"
   },
@@ -4974,6 +4935,33 @@
     "trashKeptUnverified": {
       "what": "ファイルは削除されていません",
       "why": "DJ ソフトが「{{name}}」を使っているか確認できませんでした"
+    }
+  },
+  "recovery": {
+    "title": "{{program}} を開く前に",
+    "intro": "最後の変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。",
+    "waiting": "Surco で待機中の変更は、最後の手順まで待機したままです。",
+    "opened": "すでに開いていて問題がなければ、最後の手順に進んでください。",
+    "again": "各手順のコピーのうち、最後にライブラリを元に戻した後、または開いて問題がなかった後の、いちばん古いコピーを使います。その後のコピーがなければ、その手順は飛ばします。どちらも一度もしていなければ、いちばん古いコピーを使います。",
+    "unsure": "壊れたのがデータベースかリストか、Surco には分かりません。失敗した時点のコピーがある方です。両方にある場合は、遅い方です。",
+    "outdated": "その後にトラックを削除または置き換えた場合は、コピーに戻さないでください。",
+    "see": "手順を見る",
+    "mayHaveChanged": "ライブラリが変更された可能性があります",
+    "step": {
+      "out": "残っていれば、そのフォルダーの外へ移動します",
+      "put": "その後、同じフォルダーに次のもののコピーを置きます",
+      "was": "その後、同じフォルダーに次の時点のコピーを置きます",
+      "before": "{{at, moment}} の失敗の前",
+      "nothing": "{{at, moment}} の失敗の前には何もなかったので、何も置きません",
+      "as": "名前は {{file}} にします",
+      "replace": "代わりに 設定 → 詳細 → コレクションのバックアップ にある {{file}}.surco-backup のコピーを {{file}} という名前で置きます",
+      "serato": "Surco のデータ内の serato-backups フォルダーで、失敗した時点のフォルダーを開きます。その中のファイルごとに、同じ名前の自分のファイルを別の場所へ移動し、代わりにコピーを置きます。database V2 は _Serato_ に、クレートはその Subcrates に入れます",
+      "database": "データベースの場合は、database.xml を別の場所へ移動し、代わりに Surco のデータ内の virtualdj-backups フォルダーにある、失敗した時点の database.xml のコピーを置きます",
+      "lists": "リストの場合は、MyLists フォルダーを別の場所へ移動し、代わりに Surco のデータ内の virtualdj-backups/lists フォルダーにある、失敗した時点の MyLists のコピーを置きます",
+      "finish": "バーの「今すぐ適用」か「破棄」を選びます",
+      "finishDiscard": "バーの「破棄」を選びます",
+      "newFile": "コピーを戻した場合は、そのあと{{program}}で次のトラックを新しいファイルにつなぎ直します",
+      "cues": "そのあと{{program}}で次のトラックのキューを確認します"
     }
   }
 }

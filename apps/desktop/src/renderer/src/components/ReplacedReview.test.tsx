@@ -89,7 +89,7 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
   render(
     <QueryClientProvider client={client}>
       <ActionLineContext.Provider value={line}>
-        <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
+        <ToastProvider value={{ reportNotice: vi.fn(), reportUndo }}>
           <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
         </ToastProvider>
       </ActionLineContext.Provider>

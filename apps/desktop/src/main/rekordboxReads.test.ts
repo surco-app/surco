@@ -20,7 +20,7 @@ async function collection(): Promise<string> {
   return path
 }
 
-const FILE = '/Volumes/Public/Music/Night Train.aiff'
+const FILE = '/Volumes/NoSuchNAS/Music/Night Train.aiff'
 
 describe('runRekordboxRead', () => {
   it('reads the tree and a playlist as the main process did, so moving the read to a thread changes nothing the DJ sees', async () => {
@@ -107,7 +107,7 @@ describe('runRekordboxRead', () => {
       'Night Train.aiff',
     )
     db.close()
-    const files = ['/Volumes/Public/Music/Nowhere.aiff', FILE]
+    const files = ['/Volumes/NoSuchNAS/Music/Nowhere.aiff', FILE]
     expect(
       runRekordboxRead(path, undefined, 'analysisPathsOfFiles', { files, resolve: false }),
     ).toEqual([null, '/PIONEER/USBANLZ/a/b/ANLZ0000.DAT'])

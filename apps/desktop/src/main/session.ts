@@ -16,6 +16,7 @@ import type {
   SessionData,
   SessionEdit,
 } from '../shared/types'
+import { createUnsettledLog, unsettledFile } from './recordingFiles'
 import { isMissing, sourceStat } from './sourceStat'
 
 // The last-loaded track paths plus each track's staged (not yet converted) edits, so
@@ -276,6 +277,34 @@ function sanitizeEdit(raw: unknown, previews: Map<string, ResolvedCover>): Sessi
   return edit
 }
 
+function sanitizeRecovered(
+  raw: unknown,
+  previews: Map<string, ResolvedCover>,
+): SessionData['recovered'] {
+  if (!isPlainObject(raw)) return undefined
+  // One the recorder no longer waits for does not come back, and would be kept for ever.
+  const unsettled = new Set(
+    createUnsettledLog(unsettledFile(app.getPath('userData')))
+      .list()
+      .map((r) => r.path.normalize('NFC')),
+  )
+  const waitedFor = (all: unknown): [string, unknown][] =>
+    Object.entries(isPlainObject(all) ? all : {}).filter(([path]) =>
+      unsettled.has(path.normalize('NFC')),
+    )
+  const edits: Record<string, SessionEdit> = {}
+  for (const [path, entry] of waitedFor(raw.edits)) {
+    const edit = sanitizeEdit(entry, previews)
+    if (edit) edits[path] = edit
+  }
+  const baked = sanitizeBaked(
+    raw.baked,
+    waitedFor(raw.baked).map(([path]) => path),
+  )
+  if (!baked && Object.keys(edits).length === 0) return undefined
+  return { edits, ...(baked && { baked }) }
+}
+
 // Async, and deliberately so: this answers session:get on the main process, which is also
 // the thread that paints the window. The existence check below used to be a synchronous
 // existsSync per path, so a crate loaded from a network (SMB) volume blocked the main
@@ -293,6 +322,7 @@ async function loadSessionFile(file: string): Promise<SessionData> {
       view?: unknown
       baked?: unknown
       sides?: unknown
+      recovered?: unknown
     }
     if (!Array.isArray(raw.paths)) return { paths: [], edits: {} }
     // Files deleted or unmounted since last quit would come back as broken rows;
@@ -320,6 +350,7 @@ async function loadSessionFile(file: string): Promise<SessionData> {
     const view = typeof raw.view === 'object' && raw.view !== null ? raw.view : undefined
     const baked = sanitizeBaked(raw.baked, paths)
     const sides = sanitizeSides(raw.sides, candidates, paths)
+    const recovered = sanitizeRecovered(raw.recovered, previews)
     const coverPreviews = mintedPreviews(previews)
     return {
       paths,
@@ -327,6 +358,7 @@ async function loadSessionFile(file: string): Promise<SessionData> {
       ...(view && { view }),
       ...(baked && { baked }),
       ...(sides && { sides }),
+      ...(recovered && { recovered }),
       ...(coverPreviews && { coverPreviews }),
     }
   } catch {
@@ -377,11 +409,12 @@ export function saveLastSession(
   view?: unknown,
   baked?: SessionData['baked'],
   sides?: SavedSide[],
+  recovered?: SessionData['recovered'],
 ): void {
   const path = sessionPath()
   const tmp = `${path}.tmp`
   keepPreviousSession(path, paths)
-  writeFileSync(tmp, JSON.stringify({ paths, edits, view, baked, sides }), 'utf-8')
+  writeFileSync(tmp, JSON.stringify({ paths, edits, view, baked, sides, recovered }), 'utf-8')
   renameSync(tmp, path)
   storedPaths = paths
 }

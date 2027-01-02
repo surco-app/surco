@@ -47,7 +47,11 @@ export type TransferEvent =
   | { phase: 'failed'; reason: string; wrote?: true; landed?: number }
 
 // cancelled: nothing had been written yet, so the transfer was taken out of the queue instead.
-export type TransferUndo = RestoreResult | { ok: true; cancelled: true }
+export type TransferUndo =
+  | RestoreResult
+  | { ok: true; cancelled: true }
+  // The library is on hold, and what puts it back is its own copy.
+  | { ok: false; reason: 'write-unknown' }
 
 export interface TransferApi {
   plan(req: TransferRequest): Promise<TransferPlan | { error: string }>

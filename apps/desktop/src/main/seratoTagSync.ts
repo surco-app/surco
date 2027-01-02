@@ -89,6 +89,11 @@ export async function syncTagOps(ops: TagsOp[], deps: TagQueueDeps): Promise<Lib
     deps.onWaiting()
     return { outcome: 'queued' }
   }
+  // On hold: they go in with Apply now once the library is put back.
+  if (result.status === 'refused' && result.reason === 'write-unknown') {
+    deps.onApplied(result)
+    return { outcome: 'queued' }
+  }
   if (result.status === 'refused') {
     for (const op of ops) deps.queue.drop(op.id)
     return { outcome: 'failed' }

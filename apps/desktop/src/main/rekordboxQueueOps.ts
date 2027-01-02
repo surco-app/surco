@@ -1,5 +1,6 @@
 import type { WantedCue } from '../shared/cueRules'
 import type { CommentMode } from '../shared/phraseCount'
+import type { LibraryStore } from '../shared/recovery'
 import type {
   PlaylistAddReport,
   RekordboxEditRefusal,
@@ -9,6 +10,7 @@ import type {
   RekordboxQueueNotice,
   SaveCuesRequest,
 } from '../shared/types'
+import type { LeftStore } from './recoveryFiles'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { withNodeTimestamp } from './rekordboxMasterXml'
 import type { RekordboxMeta } from './rekordboxMetadata'
@@ -136,13 +138,24 @@ export interface OwnStamp {
 
 export type BatchResult =
   // stamped: what the writes of a batch split in several stamped, by playlist id.
-  | { ok: true; wrote: boolean; outcomes: OpOutcome[]; stamped?: Record<string, OwnStamp> }
+  // sound: the parts it wrote, of a library that keeps several; all of it when it does not say.
+  | {
+      ok: true
+      wrote: boolean
+      outcomes: OpOutcome[]
+      stamped?: Record<string, OwnStamp>
+      sound?: LibraryStore[]
+    }
   // written: what earlier writes of a batch split in several put in before this one failed.
   | {
       ok: false
       reason: RekordboxEditRefusal
       written?: OpOutcome[]
       stamped?: Record<string, OwnStamp>
+      // Of a 'write-unknown', what it may have left half done and how to put it back.
+      broke?: LeftStore[]
+      // What the same batch wrote whole before it failed.
+      sound?: LibraryStore[]
     }
 
 const EDIT_RANK: Record<RekordboxPlaylistEdit['kind'], number> = {

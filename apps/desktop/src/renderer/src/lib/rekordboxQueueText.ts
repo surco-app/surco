@@ -22,14 +22,10 @@ export interface QueueWords {
   pillChangesUnplugged: string
   pillHalted: string
   pillElsewhere: string
-  halted: string
   elsewhere: string
   discardConfirm: string
   applied: string
   appliedChanges: string
-  // Its queue goes on hold when a write can be neither saved nor undone, and the hold has its
-  // own mark and words.
-  holds?: true
   notices: Record<RekordboxQueueNotice['code'], NoticeWords>
   parts?: { collection: string; noPlaylists: string }
 }
@@ -92,12 +88,10 @@ export const REKORDBOX_QUEUE_WORDS: QueueWords = {
   pillChangesUnplugged: 'rekordboxQueue.pillChangesUnplugged',
   pillHalted: 'rekordboxQueue.pillHalted',
   pillElsewhere: 'rekordboxQueue.pillElsewhere',
-  halted: 'rekordboxQueue.halted',
   elsewhere: 'rekordboxQueue.elsewhere',
   discardConfirm: 'rekordboxQueue.discardConfirm',
   applied: 'rekordboxQueue.applied',
   appliedChanges: 'rekordboxQueue.appliedChanges',
-  holds: true,
   notices: NOTICES,
 }
 
@@ -109,7 +103,6 @@ export const ENGINE_QUEUE_WORDS: QueueWords = {
   pillChangesUnplugged: 'engineQueue.pillChangesUnplugged',
   pillHalted: 'engineQueue.pillHalted',
   pillElsewhere: 'engineQueue.pillElsewhere',
-  halted: 'engineQueue.halted',
   elsewhere: 'engineQueue.elsewhere',
   discardConfirm: 'engineQueue.discardConfirm',
   applied: 'engineQueue.applied',
@@ -125,7 +118,6 @@ export const TRAKTOR_QUEUE_WORDS: QueueWords = {
   pillChangesUnplugged: 'traktorQueue.pillChangesUnplugged',
   pillHalted: 'traktorQueue.pillHalted',
   pillElsewhere: 'traktorQueue.pillElsewhere',
-  halted: 'traktorQueue.halted',
   elsewhere: 'traktorQueue.elsewhere',
   discardConfirm: 'traktorQueue.discardConfirm',
   applied: 'traktorQueue.applied',
@@ -143,7 +135,6 @@ export const SERATO_QUEUE_WORDS: QueueWords = {
   pillChangesUnplugged: 'seratoQueue.pillChanges',
   pillHalted: 'seratoQueue.pillHalted',
   pillElsewhere: 'seratoQueue.pillTracks',
-  halted: 'seratoQueue.writeUnknown',
   elsewhere: 'seratoQueue.pillTracks',
   discardConfirm: 'seratoQueue.discardConfirm',
   applied: 'seratoQueue.applied',
@@ -163,7 +154,6 @@ export const VIRTUALDJ_QUEUE_WORDS: QueueWords = {
   pillChangesUnplugged: 'virtualdjQueue.pillChangesUnplugged',
   pillHalted: 'virtualdjQueue.pillHalted',
   pillElsewhere: 'virtualdjQueue.pillElsewhere',
-  halted: 'virtualdjQueue.writeUnknown',
   elsewhere: 'virtualdjQueue.elsewhere',
   discardConfirm: 'virtualdjQueue.discardConfirm',
   applied: 'virtualdjQueue.applied',
@@ -235,8 +225,6 @@ export interface QueueNotice {
   tone: 'warn' | 'bad'
   text: string
   why?: string
-  // What to do about it, whole: a way to recover the library cannot be cut.
-  detail?: string
   rows: QueueRow[]
 }
 
@@ -290,13 +278,10 @@ export function refusedNotice(
   words: QueueWords,
 ): QueueNotice {
   const { program } = words
-  const text = tr('queueNotice.notSaved', { program })
-  if (reason === 'write-unknown')
-    return { key: 'unknown', tone: 'bad', text, detail: tr(words.halted), rows: [] }
   return {
     key: REFUSED_KEY,
     tone: 'bad',
-    text,
+    text: tr('queueNotice.notSaved', { program }),
     why: tr(REFUSED_WHY[reason] ?? 'queueNotice.why.asItWas', { program }),
     rows: [],
   }
@@ -308,7 +293,8 @@ export const waits = (reason: RekordboxEditRefusal): boolean =>
 
 interface QueueResult {
   done?: string
-  onHold?: string
+  // Neither saved nor undone: its queue is on hold, and the way out is told apart.
+  unknown?: true
   notices: QueueNotice[]
 }
 
@@ -328,12 +314,12 @@ export function appliedResult(
 ): QueueResult {
   const refusal = 'refused' in applied ? applied.refused : applied.rest
   const refused = refusal && refusal !== 'nothing-to-add' && !waits(refusal) ? refusal : undefined
-  const onHold = refused === 'write-unknown' && words.holds ? tr(words.pillHalted) : undefined
-  const notices = refused && !onHold ? [refusedNotice(tr, refused, words)] : []
-  if ('refused' in applied) return { onHold, notices }
+  const unknown = refused === 'write-unknown' && { unknown: true as const }
+  const notices = refused && !unknown ? [refusedNotice(tr, refused, words)] : []
+  if ('refused' in applied) return { ...unknown, notices }
   const text = landed(tr, applied, words)
   // What earlier writes put in stays in: a refusal said alone would read as nothing changed.
-  // Also with the library on hold, whose own text says only that the last write is not known.
+  // Also with the library on hold, where how many are in says which copy to go back to.
   if (text && refused)
     notices[0] = {
       ...(notices[0] ?? { key: REFUSED_KEY, tone: 'bad', rows: [] }),
@@ -347,12 +333,18 @@ export function appliedResult(
       done: [text, ...rows.flatMap((r) => [r.title, r.sub])].filter(Boolean).join(' · '),
       notices,
     }
-  if (rows.length === 0) return { onHold, notices }
+  if (rows.length === 0) return { ...unknown, notices }
   const key = rows.map((r) => `${r.title} ${r.sub}`).join('\n')
-  return { onHold, notices: [...notices, { key, tone: 'warn', text: refused ? '' : text, rows }] }
+  return {
+    ...unknown,
+    notices: [...notices, { key, tone: 'warn', text: refused ? '' : text, rows }],
+  }
 }
 
-const BLOCKED_WHY: Record<NonNullable<RekordboxSyncIssue['blocked']>, string> = {
+const BLOCKED_WHY: Record<
+  Exclude<NonNullable<RekordboxSyncIssue['blocked']>, 'write-unknown'>,
+  string
+> = {
   'read-only': 'queueNotice.why.readOnly',
   unreadable: 'queueNotice.why.cannotRead',
   'write-failed': 'queueNotice.why.asItWas',
@@ -385,7 +377,7 @@ export function issueNotices(
   }
   return [
     ...kept(turnedDown, 'queueNotice.why.notWrittenIn'),
-    ...(blocked
+    ...(blocked && blocked !== 'write-unknown'
       ? [
           {
             key: 'blocked',

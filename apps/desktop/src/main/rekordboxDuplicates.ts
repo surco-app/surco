@@ -39,7 +39,6 @@ export type DuplicateReplaceResult =
 
 export interface ReplaceOptions extends FindOptions {
   sessionBackup?: (path: string) => Promise<void>
-  held?: () => boolean
   // The conversions' own repoint, which reads the kept file's length and puts another
   // master's cues in the provisional list (libraryFlushes repointRekordbox).
   repoint?: (collectionPath: string, list: RekordboxRepoint[]) => Promise<RepointResult[]>
@@ -115,7 +114,6 @@ export async function replaceRekordboxDuplicates(
 ): Promise<DuplicateReplaceResult[]> {
   const results: (DuplicateReplaceResult | undefined)[] = pairs.map(() => undefined)
   const settle = (r: DuplicateReplaceResult) => results.map((x) => x ?? r)
-  if (options.held?.()) return settle({ written: false, reason: 'write-unknown' })
   if (await isRekordboxRunning()) return settle({ written: false, reason: 'rekordbox-running' })
   const key = await rekordboxRawKey(collectionPath).catch(() => undefined)
   const db = openRekordboxDb(collectionPath, { readonly: true, key })

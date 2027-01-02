@@ -27,7 +27,7 @@ import { runRekordboxRead } from './rekordboxReads'
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
 const NOW = new Date('2026-10-15T18:00:00.000Z')
-const NIGHT = '/Volumes/Public/Music/Night Train.aiff'
+const NIGHT = '/Volumes/NoSuchNAS/Music/Night Train.aiff'
 let dir: string
 
 beforeEach(() => {
@@ -280,7 +280,7 @@ describe('the visible rekordbox queue, from the gesture to the collection', {
           parentId: 'root',
           name: 'Bolo',
           folder: false,
-          tracks: [{ paths: ['/Volumes/Public/Music/Play This Song.wav'] }],
+          tracks: [{ paths: ['/Volumes/NoSuchNAS/Music/Play This Song.wav'] }],
         },
         stamps: {},
         made: { playlistId: '777', linkIds: ['c0'] },

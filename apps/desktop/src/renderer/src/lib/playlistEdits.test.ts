@@ -16,7 +16,6 @@ import {
   movedEntries,
   notIn,
   PENDING_NODE,
-  refusalMessage,
   reopenedPlaylist,
   stepBefore,
   subtreeCounts,
@@ -99,10 +98,6 @@ describe('movedEntries', () => {
 describe('editMessage', () => {
   const add: RekordboxPlaylistEdit = { kind: 'add', playlistId: 'h', tracks: [] }
 
-  // The usual failure line says the collection is as it was; when that is not known, the
-  // user is told to put the copy back, which file it is and where Surco keeps it. This state comes from a -wal
-  // that still holds frames: copied back beside it, SQLite would replay them over the copy,
-  // so the -wal and -shm have to go aside first.
   it('leaves a queued edit to the notice that says it waits for the program to close, so it is not told twice', () => {
     const create: RekordboxPlaylistEdit = {
       kind: 'create',
@@ -113,27 +108,9 @@ describe('editMessage', () => {
     expect(editMessage(tr, create, { applied: false, queued: true, opId: 'op1' }, 'S')).toBeNull()
   })
 
-  // A later write of the batch failed after earlier ones put tracks in: the queue's notice says
-  // what went in and that the rest could not be saved. A line of the edit's own would say
-  // nothing changed and, under the same key, cover it.
-  it('leaves a refusal already told in the notice of what earlier writes put in', () => {
-    expect(
-      editMessage(tr, add, { applied: false, reason: 'read-only', told: true }, 'H'),
-    ).toBeNull()
-    expect(refusalMessage(tr, { applied: false, reason: 'read-only', told: true })).toBeNull()
-    expect(refusalMessage(tr, { applied: false, reason: 'read-only' })).toMatchObject({
-      tone: 'danger',
-    })
-    expect(refusalMessage(tr, { applied: false, reason: 'rekordbox-running' })).toMatchObject({
-      tone: 'neutral',
-    })
-  })
-
-  it('tells the user to restore the copy when the collection state is unknown', () => {
-    expect(editMessage(tr, add, { applied: false, reason: 'write-unknown' }, 'House')).toEqual({
-      text: 'The change could not be saved or undone, so the collection may have changed. Before opening rekordbox, move master.db-wal and master.db-shm out of its folder and then replace master.db with the copy master.db.surco-backup you will find in Settings → Advanced → Collection backups',
-      tone: 'danger',
-    })
+  // Said here too, one refusal would be told twice.
+  it('leaves a refusal to the line of the failures', () => {
+    expect(editMessage(tr, add, { applied: false, reason: 'read-only' }, 'H')).toBeNull()
   })
 
   // An add that skips tracks without saying why reads as Surco losing them.
@@ -188,14 +165,6 @@ describe('editMessage', () => {
     editMessage(tr, add, { applied: false, reason: 'write-unknown' }, 'House', 'traktor')
   })
 
-  it('says a bad crate name in Serato words', () => {
-    const rename: RekordboxPlaylistEdit = { kind: 'rename', playlistId: 'A', name: 'a/b' }
-    expect(
-      editMessage(tr, rename, { applied: false, reason: 'bad-name' }, 'A', 'sources.editSerato.')
-        ?.text,
-    ).toMatch(/crate/)
-  })
-
   it('says nothing went in when nothing could', () => {
     expect(
       editMessage(
@@ -211,20 +180,6 @@ describe('editMessage', () => {
     ).toBe('No tracks added to “House”. 3 are not in the rekordbox collection')
   })
 
-  it('says the edit waits for rekordbox to close', () => {
-    expect(
-      editMessage(
-        tr,
-        { kind: 'remove', playlistId: 'f', linkIds: ['l1'] },
-        { applied: false, reason: 'cancelled' },
-        'Factory',
-      ),
-    ).toEqual({
-      text: 'rekordbox is still open. The change will apply when you close it',
-      tone: 'neutral',
-    })
-  })
-
   it('stays quiet for an edit the list already shows', () => {
     expect(
       editMessage(
@@ -234,22 +189,6 @@ describe('editMessage', () => {
         'F',
       ),
     ).toBeNull()
-  })
-
-  // The writer answers 'unreadable' both for a collection it cannot open and for an XML whose
-  // layout cannot take a new node; the result cannot tell them apart, so the line must be
-  // true for both and never claim Surco failed to read something it read fine.
-  it('words an unreadable refusal so it also holds when the layout cannot take a node', () => {
-    const text = editMessage(
-      tr,
-      { kind: 'create', parentId: 'root', name: 'New', folder: false },
-      { applied: false, reason: 'unreadable' },
-      'New',
-    )?.text
-    expect(text).toBe(
-      "Surco can't change the rekordbox collection files right now, so nothing changed",
-    )
-    expect(text).not.toMatch(/read/i)
   })
 })
 

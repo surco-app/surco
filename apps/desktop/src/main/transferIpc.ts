@@ -10,7 +10,6 @@ import {
   type TransferUndo,
 } from '../shared/transferApi'
 import type { TransferPlan, TransferRequest } from '../shared/transferPlan'
-import type { RestoreResult } from '../shared/types'
 import { readTransfer, sessionReads, type TransferReadDeps } from './transferRead'
 import { createTransferRunner, type TransferRunDeps, type TransferRunner } from './transferRun'
 
@@ -18,7 +17,11 @@ export interface TransferIpcHost {
   read: TransferReadDeps
   run: Omit<TransferRunDeps, 'emit' | 'restore'>
   // The window that pressed Deshacer, for the close dialog the restore may show.
-  restore: (program: DjProgram, copyId: string, win: BrowserWindow | null) => Promise<RestoreResult>
+  restore: (
+    program: DjProgram,
+    copyId: string,
+    win: BrowserWindow | null,
+  ) => ReturnType<TransferRunDeps['restore']>
   broadcast: (channel: string, payload: unknown) => void
 }
 

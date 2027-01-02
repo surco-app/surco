@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { access, open, stat, unlink } from 'node:fs/promises'
+import { access, rename as fsRename, open, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { sanitizeOutputName } from '../shared/outputName'
 import type { Recording } from '../shared/recorder'
@@ -60,13 +60,27 @@ async function sizeOf(path: string): Promise<number | null> {
   }
 }
 
+// Whether the file there has nothing in it, which is then deleted.
+export async function deletedEmpty(path: string): Promise<boolean> {
+  if ((await sizeOf(path)) !== 0) return false
+  await unlink(path)
+  return true
+}
+
+// How the empty file that holds a name goes, for whoever has to take it away if Surco dies first.
+export interface NameHolding {
+  // Whoever asked for the name has gone on without it.
+  late?: () => boolean
+  took?: (path: string) => void
+  gave?: (path: string) => void
+}
+
 // A network disk can rename a file and its answer get lost. The empty file that held the name goes
 // only with the recording seen where it was: otherwise what is there can be the recording.
-async function tookItAnyway(path: string, to: string): Promise<boolean> {
+async function tookItAnyway(path: string, to: string, gave: NameHolding['gave']): Promise<boolean> {
   try {
-    const [was, is] = await Promise.all([sizeOf(path), sizeOf(to)])
-    if (was === null) return is !== null && is > 0
-    if (is === 0) await unlink(to)
+    if ((await sizeOf(path)) === null) return ((await sizeOf(to)) ?? 0) > 0
+    if (await deletedEmpty(to)) gave?.(to)
   } catch {
     // Whatever cannot be read stays as it is.
   }
@@ -77,19 +91,35 @@ async function tookItAnyway(path: string, to: string): Promise<boolean> {
 // back only its own.
 const naming = new Map<string, Promise<unknown>>()
 
-export async function renameRecording(path: string, name: string): Promise<string> {
+export async function renameRecording(
+  path: string,
+  name: string,
+  { late, took, gave }: NameHolding = {},
+): Promise<string> {
   // sanitizeOutputName reads a slash as a folder, and here it is only part of the name.
   const clean = sanitizeOutputName(name.replace(/\.wav$/i, '').replaceAll('/', '-'))
   if (!clean || clean === basename(path, EXT)) return path
   const dir = dirname(path)
+  // A file that moves once it is in the list moves from under whatever is being done with it. Only
+  // a rename the disk already has in hand can still do that.
+  const inTime = (): void => {
+    if (late?.()) throw new Error('its disk answered too late')
+  }
   const rename = async (): Promise<string> => {
+    inTime()
     const to = await takeName(dir, clean)
+    took?.(to)
     try {
       // The DJ may have just been listening to it, and Windows renames no open file.
       await releaseMediaFile(path)
-      await renameWithRetry(path, to)
+      await renameWithRetry(path, to, {
+        rename: async (from, at) => {
+          inTime()
+          await fsRename(from, at)
+        },
+      })
     } catch (err) {
-      if (await tookItAnyway(path, to)) return to
+      if (await tookItAnyway(path, to, gave)) return to
       throw err
     }
     return to
@@ -139,16 +169,21 @@ export async function readRecordingLength(
   return { rate, seconds: data / FRAME_BYTES / rate }
 }
 
+// One that is getting its name is listed under that one too, which until then is an empty file.
+type Unsettled = Recording & { reserved?: true }
+
 export interface UnsettledLog {
-  list: () => Recording[]
-  put: (recording: Recording) => void
+  list: () => Unsettled[]
+  put: (recording: Unsettled) => void
   drop: (path: string) => void
 }
+
+export const unsettledFile = (userData: string): string => join(userData, 'recordings.json')
 
 // The recordings nobody has kept nor discarded yet, on disk from the moment each one starts:
 // after a crash or a power cut it is the only trace that leads Surco back to them.
 export function createUnsettledLog(file: string): UnsettledLog {
-  const list = (): Recording[] => {
+  const list = (): Unsettled[] => {
     try {
       const data: unknown = JSON.parse(readFileSync(file, 'utf8'))
       return Array.isArray(data) ? data : []
@@ -156,12 +191,12 @@ export function createUnsettledLog(file: string): UnsettledLog {
       return []
     }
   }
-  const save = (recordings: Recording[]): void => {
+  const save = (recordings: Unsettled[]): void => {
     const tmp = `${file}.tmp`
     writeFileSync(tmp, JSON.stringify(recordings))
     renameSync(tmp, file)
   }
-  const others = (path: string): Recording[] => list().filter((r) => r.path !== path)
+  const others = (path: string): Unsettled[] => list().filter((r) => r.path !== path)
   return {
     list,
     put: (recording) => save([...others(recording.path), recording]),

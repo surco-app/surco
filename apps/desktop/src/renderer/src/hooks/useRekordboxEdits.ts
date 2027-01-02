@@ -8,7 +8,7 @@ import type {
   SourceNode,
   SourcePlaylistEntry,
 } from '../../../shared/types'
-import { announceAppliesLater } from '../lib/appliesLater'
+import { tellEdit } from '../lib/editRefused'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import {
   type EditTone,
@@ -147,8 +147,9 @@ export function useRekordboxEdits(
       if (waitsForReread) await reread
       else if (movingKey !== null && (!result.applied || SOURCE_PROGRAMS[source].linksByPlace))
         await rows.own
-      // The ask before the write already says so, but the program can open between the two.
-      if (!result.applied && 'queued' in result) announceAppliesLater(source)
+      // The ask before the write already says that it waits, but the program can open between the
+      // two.
+      tellEdit(source, result, 'playlistId' in edit ? edit.playlistId : edit.parentId, playlistName)
       const message = editMessage(tr, edit, result, playlistName, sourceEdit?.messagePrefix)
       if (message) notify(message.text, message.tone)
       return result

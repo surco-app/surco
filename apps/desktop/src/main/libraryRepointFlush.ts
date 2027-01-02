@@ -1,5 +1,6 @@
 import type { RekordboxSyncIssue } from '../shared/types'
 import type { Activity } from './activity'
+import type { LeftStore } from './recoveryFiles'
 import type { RekordboxRepoint } from './rekordboxBatch'
 
 // Applies a run's accumulated repoints to a DJ library, lifted out of the IPC handler so
@@ -12,7 +13,8 @@ import type { RekordboxRepoint } from './rekordboxBatch'
 // kept: written, but for some name the library spells its own way (see engineTags.ts).
 export type LibraryRepointResult =
   | { written: true; kept?: boolean }
-  | { written: false; reason: string }
+  // broke: of a 'write-unknown', what puts the library back.
+  | { written: false; reason: string; broke?: LeftStore[] }
 
 export interface SkippedRepoint {
   track: string
@@ -65,6 +67,9 @@ export interface FlushLibraryDeps<T = RekordboxRepoint> {
   // showed the conversion and the Apple Music add and said nothing about rekordbox, so a
   // collection that was never updated looked exactly like one that was.
   track?: Activity['track']
+  // The library is on hold: the copy that puts it back is the one from before what broke it, and
+  // another write would make its own over it. Asked before anything closes a program for nothing.
+  held?: () => boolean
   // Resolves true once the owning app is confirmed closed (possibly because the user
   // accepted closing it here); false when it is running and the user declined. Absent
   // means the caller does not offer to close it, and the per-track guard is the only
@@ -142,6 +147,7 @@ export async function flushLibraryRepoints<T = RekordboxRepoint>(
       summary: (result: FlushResult) => summaryOf(keys, result, deps.unplugged),
     })
   }
+  if (deps.held?.()) return { written: 0, skipped: [], blocked: 'write-unknown' }
   // Wrapped only once there is real work: a run whose tracks the library never had would
   // otherwise put an empty "0 tracks" row in the panel on every single convert.
   if (!deps.track) return runRepoints(deps, keys, repoints)

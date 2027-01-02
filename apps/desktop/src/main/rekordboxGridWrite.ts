@@ -83,17 +83,18 @@ export async function writeGridFiles(
   await replaceAtomically(paths.ext, replaceSection(ext, 'PQT2', pqt2), written)
 }
 
-export async function restoreGridFiles(written: string[]): Promise<boolean> {
-  let restored = true
+// Answers those it could not put back.
+export async function restoreGridFiles(written: string[]): Promise<string[]> {
+  const left: string[] = []
   for (const path of written) {
     try {
       await replaceFile(path, await readFile(backupOf(path, 'backup')))
     } catch (err) {
       log.error(`rekordbox ${path} could not be restored: ${String(err)}`)
-      restored = false
+      left.push(path)
     }
   }
-  return restored
+  return left
 }
 
 export function applyGridBpm(db: Db, contentId: string, bpm: number, ctx: { now: Date }): void {

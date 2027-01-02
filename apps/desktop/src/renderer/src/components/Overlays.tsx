@@ -27,6 +27,7 @@ import { libraryToCompare, tracksToCompare } from '../lib/tracksToCompare'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
+import { RecoveryDialog } from './RecoveryDialog'
 
 // On-demand overlays: none is part of the first paint (each renders only behind its
 // activeModal branch), so each is split into its own chunk and kept out of the startup
@@ -283,6 +284,11 @@ export function Overlays({
             onClose={close}
             onExported={onExported}
           />
+        )}
+      </ModalExit>
+      <ModalExit>
+        {activeModal?.type === 'recovery' && (
+          <RecoveryDialog program={activeModal.program} hold={activeModal.hold} onClose={close} />
         )}
       </ModalExit>
       <ModalExit>

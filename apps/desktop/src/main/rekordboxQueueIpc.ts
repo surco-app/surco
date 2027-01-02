@@ -10,8 +10,9 @@ export function appliedNotice(result: QueueApply): RekordboxQueueApplied | null 
     const told =
       result.quiet || result.reason === 'cancelled' || result.reason === 'rekordbox-running'
     const written = result.applied && appliedNotice(result.applied)
-    if (written) return told ? written : { ...written, rest: result.reason }
-    return told ? null : { refused: result.reason }
+    const broke = result.broke && { broke: result.broke }
+    if (written) return told ? written : { ...written, rest: result.reason, ...broke }
+    return told ? null : { refused: result.reason, ...broke }
   }
   const created = result.outcomes.flatMap((o) =>
     o.applied && o.createdId ? [{ opId: o.id, createdId: o.createdId }] : [],

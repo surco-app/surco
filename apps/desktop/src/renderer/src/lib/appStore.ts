@@ -15,13 +15,6 @@ import type {
   TrackSort,
 } from './triage'
 
-// A surfaced background failure (a rejected IPC call, an unhandled rejection), stored as a
-// key plus interpolation detail and localized at render so a language switch retranslates it.
-export interface AppError {
-  kind: 'unexpected' | 'settingsLoad' | 'settingsSave' | 'trash' | 'trashMissing'
-  detail?: string
-}
-
 // The UI-orchestration state App owns — held in a small external store (rather than
 // useState) so stable callbacks can read the latest value via getState() instead of a
 // ref-mirror, and so view chunks can subscribe to just their slice instead of being fed
