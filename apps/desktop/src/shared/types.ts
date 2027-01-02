@@ -831,6 +831,9 @@ export interface SessionData {
   sides?: SavedSide[]
   // The preview of each picked cover, by its file: a cover shared by many tracks is sent once.
   coverPreviews?: Record<string, string>
+  // What was done to the recordings recovered at launch while this session was still the one to go
+  // back to. They are none of its paths.
+  recovered?: Pick<SessionData, 'edits' | 'baked'>
 }
 
 // An auto-match verdict kept per file: the search, title and providers it was reached

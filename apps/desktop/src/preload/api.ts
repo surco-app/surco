@@ -247,6 +247,7 @@ export interface Api {
     view?: unknown,
     baked?: SessionData['baked'],
     sides?: SessionData['sides'],
+    recovered?: SessionData['recovered'],
   ) => Promise<void>
   // The same write, blocking until main has it on disk: for the page going away, when an
   // async message might never be handled.
@@ -256,6 +257,7 @@ export interface Api {
     view?: unknown,
     baked?: SessionData['baked'],
     sides?: SessionData['sides'],
+    recovered?: SessionData['recovered'],
   ) => void
   loadPreviousSession: () => Promise<SessionData | null>
   getSettings: () => Promise<Settings>

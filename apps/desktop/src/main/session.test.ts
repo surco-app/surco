@@ -451,6 +451,36 @@ describe('session store', () => {
     expect(Object.keys((await loadLastSession()).edits)).toEqual([kept])
   })
 
+  // A recording that came back on its own is not in the session that is offered, and what the DJ
+  // types for it is saved beside that one, whether its disk is there or not.
+  it('round-trips what was done to the recovered recordings beside the session', async () => {
+    const kept = join(app.getPath('userData'), 'kept.wav')
+    const left = '/Volumes/Gone/left.wav'
+    writeFileSync(kept, 'x')
+    const baked = { [left]: { dials: { noise: { value: 'medium' as const, at: 1 } }, duration: 9 } }
+    const cover = join(app.getPath('userData'), 'cover.png')
+    writeFileSync(cover, 'x')
+    saveLastSession([kept], { [kept]: edit() }, undefined, undefined, undefined, {
+      edits: { [left]: edit({ coverPath: cover }), '/bad.wav': { meta: null } as never },
+      baked,
+    })
+    const session = await loadLastSession()
+    expect(session.paths).toEqual([kept])
+    expect(Object.keys(session.edits)).toEqual([kept])
+    expect(session.recovered).toEqual({ edits: { [left]: edit({ coverPath: cover }) }, baked })
+    expect(session.coverPreviews?.[cover]).toContain(cover)
+  })
+
+  it('reads a session of before the recovered recordings as ever', async () => {
+    saveLastSession([], {})
+    expect(await loadLastSession()).toEqual({ paths: [], edits: {} })
+    writeFileSync(
+      join(app.getPath('userData'), 'session.json'),
+      JSON.stringify({ paths: [], recovered: 'x' }),
+    )
+    expect(await loadLastSession()).toEqual({ paths: [], edits: {} })
+  })
+
   // Pasted covers live in an OS temp dir that a reboot clears; a vanished cover file
   // can't be embedded, so the restored track must fall back to its own artwork rather
   // than carry a path the conversion would fail on.
