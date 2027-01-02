@@ -287,6 +287,18 @@ describe('the number of a line', () => {
     expect(foot).toContainElement(screen.getByTestId('vinyl-copies'))
   })
 
+  // An empty sheet is most of the window: it says what to do in its middle, for any key or
+  // button and not only the first, and gives the room back at the first stroke.
+  it('says how to count in the middle of an empty sheet, until the first stroke', () => {
+    open({ vinylParts: PARTS })
+    const empty = screen.getByTestId('vinyl-empty')
+    expect(empty).toContainElement(screen.getByTestId('empty-disc'))
+    expect(empty).toHaveTextContent(i18n.t('vinylLabel.first', { beats: 16 }))
+    expect(empty.textContent).not.toMatch(/\bB\b/)
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(screen.queryByTestId('vinyl-empty')).toBeNull()
+  })
+
   // The other five say what they do on the pointer, and a bare cross beside them did not.
   it('says what the cross of a line does, as its neighbours do', () => {
     open({ vinylParts: PARTS, vinylLastCount: rows })
