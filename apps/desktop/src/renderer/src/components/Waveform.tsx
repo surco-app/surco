@@ -15,6 +15,9 @@ const CANVAS_W = 1200
 // 96 keeps the raster 1:1 with device pixels at the strip's 48px CSS height on @2x
 // displays — the height the raster is scaled to, so it must track the h-12 below.
 const CANVAS_H = 96
+// Alone in a window, without the card around it.
+const TALL_W = 1344
+const TALL_H = 272
 
 // The player's scrubbable waveform. Clicking or dragging seeks (onScrub gets the
 // position in seconds); the playhead follows playback while `active`.
@@ -25,6 +28,7 @@ export function Waveform({
   playheadSec: playheadProp = null,
   playing = false,
   clock,
+  tall = false,
   onScrub,
 }: {
   inputPath: string
@@ -36,6 +40,7 @@ export function Waveform({
   playheadSec?: number | null
   playing?: boolean
   clock?: () => number
+  tall?: boolean
   onScrub: (seconds: number) => void
 }): React.JSX.Element | null {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -111,6 +116,7 @@ export function Waveform({
   // a zero-length track. While decoding we still render — the skeleton needs a home.
   if (!loading && durationSec === 0) return null
 
+  const raster = tall ? { width: TALL_W, height: TALL_H } : { width: CANVAS_W, height: CANVAS_H }
   const pct = (sec: number): number => (durationSec === 0 ? 0 : (sec / durationSec) * 100)
 
   function ratioFrom(clientX: number, el: HTMLElement): number {
@@ -158,15 +164,13 @@ export function Waveform({
       <canvas
         ref={canvasRef}
         data-testid="waveform-pending"
-        width={CANVAS_W}
-        height={CANVAS_H}
-        className="block h-12 w-full opacity-60"
+        {...raster}
+        className={`block w-full opacity-60 ${tall ? 'h-34' : 'h-12'}`}
       />
       <canvas
         ref={playedCanvasRef}
         data-testid="waveform-played"
-        width={CANVAS_W}
-        height={CANVAS_H}
+        {...raster}
         className="pointer-events-none absolute inset-0 block h-full w-full"
         style={{ clipPath: `inset(0 ${100 - pct(playheadSec ?? 0)}% 0 0)` }}
       />

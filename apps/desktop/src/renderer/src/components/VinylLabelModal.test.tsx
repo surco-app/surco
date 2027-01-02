@@ -1131,9 +1131,11 @@ describe('where the text goes', () => {
       expect(screen.getByTestId('vinyl-frame')).toBeInTheDocument()
     })
 
-    // A part adds its separator to the one before, which changes the label already full.
+    // A part adds its separator to the one before, which changes the label already full, and the
+    // third label turns them all and shares the parts out again.
     it('stays on the label being written when the parts go in a run', async () => {
-      open({ vinylParts: PARTS, vinylFormat: 'run', vinylLastCount: rows(30) })
+      const labelFont = { ...DEFAULT_LABEL_FONT, size: 20 }
+      open({ vinylParts: PARTS, vinylFormat: 'run', labelFont, vinylLastCount: rows(24) })
       await act(async () => {})
       let most = 1
       for (let i = 0; i < 16; i++) {
@@ -1144,7 +1146,31 @@ describe('where the text goes', () => {
         expect(at).toBe(total)
         most = Math.max(most, Number(total))
       }
-      expect(most).toBeGreaterThan(1)
+      expect(most).toBeGreaterThan(2)
+    })
+
+    // The next label begins with a part too long for the place left, so only this one changes.
+    it('goes to a full label that loses its last row when nothing moves up to it', async () => {
+      open({
+        vinylParts: PARTS,
+        vinylFormat: 'run',
+        labelFont: { ...DEFAULT_LABEL_FONT, size: 20 },
+        vinylLastCount: [...rows(15), { part: 'Estribillo', beats: 64 }],
+      })
+      await act(async () => {})
+      fireEvent.click(screen.getByTestId('vinyl-label-next'))
+      expect(which()).toBe('2/2')
+      fireEvent.click(screen.getByTestId('vinyl-remove-14'))
+      expect(which()).toBe('1/2')
+    })
+
+    // The same words on more labels are not something written.
+    it('stays on the first label when larger type takes more of them', async () => {
+      open({ vinylParts: PARTS, vinylLastCount: rows(8) })
+      await act(async () => {})
+      expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
+      for (let i = 0; i < 8; i++) fireEvent.click(screen.getByTestId('vinyl-font-bigger'))
+      expect(which()).toBe('1/2')
     })
   })
 })

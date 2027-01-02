@@ -7,6 +7,7 @@ type Native = (
   exporting: boolean,
   unsavedCues: number,
   playing: boolean,
+  recording: boolean,
 ) => Promise<boolean>
 
 export type QuitConfirm = Native
@@ -38,9 +39,9 @@ export function createQuitConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: Nati
     askedOf(e.sender, id)?.seen()
   })
 
-  return (win, running, exporting, unsavedCues, playing) => {
+  return (win, running, exporting, unsavedCues, playing, recording) => {
     if (!win || win.isDestroyed())
-      return deps.native(null, running, exporting, unsavedCues, playing)
+      return deps.native(null, running, exporting, unsavedCues, playing, recording)
     // A close from the tray or ⌘Q can come while the window is hidden, and a question
     // nobody can see would look like the app ignoring the quit. Only once a dialog is sure to
     // show: the page answers at once, with none, when quitting loses nothing.
@@ -66,12 +67,12 @@ export function createQuitConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: Nati
       // and the DJ answers it once, in the native box.
       const unseen = setTimeout(() => {
         if (win.isDestroyed())
-          return settle(deps.native(null, running, exporting, unsavedCues, playing))
+          return settle(deps.native(null, running, exporting, unsavedCues, playing, recording))
         // A page torn down while its window is still closing throws on send, and the quit
         // behind the question must get its answer all the same.
         if (!contents.isDestroyed()) contents.send(QUIT_WITHDRAWN, id)
         reveal()
-        settle(deps.native(win, running, exporting, unsavedCues, playing))
+        settle(deps.native(win, running, exporting, unsavedCues, playing, recording))
       }, SEEN_WITHIN_MS)
       // A window closed with the question up can never answer it, and closing is not a yes.
       const onClosed = (): void => answer(false)
@@ -91,7 +92,7 @@ export function createQuitConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: Nati
       win.once('closed', onClosed)
       contents.on('did-start-navigation', onNavigated)
       contents.once('render-process-gone', onGone)
-      const question: QuitAsk = { id, running, exporting, playing }
+      const question: QuitAsk = { id, running, exporting, playing, recording }
       contents.send(QUIT_ASK, question)
     })
   }

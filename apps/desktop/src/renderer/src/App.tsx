@@ -126,6 +126,7 @@ import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
 import { type ProgramQueue, QueuePill } from './components/QueuePill'
 import { QuitConfirm } from './components/QuitConfirm'
+import { RecorderPill } from './components/RecorderPill'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { ReopenSession } from './components/ReopenSession'
 import { ResizeHandle } from './components/ResizeHandle'
@@ -167,6 +168,7 @@ import {
 } from './hooks/useEditorSections'
 import { useEjectedExport } from './hooks/useEjectedExport'
 import { useExitPresence } from './hooks/useExitPresence'
+import { useFinishedRecordings } from './hooks/useFinishedRecordings'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
 import { useGridReviews } from './hooks/useGridReviews'
@@ -368,6 +370,7 @@ import {
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
 import { modalOpen } from './lib/modalPresence'
+import { movedTrack } from './lib/movedTrack'
 import { blocksMoved, type MoveList, type MoveSpot, moveListOf } from './lib/moveTo'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { orderKeyOf } from './lib/orderKey'
@@ -741,6 +744,7 @@ const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
 const SIMILAR_VIEW_LIMIT = 100
 const NO_SIDES: Side[] = []
+const NONE_RECOVERED: ReadonlySet<string> = new Set()
 const SOUNDS_SETTLE_MS = 150
 
 // The editor (DiscogsPanel, metadata form, every section) is dead weight on first
@@ -1714,6 +1718,8 @@ export default function App(): React.JSX.Element {
     setTracks,
     tracksRef,
     addPaths,
+    addQuietly,
+    followFile,
     seedRestoredEdits,
     dropRestoredEdits,
     seedRestoredBaked,
@@ -2222,6 +2228,11 @@ export default function App(): React.JSX.Element {
     ),
     [usbModal, usbOffers, openUsbExport, openUsbResult, dismissUsbOffer],
   )
+  const recorderWindow = activeModal?.type === 'recorder' || activeModal?.type === 'vinylLabel'
+  const recorderPill = useMemo(
+    () => <RecorderPill hidden={recorderWindow} onOpen={overlays.openRecorder} />,
+    [recorderWindow, overlays.openRecorder],
+  )
   // The same query key the source browser uses for rekordbox's tree, so an open tree is
   // reused and a tree read here is there when the user opens rekordbox in the rail.
   const usbSource = usbModal?.source ?? 'rekordbox'
@@ -2613,14 +2624,7 @@ export default function App(): React.JSX.Element {
               const to = new Map(moved.map((m) => [m.from.normalize('NFC'), m.to]))
               mapTracks((t) => {
                 const next = to.get(t.inputPath.normalize('NFC'))
-                return next
-                  ? {
-                      ...t,
-                      inputPath: next,
-                      fileName: parseFileName(next).fileName,
-                      movedFrom: [...(t.movedFrom ?? []), t.inputPath],
-                    }
-                  : t
+                return next ? movedTrack(t, next) : t
               })
               void queryClient.invalidateQueries({
                 queryKey: ['source-playlist', 'appleMusic', id],
@@ -2698,11 +2702,13 @@ export default function App(): React.JSX.Element {
   const listedSides = browser.source === null ? sides : NO_SIDES
   // The recordings that songs stand for in the list: no sweep takes them in.
   const recordingsRef = useRef<ReadonlySet<string>>(new Set())
+  const [recovered, setRecovered] = useState<ReadonlySet<string>>(NONE_RECOVERED)
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only what the empty list offers and the reopen it shares with the command.
   const lastSession = useSessionPersistence({
     tracks,
     tracksRef,
+    recovered,
     addPaths,
     reportNothingReopened: () => reportNothingLoaded('lastSession.missing'),
     seedRestoredEdits,
@@ -9522,6 +9528,7 @@ export default function App(): React.JSX.Element {
       canRedoMeta: () => undoPending() || metaUndo.canRedo(),
       canReopenLastSession: lastSession.canReopen,
       reopenLastSession: lastSession.reopen,
+      openRecorder: overlays.openRecorder,
       openVinylLabel: overlays.openVinylLabel,
       acceptReview,
       fireConfetti,
@@ -9874,6 +9881,41 @@ export default function App(): React.JSX.Element {
     startImport()
     await addToWorkingList(paths)
   })
+  const sessionOffered = lastSession.offered > 0
+  const reopenSession = useStableCallback(lastSession.reopen)
+  const sessionAction = useMemo(
+    () =>
+      sessionOffered
+        ? { label: { key: 'commands.reopenLastSession' }, run: () => void reopenSession() }
+        : null,
+    [sessionOffered, reopenSession],
+  )
+  const { finishRecording, nameRecording } = useFinishedRecordings({
+    shown: activeModal?.type === 'recorder',
+    sessionHeld: lastSession.held,
+    reopen: sessionAction,
+    tracks,
+    rowsOf: (paths) => {
+      const asked = new Set(paths.map((path) => path.normalize('NFC')))
+      return tracksRef.current.filter((t) => t.inFiles && asked.has(t.inputPath.normalize('NFC')))
+    },
+    addToTracks: (paths, quietly) => (quietly ? addQuietly(paths) : openFromOs(paths)),
+    followFile: (from, to) => {
+      followFile(from, to)
+      setSplitSide((open) =>
+        open?.track.inputPath.normalize('NFC') === from.normalize('NFC')
+          ? { ...open, track: movedTrack(open.track, to) }
+          : open,
+      )
+    },
+    onRecovered: (paths) => setRecovered(new Set(paths.map((path) => path.normalize('NFC')))),
+    onSplit: openSplitSide,
+    line: lineStore,
+  })
+  const onFinishRecording = useStableCallback((name: string, then: 'split' | 'add'): void => {
+    void finishRecording(name, then)
+    overlays.close()
+  })
   useEffect(() => {
     void window.api.takePendingFiles().then(openFromOs)
     return window.api.onOpenFiles(openFromOs)
@@ -10099,6 +10141,7 @@ export default function App(): React.JSX.Element {
                   onHelp={overlays.openHelp}
                   primary={reviewAction}
                   line={line}
+                  recorderPill={recorderPill}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
                   updatePill={UPDATE_PILL}
@@ -11032,6 +11075,8 @@ export default function App(): React.JSX.Element {
               editorFormatRef={editorFormatRef}
               close={overlays.close}
               closeIfPalette={overlays.closeIfPalette}
+              onFinishRecording={onFinishRecording}
+              onNameRecording={nameRecording}
               closeSettings={closeSettings}
               saveSettings={saveSettings}
               setSettings={setSettings}

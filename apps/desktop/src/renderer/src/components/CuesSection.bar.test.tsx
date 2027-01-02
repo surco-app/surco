@@ -528,7 +528,9 @@ describe('the keys on the line and the queue inside the cue editor', () => {
       mount({ read })
       await screen.findByTestId(body)
       fireEvent.click(screen.getByTestId('queue-pill'))
-      act(() => askToQuit({ id: 1, running: 1, exporting: false, playing: false }))
+      act(() =>
+        askToQuit({ id: 1, running: 1, exporting: false, playing: false, recording: false }),
+      )
       expect(screen.getByTestId('queue-menu').closest('[inert]')).not.toBeNull()
       const cancel = screen.getByTestId('quit-cancel')
       cancel.focus()
