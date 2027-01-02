@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Recording } from '../../../shared/recorder'
 import i18n from '../i18n'
-import { recordingFormat, recordingName, recordingNotes } from './recording'
+import { recordingFormat, recordingName, recordingNotes, recoveredNote } from './recording'
 
 const WHOLE: Recording = {
   path: '/r.wav',
@@ -60,7 +60,7 @@ describe('what has to be told of a recording', () => {
 
   it('is that nobody can tell, with no number', () => {
     expect(notes({ bits: null, lost: null, overloads: null, why: 'closed' })).toEqual([
-      'Nobody knows whether sound is missing',
+      'Not known if sound is missing',
     ])
   })
 
@@ -74,7 +74,43 @@ describe('what has to be told of a recording', () => {
       'Stopped when the input was disconnected',
       'Only 16 bits came in',
     ])
-    expect(notes({ why: 'write' })).toEqual(['Stopped because the disk cannot be written to'])
+    expect(notes({ why: 'write' })).toEqual(['Stopped because the disk is not writable'])
+  })
+})
+
+// It shares the bar with the way back to the last session, so there is room for one thing.
+describe('what has to be told of the recordings recovered', () => {
+  const note = (...all: Partial<Recording>[]): string =>
+    recoveredNote(
+      all.map((over) => ({ ...WHOLE, ...over })),
+      i18n.t,
+      i18n.language,
+    )
+
+  it('is nothing when nothing is wrong with any of them', () => {
+    expect(note({}, {})).toBe('')
+  })
+
+  it('is all the sound that is known to be missing, before anything else', () => {
+    const gaps = [{ lost: 44_100 }, { rate: 96_000, lost: 48_000 }]
+    expect(note({ lost: null, why: 'device' }, ...gaps, { bits: 16 })).toBe(
+      'Sound is missing, 1.5 s',
+    )
+    expect(note({ lost: 1 })).toBe('Sound is missing, 0.1 s')
+  })
+
+  it.each([
+    ['nobody could tell', { lost: null }],
+    ['the computer was busy', { overloads: 2 }],
+    ['the input was disconnected', { why: 'device' }],
+    ['the disk failed', { why: 'write' }],
+  ] as const)('is that some may be missing when %s', (_, over) => {
+    expect(note({}, over)).toBe('Some sound may be missing')
+  })
+
+  it('is how deep the sound came, or that none did, when none is missing', () => {
+    expect(note({}, { bits: 16 })).toBe('Only 16 bits came in')
+    expect(note({ bits: 0 }, {})).toBe('Nothing sounded')
   })
 })
 
