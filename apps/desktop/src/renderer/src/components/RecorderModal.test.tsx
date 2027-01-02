@@ -446,11 +446,13 @@ describe('once it is stopped', () => {
     await open(finished())
     fireEvent.click(screen.getByTestId('recorder-hear'))
     fireEvent.click(screen.getByTestId('recorder-discard'))
+    let held = true
     vi.mocked(fake.api.discard).mockImplementation(async () => {
-      expect(audios[0].removeAttribute).toHaveBeenCalledWith('src')
+      held = audios[0].removeAttribute.mock.calls.length === 0
     })
     await act(async () => fireEvent.click(screen.getByTestId('confirm-ok')))
     expect(fake.api.discard).toHaveBeenCalledTimes(1)
+    expect(held).toBe(false)
   })
 
   it('goes back to recording once it is thrown away, with the keyboard in the window', async () => {
