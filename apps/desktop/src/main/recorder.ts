@@ -101,7 +101,7 @@ export interface Recorder {
   keep: (name: string) => Promise<string | null>
   discard: () => Promise<void>
   pending: () => Promise<Recording[]>
-  settle: (path: string) => void
+  settle: (path: string, movedTo?: string) => void
 }
 
 // A recording from the order to start it until its file is closed.
@@ -810,8 +810,10 @@ export function createRecorder(deps: RecorderDeps): Recorder {
       const listed = new Set(unsettled.list().map((r) => r.path))
       return there.filter((r) => r.path !== ours && listed.has(r.path) && !discarding.has(r.path))
     },
-    settle: (path) => {
+    settle: (path, movedTo) => {
       if (take?.path === path) return
+      const listed = movedTo && unsettled.list().find((r) => r.path === path)
+      if (listed) remember({ ...listed, path: movedTo })
       forget(path)
       if (state.recording?.path === path) release()
     },

@@ -29,13 +29,13 @@ describe('createRecorderApi', () => {
     const api = createRecorderApi(ipc)
     void api.choose('mixer', 5)
     void api.keep('Warehouse')
-    void api.settle('/m/take.wav')
+    void api.settle('/m/take.wav', '/m/take.aiff')
     void api.setOptions({ rate: null })
     void api.pickFolder()
     expect(ipc.invoke.mock.calls).toEqual([
       ['recorder:choose', 'mixer', 5],
       ['recorder:keep', 'Warehouse'],
-      ['recorder:settle', '/m/take.wav'],
+      ['recorder:settle', '/m/take.wav', '/m/take.aiff'],
       ['recorder:setOptions', { rate: null }],
       ['recorder:pickFolder'],
     ])

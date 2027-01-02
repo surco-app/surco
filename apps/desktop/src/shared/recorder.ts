@@ -123,8 +123,9 @@ export interface RecorderApi {
   // The recordings nobody kept nor discarded whose file can be read now. Each one comes back
   // until the page settles it.
   pending: () => Promise<Recording[]>
-  // The page has taken charge of this one.
-  settle: (path: string) => Promise<void>
+  // The page has taken charge of this one. With a second path it has not yet, and it is that file
+  // the one to hand over from then on.
+  settle: (path: string, movedTo?: string) => Promise<void>
   openPrivacy: () => Promise<void>
   onState: (cb: (state: RecorderState) => void) => () => void
   onLevels: (cb: (levels: RecorderLevels) => void) => () => void

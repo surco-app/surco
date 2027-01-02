@@ -1566,6 +1566,22 @@ describe('the recordings of an earlier run', () => {
     expect(await setup().recorder.pending()).toEqual([])
   })
 
+  // Converted in its place before any session had it, the first file is gone.
+  it('lists the file a recording was converted to in its place', async () => {
+    const first = setup()
+    await first.open()
+    const path = await first.record()
+    await first.stopped('asked', path)
+    await first.recorder.keep('')
+    const to = join(dir, 'left.aiff')
+    writeFileSync(to, 'x')
+    first.recorder.settle(path, to)
+    expect(await setup().recorder.pending()).toMatchObject([{ path: to, seconds: 2, bits: 24 }])
+    // One it does not list is somebody else's.
+    first.recorder.settle('/music/other.wav', '/music/other.aiff')
+    expect(JSON.parse(readFileSync(join(dir, 'recordings.json'), 'utf8'))).toHaveLength(1)
+  })
+
   // The page can reload while the recording goes on in the main process.
   it('leaves out the one being recorded, and still remembers it', async () => {
     const s = setup()
