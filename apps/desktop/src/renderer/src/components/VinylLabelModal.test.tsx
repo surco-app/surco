@@ -225,6 +225,14 @@ describe('the number of a line', () => {
     fireEvent.change(number(i), { target: { value } })
   }
 
+  // The other five say what they do on the pointer, and a bare cross beside them did not.
+  it('says what the cross of a line does, as its neighbours do', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    fireEvent.keyDown(window, { key: 'Tab' })
+    act(() => screen.getByTestId('vinyl-remove-0').focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent(i18n.t('vinylLabel.removeRow', { n: 1 }))
+  })
+
   // Lines are joined once the record is counted: the total on one, and the other goes.
   it('is typed over, and the strokes and the label follow', () => {
     open({ vinylParts: PARTS, vinylLastCount: rows })

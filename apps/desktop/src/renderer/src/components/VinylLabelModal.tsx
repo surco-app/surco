@@ -1058,6 +1058,7 @@ export function VinylLabelModal({
                           className={ICON_BUTTON}
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.removeRow', { n: i + 1 })} />
                         </button>
                       </span>
                       {(differs || (i === 0 && lead > 0)) && (
