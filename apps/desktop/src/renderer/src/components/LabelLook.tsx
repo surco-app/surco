@@ -1,4 +1,3 @@
-import { Fullscreen, LineHeight } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,9 +8,9 @@ import { CountStepper } from './CountStepper'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 
-// As tall as the strip of a number beside it, and lit while it is on.
+// As tall as the strip of a number over it, and lit while it is on.
 const TOGGLE =
-  'press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-strip)] text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg'
+  'press relative flex h-8 flex-1 items-center justify-center rounded-lg bg-[var(--color-strip)] text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg'
 
 // How the label is written, changed while looking at it, as when a count takes a second one.
 export function LabelLook({
@@ -45,7 +44,7 @@ export function LabelLook({
   const size = fitted ?? font.size
   const change = (patch: Partial<LabelFont>): void => onSave({ labelFont: { ...font, ...patch } })
   return (
-    // As the bar of a text editor: the font, and under it what is done to it, with no names.
+    // Each thing in a row of its own, named at the left: bare icons were not read.
     <div data-testid="vinyl-look" className="flex flex-col gap-2">
       <Select
         fullWidth
@@ -58,7 +57,7 @@ export function LabelLook({
         ]}
         onChange={(family) => change({ family })}
       />
-      <div className="flex gap-2">
+      <Row name={tr('vinylLabel.bold')}>
         <button
           type="button"
           data-testid="vinyl-font-bold"
@@ -68,8 +67,9 @@ export function LabelLook({
           className={`${TOGGLE} text-sm font-semibold`}
         >
           B
-          <Tooltip label={tr('vinylLabel.bold')} />
         </button>
+      </Row>
+      <Row name={tr('vinylLabel.fontSize')}>
         <CountStepper
           bar={{ name: tr('vinylLabel.fontSize') }}
           value={size}
@@ -83,24 +83,8 @@ export function LabelLook({
             more: 'vinyl-font-bigger',
           }}
         />
-        <button
-          type="button"
-          data-testid="vinyl-fit"
-          aria-label={tr('vinylLabel.fit')}
-          aria-pressed={fit === true}
-          aria-disabled={fit === null || undefined}
-          onClick={() => fit !== null && onSave({ vinylFit: !fit })}
-          className={`${TOGGLE} aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-strip)]`}
-        >
-          <Fullscreen className="h-3.5 w-3.5" aria-hidden="true" />
-          <Tooltip label={tr('vinylLabel.fit')} />
-        </button>
-      </div>
-      {/* In the columns of the row over it, so the two numbers and their buttons fall in line. */}
-      <div className="flex gap-2">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center text-fg-faint">
-          <LineHeight className="h-4 w-4" aria-hidden="true" />
-        </span>
+      </Row>
+      <Row name={tr('vinylLabel.spacing')}>
         <CountStepper
           bar={{ name: tr('vinylLabel.spacing') }}
           value={tenths}
@@ -118,8 +102,31 @@ export function LabelLook({
             more: 'vinyl-spacing-more',
           }}
         />
-        <span className="w-8 shrink-0" />
-      </div>
+      </Row>
+      <Row name={tr('vinylLabel.oneLabel')}>
+        <button
+          type="button"
+          data-testid="vinyl-fit"
+          aria-label={tr('vinylLabel.fit')}
+          aria-pressed={fit === true}
+          aria-disabled={fit === null || undefined}
+          onClick={() => fit !== null && onSave({ vinylFit: !fit })}
+          className={`${TOGGLE} text-xs aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-strip)]`}
+        >
+          {tr('vinylLabel.auto')}
+          <Tooltip label={tr('vinylLabel.fit')} />
+        </button>
+      </Row>
+    </div>
+  )
+}
+
+// The controls as wide as each other, so the rows end in one column.
+function Row({ name, children }: { name: string; children: React.ReactNode }): React.JSX.Element {
+  return (
+    <div className="flex h-8 items-center justify-between gap-2">
+      <span className="min-w-0 truncate text-xs text-fg-muted">{name}</span>
+      <span className="flex w-24 shrink-0">{children}</span>
     </div>
   )
 }
