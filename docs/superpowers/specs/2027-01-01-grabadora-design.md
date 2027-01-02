@@ -8,7 +8,7 @@ Surco ya separa una grabación en pistas, busca su disco, pone los metadatos e i
 
 ## Lo que decidió Vicent
 
-- Son dos herramientas. Grabar es una y no habla de etiquetas, porque muchas veces se graba sin hacer ninguna. La etiqueta de vinilo es otra, y desde ella también se puede grabar.
+- Son tres entradas en Herramientas, una por lo que se quiere hacer (pedido por Vicent el 02/01/2027). «Grabar…» solo graba y no habla de etiquetas. «Etiqueta de vinilo…» solo cuenta y no ofrece grabar. «Grabar y contar…» hace las dos cosas a la vez. Por dentro son dos ventanas, porque la tercera es la de la etiqueta con la grabación en el pie.
 - Mientras se cuenta un vinilo para su etiqueta se aprovecha para grabarlo, si se quiere.
 - Más adelante, algo multiplataforma, con el móvil.
 
@@ -69,6 +69,8 @@ Pedidas y aprobadas por Vicent el 01/01/2027, con la condición de que la ventan
 Grabar varios canales a la vez en archivos separados queda fuera de esta versión.
 
 ## Con la etiqueta de vinilo
+
+«Grabar y contar…» abre la ventana de la etiqueta con el pie de grabación listo para pulsar Grabar. «Etiqueta de vinilo…» la abre sin él, salvo que ya haya una grabación en marcha, que entonces se ve en el pie. Abrir cualquiera de las tres nunca corta lo que se está grabando. Manda sobre lo que digan debajo las líneas escritas antes de este cambio.
 
 - El pie enseña la misma grabación, o «Grabar» con su entrada si no hay ninguna. Sin aparatos de entrada no sale nada y la ventana queda como hoy.
 - «Contar otro disco» pasa a «Contar otra canción» solo mientras se graba.

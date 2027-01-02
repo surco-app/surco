@@ -126,7 +126,9 @@ export const labelsOfPieces: (labels: RecordingLabel[], pieces: { startSec: numb
 ```
 
 - [ ] Failing tests for `labelsOfPieces`: a label goes to the piece holding its `startSec`; two in one piece keep the last; one outside every piece is dropped.
-- [ ] Failing tests for the foot: the same recording as the recorder; «Grabar» with its input when there is none; nothing with no inputs; the keys of counting leave it alone; printing failures still fit in their place.
+- [ ] Failing tests for the entries: «Grabar y contar…» sits between «Grabar…» and «Etiqueta de vinilo…» in Herramientas and ⌘K, absent on Linux, and opens the label window with the foot; «Etiqueta de vinilo…» opens it without the foot, unless a recording is going on or has just ended there; none of the three stops a recording.
+- [ ] Parar from the label leads to the finished view of the recorder, with the count kept.
+- [ ] Failing tests for the foot: the same recording as the recorder; «Grabar» with its input when opened from «Grabar y contar…» and there is none; nothing with no inputs; the keys of counting leave it alone; printing failures still fit in their place.
 - [ ] While recording, the first stroke of a count keeps its second, and «Contar otro disco» reads «Contar otra canción». Outside a recording the window is as today.
 - [ ] In the split window each row has the place of its label icon, drawn only when it has one. It prints it with the saved printer, format and font.
 - [ ] Commit.
