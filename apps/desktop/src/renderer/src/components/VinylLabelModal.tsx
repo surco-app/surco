@@ -100,6 +100,8 @@ const KEY_NAME = 'font-sans font-semibold text-fg-muted'
 const ACTION_KEY = 'font-sans text-label text-fg-faint'
 // The room for a label, border included and whatever its shape, so what is under it stays where it is.
 const LABEL = { width: 192, height: 319 }
+// The row of the arrows under it.
+const UNDER_LABEL = 36
 
 // Past this many they no longer fit at their usual width.
 const ROOMY = 36
@@ -308,20 +310,19 @@ function LabelPreview({
   const total = labels.length
   const shown = Math.min(at, total - 1)
   return (
-    <section aria-label={tr('vinylLabel.preview')}>
-      <div style={{ height: LABEL.height }}>
-        <Paper
-          label={labels[shown]}
-          page={page}
-          perUnit={perUnit}
-          ready={ready}
-          font={font}
-          spot={held ?? printer.spot}
-          onHold={setHeld}
-          onMove={onMove}
-        />
-      </div>
-      {/* Its room is kept with a single label too, so the printer under it does not move. */}
+    // The room of the tallest label and its arrows, so what is under them stays where it is. A
+    // short one leaves its spare room after the arrows, which stay against it.
+    <section aria-label={tr('vinylLabel.preview')} style={{ height: LABEL.height + UNDER_LABEL }}>
+      <Paper
+        label={labels[shown]}
+        page={page}
+        perUnit={perUnit}
+        ready={ready}
+        font={font}
+        spot={held ?? printer.spot}
+        onHold={setHeld}
+        onMove={onMove}
+      />
       <div className="relative flex h-9 items-center justify-center gap-0.5">
         {/* At the edge of the label, so the count of labels stays in its middle. */}
         <span className="absolute right-0">
@@ -1053,6 +1054,7 @@ export function VinylLabelModal({
                           className={ICON_BUTTON}
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Tooltip label={tr('vinylLabel.removeRow', { n: i + 1 })} />
                         </button>
                       </span>
                       {(differs || (i === 0 && lead > 0)) && (
