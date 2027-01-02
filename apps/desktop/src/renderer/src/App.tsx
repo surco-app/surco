@@ -370,6 +370,7 @@ import {
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
 import { modalOpen } from './lib/modalPresence'
+import { movedTrack } from './lib/movedTrack'
 import { blocksMoved, type MoveList, type MoveSpot, moveListOf } from './lib/moveTo'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { orderKeyOf } from './lib/orderKey'
@@ -2620,14 +2621,7 @@ export default function App(): React.JSX.Element {
               const to = new Map(moved.map((m) => [m.from.normalize('NFC'), m.to]))
               mapTracks((t) => {
                 const next = to.get(t.inputPath.normalize('NFC'))
-                return next
-                  ? {
-                      ...t,
-                      inputPath: next,
-                      fileName: parseFileName(next).fileName,
-                      movedFrom: [...(t.movedFrom ?? []), t.inputPath],
-                    }
-                  : t
+                return next ? movedTrack(t, next) : t
               })
               void queryClient.invalidateQueries({
                 queryKey: ['source-playlist', 'appleMusic', id],
