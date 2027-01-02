@@ -230,11 +230,10 @@ describe('the number of a line', () => {
 
   // A label printed across is short. What is under it kept its place by leaving the gap over the
   // arrows, which were then read apart from the label they turn.
-  it('keeps the arrows and the fit right under the label, and the spare room after them', () => {
+  it('keeps the arrows right under the label, and the spare room after them', () => {
     open({ vinylParts: PARTS, vinylLastCount: rows })
     const paper = screen.getByTestId('vinyl-paper')
-    const under = screen.getByTestId('vinyl-fit').closest('div')
-    expect(paper.nextElementSibling).toBe(under)
+    expect(paper.nextElementSibling).toBe(screen.getByTestId('vinyl-label-pager'))
     expect(paper.parentElement).toHaveStyle({ height: '355px' })
   })
 
@@ -259,6 +258,18 @@ describe('the number of a line', () => {
       'Tim - Listed',
       'Tim - Deep in the library',
     ])
+  })
+
+  // They are of the printing and not of the type, and are wanted in the settings too.
+  it('asks for the copies beside the button that prints them, in both views', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    const foot = screen.getByTestId('vinyl-print').parentElement
+    expect(foot).toContainElement(screen.getByTestId('vinyl-copies'))
+    expect(screen.getByTestId('vinyl-look')).not.toContainElement(
+      screen.getByTestId('vinyl-copies'),
+    )
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+    expect(foot).toContainElement(screen.getByTestId('vinyl-copies'))
   })
 
   // The other five say what they do on the pointer, and a bare cross beside them did not.
@@ -1043,9 +1054,9 @@ describe('where the text goes', () => {
 
       it('sets the biggest type that fits, prints with it, and gives the usual one back', async () => {
         await openWith(12)
-        // Under the label, where it is seen not to fit, and not among the sizes.
-        expect(screen.getByTestId('vinyl-label-count').parentElement).toContainElement(fitButton())
-        expect(screen.getByTestId('vinyl-look')).not.toContainElement(fitButton())
+        // In the bar of the type, which is what it sets. Alone under the label it read as lost.
+        expect(screen.getByTestId('vinyl-look')).toContainElement(fitButton())
+        expect(screen.getByTestId('vinyl-label-pager')).not.toContainElement(fitButton())
         fireEvent.click(fitButton())
         expect(size()).toBe(11)
         expect(screen.queryByTestId('vinyl-label-count')).toBeNull()
