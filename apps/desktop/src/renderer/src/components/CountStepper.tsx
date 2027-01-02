@@ -19,7 +19,6 @@ export function CountStepper({
   labels,
   testids,
   bar,
-  icon,
 }: {
   // null while it is not known yet, with its place kept.
   value: number | null
@@ -30,10 +29,9 @@ export function CountStepper({
   onChange: (value: number) => void
   labels: { fewer: string; more: string }
   testids: { fewer: string; value: string; more: string }
-  // One strip as wide as its place, for a toolbar with no names: what the number is said by the
-  // icon before it, or by what it stands beside.
+  // One strip as wide as its place, for a toolbar with no names: what the number is said by
+  // what it stands beside.
   bar?: { name: string }
-  icon?: React.ReactNode
 }): React.JSX.Element {
   // Not disabled at a limit: that would drop the focus on the last press, and the next one of
   // Space would go to whatever the window does with it.
@@ -53,7 +51,6 @@ export function CountStepper({
         aria-label={bar.name}
         className="flex h-8 min-w-0 flex-1 items-center rounded-lg bg-[var(--color-strip)] px-0.5"
       >
-        {icon && <span className="ml-1.5 flex shrink-0 text-fg-faint">{icon}</span>}
         <button
           {...step(-1)}
           className={BAR_STEP}

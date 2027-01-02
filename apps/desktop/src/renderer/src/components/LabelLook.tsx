@@ -96,10 +96,13 @@ export function LabelLook({
           <Tooltip label={tr('vinylLabel.fit')} />
         </button>
       </div>
-      <div className="flex">
+      {/* In the columns of the row over it, so the two numbers and their buttons fall in line. */}
+      <div className="flex gap-2">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center text-fg-faint">
+          <LineHeight className="h-4 w-4" aria-hidden="true" />
+        </span>
         <CountStepper
           bar={{ name: tr('vinylLabel.spacing') }}
-          icon={<LineHeight className="h-3.5 w-3.5" aria-hidden="true" />}
           value={tenths}
           shown={new Intl.NumberFormat(i18n.language, {
             minimumFractionDigits: 1,
@@ -115,6 +118,7 @@ export function LabelLook({
             more: 'vinyl-spacing-more',
           }}
         />
+        <span className="w-8 shrink-0" />
       </div>
     </div>
   )
