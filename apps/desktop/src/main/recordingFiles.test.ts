@@ -1,14 +1,17 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Recording } from '../shared/recorder'
+import { releaseMediaFile } from './mediaStreams'
 import {
   createUnsettledLog,
   newRecordingPath,
   readRecordingLength,
   renameRecording,
 } from './recordingFiles'
+
+vi.mock('./mediaStreams', () => ({ releaseMediaFile: vi.fn(async () => {}) }))
 
 let dir = ''
 beforeEach(() => {
@@ -75,6 +78,43 @@ describe('renameRecording', () => {
     writeFileSync(join(dir, 'Live.wav'), 'another')
     expect(basename(await renameRecording(recorded(), 'Live'))).toBe('Live 2.wav')
     expect(readFileSync(join(dir, 'Live.wav'), 'utf8')).toBe('another')
+  })
+
+  // Two recordings of one day are offered the same name.
+  it('gives two recordings named at once a file each', async () => {
+    const two = ['a', 'b'].map((name) => {
+      writeFileSync(join(dir, `${name}.wav`), name)
+      return renameRecording(join(dir, `${name}.wav`), 'Live')
+    })
+    expect((await Promise.all(two)).map((path) => basename(path))).toEqual([
+      'Live.wav',
+      'Live 2.wav',
+    ])
+    expect(readFileSync(join(dir, 'Live.wav'), 'utf8')).toBe('a')
+    expect(readFileSync(join(dir, 'Live 2.wav'), 'utf8')).toBe('b')
+  })
+
+  // Another program, or another Surco on the same network folder.
+  it('never goes over a file that comes while it is being named', async () => {
+    const path = recorded()
+    let another = ''
+    vi.mocked(releaseMediaFile).mockImplementationOnce(async () => {
+      try {
+        writeFileSync(join(dir, 'Live.wav'), 'another', { flag: 'wx' })
+        another = 'written'
+      } catch {
+        another = 'refused'
+      }
+    })
+    const named = await renameRecording(path, 'Live')
+    expect(readFileSync(named, 'utf8')).toBe('audio')
+    expect(another).toBe('refused')
+  })
+
+  it('leaves nothing behind when it cannot be renamed, and names the next one', async () => {
+    await expect(renameRecording(join(dir, 'gone.wav'), 'Live')).rejects.toThrow()
+    expect(readdirSync(dir)).toEqual([])
+    expect(basename(await renameRecording(recorded(), 'Live'))).toBe('Live.wav')
   })
 
   it('leaves the file as it is when the name is the same or empty', async () => {

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { access, open, stat } from 'node:fs/promises'
+import { access, open, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { sanitizeOutputName } from '../shared/outputName'
 import type { Recording } from '../shared/recorder'
@@ -30,16 +30,48 @@ export function newRecordingPath(dir: string, at: Date): string {
   return path
 }
 
+// Takes the name with an empty file of its own, which the recording then goes over: looked for and
+// used in two steps, the name can be somebody else's by the second.
+async function takeName(dir: string, name: string): Promise<string> {
+  for (let n = 1; ; n++) {
+    const path = join(dir, `${n === 1 ? name : `${name} ${n}`}${EXT}`)
+    try {
+      await (await open(path, 'wx')).close()
+      return path
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    }
+  }
+}
+
+// The last one of each folder. They go one after another, and a disk that does not answer holds
+// back only its own.
+const naming = new Map<string, Promise<unknown>>()
+
 export async function renameRecording(path: string, name: string): Promise<string> {
   // sanitizeOutputName reads a slash as a folder, and here it is only part of the name.
   const clean = sanitizeOutputName(name.replace(/\.wav$/i, '').replaceAll('/', '-'))
   if (!clean || clean === basename(path, EXT)) return path
-  let to = join(dirname(path), clean + EXT)
-  for (let n = 2; await exists(to); n++) to = join(dirname(path), `${clean} ${n}${EXT}`)
-  // The DJ may have just been listening to it, and Windows renames no open file.
-  await releaseMediaFile(path)
-  await renameWithRetry(path, to)
-  return to
+  const dir = dirname(path)
+  const rename = async (): Promise<string> => {
+    const to = await takeName(dir, clean)
+    try {
+      // The DJ may have just been listening to it, and Windows renames no open file.
+      await releaseMediaFile(path)
+      await renameWithRetry(path, to)
+    } catch (err) {
+      await unlink(to).catch(() => {})
+      throw err
+    }
+    return to
+  }
+  const mine = (naming.get(dir) ?? Promise.resolve()).then(rename, rename)
+  naming.set(dir, mine)
+  try {
+    return await mine
+  } finally {
+    if (naming.get(dir) === mine) naming.delete(dir)
+  }
 }
 
 // Where surco-rec's own header keeps each thing (native/surco-rec/src/wav.rs). It brings the
