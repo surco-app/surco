@@ -381,6 +381,29 @@ function dropSeratoCues(f: TagFile, ext: string): boolean {
   return frames.length > 0
 }
 
+const M4A_EXTENSIONS = new Set(['.m4a', '.mp4'])
+const M4A_CUE_ATOMS = ['markers', 'markersv2']
+
+function m4aCueAtoms(file: string): string[][] {
+  const f = TagFile.createFromPath(file)
+  try {
+    const apple = f.tag as Mpeg4AppleTag
+    return M4A_CUE_ATOMS.map((name) => apple.getItunesStrings(SERATO_MEAN, name))
+  } finally {
+    f.dispose()
+  }
+}
+
+function restoreM4aCueAtoms(f: TagFile, atoms: string[][]): boolean {
+  const apple = f.tag as Mpeg4AppleTag
+  const differing = M4A_CUE_ATOMS.filter(
+    (name, at) => apple.getItunesStrings(SERATO_MEAN, name).join('\0') !== atoms[at].join('\0'),
+  )
+  for (const name of differing)
+    apple.setItunesStrings(SERATO_MEAN, name, ...atoms[M4A_CUE_ATOMS.indexOf(name)])
+  return differing.length > 0
+}
+
 function sameBytes(a: Uint8Array | null, b: Uint8Array): boolean {
   return a !== null && a.length === b.length && a.every((byte, at) => byte === b[at])
 }
@@ -498,24 +521,41 @@ export async function carrySeratoCues(
   // shows nothing and leaves nothing behind; one with a loop, never measured there, may show
   // one. The old block holds no grid: grids are their own frames, carried below.
   const old = from?.oldBlock
-  if (old && (old === 'unreadable' || old.cues.length > 0 || old.loops) && !shown && !to.oldBlock)
-    leaveBehind(`the old Serato cue block of ${source} not carried`)
   const timed = shown || from?.grids.tempoMap || from?.grids.beatGrid
+  const m4aToM4a =
+    !fallback && M4A_EXTENSIONS.has(ext) && M4A_EXTENSIONS.has(extname(source).toLowerCase())
   // Without Serato's clock nothing can be placed. A replacement must hear it, like an
   // unreadable source; an ordinary conversion carries nothing and still strips.
-  const leads = from && timed ? await measuredLeads(source, from, dest, to, !fallback) : null
+  const leads =
+    from && (timed || (m4aToM4a && old))
+      ? await measuredLeads(source, from, dest, to, !fallback)
+      : null
   const carried = leads ? from : null
   const sourceLead = leads?.source ?? 0
   const moveMs = leads ? leads.dest - sourceLead - trimMs + shiftMs : 0
+  // ffmpeg leaves Serato's atoms out of an M4A it rewrites, where an MP3 copied whole keeps
+  // its frames. Moved by nothing, as in an Update that only rewrites the tags, both cue blocks
+  // go back as they were: Serato shows what it showed, whichever block it reads, even when
+  // the two disagree or Surco cannot read one.
+  const verbatim = m4aToM4a && leads !== null && moveMs === 0 ? m4aCueAtoms(source) : null
+  if (
+    old &&
+    (old === 'unreadable' || old.cues.length > 0 || old.loops) &&
+    !shown &&
+    !to.oldBlock &&
+    !verbatim
+  )
+    leaveBehind(`the old Serato cue block of ${source} not carried`)
   const payload =
     carried && shown
       ? retimedSeratoPayload(shown, moveMs, trimMs > 0 ? sourceLead + trimMs : 0)
       : null
   const changed = payload && !sameBytes(to.payload, payload) ? payload : null
-  const fresh = carried?.oldBlockDisagrees && !fallback ? null : changed
+  const fresh = verbatim || (carried?.oldBlockDisagrees && !fallback) ? null : changed
   // Cues Serato shows in the old block are taken off an ordinary conversion rather than
   // carried at a time Surco cannot trust, so Serato must stay on the source that holds them.
-  if (changed && !fresh) leaveBehind(`the Serato cues of ${source} disagree between blocks`)
+  if (changed && !fresh && !verbatim)
+    leaveBehind(`the Serato cues of ${source} disagree between blocks`)
   // The grid is not analysis to strip: a DJ may have set it by hand. It moves with the
   // cues, by the same amount, and only a shape Surco can read whole is copied. Serato
   // follows the copy and the source is retired, so one it cannot move is lost and Serato
@@ -530,18 +570,20 @@ export async function carrySeratoCues(
   })
   const f = TagFile.createFromPath(dest)
   try {
-    const keep = f.tagTypesOnDisk | (fresh || grids.length > 0 ? markersTag(ext) : 0)
+    const keep = f.tagTypesOnDisk | (fresh || verbatim || grids.length > 0 ? markersTag(ext) : 0)
     const stripped = strip && dropSeratoAnalysis(f, ext)
     // On a replacement whose file had a grid but no cues, cues the download brought along
     // were never the DJ's in Serato.
     const foreign = fallback !== undefined && !payload
-    const dropped = ((changed !== null && fresh === null) || foreign) && dropSeratoCues(f, ext)
+    const dropped =
+      !verbatim && ((changed !== null && fresh === null) || foreign) && dropSeratoCues(f, ext)
+    const restored = verbatim !== null && restoreM4aCueAtoms(f, verbatim)
     if (fresh) applyMarkers(f, ext, fresh)
     const regridded = grids.filter(
       ({ grid, data }) => stripped || !sameBytes(to.grids[grid.key], data),
     )
     for (const { grid, data } of regridded) applyGrid(f, ext, grid, data)
-    if (fresh || stripped || dropped || regridded.length > 0) saveKeeping(f, keep)
+    if (fresh || stripped || dropped || restored || regridded.length > 0) saveKeeping(f, keep)
   } finally {
     f.dispose()
   }

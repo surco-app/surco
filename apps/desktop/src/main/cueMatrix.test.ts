@@ -333,6 +333,24 @@ function makeSeratoSource(
   return path
 }
 
+function m4aSeratoCueAtoms(file: string): {
+  title: string | undefined
+  markers: string[]
+  markersv2: string[]
+} {
+  const f = TagFile.createFromPath(file)
+  try {
+    const apple = f.tag as Mpeg4AppleTag
+    return {
+      title: f.tag.title,
+      markers: apple.getItunesStrings('com.serato.dj', 'markers'),
+      markersv2: apple.getItunesStrings('com.serato.dj', 'markersv2'),
+    }
+  } finally {
+    f.dispose()
+  }
+}
+
 function seratoLeftovers(file: string): string[] {
   const f = TagFile.createFromPath(file)
   try {
@@ -587,6 +605,37 @@ describe('the Serato cue carry-over matrix', () => {
     expect(written.seratoCarryFailed).toBeUndefined()
     expect(readSeratoTrack(input)?.payload).toEqual(payload)
   })
+
+  // ffmpeg leaves Serato's atoms out of an M4A it rewrites, so an Update of the tags has to
+  // put both cue blocks back. Rebuilding only what Surco can vouch for refused every M4A whose
+  // blocks differ, which an MP3 in the same state passes through, copied whole.
+  it.each([
+    ['whose old block disagrees with Markers2', (_apple: Mpeg4AppleTag) => {}],
+    [
+      'that holds its cues in the old block alone',
+      (apple: Mpeg4AppleTag) => apple.setItunesStrings('com.serato.dj', 'markersv2'),
+    ],
+    [
+      'whose old block Surco cannot read',
+      (apple: Mpeg4AppleTag) => apple.setItunesStrings('com.serato.dj', 'markers', 'AAAA'),
+    ],
+  ])(
+    'updates the tags of an M4A in place %s, with both Serato cue blocks as they were',
+    async (_case, shape) => {
+      const dir = mkdtempSync(join(tmpdir(), 'surco-serato-inplace-m4a-'))
+      const input = makeSeratoSource(dir, '.m4a', false, [SERATO_CUE_MS + 400])
+      const f = TagFile.createFromPath(input)
+      shape(f.tag as Mpeg4AppleTag)
+      f.save()
+      f.dispose()
+      const before = m4aSeratoCueAtoms(input)
+
+      const { written } = await convertAudio(input, input, 'alac', { ...meta, title: 'Renamed' })
+
+      expect(written.seratoCarryFailed).toBeUndefined()
+      expect(m4aSeratoCueAtoms(input)).toEqual({ ...before, title: 'Renamed' })
+    },
+  )
 
   it('leaves an MP3 copied as it is with both of the Serato blocks it came with', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-serato-oldcopy-'))
