@@ -225,6 +225,16 @@ describe('the number of a line', () => {
     fireEvent.change(number(i), { target: { value } })
   }
 
+  // A label printed across is short. What is under it kept its place by leaving the gap over the
+  // arrows, which were then read apart from the label they turn.
+  it('keeps the arrows and the fit right under the label, and the spare room after them', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    const paper = screen.getByTestId('vinyl-paper')
+    const under = screen.getByTestId('vinyl-fit').closest('div')
+    expect(paper.nextElementSibling).toBe(under)
+    expect(paper.parentElement).toHaveStyle({ height: '355px' })
+  })
+
   // The other five say what they do on the pointer, and a bare cross beside them did not.
   it('says what the cross of a line does, as its neighbours do', () => {
     open({ vinylParts: PARTS, vinylLastCount: rows })
