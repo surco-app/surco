@@ -2162,6 +2162,8 @@
     },
     "eachPart": "Chaque partie",
     "otherText": "Autre",
+    "oneLabel": "Une étiquette",
+    "auto": "Auto",
     "fit": "Ajuster à une étiquette"
   },
   "splitSide": {

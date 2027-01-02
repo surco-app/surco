@@ -2162,6 +2162,8 @@
     },
     "eachPart": "各パート",
     "otherText": "その他",
+    "oneLabel": "1枚に収める",
+    "auto": "自動",
     "fit": "1枚に収める"
   },
   "splitSide": {
