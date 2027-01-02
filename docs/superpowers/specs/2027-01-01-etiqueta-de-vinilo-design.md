@@ -180,3 +180,4 @@ Capturada a 384×240 e impresa con `niimblue-cli print -t ble -a B1-… -p B1 -o
 - Corregido el mismo día tras verlo Vicent: la B y el ajuste van en la fila del desplegable, y el tamaño y el interlineado son dos tiras iguales, cada una tras su icono. Con tres cosas en una fila y dos en la otra quedaba un hueco que le chirriaba.
 - Y visto en la app: junto al desplegable el nombre «HarmonyOS Sans» se cortaba. Queda el desplegable entero, debajo la B y el ajuste a medias de la barra, y después las dos tiras.
 - Tras verla en la app Vicent descarta la barra sin nombres y pasa a la opción B del boceto: cada cosa en su fila con el nombre a la izquierda (Negrita, Tamaño, Interlineado, Una etiqueta · Auto) y los controles del mismo ancho. Las copias siguen al pie.
+- La hoja vacía usa el estado vacío de la lista de Surco (el disco con sus ondas, título y una línea), centrado, y la línea vale para cualquier tecla o botón, no solo la primera (02/01, pedido de Vicent).

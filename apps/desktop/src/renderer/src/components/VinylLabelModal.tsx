@@ -76,6 +76,7 @@ import {
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { isCut } from './ActionLine'
 import { CountStepper } from './CountStepper'
+import { EmptyDisc } from './EmptyDisc'
 import { FailureNote } from './FailureNote'
 import { LabelLook } from './LabelLook'
 import { LabelPrinterPicker } from './LabelPrinterPicker'
@@ -919,9 +920,28 @@ export function VinylLabelModal({
               className="-mr-[9px] -ml-3 min-h-0 flex-1 overflow-y-auto pl-3"
             >
               {rows.length === 0 && (
-                <p className="truncate py-3 text-sm text-fg-dim">
-                  {tr('vinylLabel.first', { key: parts[0].key, beats: block })}
-                </p>
+                // The empty state of the list of Surco, with its record: here the record is
+                // the one on the platter.
+                <div
+                  data-testid="vinyl-empty"
+                  className="flex h-full flex-col items-center justify-center pb-6 text-center"
+                >
+                  <span className="mb-4 flex justify-center">
+                    <EmptyDisc />
+                  </span>
+                  <p
+                    className="empty-copy-in text-base font-semibold tracking-[-0.01em] text-fg"
+                    style={{ animationDelay: '0.10s' }}
+                  >
+                    {tr('vinylLabel.firstTitle')}
+                  </p>
+                  <p
+                    className="empty-copy-in mt-1.5 text-sm text-fg-dim"
+                    style={{ animationDelay: '0.16s' }}
+                  >
+                    {tr('vinylLabel.first', { beats: block })}
+                  </p>
+                </div>
               )}
               {rows.map((r, i) => {
                 const differs = inTrack !== null && inTrack[i] !== r.beats
