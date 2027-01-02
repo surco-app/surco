@@ -33,8 +33,9 @@ export function CompareButton({
 }: {
   // The selected one first.
   tracks: ComparedTrack[]
-  // The tracks of the DJ's programs, read when the menu opens: they are many.
-  library?: () => Promise<ComparedTrack[]>
+  // The tracks of each of the DJ's libraries, read when the menu opens: they are many, and Music
+  // takes its time, so each is offered as it comes.
+  library?: () => Promise<ComparedTrack[]>[]
   disabled: boolean
   onPick: (track: ComparedTrack) => void
 }): React.JSX.Element {
@@ -44,6 +45,8 @@ export function CompareButton({
   const [at, setAt] = useState<MenuPlacement | null>(null)
   const [query, setQuery] = useState('')
   const [inLibrary, setInLibrary] = useState<ComparedTrack[]>([])
+  const [reading, setReading] = useState(0)
+  const opened = useRef(0)
   // The names as they are searched, once and not on every letter typed.
   const known = useMemo(() => {
     const listed = new Set(tracks.map((t) => pathKey(t.path)))
@@ -64,7 +67,18 @@ export function CompareButton({
     if (!r) return
     setQuery('')
     setAt(placeMenu(r))
-    library?.().then(setInLibrary, (error) => console.error('[vinylLabel] library not read', error))
+    const reads = library?.() ?? []
+    opened.current += 1
+    const mine = opened.current
+    setInLibrary([])
+    setReading(reads.length)
+    for (const read of reads)
+      read
+        .then(
+          (found) => mine === opened.current && setInLibrary((known) => [...known, ...found]),
+          (error) => console.error('[vinylLabel] library not read', error),
+        )
+        .finally(() => mine === opened.current && setReading((left) => left - 1))
   }
   const close = (): void => {
     setAt(null)
@@ -147,6 +161,13 @@ export function CompareButton({
                 zIndex: LAYER.overlay,
               }}
             >
+              {reading > 0 && (
+                <Loader2
+                  data-testid="vinyl-compare-reading"
+                  aria-hidden="true"
+                  className="absolute top-3.5 right-3.5 h-3.5 w-3.5 animate-spin text-fg-faint motion-reduce:animate-none"
+                />
+              )}
               <input
                 // biome-ignore lint/a11y/noAutofocus: it opens to be typed in
                 autoFocus

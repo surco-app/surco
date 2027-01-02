@@ -519,7 +519,7 @@ export function VinylLabelModal({
   settings: Settings
   // Those a count may be compared with, the selected one first.
   tracks?: ComparedTrack[]
-  library?: () => Promise<ComparedTrack[]>
+  library?: () => Promise<ComparedTrack[]>[]
   onSave: (patch: Partial<Settings>) => void
   onClose: () => void
 }): React.JSX.Element {

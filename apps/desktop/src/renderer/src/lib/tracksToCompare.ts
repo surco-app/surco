@@ -16,7 +16,7 @@ export function tracksToCompare(
 
 // The tracks of the DJ's programs, each once: the record on the deck is rarely in the list on screen.
 export function libraryToCompare(
-  collections: CollectionTrack[][],
+  collections: Pick<CollectionTrack, 'path' | 'title' | 'artist'>[][],
 ): { path: string; name: string }[] {
   // By the key the rest of Surco tells files apart with: programs differ in case and in accents.
   const byKey = new Map<string, { path: string; name: string }>()
