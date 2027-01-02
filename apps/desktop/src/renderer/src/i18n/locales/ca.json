@@ -4776,7 +4776,7 @@
     "intro": "L'últim canvi no s'ha pogut desar ni desfer, així que la biblioteca pot haver canviat.",
     "waiting": "El que espera a Surco continua esperant fins a l'últim pas.",
     "opened": "Si ja l'has obert i tot està bé, ves a l'últim pas.",
-    "again": "De les còpies de cada pas, fes servir la més antiga que sigui posterior a l'última vegada que vas recuperar la biblioteca, o que la vas obrir i estava bé. Si no has fet mai cap de les dues coses, fes servir la més antiga. Si no n'hi ha cap de posterior, salta't el pas.",
+    "again": "De les còpies de cada pas, fes servir la més antiga que sigui posterior a l'última vegada que vas recuperar la biblioteca, o que la vas obrir i estava bé. Si no n'hi ha cap de posterior, salta't el pas. Si no has fet mai cap de les dues coses, fes servir la més antiga.",
     "unsure": "Surco no sap si s'ha trencat la base de dades o les llistes. És la que tingui una còpia de quan va fallar, i si la tenen totes dues, la més tardana.",
     "outdated": "No hi posis la còpia si des de llavors has eliminat o substituït pistes.",
     "see": "Veure els passos",

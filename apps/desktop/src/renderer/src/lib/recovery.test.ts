@@ -21,6 +21,17 @@ function fixedT(lng: keyof typeof LOCALES) {
   return i18n.getFixedT(lng)
 }
 
+const SKIP: Record<keyof typeof LOCALES, RegExp> = {
+  en: /skip/,
+  es: /sáltate/,
+  de: /überspring/,
+  fr: /passe l’étape/,
+  'pt-BR': /pule/,
+  ja: /飛ばします/,
+  ca: /salta't/,
+  it: /salta/,
+}
+
 const UNKNOWN = (program: DjProgram) => ({ broke: unknownStores(program), waits: true })
 
 describe.each(NAMES)('what to do about a library left half written, in %s', (lng) => {
@@ -165,6 +176,14 @@ describe.each(NAMES)('what to do about a library left half written, in %s', (lng
       tr('recovery.step.before', { at: Date.UTC(2027, 0, 1, 9) }),
       '/2/New.crate',
     ])
+  })
+
+  // A DJ who did put it back and finds no later copy stops reading there. Last, after "use the
+  // oldest", it read as if it was for who never did.
+  it('says to skip the step right after which copy to use, and leaves who never did for the end', () => {
+    const said = tr('recovery.again').match(/[^.。]+[.。]/g) as string[]
+    expect(said).toHaveLength(3)
+    expect(said[1]).toMatch(SKIP[lng])
   })
 
   it('says nothing of a second failure when there was one', () => {

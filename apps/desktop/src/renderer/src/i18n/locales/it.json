@@ -4776,7 +4776,7 @@
     "intro": "L'ultima modifica non si è potuta salvare né annullare, quindi la libreria potrebbe essere cambiata.",
     "waiting": "Quello che è in attesa in Surco aspetta fino all'ultimo passo.",
     "opened": "Se lo hai già aperto ed è tutto a posto, vai all'ultimo passo.",
-    "again": "Tra le copie di ogni passo usa la più vecchia successiva all'ultima volta che hai recuperato la libreria, o che l'hai aperta ed era a posto. Se non hai mai fatto nessuna delle due cose, usa la più vecchia. Se dopo non ce n'è nessuna, salta il passo.",
+    "again": "Tra le copie di ogni passo usa la più vecchia successiva all'ultima volta che hai recuperato la libreria, o che l'hai aperta ed era a posto. Se dopo non ce n'è nessuna, salta il passo. Se non hai mai fatto nessuna delle due cose, usa la più vecchia.",
     "unsure": "Surco non sa se si è rotto il database o le liste. È quello con una copia di quando è fallito, e il più recente se ce l'hanno entrambi.",
     "outdated": "Non rimettere la copia se da allora hai rimosso o sostituito brani.",
     "see": "Vedi i passi",
