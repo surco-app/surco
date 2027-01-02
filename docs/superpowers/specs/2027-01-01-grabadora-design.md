@@ -72,6 +72,8 @@ Grabar varios canales a la vez en archivos separados queda fuera de esta versió
 
 «Grabar y contar…» abre la ventana de la etiqueta con el pie de grabación listo para pulsar Grabar. «Etiqueta de vinilo…» la abre sin él, salvo que ya haya una grabación en marcha, que entonces se ve en el pie. Abrir cualquiera de las tres nunca corta lo que se está grabando. Manda sobre lo que digan debajo las líneas escritas antes de este cambio.
 
+La grabación no va en el pie, que ya es de las copias, Copiar e Imprimir, sino en una franja propia justo encima, de lado a lado. Está desde que se abre la ventana, para que nada se mueva al empezar a grabar.
+
 - El pie enseña la misma grabación, o «Grabar» con su entrada si no hay ninguna. Sin aparatos de entrada no sale nada y la ventana queda como hoy.
 - «Contar otro disco» pasa a «Contar otra canción» solo mientras se graba.
 - Mientras se graba, cada cuenta guarda en qué segundo empezó. No se enseña. Al separar, la etiqueta va a la canción donde cae ese segundo.
