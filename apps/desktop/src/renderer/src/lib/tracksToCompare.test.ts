@@ -28,11 +28,11 @@ it('offers the selected track first, and once', () => {
 it('offers the tracks of the programs, by artist and title, and not the ones with no file', () => {
   const offered = libraryToCompare([
     [
-      { contentId: '1', path: '/m/so.aiff', title: 'So Right', artist: '2 Black 4 U' },
-      { contentId: '2', path: null, title: 'Streamed', artist: 'X' },
-      { contentId: '3', path: '/m/raw.wav', title: '', artist: '' },
+      { path: '/m/so.aiff', title: 'So Right', artist: '2 Black 4 U' },
+      { path: null, title: 'Streamed', artist: 'X' },
+      { path: '/m/raw.wav', title: '', artist: '' },
     ],
-    [{ contentId: '/m/so.aiff', path: '/m/so.aiff', title: 'So Right', artist: '2 Black 4 U' }],
+    [{ path: '/m/so.aiff', title: 'So Right', artist: '2 Black 4 U' }],
   ])
   expect(offered).toEqual([
     { path: '/m/so.aiff', name: '2 Black 4 U - So Right' },
@@ -44,8 +44,8 @@ it('offers the tracks of the programs, by artist and title, and not the ones wit
 it('takes a file written in two ways by two programs for one', () => {
   const nfc = '/m/Canci\u00f3n.aiff'
   const offered = libraryToCompare([
-    [{ contentId: '1', path: nfc, title: 'Canción', artist: 'DJ' }],
-    [{ contentId: '2', path: nfc.normalize('NFD').toUpperCase(), title: 'Canción', artist: 'DJ' }],
+    [{ path: nfc, title: 'Canción', artist: 'DJ' }],
+    [{ path: nfc.normalize('NFD').toUpperCase(), title: 'Canción', artist: 'DJ' }],
   ])
   expect(offered).toEqual([{ path: nfc, name: 'DJ - Canción' }])
 })

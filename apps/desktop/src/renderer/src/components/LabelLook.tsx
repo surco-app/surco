@@ -1,25 +1,30 @@
+import { Fullscreen, LineHeight } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LABEL_FONT_SIZE, LABEL_FONT_SPACING, type LabelFont } from '../../../shared/labelFont'
-import { MAX_LABEL_COPIES } from '../../../shared/labelPrinters'
 import type { Settings } from '../../../shared/types'
 import { computerFonts } from '../lib/vinylLabelPrint'
 import { CountStepper } from './CountStepper'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 
-// What a DJ changes while looking at the label, as when a count takes a second one.
+// As tall as the strip of a number beside it, and lit while it is on.
+const TOGGLE =
+  'press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-strip)] text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg'
+
+// How the label is written, changed while looking at it, as when a count takes a second one.
 export function LabelLook({
   font,
   fitted,
-  copies,
+  fit,
   onSave,
 }: {
   font: LabelFont
   // The size the label is set at to fit in one, null when it is at the size of the font.
   fitted: number | null
-  copies: number
+  // Whether the type is set to fit in one label, and null when this count fits at no size.
+  fit: boolean | null
   onSave: (patch: Partial<Settings>) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -40,37 +45,33 @@ export function LabelLook({
   const size = fitted ?? font.size
   const change = (patch: Partial<LabelFont>): void => onSave({ labelFont: { ...font, ...patch } })
   return (
+    // As the bar of a text editor: the font, and under it what is done to it, with no names.
     <div data-testid="vinyl-look" className="flex flex-col gap-2">
-      <p className="-mb-0.5 truncate text-xs text-fg-muted">{tr('vinylLabel.font')}</p>
-      <div className="mb-1 flex gap-2">
-        <div className="min-w-0 flex-1">
-          <Select
-            fullWidth
-            label={tr('vinylLabel.font')}
-            testid="vinyl-font-family"
-            value={font.family}
-            options={[
-              { value: '', label: 'HarmonyOS Sans' },
-              ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
-            ]}
-            onChange={(family) => change({ family })}
-          />
-        </div>
-        {/* The letter every text editor sets the bold with. */}
+      <Select
+        fullWidth
+        label={tr('vinylLabel.font')}
+        testid="vinyl-font-family"
+        value={font.family}
+        options={[
+          { value: '', label: 'HarmonyOS Sans' },
+          ...offered.map((name, i) => ({ value: name, label: name, divided: i === 0 })),
+        ]}
+        onChange={(family) => change({ family })}
+      />
+      <div className="flex gap-2">
         <button
           type="button"
           data-testid="vinyl-font-bold"
           aria-label={tr('vinylLabel.bold')}
           aria-pressed={font.bold}
           onClick={() => change({ bold: !font.bold })}
-          className="press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-strip)] text-sm font-semibold text-fg-muted hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-fg"
+          className={`${TOGGLE} text-sm font-semibold`}
         >
           B
           <Tooltip label={tr('vinylLabel.bold')} />
         </button>
-      </div>
-      <Row name={tr('vinylLabel.fontSize')}>
         <CountStepper
+          bar={{ name: tr('vinylLabel.fontSize') }}
           value={size}
           shown={String(size)}
           {...LABEL_FONT_SIZE}
@@ -82,9 +83,23 @@ export function LabelLook({
             more: 'vinyl-font-bigger',
           }}
         />
-      </Row>
-      <Row name={tr('vinylLabel.spacing')}>
+        <button
+          type="button"
+          data-testid="vinyl-fit"
+          aria-label={tr('vinylLabel.fit')}
+          aria-pressed={fit === true}
+          aria-disabled={fit === null || undefined}
+          onClick={() => fit !== null && onSave({ vinylFit: !fit })}
+          className={`${TOGGLE} aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-strip)]`}
+        >
+          <Fullscreen className="h-3.5 w-3.5" aria-hidden="true" />
+          <Tooltip label={tr('vinylLabel.fit')} />
+        </button>
+      </div>
+      <div className="flex">
         <CountStepper
+          bar={{ name: tr('vinylLabel.spacing') }}
+          icon={<LineHeight className="h-3.5 w-3.5" aria-hidden="true" />}
           value={tenths}
           shown={new Intl.NumberFormat(i18n.language, {
             minimumFractionDigits: 1,
@@ -100,32 +115,7 @@ export function LabelLook({
             more: 'vinyl-spacing-more',
           }}
         />
-      </Row>
-      <Row name={tr('vinylLabel.copies')}>
-        <CountStepper
-          value={copies}
-          shown={String(copies)}
-          min={1}
-          max={MAX_LABEL_COPIES}
-          onChange={(labelCopies) => onSave({ labelCopies })}
-          labels={{ fewer: tr('vinylLabel.copyLess'), more: tr('vinylLabel.copyMore') }}
-          testids={{
-            fewer: 'vinyl-copies-less',
-            value: 'vinyl-copies',
-            more: 'vinyl-copies-more',
-          }}
-        />
-      </Row>
-    </div>
-  )
-}
-
-// Each number is given the same room, so the buttons of the three fall in line.
-function Row({ name, children }: { name: string; children: React.ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex items-center justify-between gap-2 text-sm">
-      <span className="-mr-1.5 truncate text-xs text-fg-muted">{name}</span>
-      {children}
+      </div>
     </div>
   )
 }

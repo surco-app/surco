@@ -36,7 +36,7 @@ function Harness({
 }: {
   initial: Partial<Settings>
   tracks?: { path: string; name: string }[]
-  library?: () => Promise<{ path: string; name: string }[]>
+  library?: () => Promise<{ path: string; name: string }[]>[]
 }): React.JSX.Element {
   const [settings, setSettings] = useState(initial)
   return (
@@ -230,21 +230,27 @@ describe('the number of a line', () => {
 
   // A label printed across is short. What is under it kept its place by leaving the gap over the
   // arrows, which were then read apart from the label they turn.
-  it('keeps the arrows and the fit right under the label, and the spare room after them', () => {
+  it('keeps the arrows right under the label, and the spare room after them', () => {
     open({ vinylParts: PARTS, vinylLastCount: rows })
     const paper = screen.getByTestId('vinyl-paper')
-    const under = screen.getByTestId('vinyl-fit').closest('div')
-    expect(paper.nextElementSibling).toBe(under)
+    expect(paper.nextElementSibling).toBe(screen.getByTestId('vinyl-label-pager'))
     expect(paper.parentElement).toHaveStyle({ height: '355px' })
   })
 
   // The list on screen is a playlist or a search. The record on the deck is anywhere in the library.
   it('looks for the track to compare in the library too, after the ones in the list', async () => {
     const listed = { path: '/m/tim.aiff', name: 'Tim - Listed' }
-    const library = async () => [
+    // One program answers at once and Music takes its time: what is there is offered meanwhile.
+    let late: (tracks: { path: string; name: string }[]) => void = () => {}
+    const library = () => [
       // As another program writes the one in the list.
-      { ...listed, path: '/M/TIM.aiff' },
-      { path: '/m/deep.aiff', name: 'Tim - Deep in the library' },
+      Promise.resolve([
+        { ...listed, path: '/M/TIM.aiff' },
+        { path: '/m/deep.aiff', name: 'Tim - Deep' },
+      ]),
+      new Promise<{ path: string; name: string }[]>((done) => {
+        late = done
+      }),
     ]
     render(
       <Harness
@@ -255,10 +261,30 @@ describe('the number of a line', () => {
     )
     await act(async () => fireEvent.click(screen.getByTestId('vinyl-compare')))
     fireEvent.change(screen.getByTestId('vinyl-compare-search'), { target: { value: 'tim' } })
-    expect(screen.getAllByTestId('vinyl-compare-track').map((b) => b.textContent)).toEqual([
-      'Tim - Listed',
-      'Tim - Deep in the library',
-    ])
+    const offered = () => screen.getAllByTestId('vinyl-compare-track').map((b) => b.textContent)
+    expect(offered()).toEqual(['Tim - Listed', 'Tim - Deep'])
+    expect(screen.getByTestId('vinyl-compare-reading')).toBeInTheDocument()
+    // One it shares with the program is still one track.
+    await act(async () =>
+      late([
+        { path: '/m/Deep.aiff', name: 'Tim - Deep' },
+        { path: '/m/music.m4a', name: 'Tim - In Music' },
+      ]),
+    )
+    expect(offered()).toEqual(['Tim - Listed', 'Tim - Deep', 'Tim - In Music'])
+    expect(screen.queryByTestId('vinyl-compare-reading')).toBeNull()
+  })
+
+  // They are of the printing and not of the type, and are wanted in the settings too.
+  it('asks for the copies beside the button that prints them, in both views', () => {
+    open({ vinylParts: PARTS, vinylLastCount: rows })
+    const foot = screen.getByTestId('vinyl-print').parentElement
+    expect(foot).toContainElement(screen.getByTestId('vinyl-copies'))
+    expect(screen.getByTestId('vinyl-look')).not.toContainElement(
+      screen.getByTestId('vinyl-copies'),
+    )
+    fireEvent.click(screen.getByTestId('vinyl-tab-format'))
+    expect(foot).toContainElement(screen.getByTestId('vinyl-copies'))
   })
 
   // The other five say what they do on the pointer, and a bare cross beside them did not.
@@ -1043,9 +1069,9 @@ describe('where the text goes', () => {
 
       it('sets the biggest type that fits, prints with it, and gives the usual one back', async () => {
         await openWith(12)
-        // Under the label, where it is seen not to fit, and not among the sizes.
-        expect(screen.getByTestId('vinyl-label-count').parentElement).toContainElement(fitButton())
-        expect(screen.getByTestId('vinyl-look')).not.toContainElement(fitButton())
+        // In the bar of the type, which is what it sets. Alone under the label it read as lost.
+        expect(screen.getByTestId('vinyl-look')).toContainElement(fitButton())
+        expect(screen.getByTestId('vinyl-label-pager')).not.toContainElement(fitButton())
         fireEvent.click(fitButton())
         expect(size()).toBe(11)
         expect(screen.queryByTestId('vinyl-label-count')).toBeNull()

@@ -15,10 +15,12 @@ import type {
   TrackMetadata,
 } from '../../../shared/types'
 import type { ActiveModal } from '../hooks/useOverlays'
+import { readAllTracksOf } from '../hooks/useSourceBrowser'
 import { cachedSpectrumOf } from '../hooks/useSpectrogram'
 import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
+import { isMacOS } from '../lib/platform'
 import { withCachedQualityTag } from '../lib/qualityTag'
 import { sourceCollectionOptions } from '../lib/sourcePrograms'
 import { libraryToCompare, tracksToCompare } from '../lib/tracksToCompare'
@@ -293,14 +295,42 @@ export function Overlays({
           <VinylLabelModal
             settings={settings}
             tracks={tracksToCompare(selected, visibleTracks)}
-            // Of the programs in the rail. One that is not there or cannot be read leaves the rest.
-            library={async () => {
-              const shown = DJ_PROGRAMS.filter((p) => !settings.hiddenSources?.includes(p))
-              const read = await Promise.allSettled(
-                shown.map((p) => queryClient.fetchQuery(sourceCollectionOptions(p))),
+            // Of what is in the rail, each read on its own: one that is not there or cannot be
+            // read leaves the rest, and Music, which is slow, holds nobody back.
+            library={() => {
+              const shown = (source: PlaylistSource): boolean =>
+                !settings.hiddenSources?.includes(source)
+              const programs = DJ_PROGRAMS.filter(shown).map((p) =>
+                queryClient.fetchQuery(sourceCollectionOptions(p)),
               )
-              return libraryToCompare(
-                read.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
+              const music =
+                isMacOS() && shown('appleMusic')
+                  ? [
+                      queryClient
+                        .fetchQuery({
+                          // A key of its own: under the one of the list, last session's snapshot
+                          // would answer while Music is still being read.
+                          queryKey: ['vinyl-library', 'appleMusic'],
+                          queryFn: readAllTracksOf('appleMusic'),
+                          staleTime: 60_000,
+                        })
+                        .then((entries) =>
+                          entries.flatMap((e) =>
+                            e.path && !e.separator
+                              ? [
+                                  {
+                                    path: e.path,
+                                    title: e.preview?.title ?? '',
+                                    artist: e.preview?.artist ?? '',
+                                  },
+                                ]
+                              : [],
+                          ),
+                        ),
+                    ]
+                  : []
+              return [...programs, ...music].map((read) =>
+                read.then((one) => libraryToCompare([one])),
               )
             }}
             onSave={saveSettings}
