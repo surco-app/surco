@@ -249,6 +249,25 @@ describe('syncSeratoTags', () => {
     expect(queue.drop).toHaveBeenCalledWith(queue.enqueue.mock.calls[0][0][0].id)
   })
 
+  // Dropped, the review would call them failed with nothing to press, and Serato would keep the old
+  // names for good though the files have the new ones.
+  it('keeps its changes in the queue of a library on hold, and tells it', async () => {
+    const { sync } = depsWith({ running: false })
+    const onHold = { status: 'refused' as const, reason: 'write-unknown' as const }
+    const queue = {
+      enqueue: vi.fn(),
+      apply: vi.fn(async () => onHold),
+      drop: vi.fn(),
+      queuedOps: () => [],
+    }
+    const onApplied = vi.fn()
+    expect(await syncSeratoTags(UPDATES, { ...sync, queue, onApplied })).toEqual({
+      outcome: 'queued',
+    })
+    expect(queue.drop).not.toHaveBeenCalled()
+    expect(onApplied).toHaveBeenCalledExactlyOnceWith(onHold)
+  })
+
   it('does nothing when the Serato sync is off', async () => {
     const { roots, sync } = depsWith({ running: false })
     expect(await syncSeratoTags(UPDATES, { ...sync, enabled: false })).toEqual({

@@ -48,8 +48,8 @@ describe('trackOpsFromRun', () => {
   it('finds the entry by where the track came from and records its playlists and their Timestamps when queued', async () => {
     const { path } = await collection()
     const repoint: RekordboxRepoint = {
-      from: '/Volumes/Public/Music/Play This Song.wav',
-      to: '/Volumes/Public/Music/Play This Song (24).wav',
+      from: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
+      to: '/Volumes/NoSuchNAS/Music/Play This Song (24).wav',
       meta: META,
       playlists: [{ id: '3000', name: 'House' }],
     }
@@ -61,7 +61,7 @@ describe('trackOpsFromRun', () => {
     })
     expect(op).toMatchObject({
       kind: 'track',
-      path: '/Volumes/Public/Music/Play This Song (24).wav',
+      path: '/Volumes/NoSuchNAS/Music/Play This Song (24).wav',
       label: 'Sister Nancy - Bam Bam',
       contentId: '102',
       wanted: [{ id: '3000', name: 'House' }],
@@ -81,9 +81,9 @@ describe('trackOpsFromRun', () => {
       { id: '2000', name: 'Todas' },
     ]
     const job = { playlists: { rekordbox: { targets, base: ['2000'] } } } as ProcessJob
-    const to = '/Volumes/Public/Music/Play This Song (24).wav'
+    const to = '/Volumes/NoSuchNAS/Music/Play This Song (24).wav'
     beginRekordboxBatch()
-    recordRekordboxRepoint({ from: '/Volumes/Public/Music/Play This Song.wav', to, meta: META })
+    recordRekordboxRepoint({ from: '/Volumes/NoSuchNAS/Music/Play This Song.wav', to, meta: META })
     const choice = JOB_PLAYLISTS.rekordbox(job)
     if (choice) attachPlaylists(to, 'rekordbox', choice)
     const [op] = await trackOpsFromRun(path, endRekordboxBatch(), {
@@ -101,8 +101,8 @@ describe('trackOpsFromRun', () => {
       path,
       [
         {
-          from: '/Volumes/Public/Music/Play This Song.wav',
-          to: '/Volumes/Public/Music/Play This Song (24).wav',
+          from: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
+          to: '/Volumes/NoSuchNAS/Music/Play This Song (24).wav',
           meta: META,
           playlists: [{ id: '3000', name: 'House' }],
           playlistsBase: ['3000'],
@@ -119,8 +119,8 @@ describe('trackOpsFromRun', () => {
       path,
       [
         {
-          from: '/Volumes/Public/Music/Play This Song.wav',
-          to: '/Volumes/Public/Music/Play This Song (24).wav',
+          from: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
+          to: '/Volumes/NoSuchNAS/Music/Play This Song (24).wav',
           meta: META,
           playlists: [{ id: '3000', name: 'House' }, { name: 'Nuevo' }],
         },
@@ -158,8 +158,8 @@ describe('trackOpsFromRun', () => {
       path,
       [
         {
-          from: '/Volumes/Public/Music/Play This Song.wav',
-          to: '/Volumes/Public/Music/Play This Song (24).wav',
+          from: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
+          to: '/Volumes/NoSuchNAS/Music/Play This Song (24).wav',
           meta: META,
           playlists: [{ id: '3000', name: 'House' }],
         },
@@ -220,8 +220,8 @@ describe('trackOpsFromRun', () => {
         path,
         [
           {
-            from: '/Volumes/Public/Music/Play This Song.wav',
-            to: '/Volumes/Public/Music/Play This Song (24).wav',
+            from: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
+            to: '/Volumes/NoSuchNAS/Music/Play This Song (24).wav',
             meta: META,
           },
         ],

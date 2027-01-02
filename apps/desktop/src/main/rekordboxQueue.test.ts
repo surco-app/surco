@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
+import { backupOf } from './libraryBackups'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import type { ContentFacts } from './rekordboxContentAdd'
@@ -89,6 +93,13 @@ function deps(over: Partial<QueueDeps> = {}) {
 }
 
 const closed = async () => true
+
+// What the writer said broke; nothing here does.
+const ON_HOLD = {
+  status: 'refused',
+  reason: 'write-unknown',
+  broke: [{ store: 'library', files: [], unknown: true }],
+}
 
 describe('rekordbox queue', () => {
   it('survives a restart so what waits for rekordbox to close outlives Surco', () => {
@@ -315,13 +326,13 @@ describe('rekordbox queue', () => {
     })
     const q = createRekordboxQueue(d)
     q.enqueue([rename], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(onSettled).not.toHaveBeenCalled()
     d.repoint.mockClear()
     d.applyBatch.mockClear()
     const again = createRekordboxQueue({ ...d, onChange: vi.fn() })
     expect(again.state().halted).toBe(true)
-    expect(await again.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await again.apply(closed)).toEqual(ON_HOLD)
     expect(d.repoint).not.toHaveBeenCalled()
     expect(d.applyBatch).not.toHaveBeenCalled()
   })
@@ -334,6 +345,269 @@ describe('rekordbox queue', () => {
     await q.apply(closed)
     expect(await q.apply(closed, { manual: true })).toMatchObject({ status: 'applied' })
     expect(q.state().halted).toBeUndefined()
+  })
+
+  // Its moves found no track of theirs, so nothing was written over what broke.
+  it('stays held when only moves that changed nothing went before changes that are refused', async () => {
+    const d = deps({
+      repoint: vi.fn(async () => [{ written: false as const, reason: 'no-match' }]),
+    })
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'rekordbox-running' })
+    await q.apply(closed, { manual: true })
+    expect(q.state().halted).toBe(true)
+  })
+
+  // What broke is still broken, so its steps are still needed. With nothing waiting, Discard ends it.
+  it('stays held with nothing waiting when the only move that waited found no track', async () => {
+    const d = deps({
+      repoint: vi.fn(async () => [{ written: false as const, reason: 'no-match' }]),
+    })
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    q.drop(rename.id)
+    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+    await q.apply(closed, { manual: true })
+    expect(q.state()).toMatchObject({ halted: true, items: [] })
+  })
+
+  it('stays held when the changes that waited were already there, since nothing was written', async () => {
+    const d = deps()
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-unknown' })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    d.applyBatch.mockResolvedValueOnce({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: rename.id, applied: true, notices: [] }],
+    })
+    await q.apply(closed, { manual: true })
+    expect(q.state()).toMatchObject({ halted: true, items: [] })
+  })
+
+  // The file of the queue is written whole each time, and the window is told.
+  it.each([
+    ['only a move waited and it went in', 1, { ok: true, wrote: true, outcomes: [] }, false],
+    ['the changes are refused', 0, { ok: false, reason: 'write-failed' }, true],
+  ] as [string, number, BatchResult, boolean][])(
+    'saves itself no more than it has to when nothing is on hold and %s',
+    async (_, times, result, change) => {
+      const d = deps()
+      d.applyBatch.mockResolvedValue(result)
+      const q = createRekordboxQueue(d)
+      if (change) q.enqueue([rename])
+      else q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+      const write = vi.spyOn(d.store, 'write')
+      await q.apply(closed)
+      expect(write).toHaveBeenCalledTimes(times)
+    },
+  )
+
+  describe('with files of its library half written', () => {
+    const onHold = async (names: string[], made: string[] = []) => {
+      const dir = mkdtempSync(join(tmpdir(), 'surco-hold-'))
+      const at = (name: string) => join(dir, name)
+      for (const name of [...names, ...made]) writeFileSync(at(name), 'half')
+      const d = deps()
+      d.applyBatch.mockResolvedValueOnce({
+        ok: false,
+        reason: 'write-unknown',
+        broke: [
+          {
+            store: 'library',
+            files: [
+              ...names.map((name) => ({ path: at(name), copy: at(`${name} copy`) })),
+              ...made.map((name) => ({ path: at(name), copy: null })),
+            ],
+          },
+        ],
+      })
+      const q = createRekordboxQueue(d)
+      q.enqueue([rename])
+      await q.apply(closed)
+      // A later try that puts in these files whole, and no other.
+      const writes = async (...written: string[]) => {
+        d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+          await ensureClosed()
+          for (const name of written) writeFileSync(at(name), `whole ${name}`)
+          return applied(ops)
+        })
+        return q.apply(closed, { manual: true })
+      }
+      const held = () =>
+        q.state().broke?.flatMap((b) => b.files.map((file) => file.path.slice(dir.length + 1)))
+      return { at, d, q, writes, held }
+    }
+
+    const moveTo = (from: string, to: string) => ({ from, to })
+
+    // A copy the DJ puts back later is from before it, and nobody asks for the move again.
+    it('remembers which tracks moved since it began, also after Surco is opened again', async () => {
+      const { d, q, writes } = await onHold(['database V2', 'A.crate'])
+      q.enqueue([rename], [moveTo('/m/b.mp3', '/m/b.wav'), moveTo('/m/c.wav', '/m/c.wav')])
+      d.repoint.mockResolvedValueOnce([{ written: true }, { written: true }])
+      await writes('A.crate')
+      const moved = [{ path: '/m/b.wav' }, { path: '/m/c.wav', inPlace: true }]
+      expect(q.state().moved).toEqual(moved)
+      expect(createRekordboxQueue(d).state().moved).toMatchObject(moved)
+      q.enqueue([], [moveTo('/m/b.wav', '/m/b.aiff'), moveTo('/m/d.mp3', '/m/d.wav')])
+      d.repoint.mockResolvedValueOnce([{ written: true }, { written: false, reason: 'no-match' }])
+      await q.apply(closed, { manual: true })
+      expect(q.state().moved).toMatchObject([
+        { path: '/m/c.wav', inPlace: true },
+        { path: '/m/b.aiff' },
+      ])
+    })
+
+    // Put back or not, one marked for nothing is only one more to look at.
+    it.each(['discard', 'discardCurrent'] as const)(
+      'hands over the tracks that moved when %s ends it',
+      async (ends) => {
+        const onLeftOut = vi.fn()
+        const { d, q, writes } = await onHold(['database V2', 'A.crate'])
+        Object.assign(d, { onLeftOut })
+        q.enqueue([rename], [moveTo('/m/b.mp3', '/m/b.wav')])
+        await writes('A.crate')
+        expect(onLeftOut).not.toHaveBeenCalled()
+        q[ends]()
+        expect(onLeftOut).toHaveBeenCalledExactlyOnceWith(['/m/b.wav'])
+        expect(q.state()).toEqual({ tracks: 0, changes: 0, items: [] })
+      },
+    )
+
+    // The last one was written over whatever the DJ had put back by then, so it is not lost.
+    it('hands over those of before when an apply ends it, and not its own', async () => {
+      const onLeftOut = vi.fn()
+      const { d, q, writes } = await onHold(['database V2', 'A.crate'])
+      Object.assign(d, { onLeftOut })
+      q.enqueue([rename], [moveTo('/m/b.mp3', '/m/b.wav')])
+      await writes('A.crate')
+      q.enqueue([rename], [moveTo('/m/c.mp3', '/m/c.wav')])
+      await writes('database V2')
+      expect(q.state().halted).toBeUndefined()
+      expect(onLeftOut).toHaveBeenCalledExactlyOnceWith(['/m/b.wav'])
+    })
+
+    it('remembers no move of a library that is not on hold', async () => {
+      const onLeftOut = vi.fn()
+      const d = deps({ onLeftOut })
+      const q = createRekordboxQueue(d)
+      q.enqueue([], [moveTo('/m/b.mp3', '/m/b.wav')])
+      await q.apply(closed)
+      expect(q.state().moved).toBeUndefined()
+      expect(onLeftOut).not.toHaveBeenCalled()
+    })
+
+    // Its cues may have moved already, and asked again they would move twice. One that changes
+    // file is found at the old one or at the new one.
+    it('does not ask again for the move of a file rewritten in place whose write ended unknown', async () => {
+      const { d, q } = await onHold(['database V2'])
+      q.enqueue([], [moveTo('/m/b.mp3', '/m/b.wav'), moveTo('/m/c.wav', '/m/c.wav')])
+      d.repoint.mockResolvedValueOnce([
+        { written: false, reason: 'write-unknown' },
+        { written: false, reason: 'write-unknown' },
+      ])
+      await q.apply(closed, { manual: true })
+      expect(q.queuedRepoints()).toEqual([moveTo('/m/b.mp3', '/m/b.wav')])
+      expect(q.state().moved).toEqual([{ path: '/m/c.wav', inPlace: true }])
+    })
+
+    // Serato: `database V2` stayed half written, and what went in was a crate.
+    it('keeps its hold for the ones a later apply did not write', async () => {
+      const { q, writes, held } = await onHold(['database V2', 'A.crate'])
+      await writes('A.crate')
+      expect(held()).toEqual(['database V2'])
+      expect(q.state()).toMatchObject({ halted: true, items: [] })
+      q.enqueue([rename])
+      await writes('database V2')
+      expect(q.state().halted).toBeUndefined()
+    })
+
+    it('does not take what the DJ put back while his program was being closed for a write of it', async () => {
+      const { at, d, q, held } = await onHold(['database V2'])
+      d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+        await ensureClosed()
+        return applied(ops)
+      })
+      await q.apply(
+        async () => {
+          writeFileSync(at('database V2'), 'put back')
+          return true
+        },
+        { manual: true },
+      )
+      expect(held()).toEqual(['database V2'])
+    })
+
+    // Nobody will write it again, and there is nothing left to do with it.
+    it('asks no more for one that had to go and is gone', async () => {
+      const { at, q, writes } = await onHold(['database V2'], ['New.crate'])
+      rmSync(at('New.crate'))
+      await writes('database V2')
+      expect(q.state().halted).toBeUndefined()
+    })
+
+    // The batch was undone, so the file it touched is the half written one again.
+    it('lets go of nothing when the rest is refused, though its move went in', async () => {
+      const { at, d, q, held } = await onHold(['database V2'])
+      q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+      d.applyBatch.mockImplementationOnce(async () => {
+        writeFileSync(at('database V2'), 'undone')
+        return { ok: false, reason: 'write-failed' }
+      })
+      await q.apply(closed, { manual: true })
+      expect(held()).toEqual(['database V2'])
+    })
+  })
+
+  // The write would take the place of the one copy that puts the library back.
+  it('writes nothing while it cannot keep the copy of the hold under another name', async () => {
+    const at = join(mkdtempSync(join(tmpdir(), 'surco-queue-')), 'master.db')
+    const copy = backupOf(at, 'backup')
+    mkdirSync(dirname(copy), { recursive: true })
+    writeFileSync(copy, 'sound')
+    writeFileSync(join(dirname(copy), 'history'), 'in the way')
+    const d = deps({ collection: () => at })
+    d.applyBatch.mockResolvedValueOnce({
+      ok: false,
+      reason: 'write-unknown',
+      broke: [{ store: 'library', files: [{ path: at, copy }] }],
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    d.applyBatch.mockClear()
+    const again = await q.apply(closed, { manual: true })
+    expect(again).toMatchObject({ status: 'refused', reason: 'backup-failed' })
+    expect(d.applyBatch).not.toHaveBeenCalled()
+    expect(q.state()).toMatchObject({ halted: true, changes: 1 })
+    rmSync(join(dirname(copy), 'history'))
+    expect(await q.apply(closed, { manual: true })).toMatchObject({ status: 'applied' })
+  })
+
+  // VirtualDJ's database was on hold and this try put it in whole; only its lists were turned
+  // down, which left them as they were. Nothing is half written any more.
+  it('is no longer held once what broke is written, though the rest is refused', async () => {
+    const d = deps({ stores: ['database', 'lists'] })
+    d.applyBatch.mockResolvedValueOnce({
+      ok: false,
+      reason: 'write-unknown',
+      broke: [{ store: 'database', files: [] }],
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    await q.apply(closed)
+    d.applyBatch.mockResolvedValueOnce({ ok: false, reason: 'write-failed', sound: ['database'] })
+    await q.apply(closed, { manual: true })
+    expect(q.state().halted).toBeUndefined()
+    expect(q.state().changes).toBe(1)
   })
 
   it('is no longer held once the user discards', async () => {
@@ -1387,6 +1661,30 @@ describe('cues in the queue', () => {
     expect(q.cuesOp('999')).toBeUndefined()
   })
 
+  // Two tracks may share a title, and the window asks by the file which save was turned down.
+  it('says the file of the cues that were turned down, and only of those', async () => {
+    const q = createRekordboxQueue(
+      deps({
+        applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => ({
+          ok: true,
+          wrote: true,
+          outcomes: ops.map(({ id }) => ({
+            id,
+            applied: id === 'in',
+            notices: [{ code: id === 'in' ? 'cues-slot-dropped' : 'cues-changed', track: 'a' }],
+          })),
+        })),
+      }),
+    )
+    q.enqueue([cues('in', [1000]), cues('out', [2000], { contentId: '104', path: '/m/b.wav' })])
+    expect(await q.apply(async () => true)).toMatchObject({
+      notices: [
+        { code: 'cues-slot-dropped', track: 'a' },
+        { code: 'cues-changed', track: 'a', path: '/m/b.wav' },
+      ],
+    })
+  })
+
   it('forgets the queued cues of a track once they are dropped, since Undo takes the save back', () => {
     const q = createRekordboxQueue(deps())
     q.enqueue([cues('c1', [1000])])
@@ -1630,12 +1928,12 @@ describe('cues in the queue', () => {
     const q = createRekordboxQueue(d)
     q.enqueue([analysis('a1', 128)])
     const result = await q.apply(closed)
-    expect(result).toEqual({ status: 'refused', reason: 'write-unknown' })
-    expect(appliedNotice(result)).toEqual({ refused: 'write-unknown' })
+    expect(result).toEqual(ON_HOLD)
+    expect(appliedNotice(result)).toEqual({ refused: 'write-unknown', broke: ON_HOLD.broke })
     expect(q.state().halted).toBe(true)
     expect(q.everyQueuedOp()).toEqual([analysis('a1', 128)])
     expect(onDiscard).not.toHaveBeenCalled()
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(d.applyBatch).toHaveBeenCalledTimes(1)
   })
 
@@ -1648,8 +1946,8 @@ describe('cues in the queue', () => {
       const q = createRekordboxQueue(d)
       q.enqueue([analysis('a1', 128), rename])
       const result = await q.apply(closed)
-      expect(result).toEqual({ status: 'refused', reason })
-      expect(appliedNotice(result)).toEqual({ refused: reason })
+      expect(result).toMatchObject({ status: 'refused', reason })
+      expect(appliedNotice(result)).toMatchObject({ refused: reason })
       expect(q.everyQueuedOp()).toEqual([analysis('a1', 128), rename])
       expect(q.state().halted).toBe(reason === 'write-unknown' ? true : undefined)
       expect(onDiscard).not.toHaveBeenCalled()
@@ -1788,7 +2086,7 @@ describe('cues in the queue', () => {
     q.enqueue([cues('c1', [1000])])
     await q.apply(closed)
     d.applyBatch.mockClear()
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(d.applyBatch).not.toHaveBeenCalled()
   })
 
@@ -1938,7 +2236,7 @@ describe('as a log', () => {
     const q = createRekordboxQueue(d)
     q.enqueue([rename, analysisOp])
     d.applyBatch.mockResolvedValue({ ok: false, reason: 'write-unknown' })
-    expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(await q.apply(closed)).toEqual(ON_HOLD)
     expect(q.state()).toMatchObject({ halted: true, changes: 1 })
     expect(q.queuedOps().map((o) => o.id)).toEqual(['e1', 'an'])
   })

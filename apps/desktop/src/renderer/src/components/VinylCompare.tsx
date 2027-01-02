@@ -1,6 +1,6 @@
 import { AudioLines, Check, Loader2, TriangleAlert, X } from 'lucide-react'
 import type React from 'react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TrackProfile, VinylVerdict } from '../../../shared/vinylCompare'
@@ -8,7 +8,10 @@ import { blockLabel, type VinylBlock } from '../../../shared/vinylCount'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { menuItems, menuStep } from '../lib/menuStep'
+import { pathKey } from '../lib/pathKey'
+import { isCut } from './ActionLine'
 import { type MenuPlacement, placeMenu } from './menuPlacement'
+import { Tooltip } from './Tooltip'
 import { BAR_BUTTON, ICON_BUTTON, VINYL_FIELD } from './vinylLabelStyles'
 
 export interface ComparedTrack {
@@ -26,11 +29,15 @@ const ITEM =
 // Picks the track the record is in digital: one of the list, found by its name, or a file.
 export function CompareButton({
   tracks,
+  library,
   disabled,
   onPick,
 }: {
   // The selected one first.
   tracks: ComparedTrack[]
+  // The tracks of each of the DJ's libraries, read when the menu opens: they are many, and Music
+  // takes its time, so each is offered as it comes.
+  library?: () => Promise<ComparedTrack[]>[]
   disabled: boolean
   onPick: (track: ComparedTrack) => void
 }): React.JSX.Element {
@@ -39,11 +46,24 @@ export function CompareButton({
   const menu = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<MenuPlacement | null>(null)
   const [query, setQuery] = useState('')
+  const [inLibrary, setInLibrary] = useState<ComparedTrack[]>([])
+  const [reading, setReading] = useState(0)
+  const opened = useRef(0)
+  // The names as they are searched, once and not on every letter typed.
+  const known = useMemo(() => {
+    // Each once: a track is in the list and in more than one library.
+    const seen = new Set<string>()
+    return [...tracks, ...inLibrary].flatMap((track) => {
+      const key = pathKey(track.path)
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [{ track, name: plain(track.name) }]
+    })
+  }, [tracks, inLibrary])
   const words = plain(query).split(/\s+/).filter(Boolean)
   const offered: ComparedTrack[] = []
-  for (const track of tracks) {
+  for (const { track, name } of known) {
     if (offered.length === OFFERED) break
-    const name = plain(track.name)
     if (words.every((word) => name.includes(word))) offered.push(track)
   }
 
@@ -52,6 +72,18 @@ export function CompareButton({
     if (!r) return
     setQuery('')
     setAt(placeMenu(r))
+    const reads = library?.() ?? []
+    opened.current += 1
+    const mine = opened.current
+    setInLibrary([])
+    setReading(reads.length)
+    for (const read of reads)
+      read
+        .then(
+          (found) => mine === opened.current && setInLibrary((known) => [...known, ...found]),
+          (error) => console.error('[vinylLabel] library not read', error),
+        )
+        .finally(() => mine === opened.current && setReading((left) => left - 1))
   }
   const close = (): void => {
     setAt(null)
@@ -134,6 +166,13 @@ export function CompareButton({
                 zIndex: LAYER.overlay,
               }}
             >
+              {reading > 0 && (
+                <Loader2
+                  data-testid="vinyl-compare-reading"
+                  aria-hidden="true"
+                  className="absolute top-3.5 right-3.5 h-3.5 w-3.5 animate-spin text-fg-faint motion-reduce:animate-none"
+                />
+              )}
               <input
                 // biome-ignore lint/a11y/noAutofocus: it opens to be typed in
                 autoFocus
@@ -251,6 +290,7 @@ export function CompareStrip({
   }
   const [text, tone] = words()
 
+  const name = useRef<HTMLSpanElement>(null)
   return (
     <div
       data-testid="vinyl-compared"
@@ -258,8 +298,11 @@ export function CompareStrip({
       onPointerLeave={() => onLit(null)}
     >
       <div className="flex h-7 items-center gap-3 text-xs">
-        <span title={track.name} className="min-w-0 flex-1 truncate text-fg-muted">
-          {track.name}
+        <span className="relative flex min-w-0 flex-1 text-fg-muted">
+          <span ref={name} className="truncate">
+            {track.name}
+          </span>
+          <Tooltip label={track.name} showIf={() => isCut(name.current)} />
         </span>
         <span
           role="status"

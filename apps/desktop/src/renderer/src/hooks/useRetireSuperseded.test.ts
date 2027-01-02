@@ -37,6 +37,7 @@ function setup(
   const updateTrack = vi.fn()
   const removeTracks = vi.fn()
   const reportTrashFailure = vi.fn()
+  const onFileGone = vi.fn()
   const onTrimDropped = vi.fn()
   const onTrimBaked = vi.fn()
   const refreshLength = vi.fn()
@@ -47,6 +48,7 @@ function setup(
         updateTrack,
         removeTracks,
         reportTrashFailure,
+        onFileGone,
         onTrimDropped,
         onTrimBaked,
         refreshLength,
@@ -58,6 +60,7 @@ function setup(
     updateTrack,
     removeTracks,
     reportTrashFailure,
+    onFileGone,
     onTrimDropped,
     onTrimBaked,
     refreshLength,
@@ -128,6 +131,7 @@ describe('useRetireSuperseded', () => {
         updateTrack,
         removeTracks,
         reportTrashFailure: vi.fn(),
+        onFileGone: vi.fn(),
         onTrimDropped: vi.fn(),
         onTrimBaked: vi.fn(),
         refreshLength: vi.fn(),
@@ -319,9 +323,22 @@ describe('useRetireSuperseded', () => {
     await waitFor(() => expect(retireSuperseded).toHaveBeenCalledTimes(1))
   })
 
+  it('says that the old file is gone, since an earlier try may have failed in red', async () => {
+    const { onFileGone } = setup([replaced])
+    await waitFor(() => expect(onFileGone).toHaveBeenCalledWith(replaced.supersededPath))
+  })
+
+  it('does not say so of one that a library still uses', async () => {
+    const { onFileGone, updateTrack } = setup([replaced], { answer: 'used' })
+    await waitFor(() => expect(updateTrack).toHaveBeenCalled())
+    expect(onFileGone).not.toHaveBeenCalled()
+  })
+
   it('says so when the file could not be retired, and hands it back to the manual offer', async () => {
     const { reportTrashFailure, updateTrack } = setup([replaced], { fails: true })
-    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('03 A.aiff'))
+    await waitFor(() =>
+      expect(reportTrashFailure).toHaveBeenCalledWith(replaced.supersededPath, '03 A.aiff'),
+    )
     expect(updateTrack).toHaveBeenCalledWith('t1', { supersededKept: true })
   })
 

@@ -11,6 +11,7 @@ import { cueProgramOf, programsOfSave } from './cuePrograms'
 import {
   type AutoMark,
   cueDraftKey,
+  draftsToSave,
   forgetDrafts,
   keepAutoMark,
   keepDraft,
@@ -20,6 +21,7 @@ import {
 } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import type { CollectionSettings } from './gridCollection'
+import { hearQueueAnswer } from './hearQueueAnswer'
 import { type CueDraftsSaved, saveCueDrafts } from './saveCueDrafts'
 import { holds, near, sameSave, saveEntered } from './saveEntered'
 
@@ -139,12 +141,27 @@ export async function saveAcceptedMarks(
   const mine = accepted.filter((a) => a.before !== null && kept.get(a.contentId) === a.after)
   if (mine.length === 0) return null
   const ids = new Set(mine.map((a) => a.contentId))
+  const answers = new Map(
+    draftsToSave()
+      .filter((r) => ids.has(r.contentId))
+      .map((r) => [r.contentId, hearQueueAnswer(r)]),
+  )
+  let done: CueDraftsSaved | null = null
+  let taken: boolean[] = []
   // Accepting in a batch answers the suggestions of a track, not its grid: what waits in To
   // review for the DJ's look stays there.
-  const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable, {
-    answered: false,
-    accepted: new Set(mine.flatMap((a) => (a.mark.kind === 'marked' ? [a.contentId] : []))),
-  })
+  try {
+    done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable, {
+      answered: false,
+      accepted: new Set(mine.flatMap((a) => (a.mark.kind === 'marked' ? [a.contentId] : []))),
+    })
+    if (done?.ok)
+      taken = await mapWithConcurrency(done.mine, CHECKS_AT_ONCE, (r) =>
+        saveEntered(client, r, answers.get(r.contentId) ?? (() => null)),
+      )
+  } finally {
+    for (const stopHearing of answers.values()) stopHearing()
+  }
   // Nothing chosen could be saved now: the line names the program that held them back.
   if (!done) {
     const held = mine.find((a) => !savable(a.contentId))
@@ -153,7 +170,6 @@ export async function saveAcceptedMarks(
   if (!done.ok) return done.program ? { ok: false, program: done.program } : { ok: false }
   // Main wrote none of them: analysed on another audio since they were read.
   if (done.mine.length === 0) return { ok: false, program: programOf(mine[0].contentId) }
-  const taken = await mapWithConcurrency(done.mine, CHECKS_AT_ONCE, (r) => saveEntered(client, r))
   const refused = done.mine.filter((_, at) => !taken[at])
   // A refused save leaves the track as an up-front refusal does: its proposals, and the
   // accepted cues as a draft for Guardar, on the read the program still holds. One the DJ

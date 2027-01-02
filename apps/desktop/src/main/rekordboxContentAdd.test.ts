@@ -28,7 +28,7 @@ const META = rekordboxMetaFrom({
 
 function facts(over: Partial<ContentFacts> = {}): ContentFacts {
   return {
-    path: '/Volumes/Public/Music/Last Night.wav',
+    path: '/Volumes/NoSuchNAS/Music/Last Night.wav',
     fileType: 11,
     fileSize: 81234567,
     inode: '-4611686018427387904',
@@ -112,7 +112,7 @@ describe('insertContent', () => {
       MasterSongID: '142145108',
       MasterDBID: '3216549870',
       DeviceID: '7',
-      FolderPath: '/Volumes/Public/Music/Last Night.wav',
+      FolderPath: '/Volumes/NoSuchNAS/Music/Last Night.wav',
       FileNameL: 'Last Night.wav',
       FileType: 11,
       FileSize: 81234567,
@@ -152,9 +152,13 @@ describe('insertContent', () => {
   it('leaves a WAV without label and track number, an AIFF with them, as measured on 1260 WAV rows', async () => {
     const db = await open()
     const wav = insertContent(db, facts(), { now: NOW })
-    const aiff = insertContent(db, facts({ path: '/Volumes/Public/Music/B.aiff', fileType: 12 }), {
-      now: NOW,
-    })
+    const aiff = insertContent(
+      db,
+      facts({ path: '/Volumes/NoSuchNAS/Music/B.aiff', fileType: 12 }),
+      {
+        now: NOW,
+      },
+    )
     const read = (id: string) =>
       db.prepare('SELECT LabelID, TrackNo FROM djmdContent WHERE ID = ?').get(id) as {
         LabelID: string | null
@@ -168,10 +172,10 @@ describe('insertContent', () => {
 
   it('stores the path in NFC because every non-ASCII path in the measured collection is NFC while macOS hands Surco NFD', async () => {
     const db = await open()
-    const nfd = '/Volumes/Public/Music/Café.wav'.normalize('NFD')
+    const nfd = '/Volumes/NoSuchNAS/Music/Café.wav'.normalize('NFD')
     const id = insertContent(db, facts({ path: nfd }), { now: NOW })
     expect(db.prepare('SELECT FolderPath FROM djmdContent WHERE ID = ?').get(id)).toEqual({
-      FolderPath: '/Volumes/Public/Music/Café.wav'.normalize('NFC'),
+      FolderPath: '/Volumes/NoSuchNAS/Music/Café.wav'.normalize('NFC'),
     })
     db.close()
   })

@@ -804,7 +804,7 @@ describe('putting a grid back while the program does not answer', () => {
     const turnedDown = (code: RekordboxQueueNotice['code']): RekordboxQueueApplied => ({
       tracks: 0,
       changes: 0,
-      notices: [{ code, track: '201' } as RekordboxQueueNotice],
+      notices: [{ code, track: '201', path: '/m/201.mp3' } as RekordboxQueueNotice],
       written: [],
     })
     const watched = async (

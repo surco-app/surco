@@ -53,7 +53,7 @@ const op = (over: Partial<CuesOp> = {}): CuesOp => ({
   id: 'g',
   kind: 'cues',
   contentId: '103',
-  path: '/Volumes/Public/Music/Gowan.wav',
+  path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
   label: 'Gowan',
   wanted: [],
   fingerprint: '',
@@ -313,7 +313,20 @@ describe('saving an edited beat grid to rekordbox', () => {
           },
         }),
       )
-      expect(result).toEqual({ ok: false, reason: 'write-unknown' })
+      // The collection itself went back: putting its copy in place would only ask for more.
+      expect(result).toEqual({
+        ok: false,
+        reason: 'write-unknown',
+        broke: [
+          {
+            store: 'library',
+            files: [dat, dat.replace(/DAT$/, 'EXT')].map((path) => ({
+              path,
+              copy: backupOf(path, 'backup'),
+            })),
+          },
+        ],
+      })
     } finally {
       chmodSync(folder, 0o755)
     }

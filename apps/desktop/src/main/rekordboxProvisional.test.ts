@@ -288,7 +288,7 @@ describe('another master, from the replacement to the grid rekordbox draws for i
     const output = join(dir, 'Gowan.aiff')
     await writeFile(output, Buffer.alloc(5000))
     const repoint = rekordboxRepointFor('/downloads/Gowan.flac', output, {
-      replaces: '/Volumes/Public/Music/Gowan.wav',
+      replaces: '/Volumes/NoSuchNAS/Music/Gowan.wav',
       replaceShift: { moved: -264, master: 'other' },
       replaceAudio: { oldShiftMs: 26.12, newShiftMs: 0 },
     })

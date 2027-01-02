@@ -352,6 +352,7 @@ const optionalDeps: Record<OptionalDepKey, 'wired' | 'notNeeded'> = {
   findAppleMusicEntry: 'notNeeded',
   seratoWriting: 'notNeeded',
   isEngineDjRunning: 'notNeeded',
+  engineHeld: 'notNeeded',
   isAllowed: 'notNeeded',
   attachPlaylists: 'notNeeded',
   attachEngineRating: 'notNeeded',

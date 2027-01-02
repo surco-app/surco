@@ -6,6 +6,8 @@ import Database from 'better-sqlite3-multiple-ciphers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityEvent, LibraryHold } from '../shared/types'
 
+const ON_HOLD = { broke: [], waits: true }
+
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }))
 
 const READS = vi.hoisted(() => ({ readFile: vi.fn(), stat: vi.fn() }))
@@ -228,7 +230,8 @@ function host(overrides: Partial<Closers & LibraryHost> = {}) {
     ensureClosed: (program) => byProgram[program](),
     showBlockedDialog: vi.fn(),
     reportIssue: vi.fn(),
-    rekordboxHeld: () => false,
+    held: () => undefined,
+    hold: async () => {},
     provisional: { add: vi.fn() },
     review: { add: vi.fn(), list: () => [] },
     rekordboxWitnessed: vi.fn(),
@@ -712,7 +715,10 @@ describe('flushConversionBatch with Engine DJ open', () => {
 
 describe('rekordbox writes while the queue is held after a write left the collection unknown', () => {
   const held = () =>
-    host({ ensureRekordboxClosed: vi.fn(async () => true), rekordboxHeld: () => true })
+    host({
+      ensureRekordboxClosed: vi.fn(async () => true),
+      held: (program) => (program === 'rekordbox' ? ON_HOLD : undefined),
+    })
 
   it('keeps the conversion run in the queue instead of repointing, so master.db.surco-backup stays the good copy', async () => {
     WRITERS.repointTracks.mockClear()
@@ -822,16 +828,13 @@ describe('rekordbox writes while the queue is held after a write left the collec
     expect(WRITERS.updateRekordboxTags).toHaveBeenCalled()
   })
 
-  it('hands the duplicate writer the hold, and keeps rekordbox in the step so the removed copy is not trashed', async () => {
+  it('keeps rekordbox in the step of a duplicate without writing it, so the removed copy is not trashed', async () => {
     WRITERS.replaceRekordboxDuplicates.mockClear()
     const deps = duplicateLibraryDeps(held(), sessions, () => ({ serato: [], virtualdj: [] }))
-    await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.mp3' }])
-    const [, , options] = WRITERS.replaceRekordboxDuplicates.mock.calls[0] as unknown as [
-      string,
-      unknown,
-      { held: () => boolean },
-    ]
-    expect(options.held()).toBe(true)
+    expect(await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.mp3' }])).toEqual([
+      'failed',
+    ])
+    expect(WRITERS.replaceRekordboxDuplicates).not.toHaveBeenCalled()
   })
 })
 
@@ -2935,7 +2938,8 @@ function recordingHost() {
     reportIssue: (program) => {
       if (SYNC_ISSUE_PROGRAMS.has(program)) channels.push(program)
     },
-    rekordboxHeld: () => false,
+    held: () => undefined,
+    hold: async () => {},
     provisional: { add: () => {} },
     review: { add: () => {}, list: () => [] },
     rekordboxWitnessed: () => {},
@@ -4315,9 +4319,13 @@ describe('flushConversionBatch with a replacement a library did not follow', () 
 
   it('names nothing for rekordbox while the collection is held, because the held run moves it later', async () => {
     await replacing(async () => {
-      const outcome = await flushConversionBatch(host({ rekordboxHeld: () => true }), sessions, {
-        rekordbox: quiet(),
-      })
+      const outcome = await flushConversionBatch(
+        host({ held: (program) => (program === 'rekordbox' ? ON_HOLD : undefined) }),
+        sessions,
+        {
+          rekordbox: quiet(),
+        },
+      )
       expect(outcome.rekordbox).toBe('queued')
       expect(outcome.stayed?.rekordbox).toBeUndefined()
     })

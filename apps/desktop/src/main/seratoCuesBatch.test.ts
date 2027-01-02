@@ -408,7 +408,7 @@ describe('a Serato save whose cues changed meanwhile', () => {
         value: {
           tracks: 0,
           changes: 0,
-          notices: [{ code: 'cues-changed', track: 'Pray' }],
+          notices: [{ code: 'cues-changed', track: 'Pray', path: file }],
           written: [],
         },
       }),

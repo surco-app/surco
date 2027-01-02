@@ -1373,6 +1373,24 @@ describe('runProcessTrack — Engine DJ open before the write', () => {
     expect(result.engineDjQueued).toBe(true)
   })
 
+  // Another track of the same run can leave the library on hold while this one converts.
+  it('leaves the add to its queue when the library is put on hold while it converts', async () => {
+    let held = false
+    const deps = makeDeps({
+      settings: settings({ addToEngineDj: true }),
+      isEngineDjRunning: vi.fn(async () => false),
+      engineHeld: () => held,
+    })
+    vi.mocked(deps.convertAudio).mockImplementationOnce(async (...args) => {
+      held = true
+      return makeDeps().convertAudio(...args)
+    })
+    const result = await runProcessTrack(job(), deps)
+    expect(deps.addToEngineDj).not.toHaveBeenCalled()
+    expect(result.engineDjQueued).toBe(true)
+    expect(result.engineDjError).toBeUndefined()
+  })
+
   it('registers in Engine DJ right away while it is closed, with the cover the job processed', async () => {
     const deps = makeDeps({
       settings: settings({ addToEngineDj: true }),

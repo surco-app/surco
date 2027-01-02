@@ -2,11 +2,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { SmartList } from '../../../shared/smartList'
 import type { PlaylistLibrary, RekordboxEditResult, Settings } from '../../../shared/types'
 import '../i18n'
+import { onEdits } from '../lib/editRefused'
 import { type Membership, rekordboxPathOf } from '../lib/rekordboxPlaylists'
 import { SettingsProvider } from '../lib/settingsContext'
 import { ToastProvider } from '../lib/toastContext'
@@ -20,6 +21,9 @@ import {
   useRekordboxPlaylistOptions,
   useRekordboxPlaylistTree,
 } from './useRekordboxPlaylists'
+
+let stopHearing = (): void => {}
+afterEach(() => stopHearing())
 
 vi.mock('../lib/rekordboxPlaylists', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/rekordboxPlaylists')>()
@@ -499,12 +503,13 @@ describe('usePlaylistsSpec on a library copy', () => {
             : Promise.resolve(canSave),
       ),
     })
-    const reportError = vi.fn()
+    const refused = vi.fn()
+    stopHearing = onEdits({ refused, saved: () => {} })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>
         <SettingsProvider settings={{ traktorNmlPath: '' }}>
-          <ToastProvider value={{ reportUndo: () => () => {}, reportNotice: vi.fn(), reportError }}>
+          <ToastProvider value={{ reportUndo: () => () => {}, reportNotice: vi.fn() }}>
             {children}
           </ToastProvider>
         </SettingsProvider>
@@ -524,7 +529,7 @@ describe('usePlaylistsSpec on a library copy', () => {
         }),
       { wrapper },
     )
-    return { hook, onChange, onChangeTracks, readMembership, editPlaylist, reportError }
+    return { hook, onChange, onChangeTracks, readMembership, editPlaylist, refused }
   }
 
   it('shows the playlists of the copy, not of the open file, when the program has a copy', async () => {
@@ -639,7 +644,7 @@ describe('usePlaylistsSpec on a library copy', () => {
 
   // The suite exits 1 on an unhandled rejection, and the DJ would be told nothing.
   it('says so when the program cannot be read before untagging the copy', async () => {
-    const { hook, reportError, editPlaylist } = onCopy({
+    const { hook, refused, editPlaylist } = onCopy({
       playlist: vi.fn<ProgramReads['playlist']>(async () => {
         throw new Error('locked')
       }),
@@ -649,9 +654,7 @@ describe('usePlaylistsSpec on a library copy', () => {
       hook.result.current?.single.onChange([])
     })
     await waitFor(() =>
-      expect(reportError).toHaveBeenCalledWith(
-        "Surco can't change the rekordbox collection files right now, so nothing changed",
-      ),
+      expect(refused).toHaveBeenCalledWith('rekordbox', 'unreadable', undefined, undefined),
     )
     expect(editPlaylist).not.toHaveBeenCalled()
   })
@@ -718,7 +721,7 @@ describe('usePlaylistsSpec on a library copy', () => {
     })
 
     it('says so when the program cannot be read before untagging the copies', async () => {
-      const { hook, reportError, editPlaylist } = onCopy({
+      const { hook, refused, editPlaylist } = onCopy({
         item: withCopy,
         tracks: [withCopy, without],
         copyPathOf: copyOfA,
@@ -732,9 +735,7 @@ describe('usePlaylistsSpec on a library copy', () => {
         hook.result.current?.bulk.onToggle(verano, false)
       })
       await waitFor(() =>
-        expect(reportError).toHaveBeenCalledWith(
-          "Surco can't change the rekordbox collection files right now, so nothing changed",
-        ),
+        expect(refused).toHaveBeenCalledWith('rekordbox', 'unreadable', undefined, undefined),
       )
       expect(editPlaylist).not.toHaveBeenCalled()
     })

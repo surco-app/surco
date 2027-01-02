@@ -5,6 +5,9 @@ import { Tooltip } from './Tooltip'
 const STEP =
   'press relative flex h-7 w-7 items-center justify-center rounded-md bg-[var(--color-strip)] hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-strip)]'
 
+const BAR_STEP =
+  'press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40 aria-disabled:hover:bg-transparent'
+
 // A small number changed one at a time. Not ZoomStepper: there the value is a button that goes
 // back to the default, here it is only read.
 export function CountStepper({
@@ -15,6 +18,7 @@ export function CountStepper({
   onChange,
   labels,
   testids,
+  bar,
 }: {
   // null while it is not known yet, with its place kept.
   value: number | null
@@ -25,6 +29,9 @@ export function CountStepper({
   onChange: (value: number) => void
   labels: { fewer: string; more: string }
   testids: { fewer: string; value: string; more: string }
+  // One strip as wide as its place, for a toolbar with no names: what the number is said by
+  // what it stands beside.
+  bar?: { name: string }
 }): React.JSX.Element {
   // Not disabled at a limit: that would drop the focus on the last press, and the next one of
   // Space would go to whatever the window does with it.
@@ -36,6 +43,40 @@ export function CountStepper({
       onClick: off ? undefined : () => onChange(value + by),
     }
   }
+  if (bar)
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box to a strip of three
+      <span
+        role="group"
+        aria-label={bar.name}
+        className="flex h-8 min-w-0 flex-1 items-center rounded-lg bg-[var(--color-strip)] px-0.5"
+      >
+        <button
+          {...step(-1)}
+          className={BAR_STEP}
+          data-testid={testids.fewer}
+          aria-label={labels.fewer}
+        >
+          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+          <Tooltip label={labels.fewer} />
+        </button>
+        <span
+          data-testid={testids.value}
+          className="min-w-0 flex-1 text-center font-semibold tabular-nums"
+        >
+          {shown ?? value}
+        </span>
+        <button
+          {...step(1)}
+          className={BAR_STEP}
+          data-testid={testids.more}
+          aria-label={labels.more}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <Tooltip label={labels.more} />
+        </button>
+      </span>
+    )
   return (
     <span className="flex shrink-0 items-center gap-2.5">
       <button {...step(-1)} className={STEP} data-testid={testids.fewer} aria-label={labels.fewer}>

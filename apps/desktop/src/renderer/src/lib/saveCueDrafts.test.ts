@@ -12,8 +12,10 @@ import type { LibraryTracks, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi } from '../test/api'
+import { turnDown } from '../test/turnDown'
 import {
   autoMarkAnswered,
+  autoMarkOf,
   autoToldOn,
   cueDraftKey,
   forgetAutoMark,
@@ -21,6 +23,7 @@ import {
   keepAutoMark,
   keepAutoTold,
   keepDraft,
+  keepMarkOnceSaved,
   keepQueueRefused,
   resetCueSession,
   unsavedCueTracks,
@@ -371,6 +374,23 @@ describe('saving every pending draft on quit, with no editor open', () => {
         reviewedAudioOf(shifted),
       )
       expect(answerRelocated).toHaveBeenCalledOnce()
+    })
+
+    // Unread, a save turned down left the cues where the old audio had them: answered, the editor
+    // would never offer to relocate the track again.
+    it('leaves a relocated track unanswered when the program turned its save down and it cannot be read', async () => {
+      const { api, client } = setup()
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
+      api.cues.answerRelocated = answerRelocated
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+        turnDown('a')
+      })
+      keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(api.cues.settle).toHaveBeenCalledWith('104')
+      expect(answerRelocated).not.toHaveBeenCalled()
     })
 
     // Without the read it was relocated on, which audio to answer is not known: the track is
@@ -816,5 +836,44 @@ describe('saving chosen drafts', () => {
     )
     expect(done).toMatchObject({ ok: true, programs: ['rekordbox', 'engine', 'traktor'] })
     expect(done?.ok && done.twins.map((r) => r.contentId)).toEqual([TRAKTOR])
+  })
+})
+
+describe('a save the program turns down', () => {
+  // «Ya marcada» says the program holds the cues. Unread, the word of the program is the only one.
+  it('does not mark the track when it cannot be read', async () => {
+    const { api, client } = setup()
+    const draft = handPlaced()
+    keepMarkOnceSaved(draft, { kind: 'marked' })
+    keep('104', '/m/a.wav', draft)
+    api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      turnDown('a')
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    await vi.waitFor(() => expect(api.cues.trackCues).toHaveBeenCalledWith('104'))
+    await new Promise((done) => setTimeout(done, 0))
+    expect(autoMarkOf('104')?.kind).not.toBe('marked')
+  })
+
+  // Each answer listens to the queue: one left behind would pile up with every save.
+  it.each<[string, Api['cues']['save']]>([
+    ['goes in', async () => ({ skipped: [] })],
+    ['fails', async () => Promise.reject(new Error('locked'))],
+    ['is turned away', async (reqs) => ({ skipped: reqs.map((r) => r.contentId) })],
+  ])('stops listening to the queue once the save %s', async (_, save) => {
+    const { api, client } = setup()
+    api.cues.save = save
+    const heard = new Set<unknown>()
+    api.dj.onCueQueueApplied = vi.fn<Api['dj']['onCueQueueApplied']>((_program, cb) => {
+      heard.add(cb)
+      return () => heard.delete(cb)
+    })
+    const draft = { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] }
+    keepMarkOnceSaved(draft, { kind: 'marked' })
+    keep('104', '/m/a.wav', draft)
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(api.dj.onCueQueueApplied).toHaveBeenCalled()
+    await vi.waitFor(() => expect(heard.size).toBe(0))
   })
 })

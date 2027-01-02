@@ -44,6 +44,7 @@ import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
 import { PREPARE_ID, type PreparedTrack, samePrepared } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
+import { holdOf } from '../../shared/recovery'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import { blockRefs } from '../../shared/separatorRefs'
 import {
@@ -214,6 +215,8 @@ import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
+import { useRecovery } from './hooks/useRecovery'
+import { useRefusals } from './hooks/useRefusals'
 import { useRejudgedGridAsides } from './hooks/useRejudgedGridAsides'
 import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { rereadPlaylists, useRekordboxEdits } from './hooks/useRekordboxEdits'
@@ -259,6 +262,7 @@ import {
   ActionLineContext,
   type ActionLineStore,
   createActionLineStore,
+  type FailureTold,
   type LineCount,
   type LineMessage,
 } from './lib/actionLine'
@@ -277,7 +281,7 @@ import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/an
 import { withinAnswerLimit } from './lib/answerLimit'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { askToApply, onAppliesLater } from './lib/appliesLater'
-import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
+import { type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { askTraktorCanSave } from './lib/askTraktorCanSave'
 import { routeAudio, setAudioOutput } from './lib/audioOutput'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
@@ -326,6 +330,7 @@ import type { TagUndo } from './lib/cueUndo'
 import { deriveTagPatches } from './lib/deriveTags'
 import { type Destination, looseFacets } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
+import { tellEdit } from './lib/editRefused'
 import { restoredBackupPatch } from './lib/export'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
@@ -333,13 +338,14 @@ import { parseFileName } from './lib/filename'
 import { fillMeasuredPatches } from './lib/fillMeasured'
 import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
+import { FLOW_REFUSED, refusedInWindow } from './lib/flowImport'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import type { GridReviewsHere } from './lib/gridCollection'
 import { gridNote } from './lib/gridNote'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { createImportLine } from './lib/importNotices'
-import { mainErrorMessage } from './lib/ipcError'
+import { cleanIpcError, mainErrorMessage, reasonOf } from './lib/ipcError'
 import {
   columnOf,
   cycleRegion,
@@ -411,7 +417,6 @@ import {
   movedEntries,
   notIn,
   playlistIdsUnder,
-  refusalMessage,
   reopenedPlaylist,
   reorderedEntries,
   stepBefore,
@@ -549,7 +554,7 @@ import {
 import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
-import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
+import { dismissToastByExpiry, dismissToastByUser } from './lib/toastQueue'
 import { replacedEntryOf, reviewableByPath, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
 import {
@@ -612,6 +617,7 @@ const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE
 const KEEPS_FLOW_WAITING = new Set<string>([
   'onboarding',
   'confirm',
+  'recovery',
   'findReplace',
   'stripNumbering',
   'rename',
@@ -998,7 +1004,23 @@ export default function App(): React.JSX.Element {
   const storeRef = useRef<AppStore | null>(null)
   if (storeRef.current === null) storeRef.current = createAppStore()
   const store = storeRef.current
-  const [lineStore] = useState(createActionLineStore)
+  // The activity log: always-accumulating feed of background work, shown in a
+  // movable floating panel the user toggles.
+  const { store: activityStore, clear: clearActivity, report: reportActivity } = useActivityLog()
+  // Every failure ends here, wherever it is told, and only what the line draws goes away.
+  const keepFailure = useStableCallback(({ text, why, detail, whole }: FailureTold): void => {
+    reportActivity({
+      kind: 'batch',
+      status: 'error',
+      ...(typeof text === 'string'
+        ? { label: text }
+        : { labelKey: text.key, labelParams: text.values }),
+      detail: [why && (typeof why === 'string' ? why : tr(why.key, why.values)), detail, whole]
+        .filter(Boolean)
+        .join('\n'),
+    })
+  })
+  const [lineStore] = useState(() => createActionLineStore(keepFailure))
   // A section at full window covers the bar and draws the line in its own heading.
   const maximizedOpen = useMaximizedOpen()
   const line = useMemo(
@@ -1008,13 +1030,6 @@ export default function App(): React.JSX.Element {
   const toasts = useAppStore(store, (s) => s.toasts)
   const expireToast = useCallback((id: string) => dismissToastByExpiry(store, id), [store])
   const closeToast = useCallback((id: string) => dismissToastByUser(store, id), [store])
-  // A transient neutral status line (e.g. "skipped N already-added files") that clears itself
-  // on a 4s timer so it never lingers after the user has moved on.
-  const setNotice = useCallback(
-    (message: string) =>
-      pushToast(store, { tone: 'neutral', message, duration: 4000, testid: 'app-notice' }),
-    [store],
-  )
   // How something went, with nothing to undo.
   const sayResult = useCallback(
     (text: string, tone: LineMessage['tone'] = 'plain', testid = 'app-notice') =>
@@ -1062,18 +1077,26 @@ export default function App(): React.JSX.Element {
     })
     if (line) sayResult(line, 'warn')
   })
-  // A surfaced background failure: red, keyed so a repeat collapses onto one card, and
-  // persistent (no duration) since the user should see it before it goes.
-  const setAppError = useCallback(
-    (e: AppError) =>
-      pushToast(store, {
-        key: 'app-error',
-        tone: 'danger',
-        message: tr(`errors.${e.kind}`, { detail: e.detail ?? '' }),
+  const sayUnexpected = useStableCallback((error: unknown): void => {
+    const said = error instanceof Error ? error.message : String(error)
+    lineStore.fail({
+      key: `unexpected:${said}`,
+      text: { key: 'errors.unexpected' },
+      detail: cleanIpcError(said),
+      testid: 'app-error',
+    })
+  })
+  const reportTrashFailure = useStableCallback(
+    (path: string, name: string, missing?: boolean): void =>
+      lineStore.fail({
+        key: `trash:${path}`,
+        text: { key: 'errors.trash', values: { name } },
+        detail: path,
+        ...(missing && { why: { key: 'queueNotice.why.fileGone' } }),
         testid: 'app-error',
       }),
-    [store, tr],
   )
+  const onFileGone = useStableCallback((path: string) => lineStore.settle(`trash:${path}`))
   const raiseUndo = useCallback(
     (
       text: string,
@@ -1163,36 +1186,16 @@ export default function App(): React.JSX.Element {
     [raiseUndo, sayUndone],
   )
   useEffect(() => clearActionUndo, [])
-  // The route out for a failure raised deep in the tree — the quality report, the stats
-  // image, a dragged cover — none of which can reach the store from where they live. Same
-  // red persistent card as setAppError, but taking a ready message: those callers know
-  // exactly what failed, so they translate it themselves rather than squeezing it through
-  // the AppError kinds. Memoized: an unstable value here would re-render every consumer.
+  useRefusals(lineStore)
+  // Memoized: an unstable value here would draw every consumer again.
   const toastReporter = useMemo<ToastReporter>(
     () => ({
-      reportError: (message, tone = 'danger') =>
-        void pushToast(
-          store,
-          tone === 'danger'
-            ? { key: 'app-error', tone, message, testid: 'app-error' }
-            : // Same keyed card as notifyEdit, so a burst of edits leaves the latest line.
-              {
-                key: 'rekordbox-edit',
-                tone,
-                message,
-                duration: 5000,
-                testid: 'rekordbox-edit-notice',
-              },
-        ),
       reportNotice: (message, tone) => sayResult(message, tone, 'rekordbox-edit-notice'),
       reportUndo: (message, undo, { testid, ...opts } = {}) =>
         offerStep(message, { ...opts, undo }, { testid }).drop,
     }),
-    [store, offerStep, sayResult],
+    [offerStep, sayResult],
   )
-  // The activity log: always-accumulating feed of background work, shown in a
-  // movable floating panel the user toggles.
-  const { store: activityStore, clear: clearActivity, report: reportActivity } = useActivityLog()
   const [activityOpen, setActivityOpen] = useState(false)
   const [visitedActivity, setVisitedActivity] = useState<{ id: string; count: number } | null>(null)
   const closeActivity = useCallback(() => {
@@ -1247,8 +1250,23 @@ export default function App(): React.JSX.Element {
     // Fired async after the first read lands, so closing over the hook defined right
     // below is safe — the launch decision itself lives in useLaunchModals.
     onFirstLoad: (s) => decideOnLoad(s),
-    onLoadError: () => setAppError({ kind: 'settingsLoad' }),
-    onSaveError: () => setAppError({ kind: 'settingsSave' }),
+    onLoadError: (error) =>
+      lineStore.fail({
+        key: 'settings-load',
+        text: { key: 'errors.settingsLoad' },
+        why: { key: 'errors.settingsLoadWhy' },
+        detail: reasonOf(error, tr).detail,
+        testid: 'app-error',
+      }),
+    onSaveError: (error) =>
+      lineStore.fail({
+        key: 'settings-save',
+        text: { key: 'errors.settingsSave' },
+        why: { key: 'errors.settingsSaveWhy' },
+        ...reasonOf(error, tr),
+        testid: 'app-error',
+      }),
+    onSaved: () => lineStore.settle('settings-save'),
   })
   useEffect(() => setAudioOutput(settings?.audioOutput?.id ?? ''), [settings?.audioOutput?.id])
   useEffect(() => setHeadphones(settings?.headphones ?? null), [settings?.headphones])
@@ -1588,15 +1606,10 @@ export default function App(): React.JSX.Element {
   // would otherwise vanish into the devtools console — a failure indistinguishable
   // from success. Surface them.
   useEffect(() => {
-    const onRejection = (e: PromiseRejectionEvent): void => {
-      setAppError({
-        kind: 'unexpected',
-        detail: e.reason instanceof Error ? e.reason.message : String(e.reason),
-      })
-    }
+    const onRejection = (e: PromiseRejectionEvent): void => sayUnexpected(e.reason)
     window.addEventListener('unhandledrejection', onRejection)
     return () => window.removeEventListener('unhandledrejection', onRejection)
-  }, [setAppError])
+  }, [sayUnexpected])
 
   // The native menu triggers actions by command id, the same registry the
   // palette and keyboard shortcuts use, so the three surfaces never drift apart.
@@ -1949,37 +1962,18 @@ export default function App(): React.JSX.Element {
   )
 
   const [revealing, setRevealing] = useState<CueSpot | null>(null)
-  // What an edit to rekordbox did, or why it did nothing: one keyed line, so a burst of
-  // edits leaves the latest answer, not a stack, and it leaves on its own like any notice. What
-  // went well is the bar's.
+  // What the last edit of a playlist did, to take it off the line when a copy put back undoes it.
   const takeEditBack = useRef<(() => void) | undefined>(undefined)
-  const dropEditCard = useCallback(() => {
-    for (const toast of store.getState().toasts)
-      if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
-  }, [store])
   const notifyEdit = useCallback(
     (text: string, tone: EditTone) => {
-      if (tone === 'done' || tone === 'warn') {
-        // A card still saying that the change waits would deny it.
-        dropEditCard()
-        takeEditBack.current = lineStore.say({ text, tone, testid: 'rekordbox-edit-notice' })
-        return
-      }
-      pushToast(store, {
-        key: 'rekordbox-edit',
-        tone,
-        message: text,
-        duration: 5000,
-        testid: 'rekordbox-edit-notice',
-      })
+      takeEditBack.current = lineStore.say({ text, tone, testid: 'rekordbox-edit-notice' })
     },
-    [store, lineStore, dropEditCard],
+    [lineStore],
   )
   const queueLine = useMemo((): QueueLine => {
     const told =
       (tell: QueueLine['say']): QueueLine['say'] =>
       (message) => {
-        dropEditCard()
         const back = tell(message)
         takeEditBack.current = back
         return back
@@ -1988,9 +1982,10 @@ export default function App(): React.JSX.Element {
       say: told(lineStore.say),
       arrive: told(lineStore.arrive),
       announce: lineStore.announce,
+      record: lineStore.record,
       getState: lineStore.getState,
     }
-  }, [lineStore, dropEditCard])
+  }, [lineStore])
   const {
     sourceProgram,
     resultsTab,
@@ -2130,6 +2125,22 @@ export default function App(): React.JSX.Element {
     PROGRAM_QUEUES.virtualdj.source,
     noteSessionCreated,
   )
+  const held = useMemo(() => {
+    return {
+      rekordbox: holdOf(rekordboxQueue.state),
+      engine: holdOf(engineCueQueue.state),
+      traktor: holdOf(traktorCueQueue.state),
+      serato: holdOf(seratoCueQueue.state),
+      virtualdj: holdOf(virtualdjCueQueue.state),
+    }
+  }, [
+    rekordboxQueue.state,
+    engineCueQueue.state,
+    traktorCueQueue.state,
+    seratoCueQueue.state,
+    virtualdjCueQueue.state,
+  ])
+  const seeSteps = useRecovery(lineStore, overlays.openRecovery, held)
   const maximizedBar = useMemo((): MaximizedBar => {
     const queues: Record<CueProgram, QueueHandle> = {
       rekordbox: rekordboxQueue,
@@ -2160,6 +2171,7 @@ export default function App(): React.JSX.Element {
           onApplyNow: queue.applyNow,
           onCloseProgram: queue.closeProgram,
           onDiscard: () => void queue.discard(),
+          onSteps: () => seeSteps(program),
         },
       ]
     }
@@ -2168,7 +2180,7 @@ export default function App(): React.JSX.Element {
         <QueuePill queues={(program ? [program] : QUEUE_PILL_ORDER).flatMap(queueOf)} {...place} />
       ),
     }
-  }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue])
+  }, [rekordboxQueue, engineCueQueue, traktorCueQueue, seratoCueQueue, virtualdjCueQueue, seeSteps])
   const queuePill = useMemo(() => maximizedBar.queuePill(), [maximizedBar])
   // Its state lives in usbExportStore, outside React; App reads only whether there is one, so a
   // byte tick never re-renders the app.
@@ -2907,10 +2919,6 @@ export default function App(): React.JSX.Element {
         !awaited(offered.at))
 
   const lastOrder = useRef<OrderMade | null>(null)
-  const tellRefused = (reason: 'unreadable' | 'stale'): void => {
-    const message = refusalMessage(tr, { applied: false, reason }, sourceEdit?.messagePrefix)
-    if (message) notifyEdit(message.text, message.tone)
-  }
   // A move, dropped, typed or stepped, and a renumber are steps of ⌘Z like a tag edit. Recorded
   // as they are asked for, since a ⌘Z pressed during the write means this and nothing older.
   const editOrder = useStableCallback(
@@ -3157,14 +3165,12 @@ export default function App(): React.JSX.Element {
 
   useBakedReport(tracks)
   useVerificationUpdates({ tracksRef, updateTrack, heldTrack })
-  const reportRetireFailure = useStableCallback((fileName: string) =>
-    setAppError({ kind: 'trash', detail: fileName }),
-  )
   useRetireSuperseded({
     tracks,
     updateTrack,
     removeTracks,
-    reportTrashFailure: reportRetireFailure,
+    reportTrashFailure,
+    onFileGone,
     onTrimDropped: reportTrimDropped,
     onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
@@ -3496,13 +3502,12 @@ export default function App(): React.JSX.Element {
     covers: (string | undefined)[]
     offered?: OfferedUndo
   } | null>(null)
-  const failureOf = (e: unknown): string =>
-    mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' }))
+  const failureOf = (e: unknown): string => mainErrorMessage(e, tr, tr('errors.unexpected'))
   // What an undo could not bring back stays in Copies, so it is said until each file is dealt with
   // there. One failure per undo: ten files of an unplugged disk are one thing to tell.
   const notPutBack = useRef(new Map<string, { backupId: string; name: string; reason: string }[]>())
   const sayNotPutBack = useStableCallback(
-    (key: string, files: { backupId: string; name: string; reason: string }[]) => {
+    (key: string, files: { backupId: string; name: string; reason: string }[], told?: true) => {
       if (files.length === 0) {
         notPutBack.current.delete(key)
         lineStore.settle(key)
@@ -3514,8 +3519,10 @@ export default function App(): React.JSX.Element {
         key,
         text:
           files.length === 1
-            ? tr('trash.restoreFailed', { name, reason })
-            : tr('trash.restoreFailedMany', { name, count: files.length - 1, reason }),
+            ? { key: 'trash.notPutBack', values: { name } }
+            : { key: 'trash.notPutBackMany', values: { name, count: files.length - 1 } },
+        why: reason,
+        ...(told && { told }),
         testid: 'trash-undo-failed',
         onClose: () => notPutBack.current.delete(key),
       })
@@ -3525,7 +3532,7 @@ export default function App(): React.JSX.Element {
   const dealtWithBackups = useStableCallback((listed: Set<string>) => {
     for (const [key, files] of [...notPutBack.current]) {
       const left = files.filter(({ backupId }) => listed.has(backupId))
-      if (left.length < files.length) sayNotPutBack(key, left)
+      if (left.length < files.length) sayNotPutBack(key, left, true)
     }
   })
   const offerTrashUndo = useStableCallback((kept: { track: TrackItem; backupId: string }[]) => {
@@ -3670,8 +3677,8 @@ export default function App(): React.JSX.Element {
     saveSettings,
     processAll,
     openConfirm: overlays.openConfirm,
-    reportTrashFailure: (name, missing) =>
-      setAppError({ kind: missing ? 'trashMissing' : 'trash', detail: name }),
+    reportTrashFailure,
+    onFileGone,
     offerTrashUndo,
     // The old entry left the snapshot's library, so refresh it — that recompute is
     // also what retires the footer's "remove the old copy" link. The line confirms
@@ -5351,7 +5358,12 @@ export default function App(): React.JSX.Element {
       await addToWorkingList(paths, recording.id)
     } catch (e) {
       releaseAutoMatchPaths(paths)
-      setNotice(mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })))
+      lineStore.fail({
+        key: 'cuts-added',
+        text: { key: 'notices.cutsNotAdded' },
+        ...reasonOf(e, tr),
+        testid: 'app-error',
+      })
       return
     }
     setCutSides((prev) => [...prev, { recordingId: recording.id, result }])
@@ -5420,7 +5432,7 @@ export default function App(): React.JSX.Element {
     taken: TakenRows
     letGo: () => void
     // Says the undo moved nothing, with a way to try it again.
-    offerAgain: (message: string) => void
+    offerAgain: (reason: Pick<FailureTold, 'why' | 'detail'>) => void
   }
   const undoFilesOf = (files: FileStep): void =>
     queueUndo(() => {
@@ -5460,7 +5472,13 @@ export default function App(): React.JSX.Element {
       listUndoCovers.current = listUndoCovers.current.filter((held) => held !== covers)
       revokeDisplacedCovers(covers, [...tracksRef.current.map((t) => t.coverUrl), ...heldCovers()])
     }
-    let dismiss = (): void => {}
+    // One per cut: another side's would take its place, and it is the only way back to these songs.
+    const key = `cuts-undo:${taken.seq}`
+    let takeBack = (): void => {}
+    const dismiss = (): void => {
+      takeBack()
+      lineStore.settle(key)
+    }
     let forgotten = false
     const files: FileStep = {
       side: track.inputPath,
@@ -5475,26 +5493,22 @@ export default function App(): React.JSX.Element {
         void refreshTrash()
       },
     }
-    const offerAgain = (message: string): void => {
-      // Its side left the list while it ran, and there is nothing to try again on.
-      if (forgotten) {
-        toastReporter.reportError(message)
-        return
-      }
-      const id = pushToast(store, {
-        key: 'side-recut-failed',
-        tone: 'danger',
-        message,
-        testid: 'app-error',
-        action: {
-          label: { key: 'notices.undo' },
-          // The undo takes this notice down once it starts, and it does not while another one runs.
-          onAction: () => undoFilesOf(files),
+    const offerAgain: RecutDone['offerAgain'] = (reason) =>
+      lineStore.fail({
+        key,
+        text: {
+          key: 'notices.cutsNotUndone',
+          values: { name: track.meta.title || track.listLabel },
         },
-        onDismiss: () => dropFileSteps(files.side),
+        ...reason,
+        testid: 'app-error',
+        // With its side off the list while it ran, there is nothing to try again on.
+        ...(!forgotten && {
+          // The undo takes this down once it starts, and it does not while another one runs.
+          action: { label: UNDO_LABEL, icon: 'undo', run: () => undoFilesOf(files) },
+          onClose: () => dropFileSteps(files.side),
+        }),
       })
-      dismiss = () => dismissToast(store, id)
-    }
     listUndoCovers.current.push(covers)
     holdTracks(leaving)
     recordTagSnapshot(
@@ -5565,7 +5579,7 @@ export default function App(): React.JSX.Element {
       })
     void refreshTrash()
     const count = plan.filter((piece) => piece.kind !== 'gone').length
-    dismiss = raiseUndo(tr('header.batchUpdated', { count }), () => undoFilesOf(files))
+    takeBack = raiseUndo(tr('header.batchUpdated', { count }), () => undoFilesOf(files))
   })
   const recutOf = ({ track, side: opened }: SplitSideOpening) => {
     if (!opened) return undefined
@@ -5622,7 +5636,7 @@ export default function App(): React.JSX.Element {
             ? await window.api.undoResplit(track.inputPath, undo, keep)
             : { notRemoved: [], notRestored: [] }
           const failed = Math.max(notRemoved.length, notRestored.length)
-          const failure = tr('musicReview.done.undoFailed', { count: failed })
+          const failure = { key: 'musicReview.done.undoFailed', values: { count: failed } }
           const at = piecesLeft(paths, notRemoved)
           const nothingMoved =
             failed > 0 &&
@@ -5631,10 +5645,11 @@ export default function App(): React.JSX.Element {
             [...at].every(([from, to]) => from === to)
           // With only finished songs and no file to put back, the side alone goes back.
           if (nothingMoved && (backups.length > 0 || keep.length < paths.length)) {
-            offerAgain(failure)
+            offerAgain({ why: failure })
             return 'none'
           }
-          if (failed > 0) toastReporter.reportError(failure)
+          if (failed > 0)
+            lineStore.fail({ key: `cuts-left:${taken.seq}`, text: failure, testid: 'app-error' })
 
           const gone = paths.flatMap((path, i) => {
             const row = pieceNow(i)
@@ -5690,7 +5705,7 @@ export default function App(): React.JSX.Element {
           return failed > 0 ? 'some' : 'all'
         })
       } catch (e) {
-        offerAgain(mainErrorMessage(e, tr, tr('transfer.undoFailed')))
+        offerAgain(reasonOf(e, tr))
         return 'none'
       } finally {
         for (const path of paths) reclaimFileRef.current(path)
@@ -6784,9 +6799,9 @@ export default function App(): React.JSX.Element {
     }
     return states
   }, [browser.playlist?.id, sourceProgram, scopeTracks, gridReviews.entries, playlistScope])
-  const editMatching = useMatchingEdit(notifyEdit)
-  const runMatchingEdits = useMatchingSteps(notifyEdit)
-  const editMatchings = useMatchingEdits(notifyEdit)
+  const editMatching = useMatchingEdit()
+  const runMatchingEdits = useMatchingSteps()
+  const editMatchings = useMatchingEdits()
   const focusedRowKey = (): string | undefined =>
     [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0]
   const preparedOf = (t: TrackItem): PreparedTrack => ({
@@ -6823,6 +6838,7 @@ export default function App(): React.JSX.Element {
       if (joins) last.offered?.join()
       prepareRun.current = run
       run.steps.push({ count, takeBack })
+      lineStore.settle(`prepare:${kind}`)
       const total = run.steps.reduce((sum, step) => sum + step.count, 0)
       const one = kind === 'sent' ? 'notices.prepared' : 'notices.unprepared'
       const many = kind === 'sent' ? 'notices.preparedMany' : 'notices.unpreparedMany'
@@ -6832,17 +6848,26 @@ export default function App(): React.JSX.Element {
           undo: async () => {
             let went = true
             // Newest first: a removed track's place was counted with the earlier ones gone.
-            for (const step of run.steps.toReversed())
-              if (!(await step.takeBack())) {
-                went = false
-                toastReporter.reportError(tr('notices.prepareFailed'))
-              }
+            for (const step of run.steps.toReversed()) if (!(await step.takeBack())) went = false
+            sayPrepareUndone(went)
             return went
           },
         },
       )
     },
   )
+  // One each, as a track that goes in says nothing of another that could not be taken out.
+  const sayNotPrepared = useStableCallback((what: 'sent' | 'removed' | 'undone'): void =>
+    lineStore.fail({
+      key: `prepare:${what}`,
+      text: { key: 'notices.prepareFailed' },
+      testid: 'app-error',
+    }),
+  )
+  const sayPrepareUndone = useStableCallback((went: boolean): void => {
+    if (went) lineStore.settle('prepare:undone')
+    else sayNotPrepared('undone')
+  })
   const sendToPrepare = useStableCallback(
     async (
       program: DjProgram,
@@ -6851,7 +6876,7 @@ export default function App(): React.JSX.Element {
     ): Promise<void> => {
       const added = await window.api.prepare.add(program, tracks)
       if (added === null) {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared('sent')
         return
       }
       if (added.length === 0) {
@@ -6877,7 +6902,7 @@ export default function App(): React.JSX.Element {
       onRemoved?.()
       const removed = await removal
       if (removed === null) {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared('removed')
         return
       }
       if (removed.length === 0) return
@@ -6894,10 +6919,11 @@ export default function App(): React.JSX.Element {
     async (program: DjProgram, held: PreparedTrack[], savedIn?: string): Promise<void> => {
       const removed = await window.api.prepare.remove(program, held)
       if (removed === null) {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared('removed')
         return
       }
       if (removed.length === 0) return
+      lineStore.settle('prepare:removed')
       prepareRun.current = null
       // It says where the tracks went: «Prepare emptied» after saving read as the picks thrown
       // away.
@@ -6908,7 +6934,7 @@ export default function App(): React.JSX.Element {
         {
           undo: async () => {
             const went = await window.api.prepare.restore(program, removed)
-            if (!went) toastReporter.reportError(tr('notices.prepareFailed'))
+            sayPrepareUndone(went)
             return went
           },
         },
@@ -7951,9 +7977,7 @@ export default function App(): React.JSX.Element {
   const askWhereToAdd = useStableCallback(async (node: SourceNode, targets: TrackItem[]) => {
     const entries = await window.api.dj.playlist(editProgram, node.id).catch(() => null)
     if (!entries) {
-      const refused: RekordboxEditResult = { applied: false, reason: 'unreadable' }
-      const message = refusalMessage(tr, refused, sourceEdit?.messagePrefix)
-      if (message) notifyEdit(message.text, message.tone)
+      tellEdit(editProgram, { applied: false, reason: 'unreadable' })
       return
     }
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t.meta]))
@@ -8057,7 +8081,7 @@ export default function App(): React.JSX.Element {
         })
         collection = reviewableByPath(entries)
       } catch {
-        toastReporter.reportError(tr('notices.prepareFailed'))
+        sayNotPrepared('sent')
         return
       }
     }
@@ -8482,12 +8506,12 @@ export default function App(): React.JSX.Element {
       }
       const now = await window.api.dj.playlist(editProgram, playlistId).catch(() => null)
       if (!now) {
-        tellRefused('unreadable')
+        tellEdit(editProgram, { applied: false, reason: 'unreadable' })
         return 'kept'
       }
       const linkIds = linksBefore(change, now)
       if (!linkIds) {
-        tellRefused('stale')
+        tellEdit(editProgram, { applied: false, reason: 'stale' }, playlistId, name)
         return 'gone'
       }
       const edit: OrderEdit = { kind: 'reorder', playlistId, linkIds }
@@ -8632,12 +8656,12 @@ export default function App(): React.JSX.Element {
   const rowsRenamed = (playlistId: string): boolean => {
     if (!SOURCE_PROGRAMS[editProgram].linksByPlace || orderComingBack.current !== playlistId)
       return false
-    const message = refusalMessage(
-      tr,
-      { applied: false, reason: 'stale' },
-      sourceEdit?.messagePrefix,
+    tellHeldBack(
+      [
+        tr('queueNotice.listNotChanged', { playlist: browser.playlist?.name ?? '' }),
+        tr('queueNotice.why.listChanged', { program: LIBRARY_NAME[editProgram] }),
+      ].join(' · '),
     )
-    if (message) tellHeldBack(message.text)
     return true
   }
   const removeFromRekordbox = useStableCallback((linkIds: string[]) => {
@@ -8753,7 +8777,12 @@ export default function App(): React.JSX.Element {
           void queryClient.invalidateQueries({ queryKey: [read, program] })
         void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
         if (left.length < count)
-          toastReporter.reportError(tr('lostFiles.notDeleted', { count: count - left.length }))
+          lineStore.fail({
+            key: `lost-files:${program}`,
+            text: { key: 'lostFiles.notDeleted', values: { count: count - left.length } },
+            testid: 'app-error',
+          })
+        else lineStore.settle(`lost-files:${program}`)
       },
     })
   })
@@ -9272,8 +9301,16 @@ export default function App(): React.JSX.Element {
           tr('notices.copiedTracklistWithout', { count: skipped }),
           'warn',
         )
-    } catch {
-      if (copy === lastTracklistCopy.current) setNotice(tr(`sources.failed.${source}`))
+      lineStore.settle('tracklist')
+    } catch (error) {
+      if (copy !== lastTracklistCopy.current) return
+      lineStore.fail({
+        key: 'tracklist',
+        text: { key: 'notices.tracklistNotCopied', values: { name: node.name } },
+        why: { key: 'notices.programUnread', values: { program: tr(`sources.${source}`) } },
+        detail: reasonOf(error, tr).detail,
+        testid: 'app-error',
+      })
     }
   })
   const hideToReview = useStableCallback(() => {
@@ -9932,9 +9969,18 @@ export default function App(): React.JSX.Element {
     settings === null || KEEPS_FLOW_WAITING.has(overlays.activeModal?.type ?? '')
   const openCueFlow = useStableCallback((text: string) => {
     const unpacked = unpackCueFlow(text)
-    if (unpacked.ok) setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
-    else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
-    else toastReporter.reportError(tr('settings.cueFlows.notAFlow'))
+    if (unpacked.ok) {
+      lineStore.settle('cue-flow')
+      setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
+      return
+    }
+    if (refusedInWindow(unpacked.reason)) return
+    lineStore.fail({
+      key: 'cue-flow',
+      text: { key: 'settings.cueFlows.notOpened' },
+      why: { key: FLOW_REFUSED[unpacked.reason] },
+      testid: 'app-error',
+    })
   })
   // Listening first, then taking what arrived before: a flow pushed in between is not lost.
   useEffect(() => {
@@ -9994,10 +10040,10 @@ export default function App(): React.JSX.Element {
       launchMusic: () =>
         !!settingsRef.current?.addToAppleMusic ||
         tracksRef.current.some((t) => t.fromAppleMusic || t.musicPersistentId),
-      onRowsRemoved: (paths) =>
-        removeTrashed(
-          tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id),
-        ),
+      onRowsRemoved: (paths) => {
+        for (const path of paths) onFileGone(path)
+        removeTrashed(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
+      },
     })
   }, [
     reviewKind,
@@ -10005,6 +10051,7 @@ export default function App(): React.JSX.Element {
     reviewIds,
     reviewMode,
     removeTrashed,
+    onFileGone,
     tracksRef,
     reviewGenreSeparator,
     listReviewRows,
@@ -11154,7 +11201,6 @@ export default function App(): React.JSX.Element {
                     nodes={transferModal.nodes}
                     onClose={() => setTransferModal(null)}
                     onUndone={() => {
-                      dropEditCard()
                       takeEditBack.current?.()
                       // The copy put back is announced by no queue apply, and the window keeps
                       // its focus, so the tabs would still offer what the transfer wrote.

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { Suspense, useMemo } from 'react'
 import { effectiveMeta } from '../../../shared/customFields'
-import type { DjProgram } from '../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { formatExtension, resolveJobFormat } from '../../../shared/format'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
@@ -15,15 +15,19 @@ import type {
   TrackMetadata,
 } from '../../../shared/types'
 import type { ActiveModal } from '../hooks/useOverlays'
+import { readAllTracksOf } from '../hooks/useSourceBrowser'
 import { cachedSpectrumOf } from '../hooks/useSpectrogram'
 import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
+import { isMacOS } from '../lib/platform'
 import { withCachedQualityTag } from '../lib/qualityTag'
-import { tracksToCompare } from '../lib/tracksToCompare'
+import { sourceCollectionOptions } from '../lib/sourcePrograms'
+import { libraryToCompare, tracksToCompare } from '../lib/tracksToCompare'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
+import { RecoveryDialog } from './RecoveryDialog'
 
 // On-demand overlays: none is part of the first paint (each renders only behind its
 // activeModal branch), so each is split into its own chunk and kept out of the startup
@@ -283,6 +287,11 @@ export function Overlays({
         )}
       </ModalExit>
       <ModalExit>
+        {activeModal?.type === 'recovery' && (
+          <RecoveryDialog program={activeModal.program} hold={activeModal.hold} onClose={close} />
+        )}
+      </ModalExit>
+      <ModalExit>
         {activeModal?.type === 'recorder' && (
           <RecorderModal onClose={close} onFinish={onFinishRecording} onName={onNameRecording} />
         )}
@@ -292,6 +301,44 @@ export function Overlays({
           <VinylLabelModal
             settings={settings}
             tracks={tracksToCompare(selected, visibleTracks)}
+            // Of what is in the rail, each read on its own: one that is not there or cannot be
+            // read leaves the rest, and Music, which is slow, holds nobody back.
+            library={() => {
+              const shown = (source: PlaylistSource): boolean =>
+                !settings.hiddenSources?.includes(source)
+              const programs = DJ_PROGRAMS.filter(shown).map((p) =>
+                queryClient.fetchQuery(sourceCollectionOptions(p)),
+              )
+              const music =
+                isMacOS() && shown('appleMusic')
+                  ? [
+                      queryClient
+                        .fetchQuery({
+                          // A key of its own: under the one of the list, last session's snapshot
+                          // would answer while Music is still being read.
+                          queryKey: ['vinyl-library', 'appleMusic'],
+                          queryFn: readAllTracksOf('appleMusic'),
+                          staleTime: 60_000,
+                        })
+                        .then((entries) =>
+                          entries.flatMap((e) =>
+                            e.path && !e.separator
+                              ? [
+                                  {
+                                    path: e.path,
+                                    title: e.preview?.title ?? '',
+                                    artist: e.preview?.artist ?? '',
+                                  },
+                                ]
+                              : [],
+                          ),
+                        ),
+                    ]
+                  : []
+              return [...programs, ...music].map((read) =>
+                read.then((one) => libraryToCompare([one])),
+              )
+            }}
             onSave={saveSettings}
             onClose={close}
           />

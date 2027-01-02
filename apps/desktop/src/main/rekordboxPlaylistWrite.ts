@@ -28,6 +28,7 @@ import type {
 import { backupOf } from './libraryBackups'
 import { reindexedPhrases } from './phraseReindex'
 import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
+import { type LeftFile, mayGoBack, toMoveOut, toPutBack } from './recoveryFiles'
 import {
   type AnalysisPlan,
   analysisPathOf,
@@ -108,7 +109,7 @@ import {
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
 import { checkpointCollection, restoreCollection, writeBackup } from './rekordboxSessionBackup'
 import { type AnalysisWaves, waveSpanMs, writeWaveFiles } from './rekordboxWaveWrite'
-import { replaceFile } from './replaceFile'
+import { replaceFile, replaceTempOf } from './replaceFile'
 
 // Writes a batch of organising operations into the user's rekordbox collection, the one
 // library they cannot rebuild. Same bargain as the repoint (rekordboxLibrary.ts): the
@@ -173,14 +174,32 @@ async function xmlTakesNode(xmlPath: string): Promise<boolean> {
 
 // Through replaceFile rather than a copy over it: the write kept a read-only file read-only,
 // and a copy onto it is refused.
-async function restoreFile(path: string): Promise<void> {
+async function restoreFile(path: string): Promise<boolean> {
   try {
     await replaceFile(path, await readFile(backupOf(path, 'backup'), 'utf8'))
+    return true
   } catch (err) {
     log.error(
       `rekordbox ${path} could not be restored from ${backupOf(path, 'backup')}: ${String(err)}`,
     )
+    return false
   }
+}
+
+function toUndo(
+  collectionPath: string,
+  lost: boolean,
+  files: string[],
+  created: CreationLog,
+): LeftFile[] {
+  const back = [...(lost ? [collectionPath] : []), ...files]
+  return [
+    ...toMoveOut([
+      ...created.flatMap(({ path, folder }) => (folder ? [] : [path])),
+      ...files.map(replaceTempOf),
+    ]),
+    ...toPutBack(back.map((path) => [path, backupOf(path, 'backup')])),
+  ]
 }
 
 // Undoes the open transaction; false when even that failed, so the collection's state is
@@ -1019,7 +1038,9 @@ export async function applyRekordboxBatch(
   ops: QueueOp[],
   deps: PlaylistWriteDeps,
 ): Promise<BatchResult> {
-  const limit = deps.perWrite ?? PER_WRITE
+  // On hold it goes in whole or not at all: an earlier write of it would be told as done, and the
+  // copy the DJ may go back to does not have it.
+  const limit = mayGoBack(collectionPath) ? Number.POSITIVE_INFINITY : (deps.perWrite ?? PER_WRITE)
   const parts: QueueOp[][] = [[]]
   let weight = 0
   for (const op of ops) {
@@ -1285,11 +1306,16 @@ async function applyRekordboxWrite(
   } catch (err) {
     const known = rollback(db, deps.onRollback)
     db.close()
-    if (xmlWritten) await restoreFile(xmlPath)
-    if (!known && !(await restoreCollection(collectionPath)))
-      return { ok: false, reason: 'write-unknown' }
+    const left = xmlWritten && !(await restoreFile(xmlPath)) ? [xmlPath] : []
+    const lost = !known && !(await restoreCollection(collectionPath))
     await removeAnalysisFiles(created)
-    if (!(await restoreGridFiles(anlzFiles))) return { ok: false, reason: 'write-unknown' }
+    left.push(...(await restoreGridFiles(anlzFiles)))
+    if (lost || left.length > 0)
+      return {
+        ok: false,
+        reason: 'write-unknown',
+        broke: [{ store: 'library', files: toUndo(collectionPath, lost, left, created) }],
+      }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)
     return { ok: false, reason: 'write-failed' }

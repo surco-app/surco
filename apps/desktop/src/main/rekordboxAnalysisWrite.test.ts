@@ -117,7 +117,7 @@ const comment = (): CommentOp => ({
   id: 'c',
   kind: 'comment',
   contentId: '101',
-  path: '/Volumes/Public/Music/Night Train.aiff',
+  path: '/Volumes/NoSuchNAS/Music/Night Train.aiff',
   label: 'Night Train',
   count: '32',
   mode: 'prepend',

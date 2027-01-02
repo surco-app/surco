@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc3,
-  Fullscreen,
   ListPlus,
   Loader2,
   Merge,
@@ -21,6 +20,7 @@ import {
   DEFAULT_PRINTER,
   type LabelPrinter,
   type LabelSpot,
+  MAX_LABEL_COPIES,
   SYSTEM_PRINTER,
   SYSTEM_PRINTER_ID,
 } from '../../../shared/labelPrinters'
@@ -75,6 +75,8 @@ import {
 } from '../lib/vinylLabelPrint'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { isCut } from './ActionLine'
+import { CountStepper } from './CountStepper'
+import { EmptyDisc } from './EmptyDisc'
 import { FailureNote } from './FailureNote'
 import { LabelLook } from './LabelLook'
 import { LabelPrinterPicker } from './LabelPrinterPicker'
@@ -270,8 +272,6 @@ function LabelPreview({
   printer,
   font,
   ready,
-  fit,
-  onFit,
   onMove,
 }: {
   label: VinylLabelText
@@ -279,9 +279,6 @@ function LabelPreview({
   font: LabelFont
   // Whether the font is there to draw with.
   ready: boolean
-  // Whether the type is set to fit in one label, and null when this count fits at no size.
-  fit: boolean | null
-  onFit: () => void
   // Without a place, the text goes back to the corner.
   onMove: (spot?: LabelSpot) => void
 }): React.JSX.Element {
@@ -323,22 +320,7 @@ function LabelPreview({
         onHold={setHeld}
         onMove={onMove}
       />
-      <div className="relative flex h-9 items-center justify-center gap-0.5">
-        {/* At the edge of the label, so the count of labels stays in its middle. */}
-        <span className="absolute right-0">
-          <button
-            type="button"
-            data-testid="vinyl-fit"
-            aria-label={tr('vinylLabel.fit')}
-            aria-pressed={fit === true}
-            aria-disabled={fit === null || undefined}
-            onClick={() => fit !== null && onFit()}
-            className={`${ICON_BUTTON} aria-disabled:opacity-40 aria-pressed:text-[var(--color-accent)]`}
-          >
-            <Fullscreen className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={tr('vinylLabel.fit')} />
-          </button>
-        </span>
+      <div data-testid="vinyl-label-pager" className="flex h-9 items-center justify-center gap-0.5">
         {total > 1 && (
           <>
             <button
@@ -531,12 +513,14 @@ let follower = 0
 export function VinylLabelModal({
   settings,
   tracks = [],
+  library,
   onSave,
   onClose,
 }: {
   settings: Settings
   // Those a count may be compared with, the selected one first.
   tracks?: ComparedTrack[]
+  library?: () => Promise<ComparedTrack[]>[]
   onSave: (patch: Partial<Settings>) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -936,9 +920,28 @@ export function VinylLabelModal({
               className="-mr-[9px] -ml-3 min-h-0 flex-1 overflow-y-auto pl-3"
             >
               {rows.length === 0 && (
-                <p className="truncate py-3 text-sm text-fg-dim">
-                  {tr('vinylLabel.first', { key: parts[0].key, beats: block })}
-                </p>
+                // The empty state of the list of Surco, with its record: here the record is
+                // the one on the platter.
+                <div
+                  data-testid="vinyl-empty"
+                  className="flex h-full flex-col items-center justify-center pb-6 text-center"
+                >
+                  <span className="mb-4 flex justify-center">
+                    <EmptyDisc />
+                  </span>
+                  <p
+                    className="empty-copy-in text-base font-semibold tracking-[-0.01em] text-fg"
+                    style={{ animationDelay: '0.10s' }}
+                  >
+                    {tr('vinylLabel.firstTitle')}
+                  </p>
+                  <p
+                    className="empty-copy-in mt-1.5 text-sm text-fg-dim"
+                    style={{ animationDelay: '0.16s' }}
+                  >
+                    {tr('vinylLabel.first', { beats: block })}
+                  </p>
+                </div>
               )}
               {rows.map((r, i) => {
                 const differs = inTrack !== null && inTrack[i] !== r.beats
@@ -1132,6 +1135,7 @@ export function VinylLabelModal({
               </button>
               <CompareButton
                 tracks={tracks}
+                library={library}
                 disabled={rows.length === 0}
                 onPick={(track) => void compare(track)}
               />
@@ -1145,18 +1149,36 @@ export function VinylLabelModal({
               printer={printer}
               font={worn}
               ready={ready}
-              fit={fitting === null ? null : fitted !== null}
-              onFit={() => onSave({ vinylFit: !settings.vinylFit })}
               onMove={moveText}
             />
             {tab === 'count' && (
-              <LabelLook font={font} fitted={fitted} copies={copies} onSave={onSave} />
+              <LabelLook
+                font={font}
+                fitted={fitted}
+                fit={fitting === null ? null : fitted !== null}
+                onSave={onSave}
+              />
             )}
           </div>
           <ScrollFade testid="vinyl-side-more" show={moreBelow} />
         </div>
       </div>
       <div className="-mx-6 -mb-3 mt-4 flex shrink-0 items-center gap-2 border-t border-[var(--color-line)] px-6 pt-3">
+        {/* Of the printing and not of the type, so beside the button that prints them. */}
+        <span className="mr-1 text-xs text-fg-muted">{tr('vinylLabel.copies')}</span>
+        <CountStepper
+          value={copies}
+          shown={String(copies)}
+          min={1}
+          max={MAX_LABEL_COPIES}
+          onChange={(labelCopies) => onSave({ labelCopies })}
+          labels={{ fewer: tr('vinylLabel.copyLess'), more: tr('vinylLabel.copyMore') }}
+          testids={{
+            fewer: 'vinyl-copies-less',
+            value: 'vinyl-copies',
+            more: 'vinyl-copies-more',
+          }}
+        />
         <div className="flex min-w-0 flex-1 justify-end text-xs">
           {failure && <FailureNote testid="vinyl-problem" text={failure} />}
         </div>

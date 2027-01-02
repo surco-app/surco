@@ -208,7 +208,8 @@ async function repairEngine(
       return results
     },
   })
-  if (flushed.blocked === ENGINE_KEYS.runningReason && deps.enqueue) {
+  const waits = flushed.blocked === ENGINE_KEYS.runningReason || flushed.blocked === 'write-unknown'
+  if (waits && deps.enqueue) {
     deps.enqueue(repoints)
     return [...outcomes, ...counted.map(({ id }): DamageOutcome => ({ id, state: 'pending' }))]
   }

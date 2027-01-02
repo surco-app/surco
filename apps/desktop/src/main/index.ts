@@ -58,6 +58,7 @@ import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
 import { isMenuTool, MENU_TOOLS, type MenuTool } from '../shared/menuTools'
 import { RECORDER_DEFAULTS } from '../shared/recorder'
+import { holdOf, storesOf } from '../shared/recovery'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import { smartPlaylistIds } from '../shared/smartList'
@@ -125,7 +126,7 @@ import { AUDIO_ONLY_NAMESPACES } from './carriedAnalysis'
 import { createQuitIntent, handleGuardedClose } from './closeToQuit'
 import { writeCommentToFile } from './commentFileWrite'
 import { convertAudioArgs } from './convertAudioArgs'
-import { type CopiesProgram, registerCopiesIpc, restoreProgramCopy } from './copiesIpc'
+import { type CopiesProgram, registerCopiesIpc, transferRestore } from './copiesIpc'
 import { createCoverMemo, hasCoverSource, prepareProcessedCover } from './cover'
 import { registerCoverIpc } from './coverIpc'
 import { pruneCoverThumbs } from './coverThumbs'
@@ -1106,6 +1107,7 @@ const programQueues = {
         stack: stackRepoint,
         ordered: true,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
+        onLeftOut: (paths) => leaveOutAndTell('rekordbox', paths),
         onSettled: (ops, outcomes) =>
           answersTakenBack(takeBackUnapplied(ops, outcomes, gridReviewStore)),
       },
@@ -1251,6 +1253,7 @@ const programQueues = {
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'serato', value: state }),
         addsTracks: false,
         onDiscard: (list) => leaveOutAndTell('serato', discardLeftBehind(list)),
+        onLeftOut: (paths) => leaveOutAndTell('serato', paths),
       },
       alwaysWatch: () => autoMarker.waiting('serato'),
       onClosed: () => {
@@ -1267,6 +1270,7 @@ const programQueues = {
         store: fileStore(join(app.getPath('userData'), 'virtualdj-cue-queue.json')),
         collection: virtualdjLibrary,
         configured: virtualdjDir,
+        stores: storesOf('virtualdj'),
         applyBatch: (_library, ops, ensureClosed, stillQueued) =>
           applyVirtualdjBatch(ops, {
             roots: virtualdjRoots,
@@ -1302,6 +1306,7 @@ const programQueues = {
         addsTracks: false,
         stack: stackRepoint,
         onDiscard: (list) => leaveOutAndTell('virtualdj', discardLeftBehind(list)),
+        onLeftOut: (paths) => leaveOutAndTell('virtualdj', paths),
       },
       alwaysWatch: () => autoMarker.waiting('virtualdj'),
       onClosed: () => {
@@ -2541,6 +2546,7 @@ function registerIpc(): void {
       currentLibraryStatus((await shownRootLibraries()).serato.length > 0),
   )
 
+  const heldBy = (program: DjProgram) => holdOf(programQueues[program].queue.state())
   const hostFor = (win: BrowserWindow | null, sender: WebContents): LibraryHost => ({
     ensureClosed: (program, reason) => ensureClosed(program, win, reason),
     showBlockedDialog: (program) => {
@@ -2548,10 +2554,11 @@ function registerIpc(): void {
       if (key) showSyncBlockedDialog(win, key)
     },
     reportIssue: (program, issue) => {
-      if (SYNC_ISSUE_PROGRAMS.has(program) && !sender.isDestroyed())
-        sender.send(DJ_SYNC_ISSUE, { program, value: issue })
+      const reported = SYNC_ISSUE_PROGRAMS.has(program) || issue.blocked === 'write-unknown'
+      if (reported && !sender.isDestroyed()) sender.send(DJ_SYNC_ISSUE, { program, value: issue })
     },
-    rekordboxHeld: () => rekordboxQueue.state().halted === true,
+    held: heldBy,
+    hold: (program, broke) => programQueues[program].queue.hold(broke),
     provisional: provisionalCues,
     rekordboxWitnessed: verifyRegistry.rekordboxWritten,
     review: {
@@ -2965,6 +2972,7 @@ function registerIpc(): void {
           musicPathKey,
         ),
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
+      engineHeld: () => heldBy('engine') !== undefined,
       // The library folder is read at add time (not captured with the job) so a queue of
       // conversions follows a mid-run settings change; addToEngineLibrary serializes the
       // database writes itself, so no limiter is needed here.
@@ -3395,8 +3403,7 @@ function registerIpc(): void {
       },
       store: fileStore(join(app.getPath('userData'), 'transfer-pending.json')),
     },
-    restore: (program, copyId, win) =>
-      restoreProgramCopy(copiesPrograms[program], copyId, win, rekordboxBatchOpen, broadcast),
+    restore: transferRestore(copiesPrograms, rekordboxBatchOpen, broadcast),
     broadcast,
   })
   transferRunner = transfer.runner

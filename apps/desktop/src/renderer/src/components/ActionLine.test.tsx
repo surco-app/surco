@@ -562,6 +562,36 @@ describe('ActionLine', () => {
     expect(store.getState().failures.map((f) => f.key)).toEqual(['a'])
   })
 
+  // One line says what happened. Why, and what the system said, are for whoever asks.
+  it('a failure says what happened in the line and why in its menu, and Copy takes it all', () => {
+    render(<ActionLine store={store} />)
+    act(() =>
+      store.fail({
+        key: 'settings',
+        text: 'Settings not saved',
+        why: 'The disk is full',
+        detail: 'ENOSPC',
+      }),
+    )
+    expect(screen.getByTestId('action-line-failed')).toHaveTextContent(/^Settings not saved$/)
+    const menu = openMenu()
+    expect(within(menu).getByTestId('failure-what')).toHaveTextContent(/^Settings not saved$/)
+    expect(within(menu).getByTestId('failure-why')).toHaveTextContent(/^The disk is full$/)
+    expect(menu).toHaveTextContent('ENOSPC')
+    fireEvent.click(within(menu).getByTestId('action-line-copy'))
+    expect(copyText).toHaveBeenCalledWith('Settings not saved\nThe disk is full\nENOSPC')
+  })
+
+  // The menu leads to its window; whoever copies it to ask for help needs all of it.
+  it('a failure whose action opens its instructions copies them, and does not draw them', () => {
+    render(<ActionLine store={store} />)
+    act(() => store.fail({ key: 'unknown', text: 'Not saved', whole: '1. Put the copy back' }))
+    const menu = openMenu()
+    expect(menu).not.toHaveTextContent('Put the copy back')
+    fireEvent.click(within(menu).getByTestId('action-line-copy'))
+    expect(copyText).toHaveBeenCalledWith('Not saved\n1. Put the copy back')
+  })
+
   it('the menu closes with Escape and with a press outside, like the other menus of the bar', () => {
     render(<ActionLine store={store} />)
     act(() => store.fail({ key: 'f', text: 'it broke' }))
@@ -912,6 +942,14 @@ describe('ActionLineAnnouncer', () => {
       expect(live).toHaveTextContent(said)
     expect(container.querySelectorAll('[aria-live], [role="status"], [role="alert"]')).toHaveLength(
       1,
+    )
+  })
+
+  it('reads aloud why something failed, which a mark and a menu only show', () => {
+    render(<ActionLineAnnouncer store={store} />)
+    act(() => store.fail({ key: 'f', text: 'Settings not saved', why: 'The disk is full' }))
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent(
+      'Settings not saved · The disk is full',
     )
   })
 

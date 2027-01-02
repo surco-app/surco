@@ -32,7 +32,11 @@ function quietTrack(track: Activity['track'], quiet: (value: never) => boolean):
 export function quietWhenAbsent(track: Activity['track']): Activity['track'] {
   return quietTrack(
     track,
-    (r: FlushResult) => r.written === 0 && r.skipped.length === 0 && !r.blocked,
+    (r: FlushResult) =>
+      r.written === 0 &&
+      // Turned down by its hold, which the window tells with a row of its own.
+      r.skipped.every((s) => s.reason === 'write-unknown') &&
+      !r.blocked,
   )
 }
 

@@ -14,6 +14,7 @@ import {
   type WritableProgram,
   writableInOrder,
 } from '../shared/djProgram'
+import type { Hold } from '../shared/recovery'
 import type {
   LibraryHold,
   LibraryStatus,
@@ -59,6 +60,7 @@ import { nmlTagPatches } from './libraryTagPatches'
 import { serialLibraryFlush, syncLibraryTags, tagSyncOf } from './libraryTagSync'
 import { endNmlBatch, nmlBatchOpen } from './nmlBatch'
 import { reservedPlaylistIds } from './queueMade'
+import type { LeftStore } from './recoveryFiles'
 import { endRekordboxBatch, type RekordboxRepoint, rekordboxBatchOpen } from './rekordboxBatch'
 import { replaceRekordboxDuplicates } from './rekordboxDuplicates'
 import { type FlushResult, flushRekordboxSync, REKORDBOX_KEYS } from './rekordboxFlush'
@@ -138,20 +140,49 @@ const REPORTS_SYNC_ISSUES: Record<WritableProgram, boolean> = {
   virtualdj: false,
 }
 
-export const SYNC_ISSUE_PROGRAMS: ReadonlySet<WritableProgram> = new Set(
+export const SYNC_ISSUE_PROGRAMS: ReadonlySet<DjProgram> = new Set(
   WRITABLE_PROGRAMS.filter((program) => REPORTS_SYNC_ISSUES[program]),
 )
 
 export interface LibraryHost {
   ensureClosed: <P extends WritableProgram>(program: P, reason?: ReasonOf<P>) => Promise<boolean>
   showBlockedDialog: (program: WritableProgram) => void
-  reportIssue: (program: WritableProgram, issue: RekordboxSyncIssue) => void
-  rekordboxHeld: () => boolean
+  reportIssue: (program: DjProgram, issue: RekordboxSyncIssue) => void
+  // What a write left neither saved nor undone in the program's library: until that is settled
+  // only its own queue writes to it, when the DJ presses Apply now, or a copy is restored.
+  held: (program: DjProgram) => Hold | undefined
+  hold: (program: DjProgram, broke: LeftStore[]) => Promise<void>
   provisional: Pick<ProvisionalList, 'add'>
   // To review, where a duplicate moved like a Replace is left for the DJ to check.
   review: Pick<ReplacedStore, 'add' | 'list'>
   // The self-check, for the verdict a rekordbox write judged on its own rows.
   rekordboxWitnessed: (list: RekordboxRepoint[], results: RepointResult[]) => void
+}
+
+type Holds = Pick<LibraryHost, 'held' | 'reportIssue'>
+
+// For a writer that cannot wait in the queue: nothing is written, and the DJ is told why.
+function turnsDown(host: Holds, program: DjProgram): boolean {
+  const hold = host.held(program)
+  if (!hold) return false
+  host.reportIssue(program, { blocked: 'write-unknown', ambiguous: [], hold })
+  return true
+}
+
+// For the writers of several files that do not go through the queue: one that is left half way
+// puts the library on hold as the queue does.
+async function holdIfBroken<R>(
+  host: Pick<LibraryHost, 'held' | 'hold' | 'reportIssue'>,
+  program: DjProgram,
+  write: (onBroken: (broke: LeftStore) => void) => Promise<R>,
+): Promise<R> {
+  const broke: LeftStore[] = []
+  const result = await write((store) => broke.push(store))
+  if (broke.length > 0) {
+    await host.hold(program, broke)
+    turnsDown(host, program)
+  }
+  return result
 }
 
 type SessionBackup = ReturnType<typeof createSessionBackup>
@@ -751,6 +782,7 @@ export function traktorFlushDeps(host: LibraryHost, session: SessionBackup) {
         : '',
     collectionMissing: getSettings().syncTraktor && !currentLibraryStatus().traktor.found,
     unplugged: onUnpluggedDrive(getSettings().traktorNmlPath),
+    held: () => host.held('traktor') !== undefined,
     ensureTraktorClosed: () => host.ensureClosed('traktor'),
     showBlockedDialog: () => host.showBlockedDialog('traktor'),
     syncCollection: (nmlPath: string, patches: Parameters<typeof syncCollection>[1]) =>
@@ -765,17 +797,12 @@ export function rekordboxFlushDeps(host: LibraryHost) {
     // not permission to write to it. An empty path here skips the flush entirely.
     collectionPath: getSettings().syncRekordbox ? rekordboxCollectionPath() : '',
     collectionMissing: getSettings().syncRekordbox && !currentLibraryStatus().rekordbox.found,
+    held: () => host.held('rekordbox') !== undefined,
     ensureClosed: () => host.ensureClosed('rekordbox'),
     track: activity.track.bind(activity),
     showBlockedDialog: () => host.showBlockedDialog('rekordbox'),
     reportIssue: (issue: RekordboxSyncIssue) => host.reportIssue('rekordbox', issue),
   }
-}
-
-function rekordboxWriteDeps(host: LibraryHost) {
-  const deps = rekordboxFlushDeps(host)
-  const held = deps.collectionPath !== '' && host.rekordboxHeld()
-  return { ...deps, collectionPath: held ? '' : deps.collectionPath, held }
 }
 
 export function engineFlushDeps(host: LibraryHost) {
@@ -785,6 +812,7 @@ export function engineFlushDeps(host: LibraryHost) {
     collectionPath:
       getSettings().syncEngineDj && currentLibraryStatus().engine.found ? engineDir : '',
     collectionMissing: getSettings().syncEngineDj && !currentLibraryStatus().engine.found,
+    held: () => host.held('engine') !== undefined,
     ensureClosed: () => host.ensureClosed('engine'),
     track: activity.track.bind(activity),
     showBlockedDialog: () => host.showBlockedDialog('engine'),
@@ -1274,7 +1302,7 @@ function rekordboxConversionFlusher(
     after: async ({ repoints, later: repointsLater }) => {
       // rekordbox next, and independently: the two collections are separate libraries, so
       // one being open or unwritable must not stop the other from being updated.
-      const rekordbox = rekordboxWriteDeps(host)
+      const rekordbox = rekordboxFlushDeps(host)
       const collectionPath = rekordboxCollectionPath()
       const rekordboxUnplugged = onUnpluggedDrive(getSettings().rekordboxDbPath)
       let rekordboxResult: FlushResult | undefined
@@ -1282,7 +1310,7 @@ function rekordboxConversionFlusher(
       const moved: RekordboxRepoint[] = []
       await queueConversionRun(repoints, {
         collectionPath,
-        held: rekordbox.held,
+        held: rekordbox.collectionPath !== '' && rekordbox.held(),
         unplugged: rekordboxUnplugged,
         flushRepoints: async (list) => {
           const result = await flushRekordboxSync({
@@ -1304,7 +1332,7 @@ function rekordboxConversionFlusher(
         },
         readOps: (list) =>
           trackOpsFromRun(collectionPath, list, {
-            repointing: rekordbox.collectionPath !== '' || rekordbox.held,
+            repointing: rekordbox.collectionPath !== '',
             probe: { properties: probeProperties, duration: (p) => probeDuration(p) },
             find: { realPath: (p: string) => realpathSync(p) },
             addNew: getSettings().addToRekordbox,
@@ -1385,7 +1413,9 @@ function engineConversionFlusher(
       const unplugged = engineResult.blocked === 'collection-missing' && engineUnplugged
       const engineQueued =
         engineQueue !== undefined &&
-        (engineResult.blocked === ENGINE_KEYS.runningReason || unplugged)
+        (engineResult.blocked === ENGINE_KEYS.runningReason ||
+          engineResult.blocked === 'write-unknown' ||
+          unplugged)
       if (engineQueued) {
         engineQueue.enqueue([], engineRepoints)
         engineQueue.applyQuietly()
@@ -1574,7 +1604,8 @@ export function syncTagsInLibraries(
     rekordbox: async () => {
       const result = await flushLibraryRepoints(
         {
-          ...rekordboxWriteDeps(host),
+          ...rekordboxFlushDeps(host),
+          held: () => turnsDown(host, 'rekordbox'),
           endBatch: () => updates,
           labelOf: (u) => u.path,
           repointTracks: (collectionPath, list) =>
@@ -1592,6 +1623,7 @@ export function syncTagsInLibraries(
       const result = await flushLibraryRepoints(
         {
           ...engineFlushDeps(host),
+          held: () => turnsDown(host, 'engine'),
           endBatch: () => withRealPath,
           labelOf: (u) => u.path,
           repointTracks: (libraryDir, list) =>
@@ -1653,7 +1685,6 @@ export function duplicateLibraryDeps(
                 replaceRekordboxDuplicates(path, items, {
                   realPath,
                   sessionBackup: (db) => sessions.rekordbox.ensure(db),
-                  held: host.rekordboxHeld,
                   repoint: async (db, repoints) => {
                     const results = await repointRekordbox(db, repoints, sessions, host.provisional)
                     host.rekordboxWitnessed(repoints, results)
@@ -1703,13 +1734,16 @@ export function duplicateLibraryDeps(
             seratoDuplicateStep(list, {
               track: activity.track.bind(activity),
               replace: (pairs) =>
-                replaceSeratoDuplicates(pairs, {
-                  backupDir: join(app.getPath('userData'), 'serato-backups'),
-                  roots: () => rootLibraries().serato,
-                  seratoOpen: isSeratoRunning,
-                  sessionBackup: () =>
-                    sessions.serato.ensure(seratoCopyKey(rootLibraries().serato)),
-                }),
+                holdIfBroken(host, 'serato', (onBroken) =>
+                  replaceSeratoDuplicates(pairs, {
+                    onBroken,
+                    backupDir: join(app.getPath('userData'), 'serato-backups'),
+                    roots: () => rootLibraries().serato,
+                    seratoOpen: isSeratoRunning,
+                    sessionBackup: () =>
+                      sessions.serato.ensure(seratoCopyKey(rootLibraries().serato)),
+                  }),
+                ),
             })
         : undefined,
     virtualdj:
@@ -1719,22 +1753,30 @@ export function duplicateLibraryDeps(
               ensureClosed: () => host.ensureClosed('virtualdj', 'duplicates'),
               track: activity.track.bind(activity),
               replace: (pairs) =>
-                replaceVirtualdjDuplicates(pairs, {
-                  backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
-                  roots: () => rootLibraries().virtualdj,
-                  virtualdjOpen: isVirtualdjRunning,
-                  sessionBackup: () =>
-                    sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
-                  audioOf: async (path) => ({
-                    bitrateKbps: virtualdjBitrateKbps(await probeAudio(path)),
+                holdIfBroken(host, 'virtualdj', (onBroken) =>
+                  replaceVirtualdjDuplicates(pairs, {
+                    onBroken,
+                    backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
+                    roots: () => rootLibraries().virtualdj,
+                    virtualdjOpen: isVirtualdjRunning,
+                    sessionBackup: () =>
+                      sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
+                    audioOf: async (path) => ({
+                      bitrateKbps: virtualdjBitrateKbps(await probeAudio(path)),
+                    }),
+                    lengthOf: async (path) => (await probeDuration(path)) ?? undefined,
                   }),
-                  lengthOf: async (path) => (await probeDuration(path)) ?? undefined,
-                }),
+                ),
             })
         : undefined,
   }
   const libraries: ReplaceDuplicatesDeps['libraries'] = {}
-  for (const program of LIBRARY_PROGRAMS) if (steps[program]) libraries[program] = steps[program]
+  for (const program of LIBRARY_PROGRAMS) {
+    const step = steps[program]
+    if (step)
+      libraries[program] = async (list) =>
+        turnsDown(host, program) ? list.map(() => 'failed') : step(list)
+  }
   return {
     libraries,
     usedByLibrary: djLibraryFileUse(
@@ -1808,6 +1850,8 @@ export function removalLibraryDeps(
         flushLibraryRepoints(
           {
             ...rekordbox,
+            // Asked once it has something to write: a file that no playlist lists goes anyway.
+            held: undefined,
             ensureClosed: undefined,
             // Its notice says rekordbox still points at the old file, which a removal never
             // asked: the file stays, and the trash already says a DJ program uses it.
@@ -1824,7 +1868,7 @@ export function removalLibraryDeps(
           ensureClosed: rekordbox.ensureClosed,
           realPath: (p: string) => realpathSync(p),
           sessionBackup: (db) => sessions.rekordbox.ensure(db),
-          held: host.rekordboxHeld,
+          held: () => turnsDown(host, 'rekordbox'),
         }),
     )
   const engineRun =
@@ -1872,14 +1916,17 @@ export function removalLibraryDeps(
       virtualdjRemovalStep(paths, {
         track: activity.track.bind(activity),
         remove: (list) =>
-          removeVirtualdjSongs(list, {
-            ensureClosed,
-            backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
-            roots: () => rootLibraries().virtualdj,
-            virtualdjOpen: isVirtualdjRunning,
-            sessionBackup: () =>
-              sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
-          }),
+          holdIfBroken(host, 'virtualdj', (onBroken) =>
+            removeVirtualdjSongs(list, {
+              onBroken,
+              ensureClosed,
+              backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
+              roots: () => rootLibraries().virtualdj,
+              virtualdjOpen: isVirtualdjRunning,
+              sessionBackup: () =>
+                sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
+            }),
+          ),
       })
   const steps: { [P in LibraryProgram]: RemovalStep | undefined } = {
     rekordbox: rekordbox.collectionMissing
@@ -1922,15 +1969,27 @@ export function removalLibraryDeps(
             lists: (paths) => seratoListsAny(paths, rootLibraries().serato),
             cutShort: (paths) => seratoCutShortFor(paths, rootLibraries().serato),
             remove: (paths) =>
-              removeSeratoTracks(paths, {
-                backupDir: join(app.getPath('userData'), 'serato-backups'),
-                roots: () => rootLibraries().serato,
-                seratoOpen: isSeratoRunning,
-                sessionBackup: () => sessions.serato.ensure(seratoCopyKey(rootLibraries().serato)),
-              }),
+              holdIfBroken(host, 'serato', (onBroken) =>
+                removeSeratoTracks(paths, {
+                  onBroken,
+                  backupDir: join(app.getPath('userData'), 'serato-backups'),
+                  roots: () => rootLibraries().serato,
+                  seratoOpen: isSeratoRunning,
+                  sessionBackup: () =>
+                    sessions.serato.ensure(seratoCopyKey(rootLibraries().serato)),
+                }),
+              ),
           }),
   }
   const libraries: Partial<Record<LibraryProgram, RemovalStep>> = {}
-  for (const program of LIBRARY_PROGRAMS) if (steps[program]) libraries[program] = steps[program]
+  for (const program of LIBRARY_PROGRAMS) {
+    const step = steps[program]
+    if (step)
+      libraries[program] = {
+        ready: async (paths) =>
+          (program === 'rekordbox' || !turnsDown(host, program)) && (await step.ready(paths)),
+        run: step.run,
+      }
+  }
   return libraries
 }

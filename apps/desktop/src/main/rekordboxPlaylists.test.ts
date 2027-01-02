@@ -36,7 +36,7 @@ const SEP = {
 }
 const NIGHT = {
   ID: 'c1',
-  FolderPath: '/Volumes/Public/Music/Rebel Vision/Night Train.aiff',
+  FolderPath: '/Volumes/NoSuchNAS/Music/Rebel Vision/Night Train.aiff',
   FileType: 12,
   Title: 'Night Train (Extended Mix)',
   Length: 256,
@@ -46,7 +46,7 @@ const NIGHT = {
 }
 const PLAY = {
   ID: 'c2',
-  FolderPath: '/Volumes/Public/Music/2 Fabiola/Play This Song.wav',
+  FolderPath: '/Volumes/NoSuchNAS/Music/2 Fabiola/Play This Song.wav',
   FileType: 11,
   Title: 'Play This Song (Transformix)',
   Length: 338,
@@ -63,7 +63,7 @@ const SPOTIFY = {
 }
 const GONE = {
   ID: 'c4',
-  FolderPath: '/Volumes/Public/Music/gone.wav',
+  FolderPath: '/Volumes/NoSuchNAS/Music/gone.wav',
   FileType: 11,
   Title: 'Gone',
   Length: 300,
@@ -292,7 +292,9 @@ describe('entryPath', () => {
   })
 
   it('leaves a macOS path as rekordbox stored it', () => {
-    expect(entryPath('/Volumes/Public/Music/a.wav', posix)).toBe('/Volumes/Public/Music/a.wav')
+    expect(entryPath('/Volumes/NoSuchNAS/Music/a.wav', posix)).toBe(
+      '/Volumes/NoSuchNAS/Music/a.wav',
+    )
   })
 
   it('keeps an empty path empty instead of turning it into the current folder', () => {
@@ -481,7 +483,7 @@ describe('the recently added list', () => {
         { ...SPOTIFY, StockDate: '2026-10-01' },
         {
           ID: 'edge',
-          FolderPath: '/Volumes/Public/Music/Edge.wav',
+          FolderPath: '/Volumes/NoSuchNAS/Music/Edge.wav',
           FileType: 11,
           Title: 'Edge',
           Length: 200,
@@ -489,7 +491,7 @@ describe('the recently added list', () => {
         },
         {
           ID: 'old',
-          FolderPath: '/Volumes/Public/Music/Old.wav',
+          FolderPath: '/Volumes/NoSuchNAS/Music/Old.wav',
           FileType: 11,
           Title: 'Old',
           Length: 200,
@@ -499,7 +501,7 @@ describe('the recently added list', () => {
         { ...SEP, StockDate: '2026-10-18' },
         {
           ID: 'undated',
-          FolderPath: '/Volumes/Public/Music/Undated.wav',
+          FolderPath: '/Volumes/NoSuchNAS/Music/Undated.wav',
           FileType: 11,
           Title: 'Undated',
           Length: 0,
@@ -639,7 +641,7 @@ describe('rekordbox smart playlists', () => {
         { ...SPOTIFY, GenreID: 'g1' },
         {
           ID: 'house',
-          FolderPath: '/Volumes/Public/Music/House.wav',
+          FolderPath: '/Volumes/NoSuchNAS/Music/House.wav',
           FileType: 11,
           Title: 'House',
           Length: 200,

@@ -103,7 +103,7 @@ describe('completableOps', () => {
         id: 'op',
         kind: 'cues',
         contentId: '101',
-        path: '/Volumes/Public/Music/Night Train.aiff',
+        path: '/Volumes/NoSuchNAS/Music/Night Train.aiff',
         label: 'Night Train',
         wanted: [
           { id: '11', ms: 128000, kind: 0, color: null },
@@ -336,7 +336,7 @@ describe('completeOnClose', () => {
       id: 'mine',
       kind: 'cues',
       contentId: '101',
-      path: '/Volumes/Public/Music/Night Train.aiff',
+      path: '/Volumes/NoSuchNAS/Music/Night Train.aiff',
       label: 'Night Train',
       wanted: [{ id: '11', ms: 128000, kind: 0, color: null }],
       fingerprint: '11|0|128000|',

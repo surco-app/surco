@@ -17,7 +17,8 @@ interface Params {
   tracks: TrackItem[]
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
   removeTracks: (ids: string[], everywhere?: boolean) => void
-  reportTrashFailure: (fileName: string) => void
+  reportTrashFailure: (path: string, name: string) => void
+  onFileGone: (path: string) => void
   onTrimDropped: (id: string) => void
   // The row follows a file that starts at this cut.
   onTrimBaked: (id: string, trim: TrimRange) => void
@@ -29,6 +30,7 @@ export function useRetireSuperseded({
   updateTrack,
   removeTracks,
   reportTrashFailure,
+  onFileGone,
   onTrimDropped,
   onTrimBaked,
   refreshLength,
@@ -97,6 +99,7 @@ export function useRetireSuperseded({
               }
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })
+          if (done === 'retired') onFileGone(path)
           const cut = follows && trimOfCopy(now)
           if (cut) onTrimBaked(track.id, cut)
           if (done === 'retired' && patch.inputPath) {
@@ -112,7 +115,7 @@ export function useRetireSuperseded({
         .catch(() => {
           if (gone.current) return
           updateTrack(track.id, { supersededKept: true })
-          reportTrashFailure(baseName(path))
+          reportTrashFailure(path, baseName(path))
         })
     }
   }, [
@@ -120,6 +123,7 @@ export function useRetireSuperseded({
     updateTrack,
     removeTracks,
     reportTrashFailure,
+    onFileGone,
     onTrimDropped,
     onTrimBaked,
     refreshLength,

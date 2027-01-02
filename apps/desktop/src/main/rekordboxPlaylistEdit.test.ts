@@ -90,9 +90,9 @@ describe('resolveTracks', () => {
   // Two collection rows for one file differ in size and in the playlists they sit in;
   // choosing one would be a guess about the user's library, so neither is added.
   it('refuses to guess between the two rows of a symlinked twin', () => {
-    expect(resolveTracks(db, [{ paths: ['/Volumes/Public/Music/Ekkah.wav'] }], TWIN_PATHS)).toEqual(
-      { contentIds: [], refs: [], notInCollection: 0, ambiguous: 1 },
-    )
+    expect(
+      resolveTracks(db, [{ paths: ['/Volumes/NoSuchNAS/Music/Ekkah.wav'] }], TWIN_PATHS),
+    ).toEqual({ contentIds: [], refs: [], notInCollection: 0, ambiguous: 1 })
   })
 
   // A row copied from an open rekordbox playlist names its exact entry: copying a twin from
@@ -101,7 +101,7 @@ describe('resolveTracks', () => {
     expect(
       resolveTracks(
         db,
-        [{ contentId: '201', paths: ['/Volumes/Public/Music/Ekkah.wav'] }],
+        [{ contentId: '201', paths: ['/Volumes/NoSuchNAS/Music/Ekkah.wav'] }],
         TWIN_PATHS,
       ).contentIds,
     ).toEqual(['201'])
@@ -110,7 +110,9 @@ describe('resolveTracks', () => {
   // Giving rekordbox a track it does not know means creating its entry, with an analysis
   // still to run: not this phase.
   it('counts a track the collection does not have', () => {
-    expect(resolveTracks(db, [{ paths: ['/Volumes/Public/Music/new.wav'] }], TWIN_PATHS)).toEqual({
+    expect(
+      resolveTracks(db, [{ paths: ['/Volumes/NoSuchNAS/Music/new.wav'] }], TWIN_PATHS),
+    ).toEqual({
       contentIds: [],
       refs: [],
       notInCollection: 1,
@@ -140,7 +142,7 @@ describe('resolveTracks', () => {
     expect(
       resolveTracks(
         db,
-        [{ paths: ['/Volumes/Public/Music/Gowan.mp3', '/Volumes/Public/Music/Gowan.wav'] }],
+        [{ paths: ['/Volumes/NoSuchNAS/Music/Gowan.mp3', '/Volumes/NoSuchNAS/Music/Gowan.wav'] }],
         TWIN_PATHS,
       ).contentIds,
     ).toEqual(['103'])
@@ -150,10 +152,10 @@ describe('resolveTracks', () => {
     const resolved = resolveTracks(
       db,
       [
-        { paths: ['/Volumes/Public/Music/new.wav'] },
-        { paths: ['/Volumes/Public/Music/Gowan.wav'] },
+        { paths: ['/Volumes/NoSuchNAS/Music/new.wav'] },
+        { paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] },
         { contentId: '103', paths: [] },
-        { paths: ['/Volumes/Public/Music/Night Train.aiff'] },
+        { paths: ['/Volumes/NoSuchNAS/Music/Night Train.aiff'] },
       ],
       TWIN_PATHS,
     )
@@ -165,7 +167,7 @@ describe('resolveTracks', () => {
     expect(
       resolveTracks(
         db,
-        [{ paths: ['/Volumes/Public/Music/Gowan.wav'] }, { contentId: '103', paths: [] }],
+        [{ paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] }, { contentId: '103', paths: [] }],
         TWIN_PATHS,
       ).contentIds,
     ).toEqual(['103'])
@@ -178,7 +180,7 @@ describe('resolveTracks', () => {
       resolveTracks(
         db,
         [
-          { paths: ['/Volumes/Public/Music/Gowan.wav'] },
+          { paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] },
           { contentId: '101', paths: [] },
           { contentId: '103', paths: [] },
         ],

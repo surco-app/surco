@@ -13,6 +13,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import log from 'electron-log/main'
 import { concat } from '../shared/serato'
 import { makeDir, removeMadeDirs } from './madeDirs'
+import { holdsCopyIn, type LeftStore, toMoveOut, toPutBack } from './recoveryFiles'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 
 export interface FileStamp {
@@ -160,6 +161,8 @@ export interface SeratoCommitDeps {
   seratoOpen: () => Promise<boolean>
   now?: () => Date
   sessionBackup?: () => Promise<void>
+  // Told right before a 'write-unknown', with what puts back what it may have left half done.
+  onBroken?: (broken: LeftStore) => void
 }
 
 export type SeratoCommit =
@@ -200,7 +203,8 @@ function backupPathOf(file: string, roots: SeratoLibraryRoot[]): string {
 
 export function takeRotatedBackups<R>(
   files: string[],
-  deps: { backupDir: string; now?: () => Date; roots: () => R[] },
+  deps: { backupDir: string; now?: () => Date },
+  roots: R[],
   backupPath: (file: string, roots: R[]) => string,
   kept: number,
   spared: string[] = [],
@@ -208,7 +212,6 @@ export function takeRotatedBackups<R>(
   if (files.length === 0) return new Map()
   const folder = freshFolder(deps.backupDir, deps.now?.() ?? new Date())
   mkdirSync(folder, { recursive: true })
-  const roots = deps.roots()
   const copies = new Map<string, string>()
   for (const file of files) {
     const copy = join(folder, backupPath(file, roots))
@@ -218,6 +221,7 @@ export function takeRotatedBackups<R>(
   }
   const older = readdirSync(deps.backupDir)
     .filter((name) => name !== basename(folder) && !spared.includes(name))
+    .filter((name) => !holdsCopyIn(join(deps.backupDir, name)))
     .sort()
   for (const old of older.slice(0, Math.max(0, older.length + 1 - kept)))
     rmSync(join(deps.backupDir, old), { recursive: true, force: true })
@@ -225,7 +229,7 @@ export function takeRotatedBackups<R>(
 }
 
 function takeBackups(files: string[], deps: SeratoCommitDeps): Map<string, string> {
-  return takeRotatedBackups(files, deps, backupPathOf, KEPT_BACKUPS, [SERATO_HISTORY])
+  return takeRotatedBackups(files, deps, deps.roots(), backupPathOf, KEPT_BACKUPS, [SERATO_HISTORY])
 }
 
 type Undo = { restore: string } | { unlink: string }
@@ -285,6 +289,13 @@ export async function commitSeratoDraft(
       return true
     } catch (e) {
       log.error('Serato library rollback failed', e)
+      deps.onBroken?.({
+        store: 'library',
+        files: [
+          ...toMoveOut([...temps, ...undo.flatMap((s) => ('unlink' in s ? [s.unlink] : []))]),
+          ...toPutBack(copies),
+        ],
+      })
       return false
     }
   }

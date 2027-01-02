@@ -33,6 +33,7 @@ function setup(
     reportOldCopyRemoveFailure?: ReturnType<typeof vi.fn<(id: string, mismatch: boolean) => void>>
     updateTrack?: ReturnType<typeof vi.fn<(id: string, patch: Partial<TrackItem>) => void>>
     removeTracks?: ReturnType<typeof vi.fn<(ids: string[], everywhere?: boolean) => void>>
+    onFileGone?: (path: string) => void
     reportTrashFailure?: ReturnType<typeof vi.fn<(fileName: string) => void>>
     offerTrashUndo?: ReturnType<
       typeof vi.fn<(kept: { track: TrackItem; backupId: string }[]) => void>
@@ -64,6 +65,7 @@ function setup(
       saveSettings: extra.saveSettings ?? vi.fn(),
       processAll,
       openConfirm: (c) => opened.push(c),
+      onFileGone: extra.onFileGone ?? vi.fn(),
       reportTrashFailure: extra.reportTrashFailure ?? vi.fn(),
       offerTrashUndo: extra.offerTrashUndo ?? vi.fn(),
       onOldMusicCopyRemoved: extra.onOldMusicCopyRemoved ?? vi.fn(),
@@ -237,7 +239,7 @@ describe('useConfirmFlows move to Trash', () => {
     const { flows, removeTracks } = setup([a], { reportTrashFailure })
     await flows.askTrash([a])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
-    expect(reportTrashFailure).toHaveBeenCalledWith('a', undefined)
+    expect(reportTrashFailure).toHaveBeenCalledWith('/a.wav', 'a', undefined)
   })
 
   it('moves a selection split between the Trash and a disk with none without a dialog, since Backups keeps the rest', async () => {
@@ -340,7 +342,7 @@ describe('useConfirmFlows move to Backups without asking', () => {
     })
     await flows.askTrash([a])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
-    expect(reportTrashFailure).toHaveBeenCalledWith('a', undefined)
+    expect(reportTrashFailure).toHaveBeenCalledWith('/Volumes/NAS/a.wav', 'a', undefined)
     expect(offerTrashUndo).not.toHaveBeenCalled()
   })
 
@@ -675,7 +677,9 @@ describe('useConfirmFlows clean up previous files', () => {
     expect(opened[0].items?.[0]).toContain('a.wav')
     expect(opened[0].items?.[0]).not.toContain('Music')
     opened[0].onConfirm()
-    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('a.wav', undefined))
+    await waitFor(() =>
+      expect(reportTrashFailure).toHaveBeenCalledWith('C:\\Music\\a.wav', 'a.wav', undefined),
+    )
   })
 
   // The user confirmed a destructive dialog; a silent failure would read as done.
@@ -689,7 +693,28 @@ describe('useConfirmFlows clean up previous files', () => {
     const { flows, opened } = setup([a], { reportTrashFailure })
     await flows.askCleanUp(a, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
     opened[0].onConfirm()
-    await waitFor(() => expect(reportTrashFailure).toHaveBeenCalledWith('a.wav', undefined))
+    await waitFor(() =>
+      expect(reportTrashFailure).toHaveBeenCalledWith('/a.wav', 'a.wav', undefined),
+    )
+  })
+
+  it('says which files the clean up took, and not the one that stayed', async () => {
+    installApi({
+      trashFiles: vi
+        .fn<Api['trashFiles']>()
+        .mockResolvedValue([{ where: 'trash' }, { where: 'failed' }]),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
+    const onFileGone = vi.fn()
+    const a = track('a', { status: 'done' })
+    const { flows, opened } = setup([a], { onFileGone })
+    await flows.askCleanUp(a, {
+      originalPath: '/a.wav',
+      superseded: [{ path: '/old.wav', trackId: 'a' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() => expect(onFileGone.mock.calls).toEqual([['/a.wav']]))
   })
 
   it('reports a failed Apple Music removal out loud', async () => {
@@ -1938,7 +1963,7 @@ describe('useConfirmFlows a Music tab row', () => {
     await flows.askTrash([m], { musicTab: true })
     opened[0].onConfirm()
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
-    expect(reportTrashFailure).toHaveBeenCalledWith('m', undefined)
+    expect(reportTrashFailure).toHaveBeenCalledWith(m.inputPath, 'm', undefined)
   })
 
   it('refreshes the library membership once a Music row went, and not for loose files alone', async () => {

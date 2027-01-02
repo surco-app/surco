@@ -48,7 +48,7 @@ import { retireSuperseded } from './retireSuperseded'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { seratoLibraryRoots } from './seratoLibrary'
 
-const FILE = '/Volumes/Public/Music/T/A.mp3'
+const FILE = '/Volumes/NoSuchNAS/Music/T/A.mp3'
 const settingsBefore = { ...SETTINGS }
 const statusBefore = structuredClone(STATUS)
 let root: string
@@ -66,7 +66,7 @@ async function nmlWith(file: string): Promise<string> {
   const path = join(root, `collection-${Math.random().toString(36).slice(2)}.nml`)
   await writeFile(
     path,
-    `<NML><COLLECTION ENTRIES="1"><ENTRY TITLE="A"><LOCATION DIR="/:Music/:T/:" FILE="${file}" VOLUME="Public"></LOCATION></ENTRY></COLLECTION></NML>`,
+    `<NML><COLLECTION ENTRIES="1"><ENTRY TITLE="A"><LOCATION DIR="/:Music/:T/:" FILE="${file}" VOLUME="NoSuchNAS"></LOCATION></ENTRY></COLLECTION></NML>`,
   )
   return path
 }
@@ -131,7 +131,7 @@ describe('usedByAnyLibrary', () => {
     const rootLibraries = () => ({ serato: seratoLibraryRoots(home, []), virtualdj: [] })
     expect(await usedByAnyLibrary(FILE, [], { traktorRead: noTraktor, rootLibraries })).toBe(true)
     expect(
-      await usedByAnyLibrary('/Volumes/Public/Music/T/B.mp3', [], {
+      await usedByAnyLibrary('/Volumes/NoSuchNAS/Music/T/B.mp3', [], {
         traktorRead: noTraktor,
         rootLibraries,
       }),
@@ -143,7 +143,7 @@ describe('usedByAnyLibrary', () => {
     await mkdir(join(home, 'Music', '_Serato_'), { recursive: true })
     const whole = concat([
       frame('vrsn', utf16be('2.0/Serato Scratch LIVE Database')),
-      track({ pfil: 'Volumes/Public/Music/T/B.mp3' }),
+      track({ pfil: 'Volumes/NoSuchNAS/Music/T/B.mp3' }),
       track({ pfil: FILE.slice(1) }),
     ])
     await writeFile(
@@ -351,7 +351,7 @@ describe('a file only Serato uses', () => {
       ]),
     )
   const unreadable = (path: string) => mkdir(path, { recursive: true }).then(() => undefined)
-  const OTHER = '/Volumes/Public/Music/T/B.mp3'
+  const OTHER = '/Volumes/NoSuchNAS/Music/T/B.mp3'
 
   it('is kept from the trash, as the original of a rename and as a removed duplicate, since a crate still plays it', async () => {
     const rootLibraries = await seratoHome(listing(FILE))
@@ -385,7 +385,7 @@ describe('a file only Serato uses', () => {
 })
 
 describe('djLibrariesUse', () => {
-  const OTHER = '/Volumes/Public/Music/T/B.mp3'
+  const OTHER = '/Volumes/NoSuchNAS/Music/T/B.mp3'
 
   // Over a NAS library that script takes a minute or more, and a recut would wait for it.
   it('answers for each file without asking Music', async () => {

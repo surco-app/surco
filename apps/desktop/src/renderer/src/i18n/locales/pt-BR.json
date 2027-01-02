@@ -411,11 +411,12 @@
     "addTracks": "Adicionar faixas"
   },
   "errors": {
-    "unexpected": "Algo deu errado: {{detail}}",
-    "settingsLoad": "Não foi possível carregar suas configurações. Os padrões estão em uso nesta sessão.",
-    "settingsSave": "Não foi possível salvar suas configurações.",
-    "trash": "Não foi possível mover {{detail}} para a Lixeira.",
-    "trashMissing": "{{detail}} não está mais no lugar e não foi possível enviar para a lixeira.",
+    "unexpected": "Algo deu errado",
+    "settingsLoad": "Configurações não carregadas",
+    "settingsLoadWhy": "Por enquanto o Surco usa as padrão",
+    "settingsSave": "Configurações não salvas",
+    "settingsSaveWhy": "Continuam como estavam",
+    "trash": "Não foi para a Lixeira · {{name}}",
     "qualityReport": "Não foi possível salvar o relatório de qualidade",
     "statsImage": "Não foi possível salvar a imagem de estatísticas",
     "draggedCover": "Não foi possível usar essa imagem como capa",
@@ -495,8 +496,9 @@
     "restored": "Restaurado · {{name}}",
     "restoreFailed": "Não foi possível restaurar “{{name}}”. {{reason}}",
     "notRestored": "Não foi possível restaurar. {{reason}}",
-    "restoreFailedMany_one": "Não foi possível restaurar “{{name}}” e mais {{count}}. {{reason}}",
-    "restoreFailedMany_other": "Não foi possível restaurar “{{name}}” e mais {{count}}. {{reason}}",
+    "notPutBackMany_other": "Não restaurados · {{name}} e mais {{count}}",
+    "notPutBackMany_one": "Não restaurados · {{name}} e mais {{count}}",
+    "notPutBack": "Não restaurado · {{name}}",
     "removeFailed": "Não foi possível apagar “{{name}}”. {{reason}}",
     "notDeleted": "Não foi possível apagar. {{reason}}",
     "emptyFailed": "Algumas cópias não puderam ser apagadas. {{reason}}",
@@ -537,6 +539,10 @@
     "copiedTracklistWithout_one": "Copiada sem {{count}} faixa que não está no disco",
     "copiedTracklistWithout_other": "Copiada sem {{count}} faixas que não estão no disco",
     "tracklistNotOnDisk": "Nenhuma faixa desta playlist está no disco",
+    "tracklistNotCopied": "Tracklist não copiada · {{name}}",
+    "programUnread": "O Surco não consegue ler o {{program}} agora",
+    "cutsNotAdded": "Músicas não adicionadas à lista",
+    "cutsNotUndone": "Cortes não desfeitos · {{name}}",
     "regeneratedNames_zero": "Os nomes já seguem o padrão",
     "regeneratedNames_one": "{{count}} nome de arquivo regenerado",
     "regeneratedNames_other": "{{count}} nomes de arquivo regenerados",
@@ -568,6 +574,7 @@
     "orderBack": "“{{name}}” voltou à ordem anterior",
     "orderRedone": "“{{name}}” voltou à nova ordem",
     "orderNotMade": "Nada foi movido em “{{name}}”",
+    "orderNotBack": "De volta em “{{name}}”, fora do lugar",
     "metaReadFailed_one": "Não foi possível ler as tags de {{count}} arquivo, então só o nome dele aparece.",
     "metaReadFailed_other": "Não foi possível ler as tags de {{count}} arquivos, então só os nomes deles aparecem.",
     "appliesLater": "Aplicado quando o {{program}} fechar",
@@ -2076,7 +2083,8 @@
     "title": "Etiqueta de vinil",
     "restart": "Contar outro disco",
     "undo": "Desfazer",
-    "first": "Aperte {{key}} a cada {{beats}} batidas",
+    "first": "Aperte uma tecla ou o botão dela a cada {{beats}} batidas",
+    "firstTitle": "Coloque o disco no prato",
     "block": "Batidas por bloco",
     "parts": "Minhas partes",
     "addPart": "Adicionar parte",
@@ -2164,6 +2172,8 @@
     },
     "eachPart": "Cada parte",
     "otherText": "Outro",
+    "oneLabel": "Uma etiqueta",
+    "auto": "Auto",
     "fit": "Ajustar a uma etiqueta"
   },
   "splitSide": {
@@ -2774,11 +2784,12 @@
       "delete": "Apagar fluxo",
       "copyLink": "Copiar link",
       "exportFile": "Exportar arquivo…",
-      "exportFailed": "Não foi possível salvar o arquivo do fluxo. {{reason}}",
+      "notExported": "Arquivo do fluxo não salvo",
       "importFile": "Importar arquivo…",
       "linkCopied": "Link copiado",
-      "notAFlow": "Isto não é um fluxo do Surco.",
-      "newerFlow": "Este fluxo é de uma versão mais nova do Surco. Atualize o Surco para abri-lo.",
+      "notAFlow": "Não é um fluxo do Surco",
+      "notOpened": "Fluxo não aberto",
+      "newerFlow": "Precisa de um Surco mais novo",
       "restore": "Restaurar",
       "rules": "Regras",
       "addRule": "Adicionar regra",
@@ -3590,16 +3601,7 @@
       "ambiguous_one": "{{count}} está duas vezes na coleção e o Surco não sabe qual usar",
       "ambiguous_other": "{{count}} estão duas vezes na coleção e o Surco não sabe quais usar",
       "refused": {
-        "cancelled": "O rekordbox continua aberto. A mudança será aplicada ao fechá-lo",
-        "running": "O rekordbox abriu antes de salvar. A mudança será aplicada ao fechá-lo",
-        "unreadable": "O Surco não consegue alterar os arquivos da coleção do rekordbox agora e nada mudou",
-        "backupFailed": "Não foi possível copiar a coleção antes e nada mudou",
-        "writeFailed": "Não foi possível salvar a mudança. A coleção continua como estava",
-        "readOnly": "A coleção do rekordbox é somente leitura e nada mudou",
-        "stale": "A playlist mudou no rekordbox. Confira e tente de novo",
-        "noSeparator": "Sua coleção não tem nenhum separador para copiar",
-        "writeUnknown": "Não foi possível salvar nem desfazer a mudança, então a coleção pode ter mudado. Antes de abrir o rekordbox, tire master.db-wal e master.db-shm da pasta dele e depois substitua master.db pelo backup master.db.surco-backup que está em Ajustes → Avançado → Cópias das coleções",
-        "badName": "Esse nome não serve para uma playlist. Não pode ficar vazio nem repetido"
+        "noSeparator": "Sua coleção não tem nenhum separador para copiar"
       }
     },
     "editTraktor": {
@@ -3611,19 +3613,7 @@
       "notInCollection_one": "{{count}} não está na coleção do Traktor",
       "notInCollection_other": "{{count}} não estão na coleção do Traktor",
       "ambiguous_one": "{{count}} está duas vezes na coleção e o Surco não sabe qual usar",
-      "ambiguous_other": "{{count}} estão duas vezes na coleção e o Surco não sabe quais usar",
-      "refused": {
-        "cancelled": "O Traktor continua aberto. A mudança será aplicada ao fechá-lo",
-        "running": "O Traktor abriu antes de salvar. A mudança será aplicada ao fechá-lo",
-        "unreadable": "O Surco não consegue alterar os arquivos da coleção do Traktor agora e nada mudou",
-        "backupFailed": "Não foi possível copiar a coleção antes e nada mudou",
-        "writeFailed": "Não foi possível salvar a mudança. A coleção continua como estava",
-        "readOnly": "A coleção do Traktor é somente leitura e nada mudou",
-        "stale": "A playlist mudou no Traktor. Confira e tente de novo",
-        "noSeparator": "Sua coleção não tem nenhum separador para copiar",
-        "writeUnknown": "Não foi possível salvar nem desfazer a alteração, então a coleção pode ter mudado. Antes de abrir o Traktor, substitua collection.nml pelo backup collection.nml.surco-backup que está em Ajustes → Avançado → Cópias das coleções",
-        "badName": "Esse nome não serve para uma playlist. Não pode ficar vazio nem repetido"
-      }
+      "ambiguous_other": "{{count}} estão duas vezes na coleção e o Surco não sabe quais usar"
     },
     "editEngine": {
       "added_one": "{{count}} adicionada a “{{name}}”",
@@ -3634,19 +3624,7 @@
       "notInCollection_one": "{{count}} não está na coleção do Engine DJ",
       "notInCollection_other": "{{count}} não estão na coleção do Engine DJ",
       "ambiguous_one": "{{count}} está duas vezes na coleção e o Surco não sabe qual usar",
-      "ambiguous_other": "{{count}} estão duas vezes na coleção e o Surco não sabe quais usar",
-      "refused": {
-        "cancelled": "O Engine DJ continua aberto. A mudança será aplicada ao fechá-lo",
-        "running": "O Engine DJ abriu antes de salvar. A mudança será aplicada ao fechá-lo",
-        "unreadable": "O Surco não consegue alterar os arquivos da coleção do Engine DJ agora e nada mudou",
-        "backupFailed": "Não foi possível copiar a coleção antes e nada mudou",
-        "writeFailed": "Não foi possível salvar a mudança. A coleção continua como estava",
-        "readOnly": "A coleção do Engine DJ é somente leitura e nada mudou",
-        "stale": "A playlist mudou no Engine DJ. Confira e tente de novo",
-        "noSeparator": "Sua coleção não tem nenhum separador para copiar",
-        "writeUnknown": "Não foi possível salvar nem desfazer a alteração, então a coleção pode ter mudado. Antes de abrir o Engine DJ, substitua m.db pelo backup m.db.surco-backup que está em Ajustes → Avançado → Cópias das coleções",
-        "badName": "Esse nome não serve para uma playlist do Engine DJ. Não pode ficar vazio nem repetir outro da mesma pasta"
-      }
+      "ambiguous_other": "{{count}} estão duas vezes na coleção e o Surco não sabe quais usar"
     },
     "tree": {
       "newPlaylist": "Nova playlist",
@@ -3712,15 +3690,7 @@
       "ambiguous_one": "{{count}} está duas vezes na biblioteca e o Surco não sabe qual usar",
       "ambiguous_other": "{{count}} estão duas vezes na biblioteca e o Surco não sabe quais usar",
       "refused": {
-        "cancelled": "O VirtualDJ continua aberto. A mudança será aplicada ao fechá-lo",
-        "running": "O VirtualDJ abriu antes de salvar. A mudança será aplicada ao fechá-lo",
-        "unreadable": "O Surco não consegue alterar as listas do VirtualDJ agora e nada mudou",
-        "backupFailed": "Não foi possível copiar as listas antes e nada mudou",
-        "writeFailed": "Não foi possível salvar a mudança. As listas continuam como estavam",
-        "readOnly": "As listas do VirtualDJ são somente leitura e nada mudou",
-        "stale": "A lista mudou no VirtualDJ. Confira e tente de novo",
-        "writeUnknown": "Não foi possível salvar nem desfazer a mudança, então as listas podem ter mudado. Antes de abrir o VirtualDJ, recupere a pasta MyLists da cópia mais recente na pasta virtualdj-backups/lists dos dados do Surco",
-        "badName": "Esse nome não serve para uma lista. Não pode ficar vazio, repetido nem conter / ou :"
+        "writeFailed": "Não foi possível salvar a mudança. As listas continuam como estavam"
       }
     },
     "editSerato": {
@@ -3732,18 +3702,7 @@
       "notInCollection_one": "{{count}} está em outro disco ou não existe mais",
       "notInCollection_other": "{{count}} estão em outro disco ou não existem mais",
       "ambiguous_one": "{{count}} está duas vezes na biblioteca e o Surco não sabe qual usar",
-      "ambiguous_other": "{{count}} estão duas vezes na biblioteca e o Surco não sabe quais usar",
-      "refused": {
-        "cancelled": "O Serato continua aberto. A mudança será aplicada ao fechá-lo",
-        "running": "O Serato abriu antes de salvar. A mudança será aplicada ao fechá-lo",
-        "unreadable": "O Surco não consegue alterar os arquivos da biblioteca do Serato agora e nada mudou",
-        "backupFailed": "Não foi possível copiar a biblioteca antes e nada mudou",
-        "writeFailed": "Não foi possível salvar a mudança. A biblioteca continua como estava",
-        "readOnly": "A biblioteca do Serato é somente leitura e nada mudou",
-        "stale": "O crate mudou no Serato. Confira e tente de novo",
-        "writeUnknown": "Não foi possível salvar nem desfazer a mudança, então a biblioteca pode ter mudado. Antes de abrir o Serato, recupere os crates da cópia mais recente na pasta serato-backups dos dados do Surco",
-        "badName": "Esse nome não serve para um crate. Não pode ficar vazio, repetido nem conter / ou %%"
-      }
+      "ambiguous_other": "{{count}} estão duas vezes na biblioteca e o Surco não sabe quais usar"
     },
     "smart": {
       "title": "Lista inteligente",
@@ -4285,7 +4244,6 @@
     "discardYes": "Descartar",
     "discardNo": "Cancelar",
     "pillHalted": "Mudanças do rekordbox em pausa",
-    "halted": "A última mudança não pôde ser salva nem desfeita. O Surco não vai mexer na coleção até você escolher Aplicar agora ou Descartar. Aplicar agora substitui o backup master.db.surco-backup, então se algo parecer errado, restaure a partir dela antes. Você a encontra em Ajustes → Avançado → Cópias das coleções",
     "pillElsewhere_one": "{{count}} pendente de outra coleção do rekordbox",
     "pillElsewhere_other": "{{count}} pendentes de outra coleção do rekordbox",
     "elsewhere_one": "{{count}} alteração espera outra coleção do rekordbox. Ela será aplicada quando você voltar a ela",
@@ -4306,7 +4264,6 @@
     "appliedChanges_other": "Pronto no Engine DJ · {{count}} mudanças",
     "discardConfirm": "Descartar o que está esperando? Suas playlists e cues do Engine DJ ficam como o Engine DJ as tem",
     "pillHalted": "Mudanças do Engine DJ em pausa",
-    "halted": "A última mudança não pôde ser salva nem desfeita. O Surco não vai mexer na biblioteca até você escolher Aplicar agora ou Descartar. Aplicar agora substitui o backup m.db.surco-backup, então se algo parecer errado, restaure a partir dela antes. Você a encontra em Ajustes → Avançado → Cópias das coleções",
     "pillElsewhere_one": "{{count}} pendente de outra biblioteca do Engine DJ",
     "pillElsewhere_other": "{{count}} pendentes de outra biblioteca do Engine DJ",
     "elsewhere_one": "{{count}} alteração espera outra biblioteca do Engine DJ. Ela será aplicada quando você voltar a ela",
@@ -4327,7 +4284,6 @@
     "appliedChanges_other": "Pronto no Traktor · {{count}} mudanças",
     "discardConfirm": "Descartar o que está esperando? Suas playlists e cues do Traktor ficam como o Traktor as tem",
     "pillHalted": "Mudanças do Traktor em pausa",
-    "halted": "A última mudança não pôde ser salva nem desfeita. O Surco não vai mexer na coleção até você escolher Aplicar agora ou Descartar. Aplicar agora substitui o backup collection.nml.surco-backup, então se algo parecer errado, restaure a partir dela antes. Você a encontra em Ajustes → Avançado → Cópias das coleções",
     "pillElsewhere_one": "{{count}} pendente de outra coleção do Traktor",
     "pillElsewhere_other": "{{count}} pendentes de outra coleção do Traktor",
     "elsewhere_one": "{{count}} alteração espera outra coleção do Traktor. Ela será aplicada quando você voltar a ela",
@@ -4343,7 +4299,6 @@
     "applied_other": "Pronto no Serato · {{count}} faixas",
     "appliedChanges_one": "Pronto no Serato · {{count}} mudança",
     "appliedChanges_other": "Pronto no Serato · {{count}} mudanças",
-    "writeUnknown": "Não foi possível salvar nem desfazer as mudanças, então a biblioteca pode ter mudado. Antes de abrir o Serato, recupere os crates da cópia mais recente na pasta serato-backups dos dados do Surco",
     "discardConfirm": "Descartar o que está esperando? O Serato fica como está",
     "part": {
       "collection": "adicionada à biblioteca",
@@ -4360,7 +4315,6 @@
     "applied_other": "Pronto no VirtualDJ · {{count}} faixas",
     "appliedChanges_one": "Pronto no VirtualDJ · {{count}} mudança",
     "appliedChanges_other": "Pronto no VirtualDJ · {{count}} mudanças",
-    "writeUnknown": "Não foi possível salvar nem desfazer as mudanças, então a biblioteca pode ter mudado. Antes de abrir o VirtualDJ, recupere o database.xml da cópia mais recente na pasta virtualdj-backups dos dados do Surco",
     "discardConfirm": "Descartar o que está esperando? O VirtualDJ fica como está",
     "part": {
       "collection": "adicionada à biblioteca",
@@ -4781,9 +4735,17 @@
       "noBackup": "Não deu para fazer o backup antes",
       "readOnly": "A biblioteca é somente leitura",
       "cannotRead": "O Surco não lê a biblioteca agora",
-      "asItWas": "A biblioteca continua como estava"
+      "cannotChange": "O Surco não altera a biblioteca agora",
+      "asItWas": "A biblioteca continua como estava",
+      "staleList": "A lista mudou lá. Tente de novo",
+      "noSeparator": "Nenhum separador para copiar",
+      "badName": "Nome vazio ou repetido",
+      "badNameEngine": "Nome vazio ou repetido na pasta",
+      "badNameSerato": "Nome vazio, repetido ou com / ou %%",
+      "badNameVirtualdj": "Nome vazio, repetido ou com / ou :"
     },
     "notSaved": "Alterações não salvas no {{program}}",
+    "listNotSaved": "{{list}} não salva no {{program}}",
     "notUpdated": "O {{program}} não foi atualizado",
     "restNotSaved": "Parte não salva no {{program}}"
   },
@@ -4973,6 +4935,33 @@
     "trashKeptUnverified": {
       "what": "O arquivo não foi removido",
       "why": "Não foi possível verificar se um programa DJ usa “{{name}}”"
+    }
+  },
+  "recovery": {
+    "title": "Antes de abrir {{program}}",
+    "intro": "A última mudança não pôde ser salva nem desfeita, então a biblioteca pode ter mudado.",
+    "waiting": "O que está esperando no Surco continua lá até o último passo.",
+    "opened": "Se você já abriu e está tudo certo, vá para o último passo.",
+    "again": "Entre as cópias de cada passo, use a mais antiga que seja posterior à última vez que você recuperou a biblioteca, ou que a abriu e estava tudo certo. Se não houver nenhuma posterior, pule o passo. Se você nunca fez nenhuma das duas coisas, use a mais antiga.",
+    "unsure": "O Surco não sabe se quebrou o banco de dados ou as listas. É o que tiver uma cópia de quando falhou, e o mais tardio se os dois tiverem.",
+    "outdated": "Não coloque a cópia de volta se desde então você removeu ou substituiu faixas.",
+    "see": "Ver passos",
+    "mayHaveChanged": "A biblioteca pode ter mudado",
+    "step": {
+      "out": "Tire da pasta, se ainda estiver lá",
+      "put": "e depois coloque nessa mesma pasta uma cópia de",
+      "was": "e depois coloque nessa mesma pasta uma cópia do que havia",
+      "before": "antes da falha de {{at, moment}}",
+      "nothing": "antes da falha de {{at, moment}} não havia nada, não coloque nada",
+      "as": "e dê a ela o nome {{file}}",
+      "replace": "e depois coloque no lugar, com o nome {{file}}, uma cópia de {{file}}.surco-backup, em Ajustes → Avançado → Cópias das coleções",
+      "serato": "Na pasta serato-backups dos dados do Surco, abra a de quando falhou. Para cada arquivo dela, mova para outro lugar o seu com esse nome e coloque uma cópia no lugar. database V2 vai em _Serato_ e os crates na Subcrates dela",
+      "database": "Se foi o banco de dados, mova database.xml para outro lugar e coloque no lugar uma cópia do de quando falhou, na pasta virtualdj-backups dos dados do Surco",
+      "lists": "Se foram as listas, mova a pasta MyLists para outro lugar e coloque no lugar uma cópia da de quando falhou, na pasta virtualdj-backups/lists dos dados do Surco",
+      "finish": "Escolha Aplicar agora ou Descartar na barra",
+      "finishDiscard": "Escolha Descartar na barra",
+      "newFile": "Depois, se você colocou uma cópia, dê a estas faixas o novo arquivo no {{program}}",
+      "cues": "Depois confira no {{program}} os cues destas faixas"
     }
   }
 }

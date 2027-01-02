@@ -178,6 +178,8 @@ export interface ProcessTrackDeps {
     replaces: string,
   ) => Promise<void>
   isEngineDjRunning?: () => Promise<boolean>
+  // Its library is on hold (see LibraryHost.held), and the add waits as with Engine open.
+  engineHeld?: () => boolean
   isAllowed?: (path: string) => boolean
   // Marks a written file as streamable through surco://.
   allowMedia: (path: string) => void
@@ -1465,7 +1467,7 @@ export async function runProcessTrack(
     // jobs of one run (Song.flac and Song.wav, both becoming Song.aiff) each read the name
     // as free, both wrote it, and the folder kept one recording of the two. The check for
     // Engine DJ being open is held here for the same reason.
-    const engineDjQueued =
+    let engineDjQueued =
       addToEngineDj &&
       !!deps.isEngineDjRunning &&
       (await deps.isEngineDjRunning().catch(() => true))
@@ -1849,6 +1851,7 @@ export async function runProcessTrack(
     // no longer exists and a staged trim set to cut the already cut file again.
     let addedToEngineDj: true | undefined
     let engineDjError: string | undefined
+    if (addToEngineDj && deps.engineHeld?.()) engineDjQueued = true
     if (addToEngineDj && !engineDjQueued) {
       ;({ addedToEngineDj, engineDjError } = await runEngineDjStep({
         deps,

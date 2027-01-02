@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { SharedFlow } from '../../../shared/cueFlowPackage'
 import type { DjProgram } from '../../../shared/djProgram'
+import type { Hold } from '../../../shared/recovery'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
 import type { SettingsTab } from '../lib/settingsTabs'
 import type { TrackItem } from '../types'
@@ -43,6 +44,7 @@ export type ActiveModal =
   | { type: 'moveTo'; rows: string[] }
   | { type: 'addAt'; request: AddAtRequest }
   | { type: 'confirm'; confirm: ConfirmModal }
+  | { type: 'recovery'; program: DjProgram; hold: Hold }
   | null
 
 export interface AddAtRequest {
@@ -73,6 +75,7 @@ export interface Overlays {
   // ⌘K from the keyboard toggles rather than opens, so a second press dismisses it.
   togglePalette: () => void
   openConfirm: (confirm: ConfirmModal) => void
+  openRecovery: (program: DjProgram, hold: Hold) => void
   close: () => void
   // Close only if the palette is still the active modal — a command run from the palette
   // may have opened another modal, which must win over the palette's own close.
@@ -129,6 +132,10 @@ export function useOverlays(): Overlays {
     (confirm: ConfirmModal) => setActiveModal({ type: 'confirm', confirm }),
     [],
   )
+  const openRecovery = useCallback(
+    (program: DjProgram, hold: Hold) => setActiveModal({ type: 'recovery', program, hold }),
+    [],
+  )
   const close = useCallback(() => setActiveModal(null), [])
   const closeIfPalette = useCallback(
     () => setActiveModal((m) => (m?.type === 'palette' ? null : m)),
@@ -155,6 +162,7 @@ export function useOverlays(): Overlays {
     openPalette,
     togglePalette,
     openConfirm,
+    openRecovery,
     close,
     closeIfPalette,
   }

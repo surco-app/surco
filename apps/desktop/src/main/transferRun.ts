@@ -46,7 +46,10 @@ export interface TransferRunDeps {
   meta: (path: string) => Promise<RekordboxMeta | null>
   facts: (path: string, meta: RekordboxMeta) => Promise<ContentFacts | null>
   copies: (program: DjProgram) => Promise<LibraryCopy[]>
-  restore: (program: DjProgram, copyId: string) => Promise<RestoreResult>
+  restore: (
+    program: DjProgram,
+    copyId: string,
+  ) => Promise<RestoreResult | { ok: false; reason: 'write-unknown' }>
   store: Pick<QueueStore, 'read' | 'write'>
   emit: (event: TransferEvent) => void
   now?: () => number

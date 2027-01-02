@@ -92,6 +92,16 @@ function library() {
 const original = (rel: string) => readFileSync(join(fixture, 'MyLists', rel))
 
 describe('applyVirtualdjListOps', () => {
+  // Only the steps of a library on hold need it, and every list edited would pay for it.
+  it('adds no empty folder to the copy of a write that went in', async () => {
+    const lib = library()
+    mkdirSync(lib.at('Emptied'))
+    await lib.run({ kind: 'create', parentId: 'root', name: 'Nueva', folder: false })
+    const copy = join(lib.deps.backupDir, 'lists', lib.backups()[0], 'Local', 'MyLists')
+    expect(existsSync(copy)).toBe(true)
+    expect(existsSync(join(copy, 'Emptied'))).toBe(false)
+  })
+
   it('creates an empty list as VirtualDJ writes one, CRLF, and puts it last in the LF order', async () => {
     const lib = library()
     const result = await lib.run({ kind: 'create', parentId: 'root', name: 'Nueva', folder: false })

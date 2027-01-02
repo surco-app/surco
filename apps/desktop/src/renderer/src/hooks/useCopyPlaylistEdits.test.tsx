@@ -10,9 +10,11 @@ import type {
   SourcePlaylistEntry,
 } from '../../../shared/types'
 import '../i18n'
+import { ActionLineContext, createActionLineStore } from '../lib/actionLine'
 import { clearActionUndo, takeActionUndo } from '../lib/actionUndo'
 import { ANSWER_LIMIT_MS } from '../lib/answerLimit'
 import { onAppliesLater } from '../lib/appliesLater'
+import { onEdits } from '../lib/editRefused'
 import type { Membership } from '../lib/rekordboxPlaylists'
 import { ToastProvider } from '../lib/toastContext'
 import { djReads, installApi } from '../test/api'
@@ -31,6 +33,8 @@ const ADDED_ONE: RekordboxEditResult = {
   applied: true,
   report: { added: 1, already: 0, notInCollection: 0, ambiguous: 0 },
 }
+
+let stopHearing = (): void => {}
 
 function setup({
   library = 'rekordbox',
@@ -53,11 +57,18 @@ function setup({
   installApi({ dj })
   const reportUndo = vi.fn((_message: string, _onUndo: () => unknown) => () => {})
   const reportNotice = vi.fn()
-  const reportError = vi.fn()
+  const failed = vi.fn()
+  stopHearing = onEdits({
+    refused: (program, reason) => failed(`${program} ${reason}`),
+    saved: () => {},
+  })
+  const line = createActionLineStore(({ text }) => failed(text))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>
-      <ToastProvider value={{ reportUndo, reportNotice, reportError }}>{children}</ToastProvider>
+      <ToastProvider value={{ reportUndo, reportNotice }}>
+        <ActionLineContext.Provider value={line}>{children}</ActionLineContext.Provider>
+      </ToastProvider>
     </QueryClientProvider>
   )
   const hook = renderHook(
@@ -70,10 +81,15 @@ function setup({
     })
     await waitFor(() => expect(dj.editPlaylist).toHaveBeenCalledTimes(edits.length + 1))
   }
-  return { hook, client, dj, playlist, reportUndo, reportNotice, reportError, undo }
+  return { hook, client, dj, playlist, reportUndo, reportNotice, failed, line, undo }
 }
 
-afterEach(clearActionUndo)
+afterEach(() => {
+  clearActionUndo()
+  stopHearing()
+})
+
+const NOT_IN_PLACE = { key: 'notices.orderNotBack', values: { name: 'Verano' } }
 
 describe('useCopyPlaylistEdits', () => {
   it('adds the copy to the playlist right away and offers Undo, so the DJ never leaves Surco to file it', async () => {
@@ -131,18 +147,18 @@ describe('useCopyPlaylistEdits', () => {
   })
 
   it('says in red when Undo cannot read the playlist, so the DJ knows the copy is still there', async () => {
-    const { hook, playlist, reportUndo, reportError } = setup({ edits: [ADDED_ONE] })
+    const { hook, playlist, reportUndo, failed } = setup({ edits: [ADDED_ONE] })
     playlist.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('locked'))
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
     await act(async () => {
       reportUndo.mock.calls[0][1]()
     })
-    await waitFor(() => expect(reportError).toHaveBeenCalledWith(expect.stringContaining('Surco')))
+    await waitFor(() => expect(failed).toHaveBeenCalledWith('rekordbox unreadable'))
   })
 
   // The undos pressed after it wait for this one.
   it('gives up its Undo and says so when the playlist never answers, and takes nothing out later', async () => {
-    const { hook, dj, playlist, reportUndo, reportError } = setup({ edits: [ADDED_ONE] })
+    const { hook, dj, playlist, reportUndo, failed } = setup({ edits: [ADDED_ONE] })
     let answer = (_: SourcePlaylistEntry[]): void => {}
     playlist.mockResolvedValueOnce([]).mockImplementationOnce(
       () =>
@@ -157,7 +173,7 @@ describe('useCopyPlaylistEdits', () => {
       void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
       await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
       expect(ended).toHaveBeenCalled()
-      expect(reportError).toHaveBeenCalledOnce()
+      expect(failed).toHaveBeenCalledOnce()
       answer([row(COPY, 'L7')])
       await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
       expect(dj.editPlaylist).toHaveBeenCalledTimes(1)
@@ -167,7 +183,7 @@ describe('useCopyPlaylistEdits', () => {
   })
 
   it('gives up putting the copy back in its place when the playlist never answers, with the copy back in it', async () => {
-    const { hook, dj, playlist, reportUndo, reportError } = setup({
+    const { hook, dj, playlist, reportUndo, failed } = setup({
       edits: [{ applied: true }],
       playlists: [[row(COPY, 'L1'), row('/r/b.aiff', 'L2')]],
     })
@@ -184,9 +200,7 @@ describe('useCopyPlaylistEdits', () => {
         'add',
       ])
       // The copy is back, at the end: «nothing changed» would send the DJ to add it by hand.
-      expect(reportError).toHaveBeenCalledExactlyOnceWith(
-        'The playlist changed in rekordbox. Check it and try again',
-      )
+      expect(failed).toHaveBeenCalledExactlyOnceWith(NOT_IN_PLACE)
     } finally {
       vi.useRealTimers()
     }
@@ -204,7 +218,7 @@ describe('useCopyPlaylistEdits', () => {
       const made = setup({ edits: [{ applied: true }], playlists: [filed] })
       made.playlist.mockRejectedValueOnce(new Error('locked'))
       expect(await undoAnswer(made)).toBe(false)
-      expect(made.reportError).toHaveBeenCalledOnce()
+      expect(made.failed).toHaveBeenCalledOnce()
     })
 
     it('because the program turned the move down', async () => {
@@ -213,7 +227,7 @@ describe('useCopyPlaylistEdits', () => {
         playlists: [filed, [row('/r/b.aiff', 'L2'), row(COPY, 'L9')]],
       })
       expect(await undoAnswer(made)).toBe(false)
-      expect(made.reportError).toHaveBeenCalledOnce()
+      expect(made.failed).toHaveBeenCalledOnce()
     })
 
     it('and that it did when the copy is in its place', async () => {
@@ -222,7 +236,7 @@ describe('useCopyPlaylistEdits', () => {
         playlists: [filed, [row('/r/b.aiff', 'L2'), row(COPY, 'L9')]],
       })
       expect(await undoAnswer(made)).toBe(true)
-      expect(made.reportError).not.toHaveBeenCalled()
+      expect(made.failed).not.toHaveBeenCalled()
     })
   })
 
@@ -238,7 +252,7 @@ describe('useCopyPlaylistEdits', () => {
       await act(async () => {
         await made.reportUndo.mock.calls[0][1]()
       })
-      expect(made.reportError).toHaveBeenCalledOnce()
+      expect(made.failed).toHaveBeenCalledOnce()
       expect(logError).toHaveBeenCalledWith('Error: locked')
       const kinds = () => vi.mocked(made.dj.editPlaylist).mock.calls.map(([, edit]) => edit.kind)
       expect(kinds()).toEqual(['remove', 'add'])
@@ -247,7 +261,7 @@ describe('useCopyPlaylistEdits', () => {
     }
 
     it('puts it in its place with the next ⌘Z, without adding it again', async () => {
-      const { dj, playlist, reportError, kinds, undoKey } = await backAtTheEnd()
+      const { dj, playlist, failed, line, kinds, undoKey } = await backAtTheEnd()
       playlist.mockResolvedValueOnce([row('/r/b.aiff', 'L2'), row(COPY, 'L9')])
       await undoKey()
       expect(kinds()).toEqual(['remove', 'add', 'move'])
@@ -256,15 +270,17 @@ describe('useCopyPlaylistEdits', () => {
         { kind: 'move', playlistId: 'p1', linkIds: ['L9'], beforeLinkId: 'L2' },
         'Verano',
       )
-      expect(reportError).toHaveBeenCalledOnce()
+      expect(failed).toHaveBeenCalledOnce()
+      // Left in the line, it would send the DJ to order a playlist that is in order.
+      expect(line.getState().failures).toEqual([])
     })
 
     // Offered for ever, a playlist that is never read would keep ⌘Z from anything before it.
     it('says so and is done when the playlist cannot be read then either, so ⌘Z reaches what is before', async () => {
-      const { playlist, reportError, kinds, undoKey } = await backAtTheEnd()
+      const { playlist, failed, kinds, undoKey } = await backAtTheEnd()
       playlist.mockRejectedValueOnce(new Error('locked'))
       await undoKey()
-      expect(reportError).toHaveBeenCalledTimes(2)
+      expect(failed).toHaveBeenCalledTimes(2)
       expect(kinds()).toEqual(['remove', 'add'])
       expect(takeActionUndo()).toBeNull()
     })
@@ -292,7 +308,7 @@ describe('useCopyPlaylistEdits', () => {
   })
 
   it('says nothing went in, without Undo, when the program had nothing to add', async () => {
-    const { hook, reportUndo, reportNotice, reportError } = setup({
+    const { hook, reportUndo, reportNotice, failed } = setup({
       edits: [
         {
           applied: false,
@@ -304,7 +320,7 @@ describe('useCopyPlaylistEdits', () => {
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
     expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'), 'warn')
     expect(reportUndo).not.toHaveBeenCalled()
-    expect(reportError).not.toHaveBeenCalled()
+    expect(failed).not.toHaveBeenCalled()
   })
 
   it('asks to apply now or later first, like the sidebar', async () => {
@@ -544,11 +560,11 @@ describe('useCopyPlaylistEdits', () => {
   })
 
   it('says the refusal in red and changes nothing when the write fails', async () => {
-    const { hook, reportUndo, reportError } = setup({
+    const { hook, reportUndo, failed } = setup({
       edits: [{ applied: false, reason: 'write-failed' }],
     })
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
-    expect(reportError).toHaveBeenCalled()
+    expect(failed).toHaveBeenCalledExactlyOnceWith('rekordbox write-failed')
     expect(reportUndo).not.toHaveBeenCalled()
     expect(hook.result.current.queued.size).toBe(0)
   })

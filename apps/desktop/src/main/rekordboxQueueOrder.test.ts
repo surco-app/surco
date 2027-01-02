@@ -19,9 +19,9 @@ import type { EditMade, EditOp, QueueOp, TrackOp } from './rekordboxQueueOps'
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
 const NOW = new Date('2026-10-15T18:00:00.000Z')
-const NIGHT = { paths: ['/Volumes/Public/Music/Night Train.aiff'] }
-const PLAY = { paths: ['/Volumes/Public/Music/Play This Song.wav'] }
-const GOWAN = { paths: ['/Volumes/Public/Music/Gowan.wav'] }
+const NIGHT = { paths: ['/Volumes/NoSuchNAS/Music/Night Train.aiff'] }
+const PLAY = { paths: ['/Volumes/NoSuchNAS/Music/Play This Song.wav'] }
+const GOWAN = { paths: ['/Volumes/NoSuchNAS/Music/Gowan.wav'] }
 let dir: string
 
 beforeEach(async () => {
@@ -189,7 +189,7 @@ describe('a rekordbox queue written in the order it was made', () => {
         made: { playlistIds: ['888'], linkIds: ['a0'] },
       }),
       trackOp('b', {
-        path: '/Volumes/Public/Music/Gowan.wav',
+        path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
         label: 'Gowan',
         contentId: '103',
         wanted: [{ name: 'Nuevo' }],
@@ -207,7 +207,7 @@ describe('a rekordbox queue written in the order it was made', () => {
     await run(path, [
       edit('n1', { kind: 'rename', playlistId: '3000', name: 'House 2' }),
       trackOp('t1', {
-        path: '/Volumes/Public/Music/Play This Song.wav',
+        path: '/Volumes/NoSuchNAS/Music/Play This Song.wav',
         label: 'Play This Song',
         contentId: '102',
         wanted: [{ name: 'House' }],

@@ -45,9 +45,6 @@ function rows(
   return appliedResult(t, { tracks: 0, changes: 0, notices, written: [] }, words).notices[0]?.rows
 }
 
-const unknown = (words: QueueWords) =>
-  appliedResult(tr, { refused: 'write-unknown' }, words).notices[0].detail
-
 describe('rekordbox queue text', () => {
   it('counts tracks first, tree changes otherwise, and hides with nothing waiting', () => {
     expect(pillText(tr, { tracks: 3, changes: 1, items: [] })).toBe(
@@ -98,21 +95,6 @@ describe('rekordbox queue text', () => {
       'rekordbox changes on hold',
     )
   })
-
-  it.each([
-    ['es', es.rekordboxQueue.halted],
-    ['en', tr('rekordboxQueue.halted')],
-    ['de', de.rekordboxQueue.halted],
-    ['fr', fr.rekordboxQueue.halted],
-    ['pt-BR', ptBR.rekordboxQueue.halted],
-    ['ca', ca.rekordboxQueue.halted],
-    ['it', itIT.rekordboxQueue.halted],
-  ])(
-    'warns in %s that Apply now on a held queue replaces the backup copy the user may need',
-    (_lng, text) => {
-      expect(text).toContain('master.db.surco-backup')
-    },
-  )
 
   it('says in Spanish that the queue is pending for another collection', () => {
     expect(es.rekordboxQueue.pillElsewhere_other).toBe(
@@ -326,7 +308,7 @@ describe('rekordbox queue text', () => {
   it('says what went in before the write that left rekordbox on hold', () => {
     const applied = { tracks: 300, changes: 0, notices: [], written: [] }
     expect(appliedResult(tr, { ...applied, rest: 'write-unknown' })).toEqual({
-      onHold: 'rekordbox changes on hold',
+      unknown: true,
       notices: [
         {
           key: 'refused',
@@ -354,13 +336,16 @@ describe('rekordbox queue text', () => {
     ])
   })
 
-  // Its queue goes on hold, and the pill says what to do there.
-  it('leaves a write rekordbox could neither save nor undo to the hold of its queue', () => {
-    expect(appliedResult(tr, { refused: 'write-unknown' })).toEqual({
-      onHold: 'rekordbox changes on hold',
-      notices: [],
-    })
-  })
+  // Its queue goes on hold, and the way out is told apart, with its steps.
+  it.each([REKORDBOX_QUEUE_WORDS, SERATO_QUEUE_WORDS, VIRTUALDJ_QUEUE_WORDS])(
+    'leaves a write $program could neither save nor undo to the hold of its queue',
+    (words) => {
+      expect(appliedResult(tr, { refused: 'write-unknown' }, words)).toEqual({
+        unknown: true,
+        notices: [],
+      })
+    },
+  )
 
   it('reports a write that failed on close as an error instead of staying quiet', () => {
     expect(refusal('write-failed')).toMatchObject({
@@ -521,16 +506,6 @@ describe('playlist notices from the Traktor and Engine DJ queues', () => {
 })
 
 describe('Serato queue text', () => {
-  it('sends the DJ to the Serato backups before opening Serato when a write could be neither saved nor undone, never saying the files are intact', () => {
-    const backups =
-      "Couldn't save the changes or undo them, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data"
-    expect(tr(SERATO_QUEUE_WORDS.halted)).toBe(backups)
-    expect(unknown(SERATO_QUEUE_WORDS)).toBe(backups)
-    expect(appliedResult(tr, { refused: 'write-failed' }, SERATO_QUEUE_WORDS).notices[0].text).toBe(
-      'Changes not saved to Serato',
-    )
-  })
-
   it('names what happens to each track in Serato words, library and crates', () => {
     expect(partText(tr, { kind: 'collection' }, SERATO_QUEUE_WORDS)).toBe('added to the library')
     expect(partText(tr, { kind: 'playlists', names: [] }, SERATO_QUEUE_WORDS)).toBe(
@@ -540,16 +515,6 @@ describe('Serato queue text', () => {
     expect(partText(tr, { kind: 'collection' }, TRAKTOR_QUEUE_WORDS)).toBe(
       'added to the collection',
     )
-  })
-
-  it('words the Serato backups warning in every language', () => {
-    expect(es.seratoQueue.writeUnknown).toBe(
-      'No se pudieron guardar los cambios ni deshacerlos, así que la biblioteca puede haber cambiado. Antes de abrir Serato, recupera los crates de la copia más reciente en la carpeta serato-backups de los datos de Surco',
-    )
-    for (const locale of [en, es, de, fr, ja, ptBR, ca, itIT]) {
-      expect(locale.seratoQueue.writeUnknown).toContain('serato-backups')
-      expect(locale.seratoQueue.writeUnknown).not.toMatch(/—|: /)
-    }
   })
 
   it('says the tracks wait for Serato to close', () => {
@@ -745,7 +710,6 @@ describe('Serato queue text', () => {
     const queueLines = [
       tr(SERATO_QUEUE_WORDS.discardConfirm),
       appliedResult(tr, { refused: 'write-failed' }, SERATO_QUEUE_WORDS).notices[0].text,
-      tr(SERATO_QUEUE_WORDS.halted),
       pillText(tr, { tracks: 1, changes: 0, items: [], halted: true }, SERATO_QUEUE_WORDS),
       pillText(tr, { tracks: 1, changes: 0, items: [], unplugged: true }, SERATO_QUEUE_WORDS),
       pillText(tr, { tracks: 0, changes: 0, items: [], elsewhere: 1 }, SERATO_QUEUE_WORDS),
@@ -766,16 +730,6 @@ describe('Serato queue text', () => {
 })
 
 describe('VirtualDJ queue text', () => {
-  it('sends the DJ to the VirtualDJ backups before opening VirtualDJ when a write could be neither saved nor undone', () => {
-    const backups =
-      "Couldn't save the changes or undo them, so the library may have changed. Before opening VirtualDJ, restore database.xml from the most recent copy in the virtualdj-backups folder in Surco's data"
-    expect(tr(VIRTUALDJ_QUEUE_WORDS.halted)).toBe(backups)
-    expect(unknown(VIRTUALDJ_QUEUE_WORDS)).toBe(backups)
-    expect(
-      appliedResult(tr, { refused: 'write-failed' }, VIRTUALDJ_QUEUE_WORDS).notices[0].text,
-    ).toBe('Changes not saved to VirtualDJ')
-  })
-
   it('says in VirtualDJ’s words that a CALL was not saved and that cues changed there', () => {
     expect(
       rows(
@@ -844,14 +798,6 @@ describe('VirtualDJ queue text', () => {
     expect(
       rows([{ code: 'not-in-library', track: 'Pray' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
     ).toMatchObject({ title: '1 track no longer in VirtualDJ', sub: 'Cues not saved · Pray' })
-  })
-
-  it('words the VirtualDJ backups warning in every language', () => {
-    for (const locale of [en, es, de, fr, ja, ptBR, ca, itIT]) {
-      expect(locale.virtualdjQueue.writeUnknown).toContain('virtualdj-backups')
-      expect(locale.virtualdjQueue.writeUnknown).toContain('database.xml')
-      expect(locale.virtualdjQueue.writeUnknown).not.toMatch(/—|: /)
-    }
   })
 })
 

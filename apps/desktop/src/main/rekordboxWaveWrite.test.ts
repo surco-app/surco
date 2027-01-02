@@ -210,7 +210,7 @@ const op = (over: Partial<CuesOp> = {}): CuesOp => ({
   id: 'r',
   kind: 'cues',
   contentId: '103',
-  path: '/Volumes/Public/Music/Gowan.wav',
+  path: '/Volumes/NoSuchNAS/Music/Gowan.wav',
   label: 'Gowan',
   wanted: [KEPT_LOOP],
   fingerprint: `l|0|158000|`,
@@ -233,7 +233,7 @@ describe("saving a relocated track writes today's waveform with it", () => {
       d,
     )
     expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
-    expect(d.waves).toHaveBeenCalledWith('/Volumes/Public/Music/Gowan.wav')
+    expect(d.waves).toHaveBeenCalledWith('/Volumes/NoSuchNAS/Music/Gowan.wav')
     expect(Math.abs((colorWaveSpanMs(readFileSync(files.ext)) ?? 0) - TODAY_MS)).toBeLessThan(7)
   })
 

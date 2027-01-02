@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import type { BrokenFile, BrokenStore } from '../shared/recovery'
 import type { CopyReason, LibraryCopy } from '../shared/types'
 import { backupOf, collectionKey } from './libraryBackups'
+import { holdsCopyIn } from './recoveryFiles'
 import { writeBackup } from './rekordboxSessionBackup'
 import { renameWithRetry } from './renameRetry'
 
@@ -12,6 +14,7 @@ const PARTIAL = '.partial'
 const MANIFEST = 'copy.json'
 const ASIDE = '.aside'
 const STAGED = '.staged'
+const HELD = '.held'
 
 function historyRoot(collectionPath: string): string {
   return join(dirname(backupOf(collectionPath, 'backup')), 'history')
@@ -192,10 +195,44 @@ export async function recoverRestoreSlot(collectionPath: string): Promise<void> 
   await rm(aside, { recursive: true, force: true })
 }
 
+// rekordbox, Traktor and Engine keep one copy per file, which their next write takes the place of:
+// the one a hold sends the DJ to is kept under another name before that. One that nobody wrote down,
+// as in Surco 1.62, is the one there is.
+export async function keepHeldCopies(
+  collectionPath: string,
+  broke: BrokenStore[],
+): Promise<BrokenStore[]> {
+  const only = backupOf(collectionPath, 'backup')
+  const folder = join(historyRoot(collectionPath), `${Date.now()}${HELD}`)
+  const named = async ({ path, copies }: BrokenFile): Promise<BrokenFile> => {
+    const kept: BrokenFile['copies'] = []
+    for (const copy of copies) {
+      if (copy.path !== backupOf(path, 'backup') || !existsSync(copy.path)) {
+        kept.push(copy)
+        continue
+      }
+      const to = join(folder, basename(dirname(copy.path)), basename(path))
+      await writeBackup(copy.path, to)
+      kept.push({ ...copy, path: to })
+    }
+    return { path, copies: kept }
+  }
+  const stores: BrokenStore[] = []
+  for (const store of broke) {
+    const files =
+      store.unknown && store.files.length === 0 && existsSync(only)
+        ? [{ path: collectionPath, copies: [{ path: only, at: (await stat(only)).ctimeMs }] }]
+        : store.files
+    stores.push({ ...store, files: await Promise.all(files.map(named)) })
+  }
+  return stores
+}
+
 async function prune(collectionPath: string): Promise<void> {
   const root = historyRoot(collectionPath)
   for (const name of await readdir(root).catch(() => [] as string[]))
-    if (name.endsWith(PARTIAL)) await rm(join(root, name), { recursive: true, force: true })
+    if (name.endsWith(PARTIAL) || (name.endsWith(HELD) && !holdsCopyIn(join(root, name))))
+      await rm(join(root, name), { recursive: true, force: true })
   const stale = (await listCopies(collectionPath)).slice(HISTORY_KEEP)
   for (const copy of stale) await rm(copyFolder(copy), { recursive: true, force: true })
 }

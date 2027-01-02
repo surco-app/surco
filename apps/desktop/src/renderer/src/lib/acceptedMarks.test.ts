@@ -18,6 +18,7 @@ import type {
   TrackCues,
 } from '../../../shared/types'
 import { installApi } from '../test/api'
+import { turnDown } from '../test/turnDown'
 import {
   joinMarksDone,
   keepMarksDone,
@@ -318,6 +319,21 @@ describe('saving the marks accepted over a selection', () => {
 
   it('says the save failed and keeps the drafts when the program refuses every accepted track', async () => {
     const { client } = setup({ refused: ['103'] })
+    const { result } = await acceptAndSave(client, ['103'])
+    expect(result).toEqual({ ok: false, program: 'rekordbox' })
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+    expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
+  })
+
+  // Nothing on the track tells it, as with its volume gone: told as saved, the accepted cues would
+  // be in no place at all.
+  it('says the save failed and keeps the drafts when the program turned it down and the track cannot be read', async () => {
+    const { api, client } = setup({ refused: ['103'] })
+    vi.mocked(api.cues.settle).mockImplementation(async () => {
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      api.cues.queued = vi.fn<Api['cues']['queued']>(async () => null)
+      turnDown('103')
+    })
     const { result } = await acceptAndSave(client, ['103'])
     expect(result).toEqual({ ok: false, program: 'rekordbox' })
     expect([...unsavedCueTracks()]).toEqual(['103'])
