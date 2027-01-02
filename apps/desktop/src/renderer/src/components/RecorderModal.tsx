@@ -8,7 +8,6 @@ import { useLevels, useRecorder } from '../hooks/useRecorder'
 import { useActionLine } from '../lib/actionLine'
 import { stopAuditionsOf } from '../lib/auditionHolds'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
-import { formatTime } from '../lib/duration'
 import { isWindows } from '../lib/platform'
 import { formatDb } from '../lib/quality'
 import { FULL_BITS, recordingFormat } from '../lib/recording'
@@ -17,6 +16,7 @@ import { FailureNote } from './FailureNote'
 import { GRADE_MARK } from './LoudnessReadout'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalExit, ModalShell, useModalLeaving } from './ModalShell'
+import { RecorderDot, RecorderTime } from './RecorderClock'
 import { RecorderDone } from './RecorderDone'
 import { RecorderInputMenu } from './RecorderInputMenu'
 import { RecorderMeter } from './RecorderMeter'
@@ -27,7 +27,6 @@ import { useFocusHandBack } from './useFocusTrap'
 import { ICON_BUTTON } from './vinylLabelStyles'
 
 const WAVE_HEIGHT = 136
-const DOT = 'h-3 w-3 shrink-0 rounded-full'
 
 type Levels = RefObject<RecorderLevels | null>
 
@@ -134,8 +133,13 @@ export function RecorderModal({
               className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-none"
             >
               <div className="flex h-12 shrink-0 items-center gap-3">
-                <Dot phase={phase} />
-                <Time state={state} levels={levels} />
+                <RecorderDot phase={phase} size="h-3 w-3" named />
+                <RecorderTime
+                  state={state}
+                  levels={levels}
+                  testid="recorder-time"
+                  className="text-figure leading-12 font-semibold"
+                />
                 <span
                   data-testid="recorder-format"
                   className="ml-auto shrink-0 text-xs whitespace-nowrap text-fg-dim tabular-nums"
@@ -245,50 +249,6 @@ export function RecorderModal({
         )}
       </ModalExit>
     </>
-  )
-}
-
-function Dot({ phase }: { phase: RecorderState['phase'] }): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  if (phase === 'recording')
-    return <span role="img" aria-label={tr('recorder.recording')} className={`${DOT} bg-danger`} />
-  if (phase === 'paused' || phase === 'waiting')
-    return (
-      <span
-        role="img"
-        aria-label={tr(`recorder.${phase}`)}
-        className={`${DOT} border-2 border-danger`}
-      />
-    )
-  return <span aria-hidden="true" className={`${DOT} bg-[var(--color-line-strong)]`} />
-}
-
-// Written by hand, as the levels bring it.
-function Time({
-  state: { phase, seconds },
-  levels,
-}: {
-  state: RecorderState
-  levels: Levels
-}): React.JSX.Element {
-  const words = useRef<HTMLSpanElement>(null)
-  const write = (now: number): void => {
-    if (words.current) words.current.textContent = formatTime(now)
-  }
-  useLevels(levels, (now) => {
-    if (phase === 'recording') write(now.seconds)
-  })
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a phase can begin at the second the last one did, with another written meanwhile
-  useLayoutEffect(() => {
-    // The state can be older than the last levels, and the time would go back.
-    write((phase === 'recording' && levels.current?.seconds) || seconds)
-  }, [phase, seconds])
-  return (
-    <span
-      ref={words}
-      data-testid="recorder-time"
-      className="text-figure leading-12 font-semibold tabular-nums"
-    />
   )
 }
 

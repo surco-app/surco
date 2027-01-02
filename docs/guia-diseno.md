@@ -108,6 +108,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir cuántos cambios esperan a que se cierre un programa DJ y lo que no guardó. Una sola para todos, con su icono y la suma, y lo de cada programa en su `Tooltip` y en su menú | `QueuePill` | `components/QueuePill.tsx` |
 | Algo pendiente que se contesta cuando se quiera, en la barra. Una marca, una cifra como mucho y una acción a mano, con el resto en su menú | `Pill`, con `PILL_ACTION` y `PillClose` | `components/Pill.tsx` |
 | Una versión ya descargada, o que no se ha podido buscar | `UpdatePill` | `components/UpdatePill.tsx` |
+| Una grabación que sigue sin su ventana, con su punto y su tiempo | `RecorderPill` | `components/RecorderPill.tsx` |
 | Las pistas nuevas de una carpeta cargada | `NewTracksPill` | `components/NewTracksPill.tsx` |
 | El USB recién conectado, cómo va la exportación y cómo acabó | `UsbExportPill` | `components/UsbExportPill.tsx` |
 | Abrir y cerrar el menú de una pastilla | `usePillMenu` | `hooks/usePillMenu.ts` |
@@ -159,7 +160,7 @@ Lo que se dice en una fila, una sección o un deck no lleva región hablada prop
 
 ### Las pastillas de la barra
 
-De izquierda a derecha van los trabajos, las pistas nuevas, la actualización, el USB, lo que rekordbox tiene sin analizar y la cola. Una que aparece empuja solo a las de su izquierda y los botones de la derecha no se mueven nunca. Una nueva se mide con las otras puestas, en los ocho idiomas.
+De izquierda a derecha van los trabajos, la grabación, las pistas nuevas, la actualización, el USB, lo que rekordbox tiene sin analizar y la cola. Una que aparece empuja solo a las de su izquierda y los botones de la derecha no se mueven nunca. Una nueva se mide con las otras puestas, en los ocho idiomas.
 
 - **Ninguna caduca.** Se va cuando se contesta, con su ✕ o cuando deja de ser verdad, como un USB que se desconecta. Lo que dice al llegar se lee en voz alta una vez.
 - **Ámbar** si algo se quedó fuera, **rojo** si falló, con la marca de la línea (`Mark`) y su fondo (`line-surface`). Sin tono, solo su borde.
@@ -167,6 +168,7 @@ De izquierda a derecha van los trabajos, las pistas nuevas, la actualización, e
 - **Su nombre y su `Tooltip`** dicen la frase entera. La acción y la ✕ salen a mano solo si no hay otra pastilla a su derecha y la barra pasa de 77rem. Si no, queda en icono y cifra (`PILL_WORDS`, `PILL_FIGURE`) y están en el menú.
 - **La cola** enseña solo su icono y un número a cualquier ancho. Mientras el programa está abierto su botón es «Cerrar ahora», en rekordbox, Traktor y Engine DJ, y con él cerrado es «Aplicar ahora». Si no se cierra, el menú lo dice y el cambio sigue esperando. Si con él cerrado tampoco se puede guardar, porque un archivo suyo está en uso, dice que sigue esperando, sin prometer cuándo. Lo que el programa no guardó se queda en el menú hasta cerrarlo, también con la cola vacía, con sus filas e «Ir al cue». Cada texto va en una línea y se lee entero al pasar por encima. Un fallo dice primero qué no se guardó y debajo lo que sí entró. Si falta altura ceden las filas, que tienen su propio scroll. Los títulos, los avisos y los botones de cada programa se quedan a la vista, y una tanda larga de avisos cede después de las filas.
 - **La actualización** lleva la versión y Reiniciar. Si buscar otra falla, se pone ámbar con Reintentar en su menú y la versión descargada sigue ahí.
+- **La grabación** sale solo sin su ventana ni la de la etiqueta abiertas, y al pulsarla vuelve a la grabadora. Guarda desde el principio el ancho de la hora, así que no cambia al pasar de 9:59 a 10:00 ni de 59:59 a 1:00:00.
 - **El USB** enseña su tanto por ciento mientras exporta, que no cambia de ancho, y las pistas que lleva en su `Tooltip`. Ofrece exportar al conectar uno que ya tiene una exportación, solo si tienes rekordbox. Con varios, cada uno tiene su «Exportar» y su «Ignorar». Después dice cómo acabó, hasta que se abre, se cierra o empieza otra. Si acabó bien, también se va al desconectarlo y deja su sitio al siguiente USB que conectes. El que ya estaba puesto mientras se exportaba espera en el menú, que dice cuál puedes expulsar. Si algo se quedó fuera, en ámbar, o falló, se queda, y el siguiente USB se ofrece en su menú. Con su ventana abierta la pastilla no está, que ya lo dice ella, y el resultado sigue ahí aunque saques el USB.
 
 ### Lo que falla en una sección, un deck o una ventana

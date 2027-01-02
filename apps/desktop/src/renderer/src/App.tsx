@@ -126,6 +126,7 @@ import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
 import { type ProgramQueue, QueuePill } from './components/QueuePill'
 import { QuitConfirm } from './components/QuitConfirm'
+import { RecorderPill } from './components/RecorderPill'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { ReopenSession } from './components/ReopenSession'
 import { ResizeHandle } from './components/ResizeHandle'
@@ -2222,6 +2223,11 @@ export default function App(): React.JSX.Element {
       />
     ),
     [usbModal, usbOffers, openUsbExport, openUsbResult, dismissUsbOffer],
+  )
+  const recorderWindow = activeModal?.type === 'recorder' || activeModal?.type === 'vinylLabel'
+  const recorderPill = useMemo(
+    () => <RecorderPill hidden={recorderWindow} onOpen={overlays.openRecorder} />,
+    [recorderWindow, overlays.openRecorder],
   )
   // The same query key the source browser uses for rekordbox's tree, so an open tree is
   // reused and a tree read here is there when the user opens rekordbox in the rail.
@@ -10115,6 +10121,7 @@ export default function App(): React.JSX.Element {
                   onHelp={overlays.openHelp}
                   primary={reviewAction}
                   line={line}
+                  recorderPill={recorderPill}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
                   updatePill={UPDATE_PILL}

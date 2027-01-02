@@ -37887,6 +37887,30 @@ describe('recording', () => {
     overloads: 0,
     why: 'asked',
   }
+  it('shows a recording in the bar while no window shows it, and goes back to it from there', async () => {
+    const fake = createFakeRecorder({ phase: 'recording', seconds: 65 })
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        load = async () => this
+      },
+    )
+    Object.defineProperty(document, 'fonts', { value: { add: () => {} }, configurable: true })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      Reflect.deleteProperty(document, 'fonts')
+    })
+    setApi({ recorder: fake.api })
+    await renderApp()
+    expect(await screen.findByTestId('recorder-pill-time')).toHaveTextContent('1:05')
+    act(() => menuListener?.('vinyl-label'))
+    await waitFor(() => expect(screen.queryByTestId('recorder-pill-face')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.click(await screen.findByTestId('recorder-pill-face'))
+    await screen.findByTestId('recorder-modal')
+    expect(screen.queryByTestId('recorder-pill-face')).toBeNull()
+  })
+
   // A recording just finished in its window, which main keeps under the name it is given.
   async function finished(): Promise<ReturnType<typeof createFakeRecorder>> {
     const fake = createFakeRecorder({ phase: 'recording' })
