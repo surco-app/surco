@@ -39,3 +39,13 @@ it('offers the tracks of the programs, by artist and title, and not the ones wit
     { path: '/m/raw.wav', name: 'raw.wav' },
   ])
 })
+
+// Two programs write the same accented name each its own way, and the few places of the menu went to one track.
+it('takes a file written in two ways by two programs for one', () => {
+  const nfc = '/m/Canci\u00f3n.aiff'
+  const offered = libraryToCompare([
+    [{ contentId: '1', path: nfc, title: 'Canción', artist: 'DJ' }],
+    [{ contentId: '2', path: nfc.normalize('NFD').toUpperCase(), title: 'Canción', artist: 'DJ' }],
+  ])
+  expect(offered).toEqual([{ path: nfc, name: 'DJ - Canción' }])
+})

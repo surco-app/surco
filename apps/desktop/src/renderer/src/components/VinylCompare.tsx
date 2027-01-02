@@ -8,6 +8,7 @@ import { blockLabel, type VinylBlock } from '../../../shared/vinylCount'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { menuItems, menuStep } from '../lib/menuStep'
+import { pathKey } from '../lib/pathKey'
 import { type MenuPlacement, placeMenu } from './menuPlacement'
 import { BAR_BUTTON, ICON_BUTTON, VINYL_FIELD } from './vinylLabelStyles'
 
@@ -45,8 +46,8 @@ export function CompareButton({
   const [inLibrary, setInLibrary] = useState<ComparedTrack[]>([])
   // The names as they are searched, once and not on every letter typed.
   const known = useMemo(() => {
-    const listed = new Set(tracks.map((t) => t.path))
-    return [...tracks, ...inLibrary.filter((t) => !listed.has(t.path))].map((track) => ({
+    const listed = new Set(tracks.map((t) => pathKey(t.path)))
+    return [...tracks, ...inLibrary.filter((t) => !listed.has(pathKey(t.path)))].map((track) => ({
       track,
       name: plain(track.name),
     }))

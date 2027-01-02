@@ -242,7 +242,8 @@ describe('the number of a line', () => {
   it('looks for the track to compare in the library too, after the ones in the list', async () => {
     const listed = { path: '/m/tim.aiff', name: 'Tim - Listed' }
     const library = async () => [
-      listed,
+      // As another program writes the one in the list.
+      { ...listed, path: '/M/TIM.aiff' },
       { path: '/m/deep.aiff', name: 'Tim - Deep in the library' },
     ]
     render(

@@ -1,5 +1,6 @@
 import type { CollectionTrack } from '../../../shared/types'
 import type { TrackItem } from '../types'
+import { pathKey } from './pathKey'
 
 // The tracks the count of a record may be compared with, the selected one first.
 export function tracksToCompare(
@@ -17,13 +18,12 @@ export function tracksToCompare(
 export function libraryToCompare(
   collections: CollectionTrack[][],
 ): { path: string; name: string }[] {
-  const byPath = new Map<string, string>()
+  // By the key the rest of Surco tells files apart with: programs differ in case and in accents.
+  const byKey = new Map<string, { path: string; name: string }>()
   for (const { path, artist, title } of collections.flat()) {
-    if (!path || byPath.has(path)) continue
-    byPath.set(
-      path,
-      [artist, title].filter(Boolean).join(' - ') || (path.split(/[\\/]/).pop() ?? path),
-    )
+    if (!path || byKey.has(pathKey(path))) continue
+    const name = [artist, title].filter(Boolean).join(' - ') || (path.split(/[\\/]/).pop() ?? path)
+    byKey.set(pathKey(path), { path, name })
   }
-  return [...byPath].map(([path, name]) => ({ path, name }))
+  return [...byKey.values()]
 }
