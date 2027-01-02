@@ -536,12 +536,14 @@ let follower = 0
 export function VinylLabelModal({
   settings,
   tracks = [],
+  library,
   onSave,
   onClose,
 }: {
   settings: Settings
   // Those a count may be compared with, the selected one first.
   tracks?: ComparedTrack[]
+  library?: () => Promise<ComparedTrack[]>
   onSave: (patch: Partial<Settings>) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -1137,6 +1139,7 @@ export function VinylLabelModal({
               </button>
               <CompareButton
                 tracks={tracks}
+                library={library}
                 disabled={rows.length === 0}
                 onPick={(track) => void compare(track)}
               />

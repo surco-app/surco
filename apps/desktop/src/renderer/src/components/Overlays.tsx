@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { Suspense, useMemo } from 'react'
 import { effectiveMeta } from '../../../shared/customFields'
-import type { DjProgram } from '../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { formatExtension, resolveJobFormat } from '../../../shared/format'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
@@ -20,7 +20,8 @@ import type { Command, PaletteTree } from '../lib/commands'
 import { lazyChunk } from '../lib/lazyChunk'
 import type { MoveList, MoveSpot } from '../lib/moveTo'
 import { withCachedQualityTag } from '../lib/qualityTag'
-import { tracksToCompare } from '../lib/tracksToCompare'
+import { sourceCollectionOptions } from '../lib/sourcePrograms'
+import { libraryToCompare, tracksToCompare } from '../lib/tracksToCompare'
 import type { TrackItem } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -280,6 +281,16 @@ export function Overlays({
           <VinylLabelModal
             settings={settings}
             tracks={tracksToCompare(selected, visibleTracks)}
+            // Of the programs in the rail. One that is not there or cannot be read leaves the rest.
+            library={async () => {
+              const shown = DJ_PROGRAMS.filter((p) => !settings.hiddenSources?.includes(p))
+              const read = await Promise.allSettled(
+                shown.map((p) => queryClient.fetchQuery(sourceCollectionOptions(p))),
+              )
+              return libraryToCompare(
+                read.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
+              )
+            }}
             onSave={saveSettings}
             onClose={close}
           />
