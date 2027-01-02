@@ -1182,12 +1182,9 @@ export function useTrackLibrary({
   })
 
   const followFile = useStableCallback((from: string, to: string): void => {
-    const row = tracksRef.current.find(
-      (t) => t.inputPath.normalize('NFC') === from.normalize('NFC'),
-    )
-    if (!row) return
-    mapTracks((t) => {
-      if (t.id !== row.id) return t
+    const isIt = (path: string): boolean => path.normalize('NFC') === from.normalize('NFC')
+    const follow = (t: TrackItem): TrackItem => {
+      if (!isIt(t.inputPath)) return t
       const moved = movedTrack(t, to)
       if (diskMeta(t)) return moved
       // Its tags are still to be read, and what it has by now comes from the name of the file.
@@ -1199,7 +1196,16 @@ export function useTrackLibrary({
         query: t.query === was.query ? query : t.query,
         meta: mergeReadMeta(was.meta, t.meta, meta),
       }
-    })
+    }
+    // What the last session keeps for it and no row has taken yet.
+    for (const saved of [restoredEdits.current, restoredBaked.current] as Map<string, unknown>[])
+      for (const [path, entry] of [...saved])
+        if (isIt(path) && saved.delete(path)) saved.set(to, entry)
+    // The one an undo would bring back.
+    for (const [id, held] of heldRows.current) heldRows.current.set(id, follow(held))
+    const row = tracksRef.current.find((t) => isIt(t.inputPath))
+    if (!row) return
+    mapTracks(follow)
     void refreshChangedTrack(row.id)
   })
 
