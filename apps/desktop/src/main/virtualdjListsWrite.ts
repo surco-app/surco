@@ -751,7 +751,12 @@ function copiedLists(d: ListsDraft, copies: Map<string, string>): string | null 
   if (!first) return null
   const [file, copy] = first
   const folder = copy.slice(0, -relative(d.root, file).length - 1)
-  for (const dir of d.disk.dirs) mkdirSync(join(folder, relative(d.root, dir)), { recursive: true })
+  try {
+    for (const dir of d.disk.dirs)
+      mkdirSync(join(folder, relative(d.root, dir)), { recursive: true })
+  } catch (e) {
+    log.warn('VirtualDJ lists copy left without its empty folders', e)
+  }
   return folder
 }
 
@@ -778,16 +783,13 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
       log.warn(`VirtualDJ temp ${tmp} not removed`, e)
     }
   if (await deps.virtualdjOpen()) return 'cancelled'
-  let copied: string | null
+  let copies: Map<string, string>
   try {
     await deps.sessionBackup?.()
-    copied = copiedLists(
-      d,
-      takeBackups([...d.disk.files.keys()], {
-        ...deps,
-        backupDir: join(deps.backupDir, LIST_BACKUPS),
-      }),
-    )
+    copies = takeBackups([...d.disk.files.keys()], {
+      ...deps,
+      backupDir: join(deps.backupDir, LIST_BACKUPS),
+    })
   } catch (e) {
     log.warn('VirtualDJ lists backup failed', e)
     return 'backup-failed'
@@ -832,7 +834,7 @@ async function commitLists(d: ListsDraft, deps: VirtualdjCommitDeps): Promise<Vi
       return true
     } catch (e) {
       log.error('VirtualDJ lists rollback failed', e)
-      deps.onBroken?.({ store: 'lists', files: [{ path: d.root, copy: copied }] })
+      deps.onBroken?.({ store: 'lists', files: [{ path: d.root, copy: copiedLists(d, copies) }] })
       return false
     }
   }

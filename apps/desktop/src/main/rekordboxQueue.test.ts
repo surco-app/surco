@@ -392,6 +392,24 @@ describe('rekordbox queue', () => {
     expect(q.state()).toMatchObject({ halted: true, items: [] })
   })
 
+  // The file of the queue is written whole each time, and the window is told.
+  it.each([
+    ['only a move waited and it went in', 1, { ok: true, wrote: true, outcomes: [] }, false],
+    ['the changes are refused', 0, { ok: false, reason: 'write-failed' }, true],
+  ] as [string, number, BatchResult, boolean][])(
+    'saves itself no more than it has to when nothing is on hold and %s',
+    async (_, times, result, change) => {
+      const d = deps()
+      d.applyBatch.mockResolvedValue(result)
+      const q = createRekordboxQueue(d)
+      if (change) q.enqueue([rename])
+      else q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
+      const write = vi.spyOn(d.store, 'write')
+      await q.apply(closed)
+      expect(write).toHaveBeenCalledTimes(times)
+    },
+  )
+
   describe('with files of its library half written', () => {
     const onHold = async (names: string[], made: string[] = []) => {
       const dir = mkdtempSync(join(tmpdir(), 'surco-hold-'))

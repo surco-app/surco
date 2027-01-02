@@ -691,7 +691,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           )
     const ops = [...q.ops]
     if (ops.length === 0) {
-      if (repointedTo.size > 0) {
+      if (q.halted) {
         letGo(q, moved(), found)
         save()
       }
@@ -876,9 +876,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         const rest = ops.filter((op) => !written.has(op.id))
         return { ...refusedAnalyses(q, rest, result.reason), applied }
       }
+      const held = q.halted
       letGo(q, result.sound ?? [], found)
       if (unknown) await holdFor(q, result.broke)
-      else save()
+      else if (held) save()
       const broke = unknown && { broke: brokeOf(q) }
       if (!result.written?.length) return { status: 'refused', reason: result.reason, ...broke }
       const applied = await settleWritten(
